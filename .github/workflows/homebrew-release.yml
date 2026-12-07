@@ -38,7 +38,7 @@ defaults:
 jobs:
   release:
     if: github.repository == 'jxu-dev-c/Bijou'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
