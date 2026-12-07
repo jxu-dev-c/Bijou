@@ -1,0 +1,137 @@
+name: bijou ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bijou-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  vet:
+    if: github.repository == 'jxu-dev-c/Bijou'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check gofmt on changed Go files
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git rev-parse --verify --quiet HEAD^2 >/dev/null; then
+            git diff --name-only -z --diff-filter=ACMR HEAD^1 HEAD -- '*.go' > "$RUNNER_TEMP/changed-go-files"
+          else
+            git diff --name-only -z --diff-filter=ACMR "$BASE_SHA...$HEAD_SHA" -- '*.go' > "$RUNNER_TEMP/changed-go-files"
+          fi
+          status=0
+          while IFS= read -r -d '' file; do
+            unformatted=$(gofmt -l "./$file")
+            if [[ -n "$unformatted" ]]; then
+              printf 'Needs gofmt: %q\n' "$file"
+              status=1
+            fi
+          done < "$RUNNER_TEMP/changed-go-files"
+          exit "$status"
+
+      - name: Vet Windows amd64
+        run: GOOS=windows GOARCH=amd64 go vet . ./cmd/hevcdiag ./internal/...
+
+      - name: Vet macOS arm64
+        run: GOOS=darwin GOARCH=arm64 go vet . ./cmd/hevcdiag ./cmd/hgdiag ./cmd/nativevideo ./cmd/play ./cmd/spike ./internal/...
+
+  test:
+    if: github.repository == 'jxu-dev-c/Bijou'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Ensure Pango and CJK font for headless UI tests
+        run: |
+          if ! ldconfig -p | grep -F 'libpangocairo-1.0.so.0' >/dev/null ||
+             ! dpkg -s fonts-wqy-microhei >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends libpangocairo-1.0-0 fonts-wqy-microhei
+          fi
+
+      - name: Run short Go tests
+        run: go test -short . ./cmd/hevcdiag ./cmd/hgdiag ./cmd/spike ./internal/...
+
+      - name: Verify release scripts
+        run: |
+          ./scripts/test-build-release.sh
+          ./scripts/test-bijou-release.sh
+
+      - name: Lint Bijou scripts
+        run: shellcheck scripts/bijou-package scripts/render-cask.sh scripts/make-signing-cert.sh scripts/test-bijou-release.sh
+
+  macos-package-check:
+    if: github.repository == 'jxu-dev-c/Bijou'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build and verify app, archive, and cask
+        run: |
+          base=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])' < mygo.json)
+          version="$base-bijou.0"
+          VERSION="$version" scripts/bijou-package
+          zip="build.noindex/bijou/Bijou-$version.zip"
+          ditto -c -k --keepParent build.noindex/bijou/Bijou.app "$zip"
+          unzip -tq "$zip"
+          unzip -Z -1 "$zip" > "$RUNNER_TEMP/bijou-zip-entries"
+          for entry in Contents/MacOS/Bijou Contents/Info.plist Contents/Resources/LICENSE; do
+            grep -Fx "Bijou.app/$entry" "$RUNNER_TEMP/bijou-zip-entries"
+          done
+          sha256=$(shasum -a 256 "$zip" | cut -d ' ' -f 1)
+          mkdir -p "$RUNNER_TEMP/Casks"
+          scripts/render-cask.sh "$version" "$sha256" > "$RUNNER_TEMP/Casks/bijou.rb"
+          ruby -c "$RUNNER_TEMP/Casks/bijou.rb"
+          brew style "$RUNNER_TEMP/Casks/bijou.rb"
+
+  ci:
+    if: always() && github.repository == 'jxu-dev-c/Bijou'
+    runs-on: ubuntu-latest
+    needs: [vet, test, macos-package-check]
+    steps:
+      - name: Require every CI job to pass
+        env:
+          VET: ${{ needs.vet.result }}
+          TEST: ${{ needs.test.result }}
+          PACKAGE: ${{ needs.macos-package-check.result }}
+        run: |
+          printf 'vet=%s test=%s macos-package-check=%s\n' "$VET" "$TEST" "$PACKAGE"
+          [[ "$VET" == success && "$TEST" == success && "$PACKAGE" == success ]]
