@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export LC_ALL=C
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+if [[ "${1:-}" == --check-tap-version ]]; then
+  [[ $# == 3 ]] || fail "Usage: $0 --check-tap-version CASK_PATH NEW_VERSION"
+  python3 - "$2" "$3" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+cask, new_version = sys.argv[1:]
+try:
+    text = Path(cask).read_text(encoding="utf-8")
+except FileNotFoundError:
+    sys.exit(0)
+
+versions = re.findall(r'^[ \t]*version[ \t]+"([^"\n]+)"[ \t]*$', text, re.MULTILINE)
+pattern = r"([0-9]+)\.([0-9]+)\.([0-9]+)-bijou\.([0-9]+)"
+current = re.fullmatch(pattern, versions[0]) if len(versions) == 1 else None
+if current is None:
+    sys.exit(f"Missing or malformed Bijou version in {cask}")
+new = re.fullmatch(pattern, new_version)
+if new is None:
+    sys.exit(f"Malformed new Bijou version: {new_version}")
+if tuple(map(int, new.groups())) < tuple(map(int, current.groups())):
+    sys.exit(f"Refusing to downgrade Casks/bijou.rb from {current[0]} to {new_version}")
+PY
+  exit 0
+fi
+
+repo=$(cd "${BIJOU_REPO:-$(dirname "${BASH_SOURCE[0]}")/..}" && pwd -P)
+bundle_id=com.jasonxu.bijou
+
+# The release workflow and its tests use the same tag and base-version checks.
+if [[ "${1:-}" == --resolve-tag ]]; then
+  [[ $# == 3 ]] || fail "Usage: $0 --resolve-tag TAG PRERELEASE"
+  tag=$2
+  tag_pattern='^v([0-9]+\.[0-9]+\.[0-9]+)-bijou\.[0-9]+(-rc\.[0-9]+)?$'
+  [[ "$tag" =~ $tag_pattern ]] || fail "Expected a tag like v0.2.95-bijou.1 or v0.2.95-bijou.1-rc.1"
+  base=${BASH_REMATCH[1]}
+  rc=${BASH_REMATCH[2]}
+  upstream=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])' < "$repo/mygo.json")
+  [[ "$base" == "$upstream" ]] || fail "Tag $tag has base version $base but mygo.json has $upstream"
+  prerelease=false
+  if [[ -n "$rc" || "$3" == true ]]; then
+    prerelease=true
+  fi
+  printf 'VERSION=%s\nIS_PRERELEASE=%s\n' "${tag#v}" "$prerelease"
+  exit 0
+fi
+
+[[ $# == 0 ]] || fail "Usage: VERSION=<version> $0"
+version=${VERSION:-}
+[[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z._+-]*$ ]] || fail "VERSION is required and must contain only ASCII letters, digits, dots, underscores, plus signs, or hyphens"
+
+if [[ "${BIJOU_SKIP_HOST_CHECK:-}" != 1 ]]; then
+  [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || fail "Bijou packaging requires an Apple Silicon Mac"
+fi
+
+identity=${SIGN_IDENTITY:--}
+if [[ -n "${SIGN_IDENTITY:-}" ]]; then
+  identities=$(security find-identity -p codesigning)
+  grep -Fq -- "\"$identity\"" <<< "$identities" || fail "Code-signing identity not found: $identity"
+fi
+
+out_dir=${OUT_DIR:-build.noindex/bijou}
+if [[ "$out_dir" != /* ]]; then
+  out_dir="$repo/$out_dir"
+fi
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/bijou-package.XXXXXX")
+publish_dir=
+cleanup() {
+  if [[ -n "$publish_dir" ]]; then
+    rm -rf "$publish_dir"
+  fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+mkdir "$work/src"
+tar -C "$repo" --exclude='./.git' --exclude='./build.noindex' --exclude='./dist' -cf - . |
+  tar -C "$work/src" -xf -
+license="$work/src/LICENSE"
+[[ -f "$license" && -s "$license" ]] || fail "Missing or empty LICENSE in $repo"
+
+python3 - "$work/src/mygo.json" "$version" "$bundle_id" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+config = json.loads(path.read_text(encoding="utf-8"))
+config.update(name="Bijou", version=sys.argv[2], identifier=sys.argv[3])
+config.pop("updates", None)
+path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+PY
+
+stage_out="$work/out"
+(
+  cd "$work/src"
+  env -u MYGO_UPDATER_PRIVATE_KEY go tool mygo build -platform darwin/arm64 -skip-dmg -sign - -o "$stage_out"
+)
+staged_app="$stage_out/darwin-arm64/Bijou.app"
+[[ -d "$staged_app" ]] || fail "Build did not produce $staged_app"
+mkdir -p "$staged_app/Contents/Resources"
+cp "$license" "$staged_app/Contents/Resources/LICENSE"
+cmp "$license" "$staged_app/Contents/Resources/LICENSE"
+
+codesign --force --deep --sign "$identity" --identifier "$bundle_id" "$staged_app"
+codesign --verify --strict "$staged_app"
+
+binary="$staged_app/Contents/MacOS/Bijou"
+plist="$staged_app/Contents/Info.plist"
+archs=$(lipo -archs "$binary")
+[[ "$archs" == arm64 ]] || fail "Expected an arm64 binary, got: $archs"
+plutil -lint "$plist"
+python3 - "$plist" "$binary" "$version" "$bundle_id" <<'PY'
+import plistlib
+import sys
+from pathlib import Path
+
+plist, binary, version, bundle_id = sys.argv[1:]
+with open(plist, "rb") as stream:
+    config = plistlib.load(stream)
+for key, expected in {
+    "CFBundleIdentifier": bundle_id,
+    "CFBundleName": "Bijou",
+    "CFBundleShortVersionString": version,
+    "LSMinimumSystemVersion": "13.0",
+}.items():
+    if config.get(key) != expected:
+        sys.exit(f"Info.plist {key}: expected {expected!r}, got {config.get(key)!r}")
+if b"update-darwin-arm64.json" in Path(binary).read_bytes():
+    sys.exit("Bijou binary contains the updater feed")
+PY
+
+signing="ad hoc"
+if [[ -n "${SIGN_IDENTITY:-}" ]]; then
+  signature=$(codesign -dvv "$staged_app" 2>&1)
+  grep -Fxq -- "Authority=$identity" <<< "$signature" || fail "Expected signing authority: $identity"
+  signing=$identity
+fi
+
+# Stage on the destination filesystem so publication is a single rename.
+mkdir -p "$out_dir"
+publish_dir=$(mktemp -d "$out_dir/.bijou-package.XXXXXX")
+mv "$staged_app" "$publish_dir/Bijou.app"
+size=$(du -sh "$publish_dir/Bijou.app" | cut -f 1)
+app="$out_dir/Bijou.app"
+python3 - "$publish_dir/Bijou.app" "$app" <<'PY'
+import ctypes
+import errno
+import os
+import sys
+
+staged, app = sys.argv[1:]
+try:
+    os.rename(staged, app)
+except OSError as exc:
+    if exc.errno not in {errno.EEXIST, errno.ENOTEMPTY, errno.ENOTDIR, errno.EISDIR}:
+        raise
+    # Exchange the bundles atomically when the destination already exists.
+    # The shell's cleanup then removes the old bundle from the staging directory.
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "darwin":
+        result = libc.renamex_np(os.fsencode(staged), os.fsencode(app), 2)  # RENAME_SWAP
+    else:
+        at_fdcwd = -100
+        result = libc.renameat2(at_fdcwd, os.fsencode(staged), at_fdcwd, os.fsencode(app), 2)  # RENAME_EXCHANGE
+    if result:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), app)
+PY
+printf 'Packaged %s (version %s, signed %s, %s)\n' "$app" "$version" "$signing" "$size"

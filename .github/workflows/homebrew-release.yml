@@ -1,0 +1,215 @@
+# Release Bijou from v<upstream version>-bijou.<n> on jxu-dev-c/Bijou.
+# An optional -rc.<m> suffix marks a prerelease and skips the Homebrew tap.
+# The GitHub Release is built from a fork package with the upstream updater removed.
+# Disable the upstream workflows in this fork's Actions settings.
+#
+# HOMEBREW_TAP_TOKEN grants contents:write on jxu-dev-c/homebrew-tap.
+# Optional SIGNING_CERT_P12 and SIGNING_CERT_PASSWORD are the base64 PKCS#12
+# and its password, set by scripts/make-signing-cert.sh. Set both for "Bijou Release"
+# signing or leave both unset for ad hoc signing.
+name: homebrew release
+
+on:
+  push:
+    tags: ["v*-bijou.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release, e.g. v0.2.95-bijou.1"
+        required: true
+        type: string
+      prerelease:
+        description: "Publish as GitHub prerelease and skip Homebrew tap update"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: homebrew-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    if: github.repository == 'jxu-dev-c/Bijou'
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate tag and resolve release version
+        env:
+          REQUESTED_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          if ! tag_commit=$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}"); then
+            echo "Release tag does not exist: $TAG" >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push && "$tag_commit" != "$GITHUB_SHA" ]]; then
+            echo "Release tag $TAG points to $tag_commit but the push queued $GITHUB_SHA" >&2
+            exit 1
+          fi
+          if [[ $(git rev-parse HEAD) != "$tag_commit" ]]; then
+            echo "Checkout does not match release tag: $TAG" >&2
+            exit 1
+          fi
+          scripts/bijou-package --resolve-tag "$TAG" "${REQUESTED_PRERELEASE:-false}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Configure signing identity
+        env:
+          SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          if [[ -z "$SIGNING_CERT_P12" && -z "$SIGNING_CERT_PASSWORD" ]]; then
+            echo "Using ad hoc signing"
+            echo "SIGN_IDENTITY=" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          if [[ -z "$SIGNING_CERT_P12" || -z "$SIGNING_CERT_PASSWORD" ]]; then
+            echo "Set both SIGNING_CERT_P12 and SIGNING_CERT_PASSWORD to use certificate signing." >&2
+            exit 1
+          fi
+
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          p12="$RUNNER_TEMP/id.p12"
+          password=$(/usr/bin/openssl rand -hex 16)
+          printf '%s' "$SIGNING_CERT_P12" | base64 --decode > "$p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$p12" -k "$keychain" -P "$SIGNING_CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+
+          existing=$(security list-keychains -d user)
+          keychains=("$keychain")
+          while IFS= read -r line; do
+            if [[ "$line" =~ ^[[:space:]]*\"(.*)\"$ ]]; then
+              keychains+=("${BASH_REMATCH[1]}")
+            fi
+          done <<< "$existing"
+          security list-keychains -d user -s "${keychains[@]}"
+          identities=$(security find-identity -p codesigning "$keychain")
+          if ! grep -Fq '"Bijou Release"' <<< "$identities"; then
+            echo 'The imported keychain does not contain the "Bijou Release" signing identity.' >&2
+            exit 1
+          fi
+          echo "SIGN_IDENTITY=Bijou Release" >> "$GITHUB_ENV"
+
+      - name: Build app
+        run: VERSION="$VERSION" SIGN_IDENTITY="$SIGN_IDENTITY" scripts/bijou-package
+
+      - name: Package app and validate cask
+        run: |
+          zip="build.noindex/bijou/Bijou-$VERSION.zip"
+          ditto -c -k --keepParent build.noindex/bijou/Bijou.app "$zip"
+          sha256=$(shasum -a 256 "$zip" | cut -d ' ' -f 1)
+          mkdir -p "$RUNNER_TEMP/Casks"
+          SIGN_IDENTITY="$SIGN_IDENTITY" scripts/render-cask.sh "$VERSION" "$sha256" > "$RUNNER_TEMP/Casks/bijou.rb"
+          ruby -c "$RUNNER_TEMP/Casks/bijou.rb"
+          brew style "$RUNNER_TEMP/Casks/bijou.rb"
+          printf 'ZIP=%s\nSHA256=%s\n' "$zip" "$sha256" >> "$GITHUB_ENV"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          asset="Bijou-$VERSION.zip"
+          view_error="$RUNNER_TEMP/release-view.error"
+          if release=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets 2>"$view_error"); then
+            metadata=$(jq -er --arg asset "$asset" \
+              '[.isDraft, .isPrerelease, any(.assets[]; .name == $asset)] | @tsv' <<< "$release")
+            IFS=$'\t' read -r is_draft was_prerelease has_asset <<< "$metadata"
+
+            if [[ "$is_draft" == true && "$IS_PRERELEASE" != true ]]; then
+              echo "Refusing to update Homebrew tap for draft release $TAG; publish or delete the draft first" >&2
+              exit 1
+            fi
+            if [[ "$was_prerelease" == false && "$IS_PRERELEASE" == true ]]; then
+              echo "Refusing to reclassify published stable release $TAG as a prerelease" >&2
+              exit 1
+            fi
+
+            if [[ "$IS_PRERELEASE" != true && "$is_draft" == false && "$has_asset" == true ]]; then
+              published="$RUNNER_TEMP/published"
+              gh release download "$TAG" -p "$asset" -D "$published" -R "$GITHUB_REPOSITORY"
+              sha256=$(shasum -a 256 "$published/$asset" | cut -d ' ' -f 1)
+              SIGN_IDENTITY="$SIGN_IDENTITY" scripts/render-cask.sh "$VERSION" "$sha256" > "$RUNNER_TEMP/Casks/bijou.rb"
+              ruby -c "$RUNNER_TEMP/Casks/bijou.rb"
+              brew style "$RUNNER_TEMP/Casks/bijou.rb"
+              printf 'SHA256=%s\n' "$sha256" >> "$GITHUB_ENV"
+            else
+              gh release upload "$TAG" "$ZIP" --clobber -R "$GITHUB_REPOSITORY"
+            fi
+            if [[ "$was_prerelease" == true && "$IS_PRERELEASE" == false ]]; then
+              gh release edit "$TAG" --prerelease=false -R "$GITHUB_REPOSITORY"
+            fi
+          else
+            if [[ $(< "$view_error") != 'release not found' ]]; then
+              echo "Could not look up release $TAG" >&2
+              cat "$view_error" >&2
+              exit 1
+            fi
+            flags=()
+            if [[ "$IS_PRERELEASE" == true ]]; then
+              flags+=(--prerelease)
+            fi
+            gh release create "$TAG" "$ZIP" --title "Bijou $VERSION" --generate-notes --verify-tag \
+              -R "$GITHUB_REPOSITORY" ${flags[@]+"${flags[@]}"}
+          fi
+
+      - name: Update Homebrew tap
+        if: env.IS_PRERELEASE != 'true'
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [[ -z "$HOMEBREW_TAP_TOKEN" ]]; then
+            echo "HOMEBREW_TAP_TOKEN is required to update jxu-dev-c/homebrew-tap." >&2
+            exit 1
+          fi
+          export GH_TOKEN="$HOMEBREW_TAP_TOKEN"
+          tap="$RUNNER_TEMP/tap"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone --depth 1 \
+            https://github.com/jxu-dev-c/homebrew-tap.git "$tap"
+          mkdir -p "$tap/Casks"
+          scripts/bijou-package --check-tap-version "$tap/Casks/bijou.rb" "$VERSION"
+          cp "$RUNNER_TEMP/Casks/bijou.rb" "$tap/Casks/bijou.rb"
+          cd "$tap"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Casks/bijou.rb
+          if git diff --cached --quiet; then
+            echo "Cask already up to date"
+          else
+            git commit -m "bijou $VERSION"
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push
+          fi
+
+      - name: Clean up keychain and temporary files
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/tap"
+          rm -f "$RUNNER_TEMP/id.p12"
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          if [[ -e "$keychain" ]]; then
+            security delete-keychain "$keychain"
+          fi
