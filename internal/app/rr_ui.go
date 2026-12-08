@@ -1191,12 +1191,11 @@ func (a *app) rrDramaCard(c *ui.Context, r *rrApp, d rr.Drama, onRemove func(rr.
 			Gap(8).FocusRing(false).Label(tl(d.Title))
 		hovered := btn.Hovered()
 		btn.Children(func() {
-			// 2:3 vertical movie/drama poster with hover elevation & border highlight
-			cover := ui.Box(c).AspectRatio(2.0/3.0).Radius(10).Clip().Background(pal.well).
-				Border(1, onOff(hovered, pal.cardHoverBd, pal.cardBorder)).
-				AnimatePose(ui.Pose{Y: onOff(hovered, float32(-2), 0)}, ui.Snappy)
+			// 2:3 vertical movie/drama poster with borderless Apple TV hover lift
+			cover := ui.Box(c).AspectRatio(2.0/3.0).Radius(bijouCardRadius).Clip().Background(pal.well).
+				AnimatePose(bijouCardPose(c, hovered, btn.Pressed()), ui.Snappy)
 			if hovered {
-				cover.Shadow(0, 10, 24, -8, pal.cardShadow)
+				cover.Shadow(0, 14, 28, -8, pal.cardShadow)
 			}
 			cover.Children(func() {
 				if r.img != nil && d.CoverURL != "" {

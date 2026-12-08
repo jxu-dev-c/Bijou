@@ -1232,7 +1232,11 @@ func (a *app) card(c *ui.Context, p *page, i int, s *slot, viewport ui.Element) 
 	b := ui.ButtonBase(c).Column().AlignItems(ui.Stretch).Justify(ui.Start).Gap(8).FocusRing(false).Label(tl(v.Desc))
 	previewing := a.previews(p, i) && s.vp != nil
 	b.Children(func() {
-		cover := ui.Box(c).AspectRatio(p.covers.ratio()).Radius(10).Clip().Background(pal.well)
+		cover := ui.Box(c).AspectRatio(p.covers.ratio()).Radius(bijouCardRadius).Clip().Background(pal.well).
+			AnimatePose(bijouCardPose(c, b.Hovered() && !previewing, b.Pressed()), ui.Snappy)
+		if b.Hovered() && !previewing {
+			cover.Shadow(0, 12, 26, -8, pal.cardShadow)
+		}
 		cover.Children(func() {
 			if bmp := a.img.getSized(v.Cover, coverEdge); bmp != nil && !(previewing && videoPictureReady(s.vp)) {
 				ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).Transition(coverFade)
@@ -1876,9 +1880,9 @@ func (a *app) caption(c *ui.Context, p *page, s *slot, alpha float32, active boo
 	if alpha <= 0.01 && !active {
 		return false
 	}
-	col := ui.Column(c.Key("caption")).Absolute().Left(0).Right(0).Bottom(0).Padding(64, 96, 44+18+6, 18).Gap(6). // clear of the bar and its progress
-															Opacity(alpha).Translate(0, (1-alpha)*8).
-															Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.55), 180)
+	col := ui.Column(c.Key("caption")).Absolute().Left(0).Right(0).Bottom(0).Padding(64, 96, 44+18+16+6, 18).Gap(6). // clear of the floating HUD bar and its progress
+																Opacity(alpha).Translate(0, (1-alpha)*8).
+																Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.55), 180)
 	if !active {
 		col.PassThrough()
 	}
@@ -1991,8 +1995,14 @@ func (a *app) controls(c *ui.Context, s *slot, at time.Duration, w, alpha float3
 		of = s.v.Duration
 	}
 	col := ui.Column(c.Key("controls")).Absolute().Left(0).Right(0).Bottom(0).
-		Opacity(alpha).Translate(0, (1-alpha)*8).
-		Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.5), 180)
+		Opacity(alpha).Translate(0, (1-alpha)*8)
+	if w >= 460 {
+		col.Margin(0, 14, 12, 14).Radius(16).Padding(2, 4, 2, 4).
+			Shadow(0, 12, 32, -8, ui.RGBA(0, 0, 0, 0.55))
+		bijouApplyGlass(c, col, true)
+	} else {
+		col.Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.5), 180)
+	}
 	if !active {
 		col.PassThrough()
 	}
@@ -2938,9 +2948,9 @@ func (a *app) progress(c *ui.Context, s *slot, at, of time.Duration, frames bool
 				p.AnimationFrameRate(progressFPS)
 			}
 		}
-		h := float32(3)
+		h := float32(4)
 		if hot {
-			h = 5
+			h = 8
 		}
 		y := r.Y + r.H/2 - h/2
 		// A faint dark edge keeps the line seen over a bright picture.

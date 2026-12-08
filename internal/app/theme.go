@@ -21,15 +21,15 @@ type palette struct {
 	veil                []ui.GradientStop // Orbit home ambient backdrop
 
 	// Apple TV macOS sidebar & glass surface tokens
-	sidebarBg      ui.Color // opaque fallback when vibrancy is inactive
-	sidebarTint    ui.Color // translucent wash over macOS VibrancySidebar
-	sidebarBorder  ui.Color
-	sidebarActive  ui.Color // neutral selection pill (white .12 dark / black .07 light)
-	sidebarHover   ui.Color
-	glassFallback  ui.Color // fallback when Reduce Transparency is on
-	glassBorder    ui.Color
-	heroScrimEdge  ui.Color
-	heroScrimBase  ui.Color
+	sidebarBg     ui.Color // opaque fallback when vibrancy is inactive
+	sidebarTint   ui.Color // translucent wash over macOS VibrancySidebar
+	sidebarBorder ui.Color
+	sidebarActive ui.Color // neutral selection pill (white .12 dark / black .07 light)
+	sidebarHover  ui.Color
+	glassFallback ui.Color // fallback when Reduce Transparency is on
+	glassBorder   ui.Color
+	heroScrimEdge ui.Color
+	heroScrimBase ui.Color
 
 	searchTint, searchFocus, searchBorder, focusBorder, searchInset, searchShadow ui.Color
 	dockTint, dockBorder, dockInset, dockShadow, dockActiveBg, dockHoverBg        ui.Color
@@ -45,28 +45,28 @@ var (
 	bijouAccentLight = ui.Hex("#5B4BDB")
 
 	lightPal = palette{
-		bgHex:          "#ffffff",
-		bg:             ui.Hex("#ffffff"),
-		raised:         ui.Hex("#f5f5f7"),
-		popover:        ui.Hex("#ffffff"),
-		well:           ui.Hex("#ebebf0"),
-		text:           ui.RGBA(29, 29, 31, 0.95),
-		muted:          ui.RGBA(40, 40, 46, 0.68),
-		faint:          ui.RGBA(29, 29, 31, 0.44),
-		strong:         ui.Hex("#1d1d1f"),
-		hairline:       ui.RGBA(0, 0, 0, 0.08),
-		hover:          ui.RGBA(0, 0, 0, 0.045),
-		press:          ui.RGBA(0, 0, 0, 0.08),
-		accent:         bijouAccentLight,
-		sidebarBg:      ui.Hex("#f2f2f5"),
-		sidebarTint:    ui.RGBA(242, 242, 245, 0.62),
-		sidebarBorder:  ui.RGBA(0, 0, 0, 0.08),
-		sidebarActive:  ui.RGBA(0, 0, 0, 0.07),
-		sidebarHover:   ui.RGBA(0, 0, 0, 0.04),
-		glassFallback:  ui.RGBA(248, 248, 250, 0.92),
-		glassBorder:    ui.RGBA(0, 0, 0, 0.10),
-		heroScrimEdge:  ui.RGBA(14, 14, 18, 0.72),
-		heroScrimBase:  ui.RGBA(255, 255, 255, 1.0),
+		bgHex:         "#ffffff",
+		bg:            ui.Hex("#ffffff"),
+		raised:        ui.Hex("#f5f5f7"),
+		popover:       ui.Hex("#ffffff"),
+		well:          ui.Hex("#ebebf0"),
+		text:          ui.RGBA(29, 29, 31, 0.95),
+		muted:         ui.RGBA(40, 40, 46, 0.68),
+		faint:         ui.RGBA(29, 29, 31, 0.44),
+		strong:        ui.Hex("#1d1d1f"),
+		hairline:      ui.RGBA(0, 0, 0, 0.08),
+		hover:         ui.RGBA(0, 0, 0, 0.045),
+		press:         ui.RGBA(0, 0, 0, 0.08),
+		accent:        bijouAccentLight,
+		sidebarBg:     ui.Hex("#f2f2f5"),
+		sidebarTint:   ui.RGBA(242, 242, 245, 0.62),
+		sidebarBorder: ui.RGBA(0, 0, 0, 0.08),
+		sidebarActive: ui.RGBA(0, 0, 0, 0.07),
+		sidebarHover:  ui.RGBA(0, 0, 0, 0.04),
+		glassFallback: ui.RGBA(248, 248, 250, 0.92),
+		glassBorder:   ui.RGBA(0, 0, 0, 0.10),
+		heroScrimEdge: ui.RGBA(14, 14, 18, 0.72),
+		heroScrimBase: ui.RGBA(255, 255, 255, 1.0),
 		veil: []ui.GradientStop{
 			{Color: ui.Hex("#ffffff"), At: 0},
 			{Color: ui.Hex("#fafafe"), At: 0.36},
@@ -99,29 +99,29 @@ var (
 	}
 
 	darkPal = palette{
-		dark:           true,
-		bgHex:          "#0e0e10",
-		bg:             ui.Hex("#0e0e10"),
-		raised:         ui.Hex("#1c1c1e"),
-		popover:        ui.Hex("#2c2c2e"),
-		well:           ui.Hex("#232326"),
-		text:           ui.RGBA(255, 255, 255, 0.92),
-		muted:          ui.RGBA(255, 255, 255, 0.58),
-		faint:          ui.RGBA(255, 255, 255, 0.34),
-		strong:         white,
-		hairline:       ui.RGBA(255, 255, 255, 0.08),
-		hover:          ui.RGBA(255, 255, 255, 0.065),
-		press:          ui.RGBA(255, 255, 255, 0.12),
-		accent:         bijouAccentDark,
-		sidebarBg:      ui.Hex("#1c1c1e"),
-		sidebarTint:    ui.RGBA(28, 28, 30, 0.55),
-		sidebarBorder:  ui.RGBA(255, 255, 255, 0.08),
-		sidebarActive:  ui.RGBA(255, 255, 255, 0.12),
-		sidebarHover:   ui.RGBA(255, 255, 255, 0.065),
-		glassFallback:  ui.RGBA(32, 32, 36, 0.84),
-		glassBorder:    ui.RGBA(255, 255, 255, 0.14),
-		heroScrimEdge:  ui.RGBA(14, 14, 16, 0.88),
-		heroScrimBase:  ui.Hex("#0e0e10"),
+		dark:          true,
+		bgHex:         "#0e0e10",
+		bg:            ui.Hex("#0e0e10"),
+		raised:        ui.Hex("#1c1c1e"),
+		popover:       ui.Hex("#2c2c2e"),
+		well:          ui.Hex("#232326"),
+		text:          ui.RGBA(255, 255, 255, 0.92),
+		muted:         ui.RGBA(255, 255, 255, 0.58),
+		faint:         ui.RGBA(255, 255, 255, 0.34),
+		strong:        white,
+		hairline:      ui.RGBA(255, 255, 255, 0.08),
+		hover:         ui.RGBA(255, 255, 255, 0.065),
+		press:         ui.RGBA(255, 255, 255, 0.12),
+		accent:        bijouAccentDark,
+		sidebarBg:     ui.Hex("#1c1c1e"),
+		sidebarTint:   ui.RGBA(28, 28, 30, 0.55),
+		sidebarBorder: ui.RGBA(255, 255, 255, 0.08),
+		sidebarActive: ui.RGBA(255, 255, 255, 0.12),
+		sidebarHover:  ui.RGBA(255, 255, 255, 0.065),
+		glassFallback: ui.RGBA(32, 32, 36, 0.84),
+		glassBorder:   ui.RGBA(255, 255, 255, 0.14),
+		heroScrimEdge: ui.RGBA(14, 14, 16, 0.88),
+		heroScrimBase: ui.Hex("#0e0e10"),
 		veil: []ui.GradientStop{
 			{Color: ui.Hex("#0e0e10"), At: 0},
 			{Color: ui.Hex("#0e0e10"), At: 0.22},

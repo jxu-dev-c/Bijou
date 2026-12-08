@@ -993,9 +993,10 @@ func (a *app) biliVideoCard(c *ui.Context, b *biliApp, v bili.Video, spec biliGr
 		}
 	}
 	wrap.Children(func() {
-		coverWrap := ui.Box(c.Key("cover")).AspectRatio(16.0 / 9.0).Radius(spec.coverRadius).Clip().Background(pal.well)
+		coverWrap := ui.Box(c.Key("cover")).AspectRatio(16.0/9.0).Radius(onOff(spec.framed, spec.coverRadius, bijouCardRadius)).Clip().Background(pal.well).
+			AnimatePose(bijouCardPose(c, cardHov && !spec.framed, false), ui.Snappy)
 		if cardHov && !spec.framed {
-			coverWrap.Border(1, pal.accent.Alpha(0.32))
+			coverWrap.Shadow(0, 14, 28, -8, pal.cardShadow)
 		}
 		coverWrap.Children(func() {
 			coverBtn := ui.ButtonBase(c.Key("open")).Absolute().Top(0).Left(0).Right(0).Bottom(0).FocusRing(false).Label(tl(v.Title))

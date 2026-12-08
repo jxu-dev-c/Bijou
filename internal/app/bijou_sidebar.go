@@ -98,9 +98,9 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 		topPad = 52
 	}
 
-	ui.Row(c.Key(key+"-sidebar-wrap")).Absolute().Top(0).Bottom(0).Left(0).Width(bijouSidebarWidth).ZIndex(36).
+	ui.Row(c.Key(key + "-sidebar-wrap")).Absolute().Top(0).Bottom(0).Left(0).Width(bijouSidebarWidth).ZIndex(36).
 		AlignItems(ui.Stretch).Children(func() {
-		ui.Column(c.Key(key+"-sidebar")).Grow(1).MinWidth(0).Background(sbBg).Children(func() {
+		ui.Column(c.Key(key + "-sidebar")).Grow(1).MinWidth(0).Background(sbBg).Children(func() {
 			// Window-drag header with macOS traffic-light clearance and sidebar toggle.
 			ui.Row(c.Key("sb-header")).Height(topPad).Padding(0, 10, 0, 14).AlignItems(ui.Center).
 				Justify(ui.End).DragWindow().Children(func() {
@@ -213,7 +213,7 @@ func sidebarNavRow(c *ui.Context, key string, icon *ui.SVG, label string, active
 func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelRoots func(dockLook)) {
 	active := !a.bijouHomeOpen && a.mode == m
 	inSide := a.split.on && a.split.side == m
-	b := ui.ButtonBase(c.Key("sb-ch:"+m.String())).Row().Height(32).PaddingX(8).Gap(9).Radius(8).
+	b := ui.ButtonBase(c.Key("sb-ch:" + m.String())).Row().Height(32).PaddingX(8).Gap(9).Radius(8).
 		AlignItems(ui.Center).FocusRing(false).
 		Label(tl("切换到 " + modeTitle(m))).
 		Tooltip(tl(sourceLabel(m) + " (" + modeKeyName(m) + ")")).

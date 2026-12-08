@@ -957,160 +957,162 @@ func (a *app) topRight(c *ui.Context) {
 				}
 			}
 		}
-		if a.mode == modeHongguo && a.hg != nil && a.hg.showsGrid() {
-			// Smaller cards, about twice the dramas to a screen (#199).
-			if iconButton(c.Key("hg-dense"), iconGridDense, 16, onOff(a.hgDenseGrid, pal.strong, pal.muted), onOff(a.hgDenseGrid, "标准排列", "紧凑排列")).Clicked() {
-				a.hgDenseGrid = !a.hgDenseGrid
-			}
-		}
-		if a.isShortVideo() {
-			if !a.isTikTok() {
-				if iconButton(c.Key("dm"), iconChat, 16, onOff(a.dms != nil, pal.strong, pal.muted), onOff(a.dms != nil, "收起私信", "私信")).Clicked() {
-					if a.dms != nil {
-						a.dms = nil
-					} else {
-						a.openDMs()
-					}
+		if !a.bijouHomeOpen {
+			if a.mode == modeHongguo && a.hg != nil && a.hg.showsGrid() {
+				// Smaller cards, about twice the dramas to a screen (#199).
+				if iconButton(c.Key("hg-dense"), iconGridDense, 16, onOff(a.hgDenseGrid, pal.strong, pal.muted), onOff(a.hgDenseGrid, "标准排列", "紧凑排列")).Clicked() {
+					a.hgDenseGrid = !a.hgDenseGrid
 				}
-				ui.Box(c.Key("bell-wrap")).Children(func() {
-					if iconButton(c.Key("bell"), iconBell, 16, onOff(a.notes != nil, pal.strong, pal.muted), onOff(a.notes != nil, "收起通知", "通知")).Clicked() {
-						if a.notes != nil {
-							a.notes = nil
+			}
+			if a.isShortVideo() {
+				if !a.isTikTok() {
+					if iconButton(c.Key("dm"), iconChat, 16, onOff(a.dms != nil, pal.strong, pal.muted), onOff(a.dms != nil, "收起私信", "私信")).Clicked() {
+						if a.dms != nil {
+							a.dms = nil
 						} else {
-							a.openNotes()
+							a.openDMs()
 						}
 					}
-					if a.unread > 0 {
-						ui.Box(c).Absolute().Top(3).Right(2).MinWidth(15).Height(15).PaddingX(4).Radius(8).
-							Background(pal.accent).Center().
-							HitTest(func(float32, float32, ui.Rect) bool { return false }). // the bell under it takes the click
-							Children(func() {
-								ui.Text(c, tl(fmt.Sprint(min(a.unread, 99)))).FontSize(9.5).FontWeight(700).TextColor(white)
-							})
+					ui.Box(c.Key("bell-wrap")).Children(func() {
+						if iconButton(c.Key("bell"), iconBell, 16, onOff(a.notes != nil, pal.strong, pal.muted), onOff(a.notes != nil, "收起通知", "通知")).Clicked() {
+							if a.notes != nil {
+								a.notes = nil
+							} else {
+								a.openNotes()
+							}
+						}
+						if a.unread > 0 {
+							ui.Box(c).Absolute().Top(3).Right(2).MinWidth(15).Height(15).PaddingX(4).Radius(8).
+								Background(pal.accent).Center().
+								HitTest(func(float32, float32, ui.Rect) bool { return false }). // the bell under it takes the click
+								Children(func() {
+									ui.Text(c, tl(fmt.Sprint(min(a.unread, 99)))).FontSize(9.5).FontWeight(700).TextColor(white)
+								})
+						}
+					})
+				}
+				switch {
+				case a.signedIn || a.me.Name != "":
+					mine := a.mine[a.mineTab]
+					on := a.isMine(a.pages[0])
+					b := ui.ButtonBase(c.Key("account")).Height(32).Padding(0, 11, 0, 5).Gap(7).Radius(16).
+						AlignItems(ui.Center).FocusRing(false).Label(tl(onOff(mine != nil, "我的", a.me.Name))) // 我的 once it can open
+					b.Background(onOff(on || b.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, onOff(on, pal.tabActiveBd, pal.pillBorder)).Children(func() {
+						a.avatar(c, pal, a.me.Avatar, a.me.Name, 22)
+						ui.Text(c, tl(a.me.Name)).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(pal.text).SingleLine().MaxWidth(nameW)
+					})
+					if b.Clicked() && mine != nil {
+						a.closeAccountCard()
+						a.showMine(a.mineTab)
 					}
-				})
-			}
-			switch {
-			case a.signedIn || a.me.Name != "":
-				mine := a.mine[a.mineTab]
-				on := a.isMine(a.pages[0])
-				b := ui.ButtonBase(c.Key("account")).Height(32).Padding(0, 11, 0, 5).Gap(7).Radius(16).
-					AlignItems(ui.Center).FocusRing(false).Label(tl(onOff(mine != nil, "我的", a.me.Name))) // 我的 once it can open
-				b.Background(onOff(on || b.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, onOff(on, pal.tabActiveBd, pal.pillBorder)).Children(func() {
-					a.avatar(c, pal, a.me.Avatar, a.me.Name, 22)
-					ui.Text(c, tl(a.me.Name)).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(pal.text).SingleLine().MaxWidth(nameW)
-				})
-				if b.Clicked() && mine != nil {
-					a.closeAccountCard()
-					a.showMine(a.mineTab)
+					// Until 我的 is known the card would have nothing to open.
+					if a.mine != nil {
+						a.accountCard(c, b)
+					}
+				case a.c != nil || a.isTikTok():
+					b := ui.ButtonBase(c.Key("login")).Height(32).PaddingX(12).Gap(6).Radius(16).
+						AlignItems(ui.Center).FocusRing(false).Label(tl("登录"))
+					b.Background(onOff(b.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder).Children(func() {
+						ui.Icon(c, iconUser).Size(14, 14).TextColor(pal.text)
+						ui.Text(c, tl("登录")).FontSize(12.5).FontWeight(500).TextColor(pal.text)
+					})
+					if b.Clicked() {
+						a.openActiveLogin()
+					}
 				}
-				// Until 我的 is known the card would have nothing to open.
-				if a.mine != nil {
-					a.accountCard(c, b)
+			} else if a.mode == modeHongguo && a.hg != nil {
+				a.hgAccountCapsule(c, nameW)
+			} else if a.mode == modeBili && a.bili != nil {
+				b := a.bili
+				if b.signedIn {
+					btn := ui.ButtonBase(c.Key("bili-account")).Height(32).Padding(0, 11, 0, 5).Gap(7).Radius(16).
+						AlignItems(ui.Center).FocusRing(false).Label(tl(biliFirstNonEmpty(b.account.Name, "B站账号")))
+					on := b.accountOpen
+					btn.Background(onOff(on || btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
+						Border(1, onOff(on || b.account.IsVIP(), pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
+						a.biliAvatar(c, b, b.account.Avatar, b.account.Name, 22)
+						ui.Text(c, tl(biliFirstNonEmpty(b.account.Name, "已登录"))).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(pal.text).SingleLine().MaxWidth(nameW)
+					})
+					if btn.Clicked() {
+						b.accountOpen = !b.accountOpen
+					}
+				} else if b.svc != nil {
+					btn := ui.ButtonBase(c.Key("bili-login")).Height(32).PaddingX(12).Gap(6).Radius(16).
+						AlignItems(ui.Center).FocusRing(false).Label(tl("登录"))
+					btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder).Children(func() {
+						ui.Icon(c, iconUser).Size(14, 14).TextColor(pal.text)
+						ui.Text(c, tl("登录")).FontSize(12.5).FontWeight(500).TextColor(pal.text)
+					})
+					if btn.Clicked() {
+						a.biliOpenLogin()
+					}
 				}
-			case a.c != nil || a.isTikTok():
-				b := ui.ButtonBase(c.Key("login")).Height(32).PaddingX(12).Gap(6).Radius(16).
-					AlignItems(ui.Center).FocusRing(false).Label(tl("登录"))
-				b.Background(onOff(b.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder).Children(func() {
-					ui.Icon(c, iconUser).Size(14, 14).TextColor(pal.text)
-					ui.Text(c, tl("登录")).FontSize(12.5).FontWeight(500).TextColor(pal.text)
-				})
-				if b.Clicked() {
-					a.openActiveLogin()
+			} else if a.mode == modeYouTube && a.yt != nil {
+				y := a.yt
+				if y.signedIn {
+					btn := ui.ButtonBase(c.Key("yt-account")).Height(32).Padding(0, 11, 0, 5).Gap(7).Radius(16).
+						AlignItems(ui.Center).FocusRing(false).Label(tl(ytFirstNonEmpty(y.account.Name, "YouTube 账号")))
+					on := y.accountOpen
+					btn.Background(onOff(on || btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
+						Border(1, onOff(on, pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
+						a.ytAvatar(c, y, y.account.Avatar, y.account.Name, 22)
+						ui.Text(c, tl(ytFirstNonEmpty(y.account.Name, "已登录"))).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(pal.text).SingleLine().MaxWidth(nameW)
+					})
+					if btn.Clicked() {
+						y.accountOpen = !y.accountOpen
+					}
+				} else if y.svc != nil {
+					btn := ui.ButtonBase(c.Key("yt-login")).Height(32).PaddingX(12).Gap(6).Radius(16).
+						AlignItems(ui.Center).FocusRing(false).Label(tl("登录"))
+					btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder).Children(func() {
+						ui.Icon(c, iconUser).Size(14, 14).TextColor(pal.text)
+						ui.Text(c, tl("登录")).FontSize(12.5).FontWeight(500).TextColor(pal.text)
+					})
+					if btn.Clicked() {
+						a.ytOpenLogin()
+					}
 				}
-			}
-		} else if a.mode == modeHongguo && a.hg != nil {
-			a.hgAccountCapsule(c, nameW)
-		} else if a.mode == modeBili && a.bili != nil {
-			b := a.bili
-			if b.signedIn {
-				btn := ui.ButtonBase(c.Key("bili-account")).Height(32).Padding(0, 11, 0, 5).Gap(7).Radius(16).
-					AlignItems(ui.Center).FocusRing(false).Label(tl(biliFirstNonEmpty(b.account.Name, "B站账号")))
-				on := b.accountOpen
-				btn.Background(onOff(on || btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
-					Border(1, onOff(on || b.account.IsVIP(), pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
-					a.biliAvatar(c, b, b.account.Avatar, b.account.Name, 22)
-					ui.Text(c, tl(biliFirstNonEmpty(b.account.Name, "已登录"))).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(pal.text).SingleLine().MaxWidth(nameW)
-				})
-				if btn.Clicked() {
-					b.accountOpen = !b.accountOpen
+			} else if a.mode == modeRenren && a.rr != nil {
+				r := a.rr
+				if r.signedIn {
+					btn := ui.ButtonBase(c.Key("rr-account")).Height(32).Padding(0, 11, 0, 5).Gap(7).Radius(16).
+						AlignItems(ui.Center).FocusRing(false).Label(tl(rrFirstNonEmpty(r.account.Nickname, "人人视频账号")))
+					on := r.accountOpen
+					btn.Background(onOff(on || btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
+						Border(1, onOff(on || r.account.IsVIP, pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
+						a.rrAvatar(c, r, r.account.Avatar, r.account.Nickname, 22)
+						ui.Text(c, tl(rrFirstNonEmpty(r.account.Nickname, "已登录"))).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(pal.text).SingleLine().MaxWidth(nameW)
+					})
+					if btn.Clicked() {
+						r.accountOpen = !r.accountOpen
+					}
+				} else if r.svc != nil {
+					btn := ui.ButtonBase(c.Key("rr-login")).Height(32).PaddingX(12).Gap(6).Radius(16).
+						AlignItems(ui.Center).FocusRing(false).Label(tl("登录"))
+					btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder).Children(func() {
+						ui.Icon(c, iconUser).Size(14, 14).TextColor(pal.text)
+						ui.Text(c, tl("登录")).FontSize(12.5).FontWeight(500).TextColor(pal.text)
+					})
+					if btn.Clicked() {
+						a.rrOpenLogin()
+					}
 				}
-			} else if b.svc != nil {
-				btn := ui.ButtonBase(c.Key("bili-login")).Height(32).PaddingX(12).Gap(6).Radius(16).
-					AlignItems(ui.Center).FocusRing(false).Label(tl("登录"))
-				btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder).Children(func() {
-					ui.Icon(c, iconUser).Size(14, 14).TextColor(pal.text)
-					ui.Text(c, tl("登录")).FontSize(12.5).FontWeight(500).TextColor(pal.text)
-				})
-				if btn.Clicked() {
-					a.biliOpenLogin()
-				}
-			}
-		} else if a.mode == modeYouTube && a.yt != nil {
-			y := a.yt
-			if y.signedIn {
-				btn := ui.ButtonBase(c.Key("yt-account")).Height(32).Padding(0, 11, 0, 5).Gap(7).Radius(16).
-					AlignItems(ui.Center).FocusRing(false).Label(tl(ytFirstNonEmpty(y.account.Name, "YouTube 账号")))
-				on := y.accountOpen
+			} else if a.mode == modeTVBox && a.tv != nil {
+				t := a.tv
+				btn := ui.ButtonBase(c.Key("tv-subs")).Height(32).PaddingX(12).Gap(6).Radius(16).
+					AlignItems(ui.Center).FocusRing(false).Label(tl("片源"))
+				on := t.subDialogOpen
 				btn.Background(onOff(on || btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
 					Border(1, onOff(on, pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
-					a.ytAvatar(c, y, y.account.Avatar, y.account.Name, 22)
-					ui.Text(c, tl(ytFirstNonEmpty(y.account.Name, "已登录"))).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(pal.text).SingleLine().MaxWidth(nameW)
+					ui.Icon(c, iconLayers).Size(14, 14).TextColor(onOff(on, pal.accent, pal.text))
+					ui.Text(c, tl("片源")).FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine()
 				})
 				if btn.Clicked() {
-					y.accountOpen = !y.accountOpen
+					a.tvOpenSubDialog()
 				}
-			} else if y.svc != nil {
-				btn := ui.ButtonBase(c.Key("yt-login")).Height(32).PaddingX(12).Gap(6).Radius(16).
-					AlignItems(ui.Center).FocusRing(false).Label(tl("登录"))
-				btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder).Children(func() {
-					ui.Icon(c, iconUser).Size(14, 14).TextColor(pal.text)
-					ui.Text(c, tl("登录")).FontSize(12.5).FontWeight(500).TextColor(pal.text)
-				})
-				if btn.Clicked() {
-					a.ytOpenLogin()
-				}
+			} else if a.mode == modeFanqie && a.fq != nil {
+				a.fqTopRight(c)
 			}
-		} else if a.mode == modeRenren && a.rr != nil {
-			r := a.rr
-			if r.signedIn {
-				btn := ui.ButtonBase(c.Key("rr-account")).Height(32).Padding(0, 11, 0, 5).Gap(7).Radius(16).
-					AlignItems(ui.Center).FocusRing(false).Label(tl(rrFirstNonEmpty(r.account.Nickname, "人人视频账号")))
-				on := r.accountOpen
-				btn.Background(onOff(on || btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
-					Border(1, onOff(on || r.account.IsVIP, pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
-					a.rrAvatar(c, r, r.account.Avatar, r.account.Nickname, 22)
-					ui.Text(c, tl(rrFirstNonEmpty(r.account.Nickname, "已登录"))).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(pal.text).SingleLine().MaxWidth(nameW)
-				})
-				if btn.Clicked() {
-					r.accountOpen = !r.accountOpen
-				}
-			} else if r.svc != nil {
-				btn := ui.ButtonBase(c.Key("rr-login")).Height(32).PaddingX(12).Gap(6).Radius(16).
-					AlignItems(ui.Center).FocusRing(false).Label(tl("登录"))
-				btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder).Children(func() {
-					ui.Icon(c, iconUser).Size(14, 14).TextColor(pal.text)
-					ui.Text(c, tl("登录")).FontSize(12.5).FontWeight(500).TextColor(pal.text)
-				})
-				if btn.Clicked() {
-					a.rrOpenLogin()
-				}
-			}
-		} else if a.mode == modeTVBox && a.tv != nil {
-			t := a.tv
-			btn := ui.ButtonBase(c.Key("tv-subs")).Height(32).PaddingX(12).Gap(6).Radius(16).
-				AlignItems(ui.Center).FocusRing(false).Label(tl("片源"))
-			on := t.subDialogOpen
-			btn.Background(onOff(on || btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
-				Border(1, onOff(on, pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
-				ui.Icon(c, iconLayers).Size(14, 14).TextColor(onOff(on, pal.accent, pal.text))
-				ui.Text(c, tl("片源")).FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine()
-			})
-			if btn.Clicked() {
-				a.tvOpenSubDialog()
-			}
-		} else if a.mode == modeFanqie && a.fq != nil {
-			a.fqTopRight(c)
 		}
 		if !horizSplit && !sbExpanded {
 			ui.Box(c.Key("settings-wrap")).Children(func() {

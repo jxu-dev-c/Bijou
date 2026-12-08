@@ -1017,11 +1017,10 @@ func (a *app) tvPosterButton(c *ui.Context, t *tvApp, p tvPoster, onClick func()
 	btn := ui.ButtonBase(c.Key("open")).Column().AlignItems(ui.Stretch).Justify(ui.Start).Gap(8).FocusRing(false).Label(tl(p.title))
 	hovered := btn.Hovered()
 	btn.Children(func() {
-		cover := ui.Box(c).AspectRatio(2.0/3.0).Radius(10).Clip().Background(pal.well).
-			Border(1, onOff(hovered, pal.cardHoverBd, pal.cardBorder)).
-			AnimatePose(ui.Pose{Y: onOff(hovered, float32(-2), 0)}, ui.Snappy)
+		cover := ui.Box(c).AspectRatio(2.0/3.0).Radius(bijouCardRadius).Clip().Background(pal.well).
+			AnimatePose(bijouCardPose(c, hovered, btn.Pressed()), ui.Snappy)
 		if hovered {
-			cover.Shadow(0, 10, 24, -8, pal.cardShadow)
+			cover.Shadow(0, 14, 28, -8, pal.cardShadow)
 		}
 		cover.Children(func() {
 			if t.img != nil && p.cover != "" {

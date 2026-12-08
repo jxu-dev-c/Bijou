@@ -548,7 +548,11 @@ func (a *app) ytVideoCard(c *ui.Context, y *ytApp, v yt.Video) ui.Element {
 			if v.IsShort {
 				coverBg, coverFit = ui.RGB(0, 0, 0), ui.Contain
 			}
-			cover := ui.Box(c).AspectRatio(16.0 / 9.0).Radius(8).Clip().Background(coverBg)
+			cover := ui.Box(c).AspectRatio(16.0/9.0).Radius(bijouCardRadius).Clip().Background(coverBg).
+				AnimatePose(bijouCardPose(c, mainBtn.Hovered(), mainBtn.Pressed()), ui.Snappy)
+			if mainBtn.Hovered() {
+				cover.Shadow(0, 14, 28, -8, pal.cardShadow)
+			}
 			cover.Children(func() {
 				if y.img != nil && v.Cover != "" {
 					if bmp := y.img.getSized(v.Cover, coverEdge); bmp != nil {

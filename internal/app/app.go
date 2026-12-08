@@ -427,23 +427,23 @@ type app struct {
 	bijouHomeFocusSearch bool
 	bijouHomeQuery       string
 	bijouHomeSearch      ui.Handle
-	accountRect ui.Rect // the account card's box as laid out last, which the pointer may cross into from the picture (orbit.go)
-	accountMute bool    // a press put the account card away until the pointer leaves the picture
-	mineFrom    []*page // the pages 我的 was opened over, which its back button returns to
-	autoTheater bool    // 网页全屏 came on as the window shrank, and goes as it grows (syncMinSize)
-	wasSmall    bool    // the window was smaller than the regular layout needs, as last laid out
-	regularSize [2]int  // the window's size as the regular layout last had it
-	minSize     [2]int  // the least size last given the window
-	qualityOpen bool    // the bar's menus
-	speedOpen   bool
-	volumeOpen  bool
-	volumeRect  ui.Rect      // the volume slider's box as laid out last, so the speaker and it hover as one
-	volumeHeld  bool         // the volume slider pressed: it stays open while the drag strays
-	pip         *mygo.Window // 小窗, which shows the current video over other windows
-	pipOn       bool
-	pipRatio    float64 // the width/height of the picture 小窗 was last shaped to (fitPip), 0 for none yet
-	alwaysOnTop bool    // 窗口置顶: session-only, resets to false on restart
-	seeThrough  float64 // how see-through the pinned window and 小窗 are, 0 (opaque) to maxSeeThrough (#15)
+	accountRect          ui.Rect // the account card's box as laid out last, which the pointer may cross into from the picture (orbit.go)
+	accountMute          bool    // a press put the account card away until the pointer leaves the picture
+	mineFrom             []*page // the pages 我的 was opened over, which its back button returns to
+	autoTheater          bool    // 网页全屏 came on as the window shrank, and goes as it grows (syncMinSize)
+	wasSmall             bool    // the window was smaller than the regular layout needs, as last laid out
+	regularSize          [2]int  // the window's size as the regular layout last had it
+	minSize              [2]int  // the least size last given the window
+	qualityOpen          bool    // the bar's menus
+	speedOpen            bool
+	volumeOpen           bool
+	volumeRect           ui.Rect      // the volume slider's box as laid out last, so the speaker and it hover as one
+	volumeHeld           bool         // the volume slider pressed: it stays open while the drag strays
+	pip                  *mygo.Window // 小窗, which shows the current video over other windows
+	pipOn                bool
+	pipRatio             float64 // the width/height of the picture 小窗 was last shaped to (fitPip), 0 for none yet
+	alwaysOnTop          bool    // 窗口置顶: session-only, resets to false on restart
+	seeThrough           float64 // how see-through the pinned window and 小窗 are, 0 (opaque) to maxSeeThrough (#15)
 	// closeToTray keeps the app in the tray when the window closes (#33);
 	// quitting is set once a quit is under way, which closes it all the same.
 	closeToTray bool

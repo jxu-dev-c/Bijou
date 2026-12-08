@@ -1330,8 +1330,12 @@ func (a *app) hgSeriesCard(c *ui.Context, h *hgApp, s hg.Series) ui.Element {
 	b := ui.ButtonBase(c).Column().AlignItems(ui.Stretch).Justify(ui.Start).Gap(onOff(dense, float32(5), 7)).FocusRing(false).Label(tl(s.Title))
 	played := false
 	b.Children(func() {
-		cover := ui.Box(c).AspectRatio(3.0/4.0).Radius(10).Clip().Background(pal.well).
-			Border(1, onOff(b.Hovered(), pal.cardHoverBd, pal.cardBorder))
+		hovered := b.Hovered()
+		cover := ui.Box(c).AspectRatio(3.0/4.0).Radius(bijouCardRadius).Clip().Background(pal.well).
+			AnimatePose(bijouCardPose(c, hovered, b.Pressed()), ui.Snappy)
+		if hovered {
+			cover.Shadow(0, 14, 28, -8, pal.cardShadow)
+		}
 		cover.Children(func() {
 			if bmp := h.img.getSized(s.CoverURL, coverEdge); bmp != nil {
 				ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).Transition(coverFade)

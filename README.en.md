@@ -1,22 +1,30 @@
 <div align="center">
 
 <p>
-  <img src="docs/douyin-icon.png" width="80" height="80" alt="MyDouyin native desktop client icon">
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/hongguo-icon.png" width="80" height="80" alt="MyHongguo short drama mode icon">
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/tiktok-icon.png" width="80" height="80" alt="MyTikTok desktop mode icon">
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/bilibili-icon.png" width="80" height="80" alt="MyBili desktop mode icon">
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/youtube-icon.png" width="80" height="80" alt="MyYouTube desktop mode icon">
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/renren-icon.png" width="80" height="80" alt="MyRenren desktop mode icon">
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/tvbox-icon.png" width="80" height="80" alt="MyTV (TVBox) desktop mode icon">
+  <img src="docs/bijou-icon.png" width="96" height="96" alt="Bijou native macOS multi-source video player icon">
 </p>
 
-# MyDouyin · MyHongguo · MyTikTok · MyBili · MyYouTube · MyRenren · MyTV
+# Bijou
+
+**Apple TV-inspired native macOS multi-channel video client** — translucent vibrancy sidebar, unified Up Next hero & shelves, cross-channel search, and native hardware playback in one lightweight window.
+
+<p>
+  <img src="docs/douyin-icon.png" width="48" height="48" alt="MyDouyin native desktop client icon">
+  &nbsp;&nbsp;
+  <img src="docs/hongguo-icon.png" width="48" height="48" alt="MyHongguo short drama mode icon">
+  &nbsp;&nbsp;
+  <img src="docs/tiktok-icon.png" width="48" height="48" alt="MyTikTok desktop mode icon">
+  &nbsp;&nbsp;
+  <img src="docs/bilibili-icon.png" width="48" height="48" alt="MyBili desktop mode icon">
+  &nbsp;&nbsp;
+  <img src="docs/youtube-icon.png" width="48" height="48" alt="MyYouTube desktop mode icon">
+  &nbsp;&nbsp;
+  <img src="docs/renren-icon.png" width="48" height="48" alt="MyRenren desktop mode icon">
+  &nbsp;&nbsp;
+  <img src="docs/tvbox-icon.png" width="48" height="48" alt="MyTV (TVBox) desktop mode icon">
+</p>
+
+### Built on MyDouyin · MyHongguo · MyTikTok · MyBili · MyYouTube · MyRenren · MyTV
 
 **Open-source native 7-in-1 video desktop client (macOS / Windows)**
 
