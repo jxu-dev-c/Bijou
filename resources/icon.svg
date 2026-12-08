@@ -1,99 +1,116 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <clipPath id="sqClip">
-      <rect x="64" y="64" width="896" height="896" rx="206" />
-    </clipPath>
-    <clipPath id="cardClip">
-      <path d="M 394.0 128.0 L 630.0 128.0 C 630.0 352.4, 806.0 581.0, 806.0 752.0 C 806.0 830.9, 746.4 888.0, 664.0 888.0 L 360.0 888.0 C 277.6 888.0, 218.0 830.9, 218.0 752.0 C 218.0 581.0, 394.0 352.4, 394.0 128.0 Z" />
+    <!-- Continuous macOS squircle clip (824x824 at 100,100) -->
+    <clipPath id="squircle">
+      <path d="M 326 100 H 698 C 845 100 924 179 924 326 V 698 C 924 845 845 924 698 924 H 326 C 179 924 100 845 100 698 V 326 C 100 179 179 100 326 100 Z"/>
     </clipPath>
 
-    <linearGradient id="bgGrad" x1="0.5" y1="0" x2="0.5" y2="1">
-      <stop offset="0%" stop-color="#D7E0EC" />
-      <stop offset="36%" stop-color="#F2F5FA" />
-      <stop offset="100%" stop-color="#DCE4F0" />
-    </linearGradient>
-
-    <radialGradient id="edgePullShadow" cx="0.5" cy="0.06" r="0.52">
-      <stop offset="0%" stop-color="#020617" stop-opacity="0.50" />
-      <stop offset="48%" stop-color="#1E293B" stop-opacity="0.15" />
-      <stop offset="100%" stop-color="#64748B" stop-opacity="0" />
+    <!-- Midnight obsidian Apple TV-inspired background -->
+    <radialGradient id="bgGrad" cx="50%" cy="28%" r="76%">
+      <stop offset="0%" stop-color="#261D5C"/>
+      <stop offset="46%" stop-color="#14112E"/>
+      <stop offset="100%" stop-color="#090912"/>
     </radialGradient>
 
-    <linearGradient id="cardBody" x1="0.5" y1="1" x2="0.5" y2="0">
-      <stop offset="0%" stop-color="#111521" />
-      <stop offset="65%" stop-color="#181E2F" />
-      <stop offset="100%" stop-color="#06080E" />
-    </linearGradient>
-
-    <radialGradient id="cardInnerGlow" cx="0.5" cy="0.62" r="0.54">
-      <stop offset="0%" stop-color="#334155" stop-opacity="0.34" />
-      <stop offset="100%" stop-color="#05070C" stop-opacity="0" />
+    <!-- Subtle ambient iris glow behind the gem -->
+    <radialGradient id="haloGrad" cx="50%" cy="48%" r="42%">
+      <stop offset="0%" stop-color="#8E7CFF" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#5AC8FA" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#090912" stop-opacity="0"/>
     </radialGradient>
 
-    <linearGradient id="abyssSwallowFade" gradientUnits="userSpaceOnUse" x1="512" y1="290" x2="512" y2="178">
-      <stop offset="0%" stop-color="#000000" stop-opacity="0" />
-      <stop offset="56%" stop-color="#000000" stop-opacity="0.58" />
-      <stop offset="100%" stop-color="#000000" stop-opacity="1" />
+    <!-- Specular rim stroke -->
+    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="40%" stop-color="#B9B2FF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04"/>
     </linearGradient>
 
-    <linearGradient id="cardRimStroke" x1="0.5" y1="1" x2="0.5" y2="0">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26" />
-      <stop offset="65%" stop-color="#E2E8F0" stop-opacity="0.16" />
-      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    <!-- Gem facet gradients -->
+    <linearGradient id="crownLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="38%" stop-color="#C5D8FF"/>
+      <stop offset="100%" stop-color="#8E7CFF"/>
     </linearGradient>
 
-    <linearGradient id="arcRimGlow" x1="0" y1="0.5" x2="1" y2="0.5">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0" />
-      <stop offset="22%" stop-color="#25F4EE" stop-opacity="0.80" />
-      <stop offset="46%" stop-color="#818CF8" stop-opacity="0.34" />
-      <stop offset="54%" stop-color="#FB7185" stop-opacity="0.34" />
-      <stop offset="78%" stop-color="#FE2C55" stop-opacity="0.80" />
-      <stop offset="100%" stop-color="#FE2C55" stop-opacity="0" />
+    <linearGradient id="crownCenter" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#D4C9FF"/>
+      <stop offset="48%" stop-color="#8E7CFF"/>
+      <stop offset="100%" stop-color="#5C7CFA"/>
     </linearGradient>
 
-    <linearGradient id="sqRim" x1="0.2" y1="0" x2="0.8" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95" />
-      <stop offset="100%" stop-color="#94A3B8" stop-opacity="0.55" />
+    <linearGradient id="crownRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFB4DC"/>
+      <stop offset="50%" stop-color="#FF6FB1"/>
+      <stop offset="100%" stop-color="#B36BFF"/>
     </linearGradient>
 
-    <filter id="cardDrop" x="-20%" y="-20%" width="140%" height="145%">
-      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#0F172A" flood-opacity="0.25" />
-    </filter>
-    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="14" />
-    </filter>
-    <filter id="wideGlow" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="26" />
-    </filter>
+    <linearGradient id="pavLeft" x1="10%" y1="0%" x2="90%" y2="100%">
+      <stop offset="0%" stop-color="#6FE3FF"/>
+      <stop offset="55%" stop-color="#4A9BFF"/>
+      <stop offset="100%" stop-color="#5B4BDB"/>
+    </linearGradient>
+
+    <linearGradient id="pavCenter" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#9A88FF"/>
+      <stop offset="55%" stop-color="#6F57F5"/>
+      <stop offset="100%" stop-color="#3E2DB8"/>
+    </linearGradient>
+
+    <linearGradient id="pavRight" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FFD27A"/>
+      <stop offset="45%" stop-color="#FF78B4"/>
+      <stop offset="100%" stop-color="#7B4DFF"/>
+    </linearGradient>
+
+    <linearGradient id="playCut" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B0A1A"/>
+      <stop offset="100%" stop-color="#191638"/>
+    </linearGradient>
   </defs>
-  <g transform="translate(100 100) scale(0.919643) translate(-64 -64)">
-  <g clip-path="url(#sqClip)">
-    <rect x="64" y="64" width="896" height="896" fill="url(#bgGrad)" />
-    <rect x="64" y="64" width="896" height="896" fill="url(#edgePullShadow)" />
 
-    <g filter="url(#cardDrop)">
-      <path d="M 394.0 128.0 L 630.0 128.0 C 630.0 352.4, 806.0 581.0, 806.0 752.0 C 806.0 830.9, 746.4 888.0, 664.0 888.0 L 360.0 888.0 C 277.6 888.0, 218.0 830.9, 218.0 752.0 C 218.0 581.0, 394.0 352.4, 394.0 128.0 Z" fill="url(#cardBody)" />
-      <g clip-path="url(#cardClip)">
-        <rect x="64" y="64" width="896" height="896" fill="url(#cardInnerGlow)" />
-        <path d="M 453.0 128.0 C 453.0 352.4, 365.0 581.0, 365.0 752.0 L 365.0 888.0" fill="none" stroke="#FFFFFF" stroke-opacity="0.065" stroke-width="2" />
-        <path d="M 512.0 128.0 C 512.0 352.4, 512.0 581.0, 512.0 752.0 L 512.0 888.0" fill="none" stroke="#FFFFFF" stroke-opacity="0.065" stroke-width="2" />
-        <path d="M 571.0 128.0 C 571.0 352.4, 659.0 581.0, 659.0 752.0 L 659.0 888.0" fill="none" stroke="#FFFFFF" stroke-opacity="0.065" stroke-width="2" />
-        <path d="M 348.3 328.8 Q 512.0 303.5 675.7 328.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.065" stroke-width="2" />
-        <path d="M 288.7 484.2 Q 512.0 461.3 735.3 484.2" fill="none" stroke="#FFFFFF" stroke-opacity="0.065" stroke-width="2" />
-        <path d="M 231.5 630.1 Q 512.0 609.5 792.5 630.1" fill="none" stroke="#FFFFFF" stroke-opacity="0.065" stroke-width="2" />
-        <path d="M 206.8 740.5 Q 512.0 721.9 817.2 740.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.065" stroke-width="2" />
-        <g transform="translate(503.0 618.0) scale(0.980)" fill="none" stroke="#25F4EE" stroke-width="72.0" stroke-linecap="round" stroke-linejoin="round"><path d="M 28.0 -224.0 L 28.0 92.0 A 88.0 88.0 0 1 1 -60.0 4.0" /><path d="M 28.0 -212.0 C 28.0 -134.0, 82.0 -92.0, 146.0 -88.0" /></g>
-        <g transform="translate(529.0 638.0) scale(0.980)" fill="none" stroke="#FE2C55" stroke-width="72.0" stroke-linecap="round" stroke-linejoin="round"><path d="M 28.0 -224.0 L 28.0 92.0 A 88.0 88.0 0 1 1 -60.0 4.0" /><path d="M 28.0 -212.0 C 28.0 -134.0, 82.0 -92.0, 146.0 -88.0" /></g>
-        <g transform="translate(516.0 628.0) scale(0.980)" fill="none" stroke="#FFFFFF" stroke-width="72.0" stroke-linecap="round" stroke-linejoin="round"><path d="M 28.0 -224.0 L 28.0 92.0 A 88.0 88.0 0 1 1 -60.0 4.0" /><path d="M 28.0 -212.0 C 28.0 -134.0, 82.0 -92.0, 146.0 -88.0" /></g>
-        <rect x="64" y="64" width="896" height="896" fill="url(#abyssSwallowFade)" />
-      </g>
-      <path d="M 394.0 128.0 L 630.0 128.0 C 630.0 352.4, 806.0 581.0, 806.0 752.0 C 806.0 830.9, 746.4 888.0, 664.0 888.0 L 360.0 888.0 C 277.6 888.0, 218.0 830.9, 218.0 752.0 C 218.0 581.0, 394.0 352.4, 394.0 128.0 Z" fill="none" stroke="url(#cardRimStroke)" stroke-width="3.5" />
-    </g>
+  <!-- Smooth multi-step soft drop shadow inside Apple's 100px icon margin -->
+  <path d="M 326 124 H 698 C 845 124 924 203 924 350 V 722 C 924 869 845 948 698 948 H 326 C 179 948 100 869 100 722 V 350 C 100 203 179 124 326 124 Z" fill="#000000" fill-opacity="0.05"/>
+  <path d="M 326 118 H 698 C 845 118 924 197 924 344 V 716 C 924 863 845 942 698 942 H 326 C 179 942 100 863 100 716 V 344 C 100 197 179 118 326 118 Z" fill="#000000" fill-opacity="0.07"/>
+  <path d="M 326 112 H 698 C 845 112 924 191 924 338 V 710 C 924 857 845 936 698 936 H 326 C 179 936 100 857 100 710 V 338 C 100 191 179 112 326 112 Z" fill="#000000" fill-opacity="0.09"/>
+  <path d="M 326 106 H 698 C 845 106 924 185 924 332 V 704 C 924 851 845 930 698 930 H 326 C 179 930 100 851 100 704 V 332 C 100 185 179 106 326 106 Z" fill="#000000" fill-opacity="0.11"/>
 
-    <ellipse cx="512" cy="36" rx="344" ry="172" fill="none" stroke="url(#arcRimGlow)" stroke-width="22" opacity="0.55" filter="url(#wideGlow)" />
-    <ellipse cx="512" cy="36" rx="338" ry="170" fill="none" stroke="url(#arcRimGlow)" stroke-width="11" filter="url(#softGlow)" />
-    <ellipse cx="512" cy="36" rx="336" ry="168" fill="#000000" stroke="url(#arcRimGlow)" stroke-width="3" />
+  <!-- Main squircle body -->
+  <g clip-path="url(#squircle)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#bgGrad)"/>
+    <circle cx="512" cy="500" r="390" fill="url(#haloGrad)"/>
+
+    <!-- Subtle top glossy atmosphere sheen -->
+    <ellipse cx="512" cy="145" rx="340" ry="110" fill="#FFFFFF" fill-opacity="0.045"/>
+
+    <!-- Facet Play Gem (width 560: x 232..792, height 480: y 288..768) -->
+    <!-- Crown left facet -->
+    <polygon points="358,288 446,288 378,442 232,442" fill="url(#crownLeft)"/>
+    <!-- Crown center-left & center table -->
+    <polygon points="446,288 578,288 646,442 378,442" fill="url(#crownCenter)"/>
+    <!-- Crown right facet -->
+    <polygon points="578,288 666,288 792,442 646,442" fill="url(#crownRight)"/>
+
+    <!-- Pavilion left facet -->
+    <polygon points="232,442 378,442 512,768" fill="url(#pavLeft)"/>
+    <!-- Pavilion center facet -->
+    <polygon points="378,442 646,442 512,768" fill="url(#pavCenter)"/>
+    <!-- Pavilion right facet -->
+    <polygon points="646,442 792,442 512,768" fill="url(#pavRight)"/>
+
+    <!-- Crisp top-left crown specular catchlight -->
+    <polygon points="358,288 446,288 378,442 308,442" fill="#FFFFFF" fill-opacity="0.22"/>
+    <polygon points="446,288 512,288 476,442 378,442" fill="#FFFFFF" fill-opacity="0.09"/>
+
+    <!-- Facet ridge hairlines -->
+    <path d="M 232 442 H 792 M 446 288 L 378 442 L 512 768 M 578 288 L 646 442 L 512 768" fill="none" stroke="#FFFFFF" stroke-opacity="0.30" stroke-width="4" stroke-linejoin="round"/>
+    <polygon points="358,288 666,288 792,442 512,768 232,442" fill="none" stroke="#FFFFFF" stroke-opacity="0.42" stroke-width="4.5" stroke-linejoin="round"/>
+
+    <!-- Center Play Triangle carved into the gem table -->
+    <path d="M 454 410 C 454 396 469 388 481 395 L 595 462 C 607 469 607 487 595 494 L 481 561 C 469 568 454 560 454 546 Z" fill="url(#playCut)"/>
+    <path d="M 454 410 C 454 396 469 388 481 395 L 595 462 C 607 469 607 487 595 494 L 481 561 C 469 568 454 560 454 546 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="3"/>
   </g>
-  <rect x="66.5" y="66.5" width="891" height="891" rx="203.5" fill="none" stroke="url(#sqRim)" stroke-width="5" />
-  </g>
+
+  <!-- Crisp inner squircle rim -->
+  <path d="M 326 102 H 698 C 844 102 922 180 922 326 V 698 C 922 844 844 922 698 922 H 326 C 180 922 102 844 102 698 V 326 C 102 180 180 102 326 102 Z" fill="none" stroke="url(#rimGrad)" stroke-width="4"/>
 </svg>

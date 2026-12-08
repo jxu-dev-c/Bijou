@@ -3,6 +3,7 @@ package app
 import (
 	_ "embed"
 	"log"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -198,7 +199,11 @@ func (a *app) hideToTray() {
 	if a.tray != nil {
 		return
 	}
-	tray, err := mygo.NewTray(mygo.TrayOptions{Icon: trayPNG, ToolTip: "MyDouyin"})
+	tray, err := mygo.NewTray(mygo.TrayOptions{
+		Icon:           trayPNG,
+		IconIsTemplate: runtime.GOOS == "darwin",
+		ToolTip:        tl(brandName),
+	})
 	if err != nil {
 		log.Printf("douyin: tray: %v", err)
 		a.showFromTray() // without a tray nothing could bring the window back
@@ -208,7 +213,7 @@ func (a *app) hideToTray() {
 	tray.OnClick(a.showFromTray)
 	tray.OnRightClick(func() {
 		tray.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
-			{Label: tl("打开 MyDouyin"), Click: func(*mygo.MenuItem, *mygo.Window) { a.showFromTray() }},
+			{Label: tl("打开 Bijou"), Click: func(*mygo.MenuItem, *mygo.Window) { a.showFromTray() }},
 			mygo.Separator(),
 			{Label: tl("退出"), Click: func(*mygo.MenuItem, *mygo.Window) { a.quit() }},
 		}))

@@ -551,8 +551,8 @@ func TestRRModeSwitchPersistenceAndSuspend(t *testing.T) {
 	if a.mode != modeRenren {
 		t.Fatalf("mode = %v, want modeRenren", a.mode)
 	}
-	if got := a.windowTitle(); got != "MyRenren" {
-		t.Fatalf("windowTitle = %q, want MyRenren", got)
+	if got := a.windowTitle(); got != brandName {
+		t.Fatalf("windowTitle = %q, want %s", got, brandName)
 	}
 	if got := a.brandLogo(); got != renrenLogo {
 		t.Fatalf("brandLogo = %v, want renrenLogo", got)

@@ -693,7 +693,7 @@ func (a *app) settingsDialog(c *ui.Context) {
 						vb.Background(pal.hover)
 					}
 					vb.Children(func() {
-						ui.Text(c, "MyDouyin").FontSize(12).TextColor(pal.muted).Grow(1)
+						ui.Text(c, tl(brandName)).FontSize(12).TextColor(pal.muted).Grow(1)
 						if a.upd.found != nil || a.upd.ready {
 							ui.Box(c).Size(6, 6).Radius(3).Background(pal.accent)
 						}

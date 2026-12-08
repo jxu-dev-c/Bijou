@@ -452,7 +452,7 @@ func TestBrandLogoPerMode(t *testing.T) {
 		mode appMode
 		want *ui.Bitmap
 	}{
-		{modeDouyin, logo},
+		{modeDouyin, douyinLogo},
 		{modeHongguo, hongguoLogo},
 		{modeTikTok, tiktokLogo},
 		{modeBili, biliLogo},
@@ -482,6 +482,7 @@ func TestModeLogosTransparentCorners(t *testing.T) {
 		raw  []byte
 	}{
 		{"logo.png", logoPNG},
+		{"douyin_logo.png", douyinLogoPNG},
 		{"hongguo_logo.png", hongguoLogoPNG},
 		{"tiktok_logo.png", tiktokLogoPNG},
 		{"bili_logo.png", biliLogoPNG},
@@ -668,11 +669,11 @@ func TestBrandMenuQuits(t *testing.T) {
 		}
 		tt.Frame()
 		above, _ := tt.Find(onOff(split, "退出分屏", "分屏"))
-		quit, ok := tt.Find("退出 MyDouyin")
+		quit, ok := tt.Find("退出 Bijou")
 		if !ok || quit.Y <= above.Y {
-			t.Fatalf("split %v: 退出 MyDouyin at %+v, under %+v? texts %q", split, quit, above, tt.Texts())
+			t.Fatalf("split %v: 退出 Bijou at %+v, under %+v? texts %q", split, quit, above, tt.Texts())
 		}
-		if err := tt.Click("退出 MyDouyin"); err != nil {
+		if err := tt.Click("退出 Bijou"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()

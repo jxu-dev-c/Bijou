@@ -82,7 +82,7 @@ func (a *app) isShortVideo() bool {
 	return a.mode == modeDouyin || a.mode == modeTikTok
 }
 
-func (a *app) windowTitle() string { return modeTitle(a.mode) }
+func (a *app) windowTitle() string { return brandName }
 
 func (a *app) brandLogo() *ui.Bitmap { return modeLogo(a.mode) }
 
@@ -124,7 +124,7 @@ func modeLogo(m appMode) *ui.Bitmap {
 	case modeFanqie:
 		return fanqieLogo
 	}
-	return logo
+	return douyinLogo
 }
 
 // hgDir returns the persistent directory for Hongguo profile and history files,
@@ -1075,8 +1075,8 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 				a.splitClose()
 			}
 		}
-		// 退出 (#261): the frameless window has no close button of its own.
-		if action("quit", iconLogout, "退出 MyDouyin", "关闭窗口并退出程序", "") {
+		// Quit (#261): the frameless window has no close button of its own.
+		if action("quit", iconLogout, "退出 Bijou", "关闭窗口并退出程序", "") {
 			a.brandMenuOpen = false
 			a.quit()
 		}
