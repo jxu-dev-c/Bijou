@@ -91,7 +91,7 @@ func (a *app) fqListW(c *ui.Context) float32 {
 	if a.fqBeside() {
 		return w
 	}
-	return w - contentLeft
+	return w - a.pageLeft()
 }
 
 // fqQuery is MyFanqie's search text: the side pane's own while it is beside,
@@ -142,7 +142,7 @@ func (a *app) fqView(c *ui.Context) {
 			} else {
 				a.fqTopBar(c, f)
 			}
-			ui.Column(c.Key("fq-main-body")).Grow(1).MinHeight(0).PaddingStart(onOff(beside, 0, contentLeft)).Children(func() {
+			ui.Column(c.Key("fq-main-body")).Grow(1).MinHeight(0).PaddingStart(onOff(beside, 0, a.pageLeft())).Children(func() {
 				if f.err != "" && f.svc == nil {
 					ui.Column(c.Key("fq-init-err")).Fill().Center().Padding(24).Children(func() {
 						a.fqErrorBanner(c, "init", f.err, func() {
@@ -177,19 +177,19 @@ func (a *app) fqView(c *ui.Context) {
 }
 
 func (a *app) fqDock(c *ui.Context, f *fqApp, winH float32) {
-	dock, look := a.dockFrame(c, "fq-dock", winH, len(fqRoots), 0)
-	dock.Children(func() {
+	drawRoots := func(look dockLook) {
 		for _, it := range fqRoots {
 			on := len(f.stack) == 0 && f.root == it.root
 			if dockRow(c, "fq-dock:"+it.key, it.icon, it.label, on, pal.accent, look, "") {
 				a.fqSelectRoot(it.root)
 			}
 		}
-	})
+	}
+	a.renderSideNav(c, "fq-dock", winH, len(fqRoots), 0, drawRoots, drawRoots)
 }
 
 func (a *app) fqTopBar(c *ui.Context, f *fqApp) {
-	ui.Row(c.Key("fq-topbar")).Height(topBarHeight).Padding(0, 8, 0, brandBarLeft()).Gap(4).
+	ui.Row(c.Key("fq-topbar")).Height(topBarHeight).Padding(0, 8, 0, a.contentBarLeft()).Gap(4).
 		AlignItems(ui.Center).DragWindow().Children(func() {
 		a.topLeft(c, "fq-top-left", func() {
 			if top := f.top(); top != nil {
@@ -212,7 +212,7 @@ func (a *app) fqTopBar(c *ui.Context, f *fqApp) {
 					}
 				}
 			} else {
-				a.brandSwitcher(c)
+				a.channelHeaderControl(c)
 			}
 		})
 

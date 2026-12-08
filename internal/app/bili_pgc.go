@@ -726,7 +726,7 @@ func (a *app) biliPGCGrid(c *ui.Context, b *biliApp, key string, l *biliPGCList,
 	}
 	w, _ := a.roomSize(c)
 	inset := biliFeedInset(w)
-	inner := max(480, w-contentLeft-inset*2-barGutter)
+	inner := max(480, w-a.pageLeft()-inset*2-barGutter)
 	cols := max(4, min(6, int((inner+18)/(178+18))))
 	nRows := 0
 	if len(l.items) > 0 {

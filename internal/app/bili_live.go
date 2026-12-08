@@ -645,7 +645,7 @@ func (a *app) biliLiveRoomGrid(c *ui.Context, b *biliApp, key string, l *biliLiv
 	}
 	w, _ := a.roomSize(c)
 	inset := biliFeedInset(w)
-	inner := max(480, w-contentLeft-inset*2-barGutter)
+	inner := max(480, w-a.pageLeft()-inset*2-barGutter)
 	cols := max(3, min(5, int((inner+18)/(248+18))))
 	nRows := 0
 	if len(l.items) > 0 {

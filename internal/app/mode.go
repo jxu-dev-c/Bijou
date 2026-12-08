@@ -641,6 +641,7 @@ func (a *app) fqClose() {
 // lazily initializing the target mode.
 func (a *app) switchMode(next appMode) {
 	a.brandMenuOpen = false
+	a.bijouHomeOpen = false
 	if next == a.mode {
 		return
 	}
@@ -931,7 +932,7 @@ func (a *app) windowButtonsInset(c *ui.Context, pad float32) (left, right float3
 }
 
 func (a *app) brandMenuLeft() float32 {
-	return brandBarLeft()
+	return a.contentBarLeft()
 }
 
 // brandSwitcher renders the unified top-left brand pill button that opens the
@@ -1145,9 +1146,11 @@ func (a *app) edgeDock(c *ui.Context, px float32, over, offered bool) {
 		if !d.open {
 			return
 		}
-		ui.Scroll(c.Key("mode-dock")).MaxHeight(h-16).Padding(6).Gap(4).Radius(14).
-			Background(pal.popover).Border(1, pal.popoverBd).Shadow(0, 10, 28, -8, pal.cardShadow).
-			Transition(dockMotion).Label(tl("切换模式")).Children(func() {
+		dockPanel := ui.Scroll(c.Key("mode-dock")).MaxHeight(h-16).Padding(6).Gap(4).Radius(14).
+			Shadow(0, 12, 32, -8, pal.cardShadow).
+			Transition(dockMotion).Label(tl("切换模式"))
+		bijouApplyGlass(c, dockPanel, pal.dark)
+		dockPanel.Children(func() {
 			for _, m := range a.modes.shown() {
 				a.dockItem(c, m)
 			}

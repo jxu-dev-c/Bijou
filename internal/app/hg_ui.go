@@ -106,15 +106,7 @@ func (a *app) hgDock(c *ui.Context, h *hgApp, winH float32) {
 		{key: "track", icon: iconDrama, label: "追剧", root: hgRootTrack},
 	}
 
-	dock, look := a.dockFrame(c, "hg-dock", winH, len(items)+2, 1) // 历史, 下载列表 and their divider
-	dock.Children(func() {
-		if dockRow(c, "hg-dock:hist", iconHistory, "历史", a.hubUI.open, pal.strong, look, "") {
-			a.openHubHistory()
-		}
-		if dockRow(c, "hg-dock:downloads", iconDownload, "下载列表", a.dl.open, pal.strong, look, "") { // #315
-			a.dl.open = true
-		}
-		ui.Box(c.Key("hg-div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
+	drawRoots := func(look dockLook) {
 		for _, it := range items {
 			dot := ""
 			if it.root == hgRootTrack && h.res != nil {
@@ -126,13 +118,23 @@ func (a *app) hgDock(c *ui.Context, h *hgApp, winH float32) {
 				a.hgSelectRoot(it.root)
 			}
 		}
-	})
+	}
+	a.renderSideNav(c, "hg-dock", winH, len(items)+2, 1, func(look dockLook) {
+		if dockRow(c, "hg-dock:hist", iconHistory, "历史", a.hubUI.open, pal.strong, look, "") {
+			a.openHubHistory()
+		}
+		if dockRow(c, "hg-dock:downloads", iconDownload, "下载列表", a.dl.open, pal.strong, look, "") { // #315
+			a.dl.open = true
+		}
+		ui.Box(c.Key("hg-div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
+		drawRoots(look)
+	}, drawRoots)
 }
 
 // hgTopBar matches MyDouyin's topBar geometry: brand switcher or back+title on
 // the left, centered search pill in the middle, DragWindow on empty space.
 func (a *app) hgTopBar(c *ui.Context, h *hgApp) {
-	ui.Row(c.Key("hg-topbar")).Height(topBarHeight).Padding(0, 8, 0, brandBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
+	ui.Row(c.Key("hg-topbar")).Height(topBarHeight).Padding(0, 8, 0, a.contentBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
 		a.topLeft(c, "hg-top-left", func() {
 			if top := h.top(); top != nil {
 				if iconButton(c.Key("hg-back"), iconBack, 18, pal.muted, "返回").Clicked() {
@@ -140,7 +142,7 @@ func (a *app) hgTopBar(c *ui.Context, h *hgApp) {
 				}
 				ui.Text(c, tl(top.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(220)
 			} else {
-				a.brandSwitcher(c)
+				a.channelHeaderControl(c)
 			}
 		})
 
@@ -1253,7 +1255,7 @@ func (a *app) hgSeriesGrid(c *ui.Context, h *hgApp, key string, l *hgSeriesList,
 		return
 	}
 	w, _ := a.roomSize(c)
-	inner := max(320, w-contentLeft-24-barGutter-16)
+	inner := max(320, w-a.pageLeft()-24-barGutter-16)
 	cardW, gap, rowGap := float32(180), float32(16), float32(22)
 	if a.hgDenseGrid {
 		cardW, gap, rowGap = 120, 10, 14

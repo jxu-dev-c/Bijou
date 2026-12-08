@@ -417,8 +417,16 @@ type app struct {
 	theater     bool    // 网页全屏: the video fills the window, the dock and bars away
 	theaterPrev bool    // theater as it was when full screen came on, which leaving it by toggle restores (#24)
 	winFS       bool    // window full-screen state when win is nil (tests)
+	winW        float32 // current logical room width, updated each frame for responsive sidebar layout
 	topLeftEnd  float32 // the top bar's left group's right edge, as laid out last (searchField)
 	topRightX   float32 // the top-right buttons' left edge, as laid out last
+
+	// Bijou Apple TV macOS shell state
+	sidebarCollapsed     bool
+	bijouHomeOpen        bool
+	bijouHomeFocusSearch bool
+	bijouHomeQuery       string
+	bijouHomeSearch      ui.Handle
 	accountRect ui.Rect // the account card's box as laid out last, which the pointer may cross into from the picture (orbit.go)
 	accountMute bool    // a press put the account card away until the pointer leaves the picture
 	mineFrom    []*page // the pages 我的 was opened over, which its back button returns to
@@ -2376,6 +2384,10 @@ func (a *app) moreComments(sh *sheet) {
 func (a *app) escape() {
 	if a.hubUI.open {
 		a.hubUI.open = false
+		return
+	}
+	if a.bijouHomeOpen {
+		a.bijouHomeOpen = false
 		return
 	}
 	if a.ttWeb.layout {
@@ -4393,7 +4405,8 @@ func Run() error {
 			// As MySpotify's: no title bar, the window buttons inset at the top left.
 			TitleBarStyle:        mygo.TitleBarHidden,
 			TitleBarHeight:       topBarHeight,
-			TrafficLightPosition: &mygo.Point{X: 18, Y: 18},
+			TrafficLightPosition: &mygo.Point{X: 20, Y: 20},
+			Vibrancy:             onOff(runtime.GOOS == "darwin", mygo.VibrancySidebar, mygo.VibrancyNone),
 			BackgroundColor:      onOff(a.orbit.theme == "dark" || a.orbit.theme == "" && mygo.Theme.IsDark(), darkPal.bgHex, lightPal.bgHex),
 			Content:              ui.View(a.view),
 		})

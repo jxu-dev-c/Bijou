@@ -76,6 +76,8 @@ func (a *app) view(c *ui.Context) {
 	}
 	c.SetZoom(a.fitZoom())
 	a.syncMinSize(c)
+	a.winW, _ = a.roomSize(c)
+	a.mainVideo.sidebarW = onOff(a.sidebarExpanded() && c.Vibrancy() && !c.Preferences().ReduceTransparency, bijouSidebarWidth, float32(0))
 	var p *page
 	if a.isShortVideo() {
 		p = a.cur()
@@ -144,7 +146,7 @@ func (a *app) view(c *ui.Context) {
 	fqInputFocused := (a.mode == modeFanqie || a.fqBeside()) && a.fq != nil && a.fq.inputFocused(c)
 	collectFolderInput := a.collectFolders != nil && a.collectFolders.open && a.collectFolders.newOpen
 	modalOpen := a.settingsOpen || a.upd.dialogOpen || a.loginOpen || a.group.open || a.relations.open || a.picViewer.open || giftOpen || a.hgModalOpen() || a.biliModalOpen() || a.ytModalOpen() || a.rrModalOpen() || a.tvModalOpen() || a.fqModalOpen() || a.hubUI.open || a.dl.open || a.lv.modalOpen() && a.isShortVideo()
-	textFocused := liveInputFocused || commentInputFocused || settingsInputFocused || hgSearchFocused || biliSearchFocused || biliPlayerInputFocused || ytSearchFocused || rrInputFocused || tvInputFocused || fqInputFocused || c.Focused(a.searchBox) || c.Focused(a.shareBox) || c.Focused(a.dmBox) || collectFolderInput || c.Focused(a.lv.catBox) || c.Focused(a.split.picker.searchBox)
+	textFocused := liveInputFocused || commentInputFocused || settingsInputFocused || hgSearchFocused || biliSearchFocused || biliPlayerInputFocused || ytSearchFocused || rrInputFocused || tvInputFocused || fqInputFocused || c.Focused(a.searchBox) || c.Focused(a.bijouHomeSearch) || c.Focused(a.shareBox) || c.Focused(a.dmBox) || collectFolderInput || c.Focused(a.lv.catBox) || c.Focused(a.split.picker.searchBox)
 	if !modalOpen && !textFocused {
 		c.OnShortcut(ui.Cmd, ui.Key1, func() { a.switchMode(modeDouyin) })
 		c.OnShortcut(ui.Cmd, ui.Key2, func() { a.switchMode(modeHongguo) })
@@ -202,6 +204,11 @@ func (a *app) view(c *ui.Context) {
 			a.toggleAlwaysOnTop()
 		}
 	})
+	c.OnWindowShortcut(ui.Ctrl|ui.Cmd, ui.KeyS, func() {
+		if !c.ShortcutRepeated() {
+			a.toggleSidebar()
+		}
+	})
 	c.OnWindowShortcut(ui.Cmd|ui.Shift, ui.KeyBracketLeft, func() { a.pickSeeThrough(a.seeThrough - 0.1) })
 	c.OnWindowShortcut(ui.Cmd|ui.Shift, ui.KeyBracketRight, func() { a.pickSeeThrough(a.seeThrough + 0.1) })
 	c.OnWindowShortcut(ui.Cmd, ui.KeyEqual, func() { a.stepZoom(1) })
@@ -222,6 +229,10 @@ func (a *app) view(c *ui.Context) {
 		}
 	}
 	content := func() {
+		if a.bijouHomeOpen && !a.split.on && !a.theater {
+			a.bijouHomeView(c)
+			return
+		}
 		if a.mode == modeHongguo {
 			a.hgView(c)
 			return
@@ -515,15 +526,17 @@ const (
 // the room allows, against the buttons at the right.
 func (a *app) searchField(c *ui.Context) (left, width float32) {
 	w, _ := a.roomSize(c)
+	barLeft := a.contentBarLeft()
+	pageL := a.pageLeft()
 	l, r := a.topLeftEnd, a.topRightX
 	if l <= 0 { // not laid out yet: the brand's width
-		l = brandBarLeft() + 150
+		l = barLeft + 150
 	}
 	if r <= 0 {
 		r = w - 330
 	}
 	l, r = l+topGap, r-topGap
-	mid := contentLeft + (w-contentLeft)/2
+	mid := pageL + (w-pageL)/2
 	if width = min(searchMaxW, 2*min(mid-l, r-mid)); width >= 220 {
 		return mid - width/2, width
 	}
@@ -536,12 +549,13 @@ func (a *app) searchField(c *ui.Context) (left, width float32) {
 // brand switcher and refresh button to overflow under the search field.
 func (a *app) topLeftMax(c *ui.Context) float32 {
 	w, _ := a.roomSize(c)
+	barLeft := a.contentBarLeft()
 	r := a.topRightX
 	if r <= 0 {
 		r = w - 330
 	}
-	minSearch := min(float32(searchMinW), max(120, r-brandBarLeft()-210))
-	return max(80, r-2*topGap-minSearch-brandBarLeft())
+	minSearch := min(float32(searchMinW), max(120, r-barLeft-210))
+	return max(80, r-2*topGap-minSearch-barLeft)
 }
 
 // measured keeps v, a size laid out last frame that the next one lays out
@@ -936,7 +950,7 @@ func (a *app) avatar(c *ui.Context, p palette, url, name string, size float32) {
 // topBar holds the way back with the page's name, and the search field in
 // the middle; it drags the window. The buttons at its right are chrome's.
 func (a *app) topBar(c *ui.Context, p *page) {
-	ui.Row(c).Height(topBarHeight).Padding(0, 8, 0, brandBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
+	ui.Row(c).Height(topBarHeight).Padding(0, 8, 0, a.contentBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
 		a.topLeft(c, "top-left", func() {
 			// 我的 is a root, so it names itself here and backs to the pages it
 			// was opened over; any page over it backs as usual.
@@ -955,7 +969,7 @@ func (a *app) topBar(c *ui.Context, p *page) {
 			} else if a.pages[0] != p || p.grid && p.playing {
 				ui.Text(c, tl(p.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(220)
 			} else { // a root, which the dock names: the mark, where 引力场 has it
-				a.brandSwitcher(c)
+				a.channelHeaderControl(c)
 				// What the dock's 推荐 does pressed again, in sight (#147).
 				if p == a.feed || p == a.ttFeed {
 					if refreshIconButton(c.Key("feed-refresh"), 16, pal.muted, "刷新推荐").Tooltip(tl("刷新推荐")).Clicked() {
@@ -1067,7 +1081,7 @@ func (s coverShape) minWidth() float32 {
 // via ui.List so off-screen covers are not built or retained in memory.
 func (a *app) grid(c *ui.Context, p *page) {
 	w, _ := a.roomSize(c)
-	inner := w - contentLeft - 24 - barGutter - 16 // the grid's padding, the row's
+	inner := w - a.pageLeft() - 24 - barGutter - 16 // the grid's padding, the row's
 	if a.notes != nil || a.dms != nil {
 		inner -= 360 + 16
 	}
@@ -2578,6 +2592,10 @@ func (a *app) installZoomMenu() {
 		{Role: mygo.RoleFileMenu},
 		{Role: mygo.RoleEditMenu},
 		{Role: mygo.RoleViewMenu, Submenu: []*mygo.MenuItem{
+			{Label: tl("显示侧栏"), Accelerator: "Control+Command+S", Click: func(*mygo.MenuItem, *mygo.Window) { a.post(a.toggleSidebar) }},
+			{Label: tl("外观"), Click: func(*mygo.MenuItem, *mygo.Window) { a.post(a.toggleOrbitTheme) }},
+			{Label: tl("窗口置顶"), Accelerator: "Command+Shift+T", Click: func(*mygo.MenuItem, *mygo.Window) { a.post(a.toggleAlwaysOnTop) }},
+			mygo.Separator(),
 			{Role: mygo.RoleToggleDevTools},
 			mygo.Separator(),
 			{Role: mygo.RoleResetZoom, Click: zoom(0)},

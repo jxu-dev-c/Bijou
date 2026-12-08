@@ -398,9 +398,15 @@ const (
 // video plays, and the page takes the room the dock had (#331).
 func (a *app) dockAway() bool { return a.dockAwayWhilePlaying && a.showsPlayer() }
 
-// pageLeft is where a page's content starts: right of the dock at rest, or
-// near the window's edge while the dock is away.
-func (a *app) pageLeft() float32 { return onOff(a.dockAway(), dockAwayLeft, contentLeft) }
+// pageLeft is where a page's content starts: right of the expanded Apple TV
+// sidebar, right of the compact rail at rest, or near the window edge while
+// dockAway hides the rail during playback.
+func (a *app) pageLeft() float32 {
+	if a.sidebarExpanded() {
+		return bijouSidebarPageLeft
+	}
+	return onOff(a.dockAway(), dockAwayLeft, contentLeft)
+}
 
 // orbitFrame is the area 引力场's covers are drawn for: the window's at its
 // usual size, less the dock at rest on the left and as much on the right. A
@@ -452,8 +458,11 @@ func orbitLayout(w, h float32) []orbitCardRect {
 // buttons at the top right are chrome's, over it as over every page.
 func (a *app) orbitView(c *ui.Context) {
 	w, h := a.roomSize(c)
+	canvasLeft := onOff(a.sidebarExpanded(), bijouSidebarWidth, float32(0))
+	canvasW := max(1, w-canvasLeft)
 	ui.Box(c.Key("orbit-root")).Fill().Children(func() {
-		canvas := ui.Box(c.Key("orbit-canvas")).Fill().DragWindow().HandleInput(a.handleOrbitScroll)
+		canvas := ui.Box(c.Key("orbit-canvas")).Absolute().Top(0).Left(canvasLeft).Right(0).Bottom(0).
+			DragWindow().HandleInput(a.handleOrbitScroll)
 		switch {
 		case a.web.v != nil && a.web.layout, pal.dark:
 			canvas.Background(pal.bg)
@@ -462,18 +471,18 @@ func (a *app) orbitView(c *ui.Context) {
 		}
 		canvas.Children(func() {
 			if pal.dark && !(a.web.v != nil && a.web.layout) {
-				// A faint sheen ringing the black center.
+				// A faint sheen ringing the dark center.
 				ui.Box(c.Key("orbit-singularity")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-					RadialGradient(ui.RadialGradient{Center: ui.Point{X: 0.5, Y: 0.5}, Radius: min(w, h) * 0.62, Oklab: true, Stops: pal.veil}).
+					RadialGradient(ui.RadialGradient{Center: ui.Point{X: 0.5, Y: 0.5}, Radius: min(canvasW, h) * 0.62, Oklab: true, Stops: pal.veil}).
 					HitTest(func(float32, float32, ui.Rect) bool { return false })
 			}
 			if !a.orbit.hidden {
-				a.orbitCards(c, w, h)
+				a.orbitCards(c, canvasW, h)
 			}
-			ui.Box(c.Key("orbit-brand")).Absolute().Top(11).Left(brandBarLeft()).ZIndex(30).Children(func() {
-				a.brandSwitcher(c)
+			ui.Box(c.Key("orbit-brand")).Absolute().Top(11).Left(max(16, a.contentBarLeft()-canvasLeft)).ZIndex(30).Children(func() {
+				a.channelHeaderControl(c)
 			})
-			a.orbitCenterHub(c, w, h)
+			a.orbitCenterHub(c, canvasW, h)
 		})
 		if a.notes != nil || a.dms != nil {
 			ui.Box(c.Key("orbit-side-panel")).Absolute().Top(60).Right(18).Bottom(18).ZIndex(40).Children(func() {
@@ -934,15 +943,18 @@ func (a *app) topRight(c *ui.Context) {
 	}
 	nameW := onOff(w < 1100, float32(56), 100) // the search field's, in a narrow window
 	row.Children(func() {
+		sbExpanded := a.sidebarExpanded()
 		if !horizSplit {
 			a.updatePill(c)
-			themeIcon := onOff(pal.dark, iconSun, iconMoon)
-			themeLabel := onOff(pal.dark, "切换浅色主题", "切换深色主题")
-			if iconButton(c.Key("theme"), themeIcon, 16, pal.muted, themeLabel).Clicked() {
-				a.toggleOrbitTheme()
-			}
-			if a.pinButton(c).Clicked() {
-				a.toggleAlwaysOnTop()
+			if !sbExpanded {
+				themeIcon := onOff(pal.dark, iconSun, iconMoon)
+				themeLabel := onOff(pal.dark, "切换浅色主题", "切换深色主题")
+				if iconButton(c.Key("theme"), themeIcon, 16, pal.muted, themeLabel).Clicked() {
+					a.toggleOrbitTheme()
+				}
+				if a.pinButton(c).Clicked() {
+					a.toggleAlwaysOnTop()
+				}
 			}
 		}
 		if a.mode == modeHongguo && a.hg != nil && a.hg.showsGrid() {
@@ -1100,7 +1112,7 @@ func (a *app) topRight(c *ui.Context) {
 		} else if a.mode == modeFanqie && a.fq != nil {
 			a.fqTopRight(c)
 		}
-		if !horizSplit {
+		if !horizSplit && !sbExpanded {
 			ui.Box(c.Key("settings-wrap")).Children(func() {
 				if iconButton(c.Key("settings"), iconSettings, 16, onOff(a.settingsOpen, pal.strong, pal.muted), "设置").Clicked() {
 					a.settingsOpen = true
@@ -1119,6 +1131,7 @@ func (a *app) topRight(c *ui.Context) {
 // the dock then as narrow as at rest.
 type dockLook struct {
 	stacked    bool
+	sidebar    bool
 	labelAlpha float32
 }
 
@@ -1152,6 +1165,9 @@ func (a *app) dockFrame(c *ui.Context, key string, winH float32, rows, divs int)
 // dockRow draws one entry of a mode's left dock and reports whether it was
 // clicked. A dot, when named, marks something new behind the entry.
 func dockRow(c *ui.Context, key string, icon *ui.SVG, label string, on bool, activeText ui.Color, look dockLook, dot string) bool {
+	if look.sidebar {
+		return sidebarSubRow(c, key, icon, label, on, dot)
+	}
 	b := ui.ButtonBase(c.Key(key)).Radius(14).AlignItems(ui.Center).FocusRing(false).Label(tl(label))
 	if look.stacked {
 		b.Column().Height(dockStackedH).Gap(3).Justify(ui.Center)
@@ -1261,18 +1277,12 @@ func (a *app) dock(c *ui.Context, h float32) {
 		}
 	}
 	root := a.pages[0]
-	dock, look := a.dockFrame(c, "dock", h, rows, divs)
-	dock.Children(func() {
-		if dockRow(c, "dock:hist", iconHistory, "历史", a.hubUI.open, pal.strong, look, "") {
-			a.openHubHistory()
-		}
-		if dockRow(c, "dock:downloads", iconDownload, "下载列表", a.dl.open, pal.strong, look, "") {
-			a.dl.open = true
-		}
-		ui.Box(c.Key("div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
+	drawRoots := func(look dockLook) {
 		for _, it := range items {
 			if it.div {
-				ui.Box(c.Key(it.key)).Height(1).Margin(2, 10).Background(pal.hairline)
+				if !look.sidebar {
+					ui.Box(c.Key(it.key)).Height(1).Margin(2, 10).Background(pal.hairline)
+				}
 				continue
 			}
 			if dockRow(c, "dock:"+it.key, it.icon, it.label, it.page == root, pal.strong, look, "") && it.page != nil {
@@ -1283,7 +1293,17 @@ func (a *app) dock(c *ui.Context, h float32) {
 				}
 			}
 		}
-	})
+	}
+	a.renderSideNav(c, "dock", h, rows, divs, func(look dockLook) {
+		if dockRow(c, "dock:hist", iconHistory, "历史", a.hubUI.open, pal.strong, look, "") {
+			a.openHubHistory()
+		}
+		if dockRow(c, "dock:downloads", iconDownload, "下载列表", a.dl.open, pal.strong, look, "") {
+			a.dl.open = true
+		}
+		ui.Box(c.Key("div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
+		drawRoots(look)
+	}, drawRoots)
 }
 
 func (a *app) orbitCenterHub(c *ui.Context, w, h float32) {

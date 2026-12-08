@@ -3647,4 +3647,7 @@ var enText = map[string]string{
 	"探索频道":                      "Explore Channels",
 	"搜索全部来源…":                   "Search all channels…",
 	"外观":                        "Appearance",
+	"副栏":                        "Split",
+	"剩余 %d 分钟":                  "%d min left",
+	"剩余 %d 秒":                   "%d sec left",
 }

@@ -96,23 +96,25 @@ func (a *app) rrDock(c *ui.Context, r *rrApp, winH float32) {
 		{key: "mine", icon: iconUser, label: "我的", root: rrRootMine},
 	}
 
-	dock, look := a.dockFrame(c, "rr-dock", winH, len(items)+1, 1) // 历史 and its divider
-	dock.Children(func() {
-		if dockRow(c, "rr-dock:hist", iconHistory, "历史", a.hubUI.open, pal.accent, look, "") {
-			a.openHubHistory()
-		}
-		ui.Box(c.Key("rr-div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
+	drawRoots := func(look dockLook) {
 		for _, it := range items {
 			on := len(r.stack) == 0 && r.root == it.root
 			if dockRow(c, "rr-dock:"+it.key, it.icon, it.label, on, pal.accent, look, "") {
 				a.rrSelectRoot(it.root)
 			}
 		}
-	})
+	}
+	a.renderSideNav(c, "rr-dock", winH, len(items)+1, 1, func(look dockLook) {
+		if dockRow(c, "rr-dock:hist", iconHistory, "历史", a.hubUI.open, pal.accent, look, "") {
+			a.openHubHistory()
+		}
+		ui.Box(c.Key("rr-div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
+		drawRoots(look)
+	}, drawRoots)
 }
 
 func (a *app) rrTopBar(c *ui.Context, r *rrApp) {
-	ui.Row(c.Key("rr-topbar")).Height(topBarHeight).Padding(0, 8, 0, brandBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
+	ui.Row(c.Key("rr-topbar")).Height(topBarHeight).Padding(0, 8, 0, a.contentBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
 		a.topLeft(c, "rr-top-left", func() {
 			if top := r.top(); top != nil {
 				if iconButton(c.Key("rr-back"), iconBack, 18, pal.muted, "返回").Clicked() {
@@ -122,7 +124,7 @@ func (a *app) rrTopBar(c *ui.Context, r *rrApp) {
 					ui.Text(c, tl(top.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(240)
 				}
 			} else {
-				a.brandSwitcher(c)
+				a.channelHeaderControl(c)
 			}
 		})
 

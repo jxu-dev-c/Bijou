@@ -73,15 +73,7 @@ func (a *app) ytDock(c *ui.Context, y *ytApp, winH float32) {
 		{key: "mine", icon: iconUser, label: "我的", root: ytRootMine},
 	}
 
-	dock, look := a.dockFrame(c, "yt-dock", winH, len(items)+2, 1) // 历史、下载 and divider
-	dock.Children(func() {
-		if dockRow(c, "yt-dock:hist", iconHistory, "历史", a.hubUI.open, pal.accent, look, "") {
-			a.openHubHistory()
-		}
-		if dockRow(c, "yt-dock:downloads", iconDownload, "下载列表", y.downloadsOpen, pal.accent, look, "") {
-			y.downloadsOpen = true
-		}
-		ui.Box(c.Key("yt-div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
+	drawRoots := func(look dockLook) {
 		for _, it := range items {
 			on := len(y.stack) == 0 && y.root == it.root
 			if dockRow(c, "yt-dock:"+it.key, it.icon, it.label, on, pal.accent, look, "") {
@@ -103,11 +95,21 @@ func (a *app) ytDock(c *ui.Context, y *ytApp, winH float32) {
 				}
 			}
 		}
-	})
+	}
+	a.renderSideNav(c, "yt-dock", winH, len(items)+2, 1, func(look dockLook) {
+		if dockRow(c, "yt-dock:hist", iconHistory, "历史", a.hubUI.open, pal.accent, look, "") {
+			a.openHubHistory()
+		}
+		if dockRow(c, "yt-dock:downloads", iconDownload, "下载列表", y.downloadsOpen, pal.accent, look, "") {
+			y.downloadsOpen = true
+		}
+		ui.Box(c.Key("yt-div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
+		drawRoots(look)
+	}, drawRoots)
 }
 
 func (a *app) ytTopBar(c *ui.Context, y *ytApp) {
-	ui.Row(c.Key("yt-topbar")).Height(topBarHeight).Padding(0, 8, 0, brandBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
+	ui.Row(c.Key("yt-topbar")).Height(topBarHeight).Padding(0, 8, 0, a.contentBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
 		a.topLeft(c, "yt-top-left", func() {
 			if top := y.top(); top != nil {
 				if iconButton(c.Key("yt-back"), iconBack, 18, pal.muted, "返回").Clicked() {
@@ -115,7 +117,7 @@ func (a *app) ytTopBar(c *ui.Context, y *ytApp) {
 				}
 				ui.Text(c, tl(top.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(240)
 			} else {
-				a.brandSwitcher(c)
+				a.channelHeaderControl(c)
 			}
 		})
 
@@ -482,7 +484,7 @@ func (a *app) ytVideoGrid(c *ui.Context, y *ytApp, key string, l *ytVideoList, e
 	}
 	w, _ := a.roomSize(c)
 	inset := biliPageInset(w)
-	inner := max(480, w-contentLeft-inset*2-barGutter)
+	inner := max(480, w-a.pageLeft()-inset*2-barGutter)
 	cols := max(3, min(5, int((inner+20)/(260+20))))
 	nCardRows := 0
 	if len(l.items) > 0 {
