@@ -1,22 +1,30 @@
 <div align="center">
 
 <p>
-  <img src="docs/douyin-icon.png" width="80" height="80" alt="MyDouyin 抖音原生桌面客户端图标">
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/hongguo-icon.png" width="80" height="80" alt="MyHongguo 红果短剧桌面模式图标">
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/tiktok-icon.png" width="80" height="80" alt="MyTikTok 桌面模式图标">
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/bilibili-icon.png" width="80" height="80" alt="MyBili 哔哩哔哩桌面模式图标">
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/youtube-icon.png" width="80" height="80" alt="MyYouTube 桌面模式图标">
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/renren-icon.png" width="80" height="80" alt="MyRenren 人人视频桌面模式图标">
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/tvbox-icon.png" width="80" height="80" alt="MyTV 影视（TVBox）桌面模式图标">
+  <img src="docs/bijou-icon.png" width="96" height="96" alt="Bijou macOS 原生多源视频客户端图标">
 </p>
 
-# MyDouyin · MyHongguo · MyTikTok · MyBili · MyYouTube · MyRenren · MyTV
+# Bijou
+
+**Apple TV 风格的 macOS 原生多源影音桌面客户端** — 融合半透明侧栏、统一继续观看与跨源搜索，轻盈聚合你所有的视频频道。
+
+<p>
+  <img src="docs/douyin-icon.png" width="48" height="48" alt="MyDouyin 抖音原生桌面客户端图标">
+  &nbsp;&nbsp;
+  <img src="docs/hongguo-icon.png" width="48" height="48" alt="MyHongguo 红果短剧桌面模式图标">
+  &nbsp;&nbsp;
+  <img src="docs/tiktok-icon.png" width="48" height="48" alt="MyTikTok 桌面模式图标">
+  &nbsp;&nbsp;
+  <img src="docs/bilibili-icon.png" width="48" height="48" alt="MyBili 哔哩哔哩桌面模式图标">
+  &nbsp;&nbsp;
+  <img src="docs/youtube-icon.png" width="48" height="48" alt="MyYouTube 桌面模式图标">
+  &nbsp;&nbsp;
+  <img src="docs/renren-icon.png" width="48" height="48" alt="MyRenren 人人视频桌面模式图标">
+  &nbsp;&nbsp;
+  <img src="docs/tvbox-icon.png" width="48" height="48" alt="MyTV 影视（TVBox）桌面模式图标">
+</p>
+
+### 基于 MyDouyin · MyHongguo · MyTikTok · MyBili · MyYouTube · MyRenren · MyTV
 
 **开源原生七合一视频桌面客户端（macOS / Windows）**
 

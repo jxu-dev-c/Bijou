@@ -6,15 +6,30 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// logo.png is the app icon's rounded square alone, without the room Apple's
-// grid leaves around it, drawn from resources/icon.svg at 128 pixels.
+// logo.png is the Bijou app icon's rounded square alone, without the room
+// Apple's grid leaves around it, drawn from resources/icon.svg at 128 pixels.
 //
 //go:embed logo.png
 var logoPNG []byte
 
-// logo is the app's icon, at the top left beside its name.
+// logo is the Bijou app icon, shown in the sidebar header and About surfaces.
 var logo = func() *ui.Bitmap {
 	b, err := ui.DecodeBitmap(logoPNG)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}()
+
+// douyin_logo.png is the Douyin source rounded-square badge at 128 pixels,
+// drawn from resources/douyin-icon.svg.
+//
+//go:embed douyin_logo.png
+var douyinLogoPNG []byte
+
+// douyinLogo is the Douyin channel icon shown in the sidebar and source switcher.
+var douyinLogo = func() *ui.Bitmap {
+	b, err := ui.DecodeBitmap(douyinLogoPNG)
 	if err != nil {
 		panic(err)
 	}

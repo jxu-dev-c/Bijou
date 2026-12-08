@@ -82,7 +82,7 @@ func (a *app) isShortVideo() bool {
 	return a.mode == modeDouyin || a.mode == modeTikTok
 }
 
-func (a *app) windowTitle() string { return modeTitle(a.mode) }
+func (a *app) windowTitle() string { return brandName }
 
 func (a *app) brandLogo() *ui.Bitmap { return modeLogo(a.mode) }
 
@@ -124,7 +124,7 @@ func modeLogo(m appMode) *ui.Bitmap {
 	case modeFanqie:
 		return fanqieLogo
 	}
-	return logo
+	return douyinLogo
 }
 
 // hgDir returns the persistent directory for Hongguo profile and history files,
@@ -641,6 +641,7 @@ func (a *app) fqClose() {
 // lazily initializing the target mode.
 func (a *app) switchMode(next appMode) {
 	a.brandMenuOpen = false
+	a.bijouHomeOpen = false
 	if next == a.mode {
 		return
 	}
@@ -931,7 +932,7 @@ func (a *app) windowButtonsInset(c *ui.Context, pad float32) (left, right float3
 }
 
 func (a *app) brandMenuLeft() float32 {
-	return brandBarLeft()
+	return a.contentBarLeft()
 }
 
 // brandSwitcher renders the unified top-left brand pill button that opens the
@@ -948,7 +949,7 @@ func (a *app) brandSwitcher(c *ui.Context) {
 	}
 	b.Children(func() {
 		ui.Image(c, a.brandLogo()).Size(22, 22)
-		ui.Text(c, tl(a.windowTitle())).FontSize(16).FontWeight(700).TextColor(pal.text).SingleLine()
+		ui.Text(c, tl(modeTitle(a.mode))).FontSize(15.5).FontWeight(700).TextColor(pal.text).SingleLine()
 		ui.Icon(c, iconChevronDown).Size(13, 13).TextColor(onOff(a.brandMenuOpen || b.Hovered(), pal.text, pal.muted))
 	})
 	if b.Clicked() {
@@ -1075,8 +1076,8 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 				a.splitClose()
 			}
 		}
-		// 退出 (#261): the frameless window has no close button of its own.
-		if action("quit", iconLogout, "退出 MyDouyin", "关闭窗口并退出程序", "") {
+		// Quit (#261): the frameless window has no close button of its own.
+		if action("quit", iconLogout, "退出 Bijou", "关闭窗口并退出程序", "") {
 			a.brandMenuOpen = false
 			a.quit()
 		}
@@ -1145,9 +1146,11 @@ func (a *app) edgeDock(c *ui.Context, px float32, over, offered bool) {
 		if !d.open {
 			return
 		}
-		ui.Scroll(c.Key("mode-dock")).MaxHeight(h-16).Padding(6).Gap(4).Radius(14).
-			Background(pal.popover).Border(1, pal.popoverBd).Shadow(0, 10, 28, -8, pal.cardShadow).
-			Transition(dockMotion).Label(tl("切换模式")).Children(func() {
+		dockPanel := ui.Scroll(c.Key("mode-dock")).MaxHeight(h-16).Padding(6).Gap(4).Radius(14).
+			Shadow(0, 12, 32, -8, pal.cardShadow).
+			Transition(dockMotion).Label(tl("切换模式"))
+		bijouApplyGlass(c, dockPanel, pal.dark)
+		dockPanel.Children(func() {
 			for _, m := range a.modes.shown() {
 				a.dockItem(c, m)
 			}

@@ -214,25 +214,27 @@ func (a *app) biliDock(c *ui.Context, b *biliApp, winH float32) {
 		{key: "mine", icon: iconUser, label: "我的", root: biliRootMine},
 	}
 
-	dock, look := a.dockFrame(c, "bili-dock", winH, len(items)+1, 1) // 历史 and its divider
-	dock.Children(func() {
-		if dockRow(c, "bili-dock:hist", iconHistory, "历史", a.hubUI.open, pal.accent, look, "") {
-			a.openHubHistory()
-		}
-		ui.Box(c.Key("bili-div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
+	drawRoots := func(look dockLook) {
 		for _, it := range items {
 			if dockRow(c, "bili-dock:"+it.key, it.icon, it.label, len(b.stack) == 0 && b.root == it.root, pal.accent, look, "") {
 				a.biliSelectRoot(it.root)
 			}
 		}
-	})
+	}
+	a.renderSideNav(c, "bili-dock", winH, len(items)+1, 1, func(look dockLook) {
+		if dockRow(c, "bili-dock:hist", iconHistory, "历史", a.hubUI.open, pal.accent, look, "") {
+			a.openHubHistory()
+		}
+		ui.Box(c.Key("bili-div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
+		drawRoots(look)
+	}, drawRoots)
 }
 
 // biliTopBar matches MyDouyin / MyHongguo's clean top bar geometry: brand
 // switcher or back+title on the left, centered Bilibili search bar in the
 // middle, DragWindow on empty space, and shared topRight controls on the right.
 func (a *app) biliTopBar(c *ui.Context, b *biliApp) {
-	ui.Row(c.Key("bili-topbar")).Height(topBarHeight).Padding(0, 8, 0, brandBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
+	ui.Row(c.Key("bili-topbar")).Height(topBarHeight).Padding(0, 8, 0, a.contentBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
 		a.topLeft(c, "bili-top-left", func() {
 			if top := b.top(); top != nil {
 				if iconButton(c.Key("bili-back"), iconBack, 18, pal.muted, "返回").Clicked() {
@@ -251,7 +253,7 @@ func (a *app) biliTopBar(c *ui.Context, b *biliApp) {
 					ui.Text(c, tl(top.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(240)
 				}
 			} else {
-				a.brandSwitcher(c)
+				a.channelHeaderControl(c)
 			}
 		})
 
@@ -441,7 +443,7 @@ func (a *app) biliHomeView(c *ui.Context, b *biliApp) {
 	l := b.homeList(b.partitionID)
 	winW, _ := a.roomSize(c)
 	inset := biliFeedInset(winW)
-	inner := max(480, winW-contentLeft-inset*2-barGutter)
+	inner := max(480, winW-a.pageLeft()-inset*2-barGutter)
 
 	parts := bili.HomePartitions
 	// Reserve room on the right for the density switcher, 换一换 button, and 更多 toggle.
@@ -991,9 +993,10 @@ func (a *app) biliVideoCard(c *ui.Context, b *biliApp, v bili.Video, spec biliGr
 		}
 	}
 	wrap.Children(func() {
-		coverWrap := ui.Box(c.Key("cover")).AspectRatio(16.0 / 9.0).Radius(spec.coverRadius).Clip().Background(pal.well)
+		coverWrap := ui.Box(c.Key("cover")).AspectRatio(16.0/9.0).Radius(onOff(spec.framed, spec.coverRadius, bijouCardRadius)).Clip().Background(pal.well).
+			AnimatePose(bijouCardPose(c, cardHov && !spec.framed, false), ui.Snappy)
 		if cardHov && !spec.framed {
-			coverWrap.Border(1, pal.accent.Alpha(0.32))
+			coverWrap.Shadow(0, 14, 28, -8, pal.cardShadow)
 		}
 		coverWrap.Children(func() {
 			coverBtn := ui.ButtonBase(c.Key("open")).Absolute().Top(0).Left(0).Right(0).Bottom(0).FocusRing(false).Label(tl(v.Title))

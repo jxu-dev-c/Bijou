@@ -249,13 +249,21 @@ func settingsFile() string {
 }
 
 // loadSettings reads the settings, the defaults for what is not there, and
-// puts them in place.
+// puts them in place. On a fresh install (when file does not yet exist on disk),
+// non-video / redundant modes (TikTok and Fanqie) start hidden in the channel
+// list and can be re-enabled anytime under Settings → Channels & Accounts.
 func (a *app) loadSettings(file string) {
 	s := defaultSettings
+	freshInstall := false
 	if b, err := os.ReadFile(file); err == nil {
 		json.Unmarshal(b, &s) // a damaged file leaves the defaults
-	} else if !errors.Is(err, os.ErrNotExist) {
+	} else if errors.Is(err, os.ErrNotExist) {
+		freshInstall = file != ""
+	} else {
 		a.toast = "设置没读出来：" + err.Error()
+	}
+	if freshInstall {
+		s.HiddenModes = []string{modeTikTok.String(), modeFanqie.String()}
 	}
 	setUILang(s.Lang)
 	hgDirect := true
@@ -655,24 +663,32 @@ func (a *app) settingsDialog(c *ui.Context) {
 		dlgTheme.Background = pal.popover
 		ui.Themed(c, &dlgTheme).Grow(1).Background(ui.Transparent).Children(func() {
 			ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-				ui.Column(c.Key("settings-nav")).Width(188).Padding(20, 12, 14, 12).Gap(4).
-					Background(onOff(pal.dark, pal.raised, pal.bg)).Role(ui.RoleTabList).Children(func() {
-					ui.Text(c, tl("设置")).FontSize(16).FontWeight(700).TextColor(pal.strong).Padding(0, 10, 14, 10)
+				settingsTileColors := [...]ui.Color{
+					bijouAccentDark,   // 观影 (Playback)
+					ui.Hex("#5E5CE6"), // 外观与窗口 (Appearance)
+					ui.Hex("#0A84FF"), // 频道与账号 (Channels)
+					ui.Hex("#FF9F0A"), // 快捷键 (Shortcuts)
+					ui.Hex("#8E8E93"), // 通用 (General)
+				}
+				ui.Column(c.Key("settings-nav")).Width(204).Padding(18, 12, 14, 12).Gap(3).
+					Background(onOff(pal.dark, pal.sidebarBg, pal.sidebarBg)).Role(ui.RoleTabList).Children(func() {
+					ui.Text(c, tl("设置")).FontSize(17).FontWeight(700).TextColor(pal.strong).Padding(0, 10, 12, 10)
 					for i, name := range settingsPageNames {
 						p := settingsPage(i)
 						on := p == a.settingsPage
 						b := ui.ButtonBase(c.Key("settings-nav-"+name)).Role(ui.RoleTab).AccessSelected(on).Label(tl(name)).
-							Row().Height(38).Padding(0, 10, 0, 0).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
+							Row().Height(36).Padding(0, 10, 0, 8).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
 						switch {
 						case on:
-							b.Background(pal.press)
+							b.Background(pal.sidebarActive)
 						case b.Hovered() || b.FocusVisible():
-							b.Background(pal.hover)
+							b.Background(pal.sidebarHover)
 						}
 						b.Children(func() {
-							ui.Box(c).Width(3).Height(18).Radius(2).Background(onOff(on, pal.accent, ui.Transparent))
-							ui.Icon(c, settingsPageIcons[p]).Size(15, 15).TextColor(onOff(on, pal.strong, pal.muted))
-							ui.Text(c, tl(name)).FontSize(13.5).FontWeight(onOff(on, 600, 500)).TextColor(onOff(on, pal.strong, pal.muted)).SingleLine()
+							ui.Box(c).Size(24, 24).Radius(6).Center().Background(settingsTileColors[i]).Children(func() {
+								ui.Icon(c, settingsPageIcons[p]).Size(14, 14).TextColor(white)
+							})
+							ui.Text(c, tl(name)).FontSize(13).FontWeight(onOff(on, 600, 500)).TextColor(onOff(on, pal.strong, pal.text)).SingleLine()
 						})
 						if b.Clicked() {
 							a.settingsPage = p
@@ -693,7 +709,7 @@ func (a *app) settingsDialog(c *ui.Context) {
 						vb.Background(pal.hover)
 					}
 					vb.Children(func() {
-						ui.Text(c, "MyDouyin").FontSize(12).TextColor(pal.muted).Grow(1)
+						ui.Text(c, tl(brandName)).FontSize(12).TextColor(pal.muted).Grow(1)
 						if a.upd.found != nil || a.upd.ready {
 							ui.Box(c).Size(6, 6).Radius(3).Background(pal.accent)
 						}
@@ -756,7 +772,7 @@ func (a *app) settingsBody(c *ui.Context) {
 			ui.Box(c).Height(14)
 		}
 		groupIdx++
-		ui.Column(c).Radius(12).Background(pal.hover).Border(1, pal.hairline).Clip().Children(func() {
+		ui.Column(c).Radius(bijouCardRadius).Background(onOff(pal.dark, ui.RGBA(255, 255, 255, 0.045), ui.RGBA(0, 0, 0, 0.025))).Border(1, pal.hairline).Clip().Children(func() {
 			rows = 0
 			body()
 		})
@@ -766,7 +782,7 @@ func (a *app) settingsBody(c *ui.Context) {
 			ui.Box(c).Height(1).Margin(0, 16, 0, 16).Background(pal.hairline)
 		}
 		rows++
-		ui.Row(c).Gap(16).AlignItems(ui.Center).MinHeight(52).Padding(11, 16, 11, 16).Children(func() {
+		ui.Row(c).Gap(16).AlignItems(ui.Center).MinHeight(46).Padding(10, 16, 10, 16).Children(func() {
 			ui.Column(c).Gap(3).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 				ui.Text(c, tl(label)).FontSize(13.5).FontWeight(500).TextColor(pal.text)
 				if note != "" {

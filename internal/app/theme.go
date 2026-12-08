@@ -5,19 +5,31 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// palette is one appearance's colors, for the whole window: its surfaces and
-// ink, and the glass of 引力场's search field, the dock, pills and cards.
+// palette holds one appearance's semantic colors for the entire Bijou window:
+// Apple TV-inspired surfaces, macOS vibrancy tint/fallbacks, glass overlays,
+// cards, pills, and the unified Bijou Iris brand accent.
 type palette struct {
 	dark                bool
-	bgHex               string // the window's, shown as it resizes
+	bgHex               string // native window fill while resizing
 	bg, raised, popover ui.Color
-	well                ui.Color // where a cover shows once loaded
+	well                ui.Color // media poster/thumbnail placeholder fill
 	text, muted, faint  ui.Color
-	strong              ui.Color // ink marking what is chosen
+	strong              ui.Color // high-emphasis ink
 	hairline            ui.Color
 	hover, press        ui.Color
 	accent              ui.Color
-	veil                []ui.GradientStop // 引力场's backdrop
+	veil                []ui.GradientStop // Orbit home ambient backdrop
+
+	// Apple TV macOS sidebar & glass surface tokens
+	sidebarBg     ui.Color // opaque fallback when vibrancy is inactive
+	sidebarTint   ui.Color // translucent wash over macOS VibrancySidebar
+	sidebarBorder ui.Color
+	sidebarActive ui.Color // neutral selection pill (white .12 dark / black .07 light)
+	sidebarHover  ui.Color
+	glassFallback ui.Color // fallback when Reduce Transparency is on
+	glassBorder   ui.Color
+	heroScrimEdge ui.Color
+	heroScrimBase ui.Color
 
 	searchTint, searchFocus, searchBorder, focusBorder, searchInset, searchShadow ui.Color
 	dockTint, dockBorder, dockInset, dockShadow, dockActiveBg, dockHoverBg        ui.Color
@@ -28,102 +40,124 @@ type palette struct {
 }
 
 var (
+	// Unified Bijou Iris brand accent (Apple TV-inspired jewel violet).
+	bijouAccentDark  = ui.Hex("#8E7CFF")
+	bijouAccentLight = ui.Hex("#5B4BDB")
+
 	lightPal = palette{
-		bgHex:    "#f5f7fb",
-		bg:       ui.Hex("#f5f7fb"),
-		raised:   ui.Hex("#ffffff"),
-		popover:  ui.Hex("#ffffff"),
-		well:     ui.Hex("#e4e7ee"),
-		text:     ui.RGBA(17, 20, 30, 0.92),
-		muted:    ui.RGBA(17, 20, 30, 0.56),
-		faint:    ui.RGBA(17, 20, 30, 0.38),
-		strong:   ui.Hex("#11141e"),
-		hairline: ui.RGBA(17, 20, 30, 0.08),
-		hover:    ui.RGBA(15, 23, 42, 0.05),
-		press:    ui.RGBA(15, 23, 42, 0.08),
-		accent:   ui.Hex("#fe2c55"),
-		// Porcelain: brightest at the center, cooling toward the edges.
+		bgHex:         "#ffffff",
+		bg:            ui.Hex("#ffffff"),
+		raised:        ui.Hex("#f5f5f7"),
+		popover:       ui.Hex("#ffffff"),
+		well:          ui.Hex("#ebebf0"),
+		text:          ui.RGBA(29, 29, 31, 0.95),
+		muted:         ui.RGBA(40, 40, 46, 0.68),
+		faint:         ui.RGBA(29, 29, 31, 0.44),
+		strong:        ui.Hex("#1d1d1f"),
+		hairline:      ui.RGBA(0, 0, 0, 0.08),
+		hover:         ui.RGBA(0, 0, 0, 0.045),
+		press:         ui.RGBA(0, 0, 0, 0.08),
+		accent:        bijouAccentLight,
+		sidebarBg:     ui.Hex("#f2f2f5"),
+		sidebarTint:   ui.RGBA(242, 242, 245, 0.62),
+		sidebarBorder: ui.RGBA(0, 0, 0, 0.08),
+		sidebarActive: ui.RGBA(0, 0, 0, 0.07),
+		sidebarHover:  ui.RGBA(0, 0, 0, 0.04),
+		glassFallback: ui.RGBA(248, 248, 250, 0.92),
+		glassBorder:   ui.RGBA(0, 0, 0, 0.10),
+		heroScrimEdge: ui.RGBA(14, 14, 18, 0.72),
+		heroScrimBase: ui.RGBA(255, 255, 255, 1.0),
 		veil: []ui.GradientStop{
 			{Color: ui.Hex("#ffffff"), At: 0},
-			{Color: ui.Hex("#fafbfe"), At: 0.34},
-			{Color: ui.Hex("#f2f4f9"), At: 0.72},
-			{Color: ui.Hex("#eaedf4"), At: 1},
+			{Color: ui.Hex("#fafafe"), At: 0.36},
+			{Color: ui.Hex("#f3f3f8"), At: 0.72},
+			{Color: ui.Hex("#ececf4"), At: 1},
 		},
-		searchTint:   ui.Hex("#ffffff"),
+		searchTint:   ui.RGBA(0, 0, 0, 0.045),
 		searchFocus:  ui.Hex("#ffffff"),
-		searchBorder: ui.RGBA(15, 23, 42, 0.09),
-		focusBorder:  ui.RGBA(15, 23, 42, 0.24),
-		searchInset:  ui.RGBA(255, 255, 255, 1),
-		searchShadow: ui.RGBA(15, 23, 42, 0.09),
-		dockTint:     ui.RGBA(255, 255, 255, 0.92),
-		dockBorder:   ui.RGBA(15, 23, 42, 0.08),
-		dockInset:    ui.RGBA(255, 255, 255, 1),
-		dockShadow:   ui.RGBA(15, 23, 42, 0.08),
-		dockActiveBg: ui.RGBA(15, 23, 42, 0.08),
-		dockHoverBg:  ui.RGBA(15, 23, 42, 0.05),
-		pillBg:       ui.RGBA(255, 255, 255, 0.88),
-		pillHoverBg:  ui.Hex("#ffffff"),
-		pillBorder:   ui.RGBA(15, 23, 42, 0.08),
+		searchBorder: ui.RGBA(0, 0, 0, 0.08),
+		focusBorder:  bijouAccentLight.Alpha(0.55),
+		searchInset:  ui.RGBA(255, 255, 255, 0.9),
+		searchShadow: ui.RGBA(15, 23, 42, 0.07),
+		dockTint:     ui.RGBA(246, 246, 249, 0.92),
+		dockBorder:   ui.RGBA(0, 0, 0, 0.08),
+		dockInset:    ui.RGBA(255, 255, 255, 0.95),
+		dockShadow:   ui.RGBA(15, 23, 42, 0.10),
+		dockActiveBg: ui.RGBA(0, 0, 0, 0.075),
+		dockHoverBg:  ui.RGBA(0, 0, 0, 0.045),
+		pillBg:       ui.RGBA(0, 0, 0, 0.045),
+		pillHoverBg:  ui.RGBA(0, 0, 0, 0.08),
+		pillBorder:   ui.RGBA(0, 0, 0, 0.07),
 		tabActiveBg:  ui.Hex("#ffffff"),
-		tabActiveBd:  ui.RGBA(15, 23, 42, 0.09),
-		tabHoverBg:   ui.RGBA(15, 23, 42, 0.045),
-		cardBorder:   ui.RGBA(15, 23, 42, 0.08),
-		cardHoverBd:  ui.RGBA(15, 23, 42, 0.22),
-		cardShadow:   ui.RGBA(15, 23, 42, 0.16),
-		popoverBd:    ui.RGBA(15, 23, 42, 0.10),
-		popoverHover: ui.RGBA(15, 23, 42, 0.05),
+		tabActiveBd:  ui.RGBA(0, 0, 0, 0.09),
+		tabHoverBg:   ui.RGBA(0, 0, 0, 0.04),
+		cardBorder:   ui.RGBA(0, 0, 0, 0.06),
+		cardHoverBd:  ui.RGBA(0, 0, 0, 0.16),
+		cardShadow:   ui.RGBA(15, 23, 42, 0.18),
+		popoverBd:    ui.RGBA(0, 0, 0, 0.10),
+		popoverHover: ui.RGBA(0, 0, 0, 0.05),
 	}
 
 	darkPal = palette{
-		dark:     true,
-		bgHex:    "#000000",
-		bg:       ui.Hex("#000000"),
-		raised:   ui.Hex("#15161c"),
-		popover:  ui.Hex("#1b1c23"),
-		well:     ui.Hex("#15161c"),
-		text:     ui.RGBA(255, 255, 255, 0.94),
-		muted:    ui.RGBA(255, 255, 255, 0.56),
-		faint:    ui.RGBA(255, 255, 255, 0.34),
-		strong:   white,
-		hairline: ui.RGBA(255, 255, 255, 0.08),
-		hover:    ui.RGBA(255, 255, 255, 0.06),
-		press:    ui.RGBA(255, 255, 255, 0.1),
-		accent:   ui.Hex("#fe2c55"),
-		// Black, with a faint sheen ringing the center.
+		dark:          true,
+		bgHex:         "#0e0e10",
+		bg:            ui.Hex("#0e0e10"),
+		raised:        ui.Hex("#1c1c1e"),
+		popover:       ui.Hex("#2c2c2e"),
+		well:          ui.Hex("#232326"),
+		text:          ui.RGBA(255, 255, 255, 0.92),
+		muted:         ui.RGBA(255, 255, 255, 0.58),
+		faint:         ui.RGBA(255, 255, 255, 0.34),
+		strong:        white,
+		hairline:      ui.RGBA(255, 255, 255, 0.08),
+		hover:         ui.RGBA(255, 255, 255, 0.065),
+		press:         ui.RGBA(255, 255, 255, 0.12),
+		accent:        bijouAccentDark,
+		sidebarBg:     ui.Hex("#1c1c1e"),
+		sidebarTint:   ui.RGBA(28, 28, 30, 0.55),
+		sidebarBorder: ui.RGBA(255, 255, 255, 0.08),
+		sidebarActive: ui.RGBA(255, 255, 255, 0.12),
+		sidebarHover:  ui.RGBA(255, 255, 255, 0.065),
+		glassFallback: ui.RGBA(32, 32, 36, 0.84),
+		glassBorder:   ui.RGBA(255, 255, 255, 0.14),
+		heroScrimEdge: ui.RGBA(14, 14, 16, 0.88),
+		heroScrimBase: ui.Hex("#0e0e10"),
 		veil: []ui.GradientStop{
-			{Color: ui.Hex("#000000"), At: 0},
-			{Color: ui.Hex("#000000"), At: 0.24},
-			{Color: ui.RGBA(130, 152, 210, 0.075), At: 0.38},
-			{Color: ui.RGBA(40, 48, 76, 0.045), At: 0.56},
-			{Color: ui.Hex("#000000"), At: 0.86},
-			{Color: ui.Hex("#000000"), At: 1},
+			{Color: ui.Hex("#0e0e10"), At: 0},
+			{Color: ui.Hex("#0e0e10"), At: 0.22},
+			{Color: ui.RGBA(142, 124, 255, 0.09), At: 0.40},
+			{Color: ui.RGBA(56, 50, 96, 0.05), At: 0.58},
+			{Color: ui.Hex("#0e0e10"), At: 0.88},
+			{Color: ui.Hex("#0e0e10"), At: 1},
 		},
-		searchTint:   ui.Hex("#08090d"),
-		searchFocus:  ui.Hex("#0c0d13"),
-		searchBorder: ui.RGBA(255, 255, 255, 0.16),
-		focusBorder:  ui.RGBA(255, 255, 255, 0.40),
-		searchInset:  ui.RGBA(255, 255, 255, 0.10),
-		searchShadow: ui.RGBA(135, 165, 240, 0.14),
-		dockTint:     ui.RGBA(18, 19, 25, 0.92),
+		searchTint:   ui.RGBA(255, 255, 255, 0.06),
+		searchFocus:  ui.Hex("#1e1e22"),
+		searchBorder: ui.RGBA(255, 255, 255, 0.10),
+		focusBorder:  bijouAccentDark.Alpha(0.65),
+		searchInset:  ui.RGBA(255, 255, 255, 0.06),
+		searchShadow: ui.RGBA(0, 0, 0, 0.36),
+		dockTint:     ui.RGBA(28, 28, 30, 0.90),
 		dockBorder:   ui.RGBA(255, 255, 255, 0.09),
-		dockInset:    ui.RGBA(255, 255, 255, 0.08),
-		dockShadow:   ui.RGBA(0, 0, 0, 0.85),
+		dockInset:    ui.RGBA(255, 255, 255, 0.07),
+		dockShadow:   ui.RGBA(0, 0, 0, 0.72),
 		dockActiveBg: ui.RGBA(255, 255, 255, 0.12),
 		dockHoverBg:  ui.RGBA(255, 255, 255, 0.07),
-		pillBg:       ui.RGBA(255, 255, 255, 0.05),
-		pillHoverBg:  ui.RGBA(255, 255, 255, 0.11),
-		pillBorder:   ui.RGBA(255, 255, 255, 0.10),
-		tabActiveBg:  ui.RGBA(255, 255, 255, 0.11),
-		tabActiveBd:  ui.RGBA(255, 255, 255, 0.20),
-		tabHoverBg:   ui.RGBA(255, 255, 255, 0.06),
-		cardBorder:   ui.RGBA(255, 255, 255, 0.10),
-		cardHoverBd:  ui.RGBA(255, 255, 255, 0.36),
-		cardShadow:   ui.RGBA(0, 0, 0, 0.70),
+		pillBg:       ui.RGBA(255, 255, 255, 0.07),
+		pillHoverBg:  ui.RGBA(255, 255, 255, 0.13),
+		pillBorder:   ui.RGBA(255, 255, 255, 0.09),
+		tabActiveBg:  ui.RGBA(255, 255, 255, 0.13),
+		tabActiveBd:  ui.RGBA(255, 255, 255, 0.18),
+		tabHoverBg:   ui.RGBA(255, 255, 255, 0.07),
+		cardBorder:   ui.RGBA(255, 255, 255, 0.06),
+		cardHoverBd:  ui.RGBA(255, 255, 255, 0.24),
+		cardShadow:   ui.RGBA(0, 0, 0, 0.62),
 		popoverBd:    ui.RGBA(255, 255, 255, 0.12),
-		popoverHover: ui.RGBA(255, 255, 255, 0.07),
+		popoverHover: ui.RGBA(255, 255, 255, 0.08),
 	}
 )
 
+// Per-channel badge colors retained exclusively for source identity pills and
+// platform-specific tags (such as Bilibili UP/VIP tags or YouTube LIVE badges).
 var (
 	douyinAccent  = ui.Hex("#fe2c55")
 	hongguoAccent = ui.Hex("#ff4d3d")
@@ -134,28 +168,17 @@ var (
 	fanqieAccent  = ui.Hex("#fa541c")
 )
 
-// paletteFor returns the window palette for the given appearance and app mode
-// without mutating lightPal or darkPal. Every mode shares one ground (pure
-// black when dark), so switching modes never shifts it; each has its own
-// accent only.
-func paletteFor(dark bool, mode appMode) palette {
+// bijouAccent returns the unified brand accent color for the current appearance.
+func bijouAccent(dark bool) ui.Color {
+	return onOff(dark, bijouAccentDark, bijouAccentLight)
+}
+
+// paletteFor returns the window palette for the given appearance without
+// mutating lightPal or darkPal. Every channel shares one ground and one unified
+// Bijou Iris brand accent so switching channels feels like one cohesive app.
+func paletteFor(dark bool, _ appMode) palette {
 	p := onOff(dark, darkPal, lightPal)
-	switch mode {
-	case modeHongguo:
-		p.accent = hongguoAccent
-	case modeBili:
-		p.accent = biliAccent
-	case modeYouTube:
-		p.accent = youtubeAccent
-	case modeRenren:
-		p.accent = renrenAccent
-	case modeTVBox:
-		p.accent = tvboxAccent
-	case modeFanqie:
-		p.accent = fanqieAccent
-	default:
-		p.accent = douyinAccent
-	}
+	p.accent = bijouAccent(dark)
 	return p
 }
 

@@ -417,25 +417,33 @@ type app struct {
 	theater     bool    // 网页全屏: the video fills the window, the dock and bars away
 	theaterPrev bool    // theater as it was when full screen came on, which leaving it by toggle restores (#24)
 	winFS       bool    // window full-screen state when win is nil (tests)
+	winW        float32 // current logical room width, updated each frame for responsive sidebar layout
 	topLeftEnd  float32 // the top bar's left group's right edge, as laid out last (searchField)
 	topRightX   float32 // the top-right buttons' left edge, as laid out last
-	accountRect ui.Rect // the account card's box as laid out last, which the pointer may cross into from the picture (orbit.go)
-	accountMute bool    // a press put the account card away until the pointer leaves the picture
-	mineFrom    []*page // the pages 我的 was opened over, which its back button returns to
-	autoTheater bool    // 网页全屏 came on as the window shrank, and goes as it grows (syncMinSize)
-	wasSmall    bool    // the window was smaller than the regular layout needs, as last laid out
-	regularSize [2]int  // the window's size as the regular layout last had it
-	minSize     [2]int  // the least size last given the window
-	qualityOpen bool    // the bar's menus
-	speedOpen   bool
-	volumeOpen  bool
-	volumeRect  ui.Rect      // the volume slider's box as laid out last, so the speaker and it hover as one
-	volumeHeld  bool         // the volume slider pressed: it stays open while the drag strays
-	pip         *mygo.Window // 小窗, which shows the current video over other windows
-	pipOn       bool
-	pipRatio    float64 // the width/height of the picture 小窗 was last shaped to (fitPip), 0 for none yet
-	alwaysOnTop bool    // 窗口置顶: session-only, resets to false on restart
-	seeThrough  float64 // how see-through the pinned window and 小窗 are, 0 (opaque) to maxSeeThrough (#15)
+
+	// Bijou Apple TV macOS shell state
+	sidebarCollapsed     bool
+	bijouHomeOpen        bool
+	bijouHomeFocusSearch bool
+	bijouHomeQuery       string
+	bijouHomeSearch      ui.Handle
+	accountRect          ui.Rect // the account card's box as laid out last, which the pointer may cross into from the picture (orbit.go)
+	accountMute          bool    // a press put the account card away until the pointer leaves the picture
+	mineFrom             []*page // the pages 我的 was opened over, which its back button returns to
+	autoTheater          bool    // 网页全屏 came on as the window shrank, and goes as it grows (syncMinSize)
+	wasSmall             bool    // the window was smaller than the regular layout needs, as last laid out
+	regularSize          [2]int  // the window's size as the regular layout last had it
+	minSize              [2]int  // the least size last given the window
+	qualityOpen          bool    // the bar's menus
+	speedOpen            bool
+	volumeOpen           bool
+	volumeRect           ui.Rect      // the volume slider's box as laid out last, so the speaker and it hover as one
+	volumeHeld           bool         // the volume slider pressed: it stays open while the drag strays
+	pip                  *mygo.Window // 小窗, which shows the current video over other windows
+	pipOn                bool
+	pipRatio             float64 // the width/height of the picture 小窗 was last shaped to (fitPip), 0 for none yet
+	alwaysOnTop          bool    // 窗口置顶: session-only, resets to false on restart
+	seeThrough           float64 // how see-through the pinned window and 小窗 are, 0 (opaque) to maxSeeThrough (#15)
 	// closeToTray keeps the app in the tray when the window closes (#33);
 	// quitting is set once a quit is under way, which closes it all the same.
 	closeToTray bool
@@ -1596,7 +1604,7 @@ func (a *app) setPip(on bool) {
 		return
 	}
 	a.pip = mygo.NewWindow(mygo.WindowOptions{
-		Title:           tl("MyDouyin 小窗"),
+		Title:           tl("Bijou 小窗"),
 		Width:           480,
 		Height:          270,
 		MinWidth:        240,
@@ -2376,6 +2384,10 @@ func (a *app) moreComments(sh *sheet) {
 func (a *app) escape() {
 	if a.hubUI.open {
 		a.hubUI.open = false
+		return
+	}
+	if a.bijouHomeOpen {
+		a.bijouHomeOpen = false
 		return
 	}
 	if a.ttWeb.layout {
@@ -4393,7 +4405,8 @@ func Run() error {
 			// As MySpotify's: no title bar, the window buttons inset at the top left.
 			TitleBarStyle:        mygo.TitleBarHidden,
 			TitleBarHeight:       topBarHeight,
-			TrafficLightPosition: &mygo.Point{X: 18, Y: 18},
+			TrafficLightPosition: &mygo.Point{X: 20, Y: 20},
+			Vibrancy:             onOff(runtime.GOOS == "darwin", mygo.VibrancySidebar, mygo.VibrancyNone),
 			BackgroundColor:      onOff(a.orbit.theme == "dark" || a.orbit.theme == "" && mygo.Theme.IsDark(), darkPal.bgHex, lightPal.bgHex),
 			Content:              ui.View(a.view),
 		})

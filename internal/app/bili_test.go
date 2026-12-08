@@ -786,11 +786,11 @@ func TestBiliModeSwitchLazyInitAndPersistence(t *testing.T) {
 	// Cmd+4 enters MyBili mode.
 	tt.Key(ui.Cmd, ui.Key4)
 	tt.Frame()
-	if a.mode != modeBili || a.windowTitle() != "MyBili" || a.brandLogo() != biliLogo {
+	if a.mode != modeBili || a.windowTitle() != brandName || a.brandLogo() != biliLogo {
 		t.Fatalf("mode=%v title=%q logo=%v", a.mode, a.windowTitle(), a.brandLogo())
 	}
-	if p := paletteFor(false, modeBili); p.accent != biliAccent {
-		t.Fatalf("modeBili accent = %v, want %v", p.accent, biliAccent)
+	if p := paletteFor(false, modeBili); p.accent != bijouAccentLight {
+		t.Fatalf("modeBili accent = %v, want %v", p.accent, bijouAccentLight)
 	}
 	if initCalls != 1 {
 		t.Fatalf("initCalls = %d, want 1", initCalls)

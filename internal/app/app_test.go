@@ -1077,7 +1077,8 @@ func TestBigCardOnWideWindow(t *testing.T) {
 	for i, s := range a.picks.list {
 		s.v.Desc, s.loading = fmt.Sprint("视频", i), false
 	}
-	tt := newTesterSized(a, 1885, 1104)
+	// Width gives the grid the same 6-column inner canvas beside the 220px Apple TV sidebar.
+	tt := newTesterSized(a, 2033, 1104)
 	tt.Frame()
 	big, ok := tt.Find("视频0")
 	under, ok2 := tt.Find("视频9") // 6 columns: the big card spans 3, 1 to 6 beside it, 7 to 9 under it

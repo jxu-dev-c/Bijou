@@ -256,27 +256,31 @@ func (a *app) tvDock(c *ui.Context, t *tvApp, winH float32) {
 		{"live", iconLive, "直播", tvRootLive},
 		{"mine", iconUser, "我的", tvRootMine},
 	}
-	dock, look := a.dockFrame(c, "tv-dock", winH, len(items)+2, 2) // 历史, 片源 and their dividers
-	dock.Children(func() {
-		if dockRow(c, "tv-dock:hist", iconHistory, "历史", a.hubUI.open, pal.accent, look, "") {
-			a.openHubHistory()
-		}
-		ui.Box(c.Key("tv-div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
+	drawRoots := func(look dockLook) {
 		for _, it := range items {
 			on := len(t.stack) == 0 && t.root == it.root
 			if dockRow(c, "tv-dock:"+it.key, it.icon, it.label, on, pal.accent, look, "") {
 				a.tvSelectRoot(it.root)
 			}
 		}
-		ui.Box(c.Key("tv-div-subs")).Height(1).Margin(2, 10).Background(pal.hairline)
+		if !look.sidebar {
+			ui.Box(c.Key("tv-div-subs")).Height(1).Margin(2, 10).Background(pal.hairline)
+		}
 		if dockRow(c, "tv-dock:subs", iconLayers, "片源", t.subDialogOpen, pal.accent, look, "") {
 			a.tvOpenSubDialog()
 		}
-	})
+	}
+	a.renderSideNav(c, "tv-dock", winH, len(items)+2, 2, func(look dockLook) {
+		if dockRow(c, "tv-dock:hist", iconHistory, "历史", a.hubUI.open, pal.accent, look, "") {
+			a.openHubHistory()
+		}
+		ui.Box(c.Key("tv-div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
+		drawRoots(look)
+	}, drawRoots)
 }
 
 func (a *app) tvTopBar(c *ui.Context, t *tvApp) {
-	ui.Row(c.Key("tv-topbar")).Height(topBarHeight).Padding(0, 8, 0, brandBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
+	ui.Row(c.Key("tv-topbar")).Height(topBarHeight).Padding(0, 8, 0, a.contentBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
 		a.topLeft(c, "tv-top-left", func() {
 			if top := t.top(); top != nil {
 				if iconButton(c.Key("tv-back"), iconBack, 18, pal.muted, "返回").Clicked() {
@@ -287,7 +291,7 @@ func (a *app) tvTopBar(c *ui.Context, t *tvApp) {
 				}
 				return
 			}
-			a.brandSwitcher(c)
+			a.channelHeaderControl(c)
 			a.tvSitePill(c, t)
 		})
 
@@ -1013,11 +1017,10 @@ func (a *app) tvPosterButton(c *ui.Context, t *tvApp, p tvPoster, onClick func()
 	btn := ui.ButtonBase(c.Key("open")).Column().AlignItems(ui.Stretch).Justify(ui.Start).Gap(8).FocusRing(false).Label(tl(p.title))
 	hovered := btn.Hovered()
 	btn.Children(func() {
-		cover := ui.Box(c).AspectRatio(2.0/3.0).Radius(10).Clip().Background(pal.well).
-			Border(1, onOff(hovered, pal.cardHoverBd, pal.cardBorder)).
-			AnimatePose(ui.Pose{Y: onOff(hovered, float32(-2), 0)}, ui.Snappy)
+		cover := ui.Box(c).AspectRatio(2.0/3.0).Radius(bijouCardRadius).Clip().Background(pal.well).
+			AnimatePose(bijouCardPose(c, hovered, btn.Pressed()), ui.Snappy)
 		if hovered {
-			cover.Shadow(0, 10, 24, -8, pal.cardShadow)
+			cover.Shadow(0, 14, 28, -8, pal.cardShadow)
 		}
 		cover.Children(func() {
 			if t.img != nil && p.cover != "" {
@@ -1811,7 +1814,7 @@ func (a *app) tvLiveView(c *ui.Context, t *tvApp) {
 		tvField(c, "tv-live-filter", &t.liveFilter, &t.liveFilterBx, "筛选频道").Width(180).Shrink(0)
 	})
 	chs := t.liveChannels()
-	cols := max(2, min(6, int((winW-contentLeft-inset*2-barGutter+12)/(220+12))))
+	cols := max(2, min(6, int((winW-a.pageLeft()-inset*2-barGutter+12)/(220+12))))
 	nRows := (len(chs) + cols - 1) / cols
 	t.liveList.KeepOffset = true
 	ui.List(c.Key(fmt.Sprintf("tv-live-grid:%d:%d", t.liveSrc, t.liveGroupIdx)), &t.liveList, nRows, func(row int) {

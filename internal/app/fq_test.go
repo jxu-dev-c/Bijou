@@ -95,8 +95,8 @@ func TestFanqieModeRegistrationAndShortcut(t *testing.T) {
 	if modeCount != int(modeFanqie)+1 {
 		t.Fatalf("modeCount = %d, want %d", modeCount, int(modeFanqie)+1)
 	}
-	if paletteFor(true, modeFanqie).accent != fanqieAccent || paletteFor(false, modeFanqie).accent != fanqieAccent {
-		t.Fatal("paletteFor(modeFanqie) did not apply fanqieAccent")
+	if paletteFor(true, modeFanqie).accent != bijouAccentDark || paletteFor(false, modeFanqie).accent != bijouAccentLight {
+		t.Fatal("paletteFor(modeFanqie) did not apply unified Bijou accent")
 	}
 	if lightPal.accent != origLight || darkPal.accent != origDark {
 		t.Fatal("paletteFor mutated lightPal/darkPal")

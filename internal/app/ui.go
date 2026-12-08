@@ -36,19 +36,21 @@ const (
 )
 
 // pal is the window's colors, light or dark as the user chose (a.view sets
-// it as each frame starts); vid is what sits over a video, always dark.
+// it as each frame starts); vid is what sits over a video, always pure cinema dark.
 var pal, vid = darkPal, palette{
-	bg:       ui.Hex("#161823"),
-	raised:   ui.Hex("#21232e"),
-	popover:  ui.Hex("#252632"),
+	dark:     true,
+	bg:       ui.Hex("#000000"),
+	raised:   ui.Hex("#1c1c1e"),
+	popover:  ui.Hex("#2c2c2e"),
+	well:     ui.Hex("#1c1c1e"),
 	text:     ui.RGBA(255, 255, 255, 0.92),
-	muted:    ui.RGBA(255, 255, 255, 0.6),
+	muted:    ui.RGBA(255, 255, 255, 0.60),
 	faint:    ui.RGBA(255, 255, 255, 0.36),
 	strong:   white,
-	hairline: ui.RGBA(255, 255, 255, 0.08),
-	hover:    ui.RGBA(255, 255, 255, 0.06),
-	press:    ui.RGBA(255, 255, 255, 0.1),
-	accent:   ui.Hex("#fe2c55"),
+	hairline: ui.RGBA(255, 255, 255, 0.10),
+	hover:    ui.RGBA(255, 255, 255, 0.08),
+	press:    ui.RGBA(255, 255, 255, 0.14),
+	accent:   bijouAccentDark,
 }
 
 var appFont = func() string {
@@ -74,6 +76,8 @@ func (a *app) view(c *ui.Context) {
 	}
 	c.SetZoom(a.fitZoom())
 	a.syncMinSize(c)
+	a.winW, _ = a.roomSize(c)
+	a.mainVideo.sidebarW = onOff(a.sidebarExpanded() && c.Vibrancy() && !c.Preferences().ReduceTransparency, bijouSidebarWidth, float32(0))
 	var p *page
 	if a.isShortVideo() {
 		p = a.cur()
@@ -142,7 +146,7 @@ func (a *app) view(c *ui.Context) {
 	fqInputFocused := (a.mode == modeFanqie || a.fqBeside()) && a.fq != nil && a.fq.inputFocused(c)
 	collectFolderInput := a.collectFolders != nil && a.collectFolders.open && a.collectFolders.newOpen
 	modalOpen := a.settingsOpen || a.upd.dialogOpen || a.loginOpen || a.group.open || a.relations.open || a.picViewer.open || giftOpen || a.hgModalOpen() || a.biliModalOpen() || a.ytModalOpen() || a.rrModalOpen() || a.tvModalOpen() || a.fqModalOpen() || a.hubUI.open || a.dl.open || a.lv.modalOpen() && a.isShortVideo()
-	textFocused := liveInputFocused || commentInputFocused || settingsInputFocused || hgSearchFocused || biliSearchFocused || biliPlayerInputFocused || ytSearchFocused || rrInputFocused || tvInputFocused || fqInputFocused || c.Focused(a.searchBox) || c.Focused(a.shareBox) || c.Focused(a.dmBox) || collectFolderInput || c.Focused(a.lv.catBox) || c.Focused(a.split.picker.searchBox)
+	textFocused := liveInputFocused || commentInputFocused || settingsInputFocused || hgSearchFocused || biliSearchFocused || biliPlayerInputFocused || ytSearchFocused || rrInputFocused || tvInputFocused || fqInputFocused || c.Focused(a.searchBox) || c.Focused(a.bijouHomeSearch) || c.Focused(a.shareBox) || c.Focused(a.dmBox) || collectFolderInput || c.Focused(a.lv.catBox) || c.Focused(a.split.picker.searchBox)
 	if !modalOpen && !textFocused {
 		c.OnShortcut(ui.Cmd, ui.Key1, func() { a.switchMode(modeDouyin) })
 		c.OnShortcut(ui.Cmd, ui.Key2, func() { a.switchMode(modeHongguo) })
@@ -200,6 +204,11 @@ func (a *app) view(c *ui.Context) {
 			a.toggleAlwaysOnTop()
 		}
 	})
+	c.OnWindowShortcut(ui.Ctrl|ui.Cmd, ui.KeyS, func() {
+		if !c.ShortcutRepeated() {
+			a.toggleSidebar()
+		}
+	})
 	c.OnWindowShortcut(ui.Cmd|ui.Shift, ui.KeyBracketLeft, func() { a.pickSeeThrough(a.seeThrough - 0.1) })
 	c.OnWindowShortcut(ui.Cmd|ui.Shift, ui.KeyBracketRight, func() { a.pickSeeThrough(a.seeThrough + 0.1) })
 	c.OnWindowShortcut(ui.Cmd, ui.KeyEqual, func() { a.stepZoom(1) })
@@ -220,6 +229,10 @@ func (a *app) view(c *ui.Context) {
 		}
 	}
 	content := func() {
+		if a.bijouHomeOpen && !a.split.on && !a.theater {
+			a.bijouHomeView(c)
+			return
+		}
 		if a.mode == modeHongguo {
 			a.hgView(c)
 			return
@@ -513,15 +526,17 @@ const (
 // the room allows, against the buttons at the right.
 func (a *app) searchField(c *ui.Context) (left, width float32) {
 	w, _ := a.roomSize(c)
+	barLeft := a.contentBarLeft()
+	pageL := a.pageLeft()
 	l, r := a.topLeftEnd, a.topRightX
 	if l <= 0 { // not laid out yet: the brand's width
-		l = brandBarLeft() + 150
+		l = barLeft + 150
 	}
 	if r <= 0 {
 		r = w - 330
 	}
 	l, r = l+topGap, r-topGap
-	mid := contentLeft + (w-contentLeft)/2
+	mid := pageL + (w-pageL)/2
 	if width = min(searchMaxW, 2*min(mid-l, r-mid)); width >= 220 {
 		return mid - width/2, width
 	}
@@ -534,12 +549,13 @@ func (a *app) searchField(c *ui.Context) (left, width float32) {
 // brand switcher and refresh button to overflow under the search field.
 func (a *app) topLeftMax(c *ui.Context) float32 {
 	w, _ := a.roomSize(c)
+	barLeft := a.contentBarLeft()
 	r := a.topRightX
 	if r <= 0 {
 		r = w - 330
 	}
-	minSearch := min(float32(searchMinW), max(120, r-brandBarLeft()-210))
-	return max(80, r-2*topGap-minSearch-brandBarLeft())
+	minSearch := min(float32(searchMinW), max(120, r-barLeft-210))
+	return max(80, r-2*topGap-minSearch-barLeft)
 }
 
 // measured keeps v, a size laid out last frame that the next one lays out
@@ -934,7 +950,7 @@ func (a *app) avatar(c *ui.Context, p palette, url, name string, size float32) {
 // topBar holds the way back with the page's name, and the search field in
 // the middle; it drags the window. The buttons at its right are chrome's.
 func (a *app) topBar(c *ui.Context, p *page) {
-	ui.Row(c).Height(topBarHeight).Padding(0, 8, 0, brandBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
+	ui.Row(c).Height(topBarHeight).Padding(0, 8, 0, a.contentBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
 		a.topLeft(c, "top-left", func() {
 			// 我的 is a root, so it names itself here and backs to the pages it
 			// was opened over; any page over it backs as usual.
@@ -953,7 +969,7 @@ func (a *app) topBar(c *ui.Context, p *page) {
 			} else if a.pages[0] != p || p.grid && p.playing {
 				ui.Text(c, tl(p.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(220)
 			} else { // a root, which the dock names: the mark, where 引力场 has it
-				a.brandSwitcher(c)
+				a.channelHeaderControl(c)
 				// What the dock's 推荐 does pressed again, in sight (#147).
 				if p == a.feed || p == a.ttFeed {
 					if refreshIconButton(c.Key("feed-refresh"), 16, pal.muted, "刷新推荐").Tooltip(tl("刷新推荐")).Clicked() {
@@ -1065,7 +1081,7 @@ func (s coverShape) minWidth() float32 {
 // via ui.List so off-screen covers are not built or retained in memory.
 func (a *app) grid(c *ui.Context, p *page) {
 	w, _ := a.roomSize(c)
-	inner := w - contentLeft - 24 - barGutter - 16 // the grid's padding, the row's
+	inner := w - a.pageLeft() - 24 - barGutter - 16 // the grid's padding, the row's
 	if a.notes != nil || a.dms != nil {
 		inner -= 360 + 16
 	}
@@ -1216,7 +1232,11 @@ func (a *app) card(c *ui.Context, p *page, i int, s *slot, viewport ui.Element) 
 	b := ui.ButtonBase(c).Column().AlignItems(ui.Stretch).Justify(ui.Start).Gap(8).FocusRing(false).Label(tl(v.Desc))
 	previewing := a.previews(p, i) && s.vp != nil
 	b.Children(func() {
-		cover := ui.Box(c).AspectRatio(p.covers.ratio()).Radius(10).Clip().Background(pal.well)
+		cover := ui.Box(c).AspectRatio(p.covers.ratio()).Radius(bijouCardRadius).Clip().Background(pal.well).
+			AnimatePose(bijouCardPose(c, b.Hovered() && !previewing, b.Pressed()), ui.Snappy)
+		if b.Hovered() && !previewing {
+			cover.Shadow(0, 12, 26, -8, pal.cardShadow)
+		}
 		cover.Children(func() {
 			if bmp := a.img.getSized(v.Cover, coverEdge); bmp != nil && !(previewing && videoPictureReady(s.vp)) {
 				ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).Transition(coverFade)
@@ -1860,9 +1880,9 @@ func (a *app) caption(c *ui.Context, p *page, s *slot, alpha float32, active boo
 	if alpha <= 0.01 && !active {
 		return false
 	}
-	col := ui.Column(c.Key("caption")).Absolute().Left(0).Right(0).Bottom(0).Padding(64, 96, 44+18+6, 18).Gap(6). // clear of the bar and its progress
-															Opacity(alpha).Translate(0, (1-alpha)*8).
-															Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.55), 180)
+	col := ui.Column(c.Key("caption")).Absolute().Left(0).Right(0).Bottom(0).Padding(64, 96, 44+18+16+6, 18).Gap(6). // clear of the floating HUD bar and its progress
+																Opacity(alpha).Translate(0, (1-alpha)*8).
+																Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.55), 180)
 	if !active {
 		col.PassThrough()
 	}
@@ -1975,8 +1995,14 @@ func (a *app) controls(c *ui.Context, s *slot, at time.Duration, w, alpha float3
 		of = s.v.Duration
 	}
 	col := ui.Column(c.Key("controls")).Absolute().Left(0).Right(0).Bottom(0).
-		Opacity(alpha).Translate(0, (1-alpha)*8).
-		Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.5), 180)
+		Opacity(alpha).Translate(0, (1-alpha)*8)
+	if w >= 460 {
+		col.Margin(0, 14, 12, 14).Radius(16).Padding(2, 4, 2, 4).
+			Shadow(0, 12, 32, -8, ui.RGBA(0, 0, 0, 0.55))
+		bijouApplyGlass(c, col, true)
+	} else {
+		col.Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.5), 180)
+	}
 	if !active {
 		col.PassThrough()
 	}
@@ -2576,6 +2602,10 @@ func (a *app) installZoomMenu() {
 		{Role: mygo.RoleFileMenu},
 		{Role: mygo.RoleEditMenu},
 		{Role: mygo.RoleViewMenu, Submenu: []*mygo.MenuItem{
+			{Label: tl("显示侧栏"), Accelerator: "Control+Command+S", Click: func(*mygo.MenuItem, *mygo.Window) { a.post(a.toggleSidebar) }},
+			{Label: tl("外观"), Click: func(*mygo.MenuItem, *mygo.Window) { a.post(a.toggleOrbitTheme) }},
+			{Label: tl("窗口置顶"), Accelerator: "Command+Shift+T", Click: func(*mygo.MenuItem, *mygo.Window) { a.post(a.toggleAlwaysOnTop) }},
+			mygo.Separator(),
 			{Role: mygo.RoleToggleDevTools},
 			mygo.Separator(),
 			{Role: mygo.RoleResetZoom, Click: zoom(0)},
@@ -2918,9 +2948,9 @@ func (a *app) progress(c *ui.Context, s *slot, at, of time.Duration, frames bool
 				p.AnimationFrameRate(progressFPS)
 			}
 		}
-		h := float32(3)
+		h := float32(4)
 		if hot {
-			h = 5
+			h = 8
 		}
 		y := r.Y + r.H/2 - h/2
 		// A faint dark edge keeps the line seen over a bright picture.
@@ -2990,17 +3020,17 @@ func (a *app) progress(c *ui.Context, s *slot, at, of time.Duration, frames bool
 	}
 }
 
-// toggleChip is a switch of the bar with its name, as Douyin's 连播 and 清屏.
+// toggleChip is a capsule switch of the player bar, as Douyin's 连播 and 清屏.
 func toggleChip(c *ui.Context, label string, on bool) ui.Element {
-	b := ui.ButtonBase(c).Height(28).PaddingX(6).Gap(6).Radius(8).AlignItems(ui.Center).FocusRing(false).Label(tl(label)).Role(ui.RoleSwitch).Checked(on)
+	b := ui.ButtonBase(c).Height(28).PaddingX(8).Gap(6).Radius(999).AlignItems(ui.Center).FocusRing(false).Label(tl(label)).Role(ui.RoleSwitch).Checked(on)
 	if b.Hovered() {
-		b.Background(ui.RGBA(255, 255, 255, 0.1))
+		b.Background(ui.RGBA(255, 255, 255, 0.12))
 	}
 	return b.Children(func() {
-		ui.Box(c).Width(26).Height(15).Radius(8).Background(onOff(on, vid.accent, ui.RGBA(255, 255, 255, 0.3))).Children(func() {
+		ui.Box(c).Width(26).Height(15).Radius(8).Background(onOff(on, vid.accent, ui.RGBA(255, 255, 255, 0.28))).Children(func() {
 			ui.Box(c).Absolute().Top(2).Left(onOff[float32](on, 13, 2)).Size(11, 11).Radius(6).Background(white)
 		})
-		ui.Text(c, tl(label)).FontSize(12.5).FontWeight(500).TextColor(onOff(on, white, ui.RGBA(255, 255, 255, 0.75)))
+		ui.Text(c, tl(label)).FontSize(12.5).FontWeight(500).TextColor(onOff(on, white, ui.RGBA(255, 255, 255, 0.78)))
 	})
 }
 
@@ -3014,8 +3044,8 @@ func barMenu(c *ui.Context, key string, anchor ui.Element, open *bool, width flo
 // one target.
 func barMenuRect(c *ui.Context, key string, anchor ui.Element, open *bool, width float32, items func(), rect *ui.Rect) ui.Element {
 	return ui.PopoverBase(c.Key(key), anchor, open, func(panel ui.Element) {
-		panel.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 8, 0).Padding(5).Gap(1).Width(width).
-			Radius(10).Background(ui.Hex("#2b2b2e")).Border(0.5, ui.RGBA(255, 255, 255, 0.14)).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.4)).
+		panel.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 8, 0).Padding(5).Gap(2).Width(width).
+			Radius(bijouPopoverRadius).Background(ui.Hex("#2c2c2e")).Border(0.5, ui.RGBA(255, 255, 255, 0.14)).Shadow(0, 12, 32, -6, ui.RGBA(0, 0, 0, 0.52)).
 			Role(ui.RoleMenu).FocusGroup(ui.Vertical).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
 		if rect != nil && panel.Bounds().W > 0 {
@@ -3027,7 +3057,7 @@ func barMenuRect(c *ui.Context, key string, anchor ui.Element, open *bool, width
 
 // choice is an item of a bar's menu, marked while chosen.
 func choice(c *ui.Context, label string, on bool) ui.Element {
-	b := ui.ButtonBase(c.Key(label)).Role(ui.RoleMenuItemRadio).Checked(on).Label(tl(label)).Height(30).PaddingX(10).Radius(7).
+	b := ui.ButtonBase(c.Key(label)).Role(ui.RoleMenuItemRadio).Checked(on).Label(tl(label)).Height(30).PaddingX(10).Radius(8).
 		AlignItems(ui.Center).Justify(ui.Center).FocusRing(false)
 	if b.Hovered() || b.FocusVisible() {
 		b.Background(vid.press)
@@ -3035,7 +3065,7 @@ func choice(c *ui.Context, label string, on bool) ui.Element {
 	return b.Children(func() {
 		// One line, cut short where the menu is too narrow: a wrapped label
 		// would spill over the items under it.
-		ui.Text(c, tl(label)).FontSize(13).FontWeight(onOff(on, 700, 500)).TextColor(onOff(on, vid.accent, vid.text)).
+		ui.Text(c, tl(label)).FontSize(13).FontWeight(onOff(on, 600, 500)).TextColor(onOff(on, vid.accent, vid.text)).
 			SingleLine().Shrink(1).MinWidth(0)
 	})
 }
@@ -4558,13 +4588,13 @@ func liveBadge(c *ui.Context) {
 	})
 }
 
-// chip is a small text button of the control bar, bright while on.
+// chip is a small capsule text button of the control bar, bright while on.
 func chip(c *ui.Context, label string, on bool) ui.Element {
-	b := ui.ButtonBase(c).Height(28).PaddingX(10).Radius(8).Center().FocusRing(false).Label(tl(label))
+	b := ui.ButtonBase(c).Height(28).PaddingX(11).Radius(999).Center().FocusRing(false).Label(tl(label))
 	if b.Hovered() {
-		b.Background(ui.RGBA(255, 255, 255, 0.12))
+		b.Background(ui.RGBA(255, 255, 255, 0.14))
 	}
-	color := ui.RGBA(255, 255, 255, 0.55)
+	color := ui.RGBA(255, 255, 255, 0.62)
 	if on {
 		color = white
 	}

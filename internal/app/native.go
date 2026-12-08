@@ -22,6 +22,7 @@ type nativeSurface struct {
 	// show the video in its place.
 	off               bool
 	radius            float32
+	sidebarW          float32 // left strip left transparent for macOS VibrancySidebar
 	root, frame, clip ui.Rect // last painted geometry, valid outside the build pass
 }
 
@@ -151,20 +152,31 @@ func (s *nativeSurface) background(c *ui.Context, color ui.Color) {
 		return ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputPointerUp || ev.Kind == ui.InputScroll
 	}).Draw(func(p *ui.Painter, r ui.Rect) {
 		s.root = r
+		// Leave the left sidebar column transparent when macOS VibrancySidebar
+		// is active so the native frosted material shows cleanly behind it.
+		fill := r
+		if s.sidebarW > 0 && s.sidebarW < fill.W {
+			fill.X += s.sidebarW
+			fill.W -= s.sidebarW
+		}
 		if s.player == nil || s.player.layer == nil {
-			p.Fill(r, color, 0)
+			p.Fill(fill, color, 0)
 			return
 		}
 		frame, clip := s.bounds()
 		s.frame, s.clip = frame, clip
 		if clip.W <= 0 || clip.H <= 0 {
-			p.Fill(r, color, 0)
+			p.Fill(fill, color, 0)
 			return
 		}
-		p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: clip.Y - r.Y}, color, 0)
-		p.Fill(ui.Rect{X: r.X, Y: clip.Y + clip.H, W: r.W, H: r.Y + r.H - clip.Y - clip.H}, color, 0)
-		p.Fill(ui.Rect{X: r.X, Y: clip.Y, W: clip.X - r.X, H: clip.H}, color, 0)
-		p.Fill(ui.Rect{X: clip.X + clip.W, Y: clip.Y, W: r.X + r.W - clip.X - clip.W, H: clip.H}, color, 0)
+		p.Fill(ui.Rect{X: fill.X, Y: fill.Y, W: fill.W, H: clip.Y - fill.Y}, color, 0)
+		p.Fill(ui.Rect{X: fill.X, Y: clip.Y + clip.H, W: fill.W, H: fill.Y + fill.H - clip.Y - clip.H}, color, 0)
+		if leftW := clip.X - fill.X; leftW > 0 {
+			p.Fill(ui.Rect{X: fill.X, Y: clip.Y, W: leftW, H: clip.H}, color, 0)
+		}
+		if rightW := fill.X + fill.W - (clip.X + clip.W); rightW > 0 {
+			p.Fill(ui.Rect{X: clip.X + clip.W, Y: clip.Y, W: rightW, H: clip.H}, color, 0)
+		}
 		radius := min(s.radius, frame.W/2, frame.H/2)
 		if radius <= 0 {
 			return

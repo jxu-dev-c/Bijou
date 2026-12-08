@@ -47,7 +47,7 @@ func TestMyTikTokModeIsolatesState(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.mode != modeTikTok || !a.isTikTok() || a.windowTitle() != "MyTikTok" {
+	if a.mode != modeTikTok || !a.isTikTok() || a.windowTitle() != brandName {
 		t.Fatalf("brand menu did not enter MyTikTok: mode=%v title=%q", a.mode, a.windowTitle())
 	}
 	if a.cur() != a.ttFeed {

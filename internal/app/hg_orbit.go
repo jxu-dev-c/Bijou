@@ -406,21 +406,24 @@ var (
 // hgOrbitView renders MyHongguo's Dual-Wing Orbital Home (红果引力场).
 func (a *app) hgOrbitView(c *ui.Context, h *hgApp) {
 	w, hWin := a.roomSize(c)
-	canvas := ui.Box(c.Key("hg-orbit-canvas")).Fill().DragWindow().HandleInput(a.handleHGOrbitScroll)
+	canvasLeft := onOff(a.sidebarExpanded(), bijouSidebarWidth, float32(0))
+	canvasW := max(1, w-canvasLeft)
+	canvas := ui.Box(c.Key("hg-orbit-canvas")).Absolute().Top(0).Left(canvasLeft).Right(0).Bottom(0).
+		DragWindow().HandleInput(a.handleHGOrbitScroll)
 	if pal.dark {
 		canvas.Background(pal.bg)
 	} else {
 		canvas.RadialGradient(ui.RadialGradient{Center: ui.Point{X: 0.5, Y: 0.48}, Oklab: true, Stops: hgOrbitLightVeil})
 	}
 	canvas.Children(func() {
-		a.hgOrbitAmbientGlows(c, h, w, hWin)
+		a.hgOrbitAmbientGlows(c, h, canvasW, hWin)
 		if !h.orbit.hidden {
-			a.hgOrbitCards(c, h, w, hWin)
+			a.hgOrbitCards(c, h, canvasW, hWin)
 		}
-		ui.Box(c.Key("hg-orbit-brand")).Absolute().Top(11).Left(brandBarLeft()).ZIndex(30).Children(func() {
-			a.brandSwitcher(c)
+		ui.Box(c.Key("hg-orbit-brand")).Absolute().Top(11).Left(max(16, a.contentBarLeft()-canvasLeft)).ZIndex(30).Children(func() {
+			a.channelHeaderControl(c)
 		})
-		a.hgOrbitCenterHub(c, h, w, hWin)
+		a.hgOrbitCenterHub(c, h, canvasW, hWin)
 	})
 }
 
