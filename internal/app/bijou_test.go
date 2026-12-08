@@ -86,6 +86,54 @@ func TestBijouSidebarBreakpointAndToggleShortcut(t *testing.T) {
 	}
 }
 
+func TestBijouCompactRailProvidesUpNextHomeAccess(t *testing.T) {
+	a := newHubApp(t)
+	a.pages[0].grid = true
+	a.hub.Record(hub.Item{
+		Source:    hub.YouTube,
+		ID:        "yt-compact",
+		Title:     "Compact Rail Up Next Item",
+		Duration:  10 * time.Minute,
+		Progress:  3 * time.Minute,
+		WatchedAt: time.Now().Add(-2 * time.Minute),
+	})
+	tt := newTester(a)
+	tt.SetSize(1100, 760)
+	tt.Frame()
+	if a.sidebarExpanded() {
+		t.Fatal("expected compact rail at width 1100")
+	}
+	if err := tt.Click("继续观看"); err != nil {
+		t.Fatalf("compact rail missing 继续观看 entry: %v; texts=%q", err, tt.Texts())
+	}
+	tt.Frame()
+	if !a.bijouHomeOpen || !tt.HasText("Compact Rail Up Next Item") {
+		t.Fatalf("compact rail did not open Up Next home: open=%v texts=%q", a.bijouHomeOpen, tt.Texts())
+	}
+}
+
+func TestBijouSidebarSplitOpenOpensRequestedChannel(t *testing.T) {
+	a, tt := allModesApp(t)
+	a.pages[0].grid = true
+	tt.SetSize(1440, 900)
+	tt.Frame()
+	tt.Frame()
+
+	// Choosing "在副栏打开" on YouTube must open YouTube (not defaultSplitSide Hongguo).
+	if err := tt.RightClick("切换到 MyYouTube"); err != nil {
+		t.Fatalf("right-click MyYouTube: %v", err)
+	}
+	tt.Frame()
+	if err := tt.ChooseMenuItem("在副栏打开"); err != nil {
+		t.Fatalf("choose 在副栏打开: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if !a.split.on || a.split.side != modeYouTube {
+		t.Fatalf("after sidebar split on YouTube: split.on=%v split.side=%v, want modeYouTube", a.split.on, a.split.side)
+	}
+}
+
 func TestBijouUpNextHeroSelectionAndLocalView(t *testing.T) {
 	now := time.Now()
 	items := []hub.Item{

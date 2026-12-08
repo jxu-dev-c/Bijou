@@ -77,8 +77,18 @@ func (a *app) sidebarToggleButton(c *ui.Context, key string) {
 // windows, collapsed state, or dockAway playback).
 func (a *app) renderSideNav(c *ui.Context, key string, winH float32, rows, divs int, railBody func(dockLook), channelRoots func(dockLook)) {
 	if !a.sidebarExpanded() {
-		dock, look := a.dockFrame(c, key, winH, rows, divs)
+		addUpNext := !a.bijouHomeOpen
+		totalRows := rows
+		if addUpNext {
+			totalRows++
+		}
+		dock, look := a.dockFrame(c, key, winH, totalRows, divs)
 		dock.Children(func() {
+			if addUpNext {
+				if dockRow(c, key+":upnext", iconPlayNow, "继续观看", false, pal.accent, look, "") {
+					a.openBijouHome()
+				}
+			}
 			railBody(look)
 		})
 		return
@@ -265,21 +275,11 @@ func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelR
 	}
 }
 
-// splitOpenMode opens mode m in the split-view side pane if supported.
+// splitOpenMode opens mode m in the split-view side pane using the shared
+// split drop machinery so requested channel selection, main/side guards, and
+// volume state stay consistent with drag-to-split.
 func (a *app) splitOpenMode(m appMode) {
-	if !sideable(m) {
-		return
-	}
-	if !a.split.on {
-		a.split.side = m
-		a.splitOpen()
-		return
-	}
-	if a.split.side != m {
-		a.suspendMode(a.split.side)
-		a.split.side = m
-		a.enterMode(m)
-	}
+	a.dropMode(m)
 }
 
 // sidebarSubRow draws one active-channel root inside the expanded Apple TV sidebar.
