@@ -948,7 +948,7 @@ func (a *app) brandSwitcher(c *ui.Context) {
 	}
 	b.Children(func() {
 		ui.Image(c, a.brandLogo()).Size(22, 22)
-		ui.Text(c, tl(a.windowTitle())).FontSize(16).FontWeight(700).TextColor(pal.text).SingleLine()
+		ui.Text(c, tl(modeTitle(a.mode))).FontSize(15.5).FontWeight(700).TextColor(pal.text).SingleLine()
 		ui.Icon(c, iconChevronDown).Size(13, 13).TextColor(onOff(a.brandMenuOpen || b.Hovered(), pal.text, pal.muted))
 	})
 	if b.Clicked() {

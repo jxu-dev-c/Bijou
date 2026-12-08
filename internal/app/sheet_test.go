@@ -424,7 +424,7 @@ func TestSheetTabsDissolve(t *testing.T) {
 				bar := false
 				for y := int((r.Y + r.H) * sx); y < int((r.Y+r.H+8)*sx); y++ {
 					for x := int(r.X * sx); x < int((r.X+r.W)*sx); x++ {
-						bar = bar || near(img.RGBAAt(x, y), color.RGBA{0xfe, 0x2c, 0x55, 255})
+						bar = bar || near(img.RGBAAt(x, y), color.RGBA{0x5b, 0x4b, 0xdb, 255})
 					}
 				}
 				if bar != (tab == tc.want) {

@@ -322,7 +322,7 @@ func (a *app) splitSetSide(m appMode) {
 func (a *app) splitSwap() {
 	if a.split.on && a.split.side != modeNone {
 		if !sideable(a.mode) {
-			a.toast = a.windowTitle() + " 只能放主栏：在这里选好内容后，点「固定到分屏」放回副栏"
+			a.toast = modeTitle(a.mode) + " 只能放主栏：在这里选好内容后，点「固定到分屏」放回副栏"
 		}
 		a.switchMode(a.split.side)
 	}

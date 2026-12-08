@@ -36,19 +36,21 @@ const (
 )
 
 // pal is the window's colors, light or dark as the user chose (a.view sets
-// it as each frame starts); vid is what sits over a video, always dark.
+// it as each frame starts); vid is what sits over a video, always pure cinema dark.
 var pal, vid = darkPal, palette{
-	bg:       ui.Hex("#161823"),
-	raised:   ui.Hex("#21232e"),
-	popover:  ui.Hex("#252632"),
+	dark:     true,
+	bg:       ui.Hex("#000000"),
+	raised:   ui.Hex("#1c1c1e"),
+	popover:  ui.Hex("#2c2c2e"),
+	well:     ui.Hex("#1c1c1e"),
 	text:     ui.RGBA(255, 255, 255, 0.92),
-	muted:    ui.RGBA(255, 255, 255, 0.6),
+	muted:    ui.RGBA(255, 255, 255, 0.60),
 	faint:    ui.RGBA(255, 255, 255, 0.36),
 	strong:   white,
-	hairline: ui.RGBA(255, 255, 255, 0.08),
-	hover:    ui.RGBA(255, 255, 255, 0.06),
-	press:    ui.RGBA(255, 255, 255, 0.1),
-	accent:   ui.Hex("#fe2c55"),
+	hairline: ui.RGBA(255, 255, 255, 0.10),
+	hover:    ui.RGBA(255, 255, 255, 0.08),
+	press:    ui.RGBA(255, 255, 255, 0.14),
+	accent:   bijouAccentDark,
 }
 
 var appFont = func() string {
@@ -2990,17 +2992,17 @@ func (a *app) progress(c *ui.Context, s *slot, at, of time.Duration, frames bool
 	}
 }
 
-// toggleChip is a switch of the bar with its name, as Douyin's 连播 and 清屏.
+// toggleChip is a capsule switch of the player bar, as Douyin's 连播 and 清屏.
 func toggleChip(c *ui.Context, label string, on bool) ui.Element {
-	b := ui.ButtonBase(c).Height(28).PaddingX(6).Gap(6).Radius(8).AlignItems(ui.Center).FocusRing(false).Label(tl(label)).Role(ui.RoleSwitch).Checked(on)
+	b := ui.ButtonBase(c).Height(28).PaddingX(8).Gap(6).Radius(999).AlignItems(ui.Center).FocusRing(false).Label(tl(label)).Role(ui.RoleSwitch).Checked(on)
 	if b.Hovered() {
-		b.Background(ui.RGBA(255, 255, 255, 0.1))
+		b.Background(ui.RGBA(255, 255, 255, 0.12))
 	}
 	return b.Children(func() {
-		ui.Box(c).Width(26).Height(15).Radius(8).Background(onOff(on, vid.accent, ui.RGBA(255, 255, 255, 0.3))).Children(func() {
+		ui.Box(c).Width(26).Height(15).Radius(8).Background(onOff(on, vid.accent, ui.RGBA(255, 255, 255, 0.28))).Children(func() {
 			ui.Box(c).Absolute().Top(2).Left(onOff[float32](on, 13, 2)).Size(11, 11).Radius(6).Background(white)
 		})
-		ui.Text(c, tl(label)).FontSize(12.5).FontWeight(500).TextColor(onOff(on, white, ui.RGBA(255, 255, 255, 0.75)))
+		ui.Text(c, tl(label)).FontSize(12.5).FontWeight(500).TextColor(onOff(on, white, ui.RGBA(255, 255, 255, 0.78)))
 	})
 }
 
@@ -3014,8 +3016,8 @@ func barMenu(c *ui.Context, key string, anchor ui.Element, open *bool, width flo
 // one target.
 func barMenuRect(c *ui.Context, key string, anchor ui.Element, open *bool, width float32, items func(), rect *ui.Rect) ui.Element {
 	return ui.PopoverBase(c.Key(key), anchor, open, func(panel ui.Element) {
-		panel.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 8, 0).Padding(5).Gap(1).Width(width).
-			Radius(10).Background(ui.Hex("#2b2b2e")).Border(0.5, ui.RGBA(255, 255, 255, 0.14)).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.4)).
+		panel.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 8, 0).Padding(5).Gap(2).Width(width).
+			Radius(bijouPopoverRadius).Background(ui.Hex("#2c2c2e")).Border(0.5, ui.RGBA(255, 255, 255, 0.14)).Shadow(0, 12, 32, -6, ui.RGBA(0, 0, 0, 0.52)).
 			Role(ui.RoleMenu).FocusGroup(ui.Vertical).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
 		if rect != nil && panel.Bounds().W > 0 {
@@ -3027,7 +3029,7 @@ func barMenuRect(c *ui.Context, key string, anchor ui.Element, open *bool, width
 
 // choice is an item of a bar's menu, marked while chosen.
 func choice(c *ui.Context, label string, on bool) ui.Element {
-	b := ui.ButtonBase(c.Key(label)).Role(ui.RoleMenuItemRadio).Checked(on).Label(tl(label)).Height(30).PaddingX(10).Radius(7).
+	b := ui.ButtonBase(c.Key(label)).Role(ui.RoleMenuItemRadio).Checked(on).Label(tl(label)).Height(30).PaddingX(10).Radius(8).
 		AlignItems(ui.Center).Justify(ui.Center).FocusRing(false)
 	if b.Hovered() || b.FocusVisible() {
 		b.Background(vid.press)
@@ -3035,7 +3037,7 @@ func choice(c *ui.Context, label string, on bool) ui.Element {
 	return b.Children(func() {
 		// One line, cut short where the menu is too narrow: a wrapped label
 		// would spill over the items under it.
-		ui.Text(c, tl(label)).FontSize(13).FontWeight(onOff(on, 700, 500)).TextColor(onOff(on, vid.accent, vid.text)).
+		ui.Text(c, tl(label)).FontSize(13).FontWeight(onOff(on, 600, 500)).TextColor(onOff(on, vid.accent, vid.text)).
 			SingleLine().Shrink(1).MinWidth(0)
 	})
 }
@@ -4558,13 +4560,13 @@ func liveBadge(c *ui.Context) {
 	})
 }
 
-// chip is a small text button of the control bar, bright while on.
+// chip is a small capsule text button of the control bar, bright while on.
 func chip(c *ui.Context, label string, on bool) ui.Element {
-	b := ui.ButtonBase(c).Height(28).PaddingX(10).Radius(8).Center().FocusRing(false).Label(tl(label))
+	b := ui.ButtonBase(c).Height(28).PaddingX(11).Radius(999).Center().FocusRing(false).Label(tl(label))
 	if b.Hovered() {
-		b.Background(ui.RGBA(255, 255, 255, 0.12))
+		b.Background(ui.RGBA(255, 255, 255, 0.14))
 	}
-	color := ui.RGBA(255, 255, 255, 0.55)
+	color := ui.RGBA(255, 255, 255, 0.62)
 	if on {
 		color = white
 	}

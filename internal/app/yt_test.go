@@ -401,11 +401,11 @@ func TestYTModeSwitchLazyInitAndPersistence(t *testing.T) {
 	if a.mode != modeYouTube || a.windowTitle() != brandName || a.brandLogo() != youtubeLogo {
 		t.Fatalf("mode=%v title=%q logo=%v", a.mode, a.windowTitle(), a.brandLogo())
 	}
-	if p := paletteFor(true, modeYouTube); p.accent != youtubeAccent {
-		t.Fatalf("modeYouTube dark accent = %v, want %v", p.accent, youtubeAccent)
+	if p := paletteFor(true, modeYouTube); p.accent != bijouAccentDark {
+		t.Fatalf("modeYouTube dark accent = %v, want %v", p.accent, bijouAccentDark)
 	}
-	if p := paletteFor(false, modeYouTube); p.accent != youtubeAccent {
-		t.Fatalf("modeYouTube light accent = %v, want %v", p.accent, youtubeAccent)
+	if p := paletteFor(false, modeYouTube); p.accent != bijouAccentLight {
+		t.Fatalf("modeYouTube light accent = %v, want %v", p.accent, bijouAccentLight)
 	}
 	if initCalls != 1 {
 		t.Fatalf("initCalls = %d, want 1", initCalls)

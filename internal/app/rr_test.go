@@ -557,11 +557,11 @@ func TestRRModeSwitchPersistenceAndSuspend(t *testing.T) {
 	if got := a.brandLogo(); got != renrenLogo {
 		t.Fatalf("brandLogo = %v, want renrenLogo", got)
 	}
-	if p := paletteFor(true, modeRenren); p.accent != renrenAccent {
-		t.Fatalf("dark accent = %v, want %v", p.accent, renrenAccent)
+	if p := paletteFor(true, modeRenren); p.accent != bijouAccentDark {
+		t.Fatalf("dark accent = %v, want %v", p.accent, bijouAccentDark)
 	}
-	if p := paletteFor(false, modeRenren); p.accent != renrenAccent {
-		t.Fatalf("light accent = %v, want %v", p.accent, renrenAccent)
+	if p := paletteFor(false, modeRenren); p.accent != bijouAccentLight {
+		t.Fatalf("light accent = %v, want %v", p.accent, bijouAccentLight)
 	}
 	if initCalls != 1 {
 		t.Fatalf("initCalls = %d, want 1", initCalls)

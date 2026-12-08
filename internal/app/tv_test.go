@@ -451,7 +451,7 @@ func TestTVModeWiring(t *testing.T) {
 	if modeTVBox.String() != "tvbox" || a.windowTitle() != brandName || a.brandLogo() != tvboxLogo {
 		t.Fatalf("mode identity: %s %s", modeTVBox.String(), a.windowTitle())
 	}
-	if paletteFor(true, modeTVBox).accent != tvboxAccent || hubSourceColor(hub.TVBox) != tvboxAccent {
+	if paletteFor(true, modeTVBox).accent != bijouAccentDark || hubSourceColor(hub.TVBox) != tvboxAccent {
 		t.Fatal("MyTV accent not applied")
 	}
 	if hub.TVBox.Label() != "影视" || !hubPortrait(hub.TVBox) {

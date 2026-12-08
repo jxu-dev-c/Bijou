@@ -298,8 +298,8 @@ func TestHongguoShellViewAndAccentIsolation(t *testing.T) {
 	if !a.settingsOpen {
 		t.Fatal("settings dialog did not open from Hongguo view")
 	}
-	if pal.accent != hongguoAccent {
-		t.Fatalf("expected Hongguo accent %v, got %v", hongguoAccent, pal.accent)
+	if pal.accent != bijouAccent(pal.dark) {
+		t.Fatalf("expected Bijou unified accent %v, got %v", bijouAccent(pal.dark), pal.accent)
 	}
 	if lightPal.accent != origLightAccent || darkPal.accent != origDarkAccent {
 		t.Fatal("mode palette mutated package-level lightPal or darkPal")
