@@ -1087,7 +1087,7 @@ func (a *app) biliEnsurePlayerResumed() {
 		return
 	}
 	bp := b.player
-	if bp.pl.vp != nil || bp.loading || bp.detailLoading || bp.errMsg != "" || bp.finished {
+	if bp.pl.vp != nil || bp.loading || bp.detailLoading || bp.errMsg != "" || bp.finished || (bp.pgc != nil && !bp.pgcStarted) {
 		return
 	}
 	if cid := bp.currentCID(); cid > 0 {
