@@ -688,6 +688,18 @@ func (o *clipOpener) byURL(url string) *fakeClip {
 	return nil
 }
 
+// preloadFor returns the WarmVideo passed to openLivePhoto for url.
+func (o *clipOpener) preloadFor(url string) (*media.WarmVideo, bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for i := len(o.tries) - 1; i >= 0; i-- {
+		if o.tries[i] == url {
+			return o.preloaded[i], true
+		}
+	}
+	return nil, false
+}
+
 // liveAlbum is albumVideo with picture i of each in lives a 实况 one, its
 // clip as long as lives says.
 func liveAlbum(id string, n int, music string, lives map[int]time.Duration) dy.Video {
@@ -1241,6 +1253,13 @@ func TestLivePhotoPreloadsNextSlide(t *testing.T) {
 			if pl.isClosed(0) {
 				t.Fatal("preloaded asset was closed while still on slide 0")
 			}
+			if v.Album.Photos[0].IsLive() {
+				slide0URL := v.Album.Photos[0].LiveVideoURL
+				waitFor(t, a, tt, func() bool {
+					_, open := o.clips()
+					return len(open) == 1 && open[0].url == slide0URL && open[0].Playing()
+				})
+			}
 
 			// Advancing to slide 1 consumes the preloaded asset and closes it when done.
 			tt.Key(0, ui.KeyRight)
@@ -1250,11 +1269,9 @@ func TestLivePhotoPreloadsNextSlide(t *testing.T) {
 			})
 			waitFor(t, a, tt, func() bool { return pl.isClosed(0) })
 
-			o.mu.Lock()
-			gotPreload := o.preloaded[len(o.preloaded)-1]
-			o.mu.Unlock()
-			if gotPreload != assets[0] {
-				t.Fatalf("openLivePhoto got preload %p, want %p", gotPreload, assets[0])
+			gotPreload, ok := o.preloadFor(wantURL)
+			if !ok || gotPreload != assets[0] {
+				t.Fatalf("openLivePhoto(%q) got preload %p (found=%v), want %p", wantURL, gotPreload, ok, assets[0])
 			}
 			// Slide 2 is still, so nothing new was preloaded and slide 1 was not re-preloaded.
 			urls2, _ := pl.snapshot()
