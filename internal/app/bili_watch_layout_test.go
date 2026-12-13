@@ -422,3 +422,29 @@ func TestBiliDanmakuInputPinsControls(t *testing.T) {
 		t.Fatal("Esc should release focus, allow the controls to hide and retain the draft")
 	}
 }
+
+// #18: focusing the danmaku input shows only the caret, with no highlight
+// behind the field.
+func TestBiliDanmakuInputFocusHasNoHighlight(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	waitUntil(t, a, tt, "playing", func() bool { return a.bili.player.pl.vp != nil })
+	tt.Move(400, 300)
+	tt.Frame()
+	r, ok := tt.Find("弹幕输入框")
+	if !ok {
+		t.Fatal("no danmaku input")
+	}
+	// A point in the field away from the placeholder and the caret.
+	x, y := int(r.X+r.W-6), int(r.Y+r.H/2)
+	before := tt.Image().RGBAAt(x, y)
+	if err := tt.Click("弹幕输入框"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.Focused("弹幕输入框") {
+		t.Fatal("input not focused")
+	}
+	if after := tt.Image().RGBAAt(x, y); after != before {
+		t.Fatalf("focus changed the field from %v to %v", before, after)
+	}
+}
