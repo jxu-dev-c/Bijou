@@ -1458,7 +1458,7 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 		bounds := box.Bounds()
 		now := c.Now()
 		px, py, over := box.PointerPosition()
-		overBar := over && bounds.H > 0 && py >= bounds.H-78
+		overBar := over && bounds.H > 0 && py >= bounds.H-watchBarInset
 		overOverlay := over && !a.clear && yp.hud.overlayHovered
 		pinned := yp.paused || yp.dragging || yp.loading || yp.errMsg != "" ||
 			yp.qualityOpen || yp.speedOpen || yp.volumeOpen || yp.subtitleOpen || overBar || overOverlay
@@ -1500,7 +1500,7 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 		// Native bilingual / Chinese subtitle overlay or AI real-time subtitle above HUD.
 		bottomOffset := float32(20)
 		if alpha > 0.05 {
-			bottomOffset = 74
+			bottomOffset = watchBarInset
 		}
 		hasNative := !a.subtitlesOff && yp.activeSubIdx >= 0 && len(yp.subCues) > 0
 		if !a.syncAndDrawAISubtitle(c, "yt", yp.aiSubSource(), at, yp.paused, hasNative, bottomOffset, bounds.H) {
@@ -1600,7 +1600,7 @@ func (a *app) ytControlsBar(c *ui.Context, yp *ytPlayer, dur time.Duration, w, a
 	}
 	h.timeline.chapter = func(at time.Duration) string { return ytCurrentChapter(yp.detail.Chapters, int(at.Seconds())) }
 	h.subtitle = func() { a.ytSubtitleMenu(c, yp) }
-	h.quality = func() { a.ytQualityMenu(c, yp) }
+	h.settings = func() { a.ytQualityMenu(c, yp) }
 	a.watchControls(c, h)
 }
 

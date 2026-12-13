@@ -2379,8 +2379,12 @@ func (a *app) pipView(c *ui.Context) {
 			step = func(d int) { a.stepVideo(p, d, time.Now()) }
 			canPrev, canNext = p.idx > 0, p.idx+1 < len(p.list)
 		}
-		if fly != nil && !a.clear {
-			a.danmakuLayer(c, "pip-danmaku", !paused, func(w, h float32, late time.Duration, _ dmPointer) ([]dmFlying, time.Duration) {
+		if fly != nil && !a.clear && (bp == nil || a.biliBullets) {
+			layer := a.danmakuLayer
+			if bp != nil && a.biliBullets {
+				layer = a.drawDanmakuLayer
+			}
+			layer(c, "pip-danmaku", !paused, func(w, h float32, late time.Duration, _ dmPointer) ([]dmFlying, time.Duration) {
 				return fly(w, h, late)
 			})
 		}

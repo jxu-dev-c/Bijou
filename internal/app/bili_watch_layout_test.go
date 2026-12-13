@@ -197,6 +197,13 @@ func TestBiliPipPlaysTheVideo(t *testing.T) {
 	pt := newPipTester(a, 480, 270)
 	pt.Move(240, 100)
 	pt.Frame()
+	if len(bp.dm.lane) != 0 {
+		t.Fatal("PiP ignored the disabled danmaku switch")
+	}
+	if err := tt.Click("弹幕开关"); err != nil {
+		t.Fatal(err)
+	}
+	pt.Frame()
 	if n := len(bp.dm.lane); n != 2 {
 		t.Fatalf("小窗 flies %d comments, want 2", n)
 	}
@@ -340,5 +347,52 @@ func TestBiliLivePip(t *testing.T) {
 	a.biliPop()
 	if a.pipOn {
 		t.Fatal("left the live room, 小窗 stays")
+	}
+}
+
+func TestBiliDanmakuComposerKeyboard(t *testing.T) {
+	sent := make(chan string, 2)
+	svc := &stubBiliService{loggedIn: true, account: bili.Account{MID: 1, Name: "测试号"}}
+	svc.sendDanmakuFn = func(_ context.Context, _, _ int64, _ time.Duration, text string, _ uint32, _ int) (int64, error) {
+		sent <- text
+		return 1, nil
+	}
+	a, tt := newBiliPlayingApp(t, svc)
+	bp := a.bili.player
+	waitUntil(t, a, tt, "playing", func() bool { return bp.pl.vp != nil && !bp.loading })
+	bp.paused, a.dmOff = true, true
+	tt.SetSize(960, 620)
+	tt.Frame()
+	tt.Frame()
+	for _, label := range []string{"弹幕开关", "发弹幕"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	if !a.biliBullets || !a.dmOff || a.rrBullets {
+		t.Fatal("Bilibili switch leaked to other providers")
+	}
+	if b, ok := tt.Access("发送弹幕"); !ok || !b.Disabled {
+		t.Fatal("empty message should not submit")
+	}
+	tt.Type("hello")
+	tt.Key(0, ui.KeySpace)
+	tt.Type("world")
+	tt.Frame()
+	draft := bp.dmDraft
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !bp.paused || bp.dmComposerOpen || a.bili.player != bp || draft == "" || len(sent) > 0 {
+		t.Fatalf("Esc/space affected playback or sent a draft: %q", draft)
+	}
+	if err := tt.Click("发弹幕"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	waitUntil(t, a, tt, "send with return", func() bool { return !bp.dmSending && bp.dmDraft == "" && len(sent) > 0 })
+	if got := <-sent; len(sent) != 0 || got != draft || bp.dmComposerOpen || !bp.paused {
+		t.Fatalf("Return sent %q (draft %q), %d duplicates, open=%v paused=%v", got, draft, len(sent), bp.dmComposerOpen, bp.paused)
 	}
 }

@@ -8,6 +8,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const (
+	watchTarget      = 44
+	watchTrackHeight = 28
+	// Keep subtitles and the hover region aligned with the full control strip.
+	watchBarInset = watchTarget + 6 + watchTrackHeight + 12 + 4
+)
+
 var iconWatchCaptions = strokeIcon(`<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M5 12h5m3 0h6M5 16h9m3 0h2"/>`)
 
 // watchStage keeps the native video cutout and the clipped overlays on the
@@ -92,30 +99,31 @@ func (a *app) watchMiniProgress(c *ui.Context, vp videoPlayer, at func() time.Du
 }
 
 type watchHUD struct {
-	source                                         appMode
-	site                                           string
-	paused, live                                   bool
-	width, alpha                                   float32
-	active                                         bool
-	panel, volume, speed                           *bool
-	toggle, subtitle, quality, closeMenus, handoff func()
-	vp                                             videoPlayer
-	step                                           func(int)
-	prev, next                                     bool
-	timeline                                       watchTimeline
+	source                                          appMode
+	site                                            string
+	paused, live                                    bool
+	width, alpha                                    float32
+	active                                          bool
+	panel, volume, speed                            *bool
+	toggle, subtitle, settings, closeMenus, handoff func()
+	danmaku                                         func()
+	vp                                              videoPlayer
+	step                                            func(int)
+	prev, next                                      bool
+	timeline                                        watchTimeline
 }
 
 func watchGlass(c *ui.Context) ui.Element {
-	bg := ui.RGBA(22, 22, 26, 0.56)
+	bg := ui.RGBA(22, 22, 26, 0.68)
 	if c.Preferences().ReduceTransparency {
 		bg = ui.RGB(36, 36, 39)
 	}
-	return ui.Row(c).Height(38).PaddingX(3).Radius(19).Gap(2).AlignItems(ui.Center).
+	return ui.Row(c).Height(watchTarget+6).PaddingX(3).Radius((watchTarget+6)/2).Gap(2).AlignItems(ui.Center).
 		Background(bg).Border(0.5, ui.RGBA(255, 255, 255, 0.14))
 }
 
 func watchIcon(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Element {
-	b := iconButton(c, icon, 16, white, label).Tooltip(tl(label))
+	b := iconButton(c, icon, 22, white, label).Size(watchTarget, watchTarget).FocusRing(true).Tooltip(tl(label))
 	if active {
 		b.Background(ui.RGBA(255, 255, 255, 0.2))
 	}
@@ -152,30 +160,27 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 			})
 			if h.live {
 				ui.Text(c, tl("直播")).FontSize(13).FontWeight(600).TextColor(white).SingleLine()
-			} else if h.width >= 355 {
-				t := h.timeline
-				at := t.at()
-				if *t.dragging {
-					at = time.Duration(float64(t.duration) * float64(*t.dragAt))
-				}
-				ui.Row(c).Height(34).PaddingX(12).Radius(17).Background(ui.RGBA(20, 20, 24, 0.48)).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tl(formatClock(at)+" / "+formatClock(t.duration))).FontSize(12.5).FontWeight(500).TextColor(white).SingleLine()
-				})
+			} else if h.danmaku != nil && h.width >= 410 {
+				watchGlass(c).Children(h.danmaku)
 			}
 			ui.Spacer(c)
 			watchGlass(c).Children(func() {
-				if h.subtitle != nil && h.width >= 425 {
+				if h.subtitle != nil && h.width >= 380 {
 					h.subtitle()
 				}
-				if !h.live && h.width >= 490 {
+				if !h.live && h.width >= 470 {
 					a.watchSpeed(c, h)
 				}
-				if h.quality != nil && h.width >= 535 {
-					h.quality()
+				if h.settings != nil && h.width >= 350 {
+					h.settings()
 				}
-				if h.width >= 690 && h.handoff != nil {
-					if _, ok := a.extPlayer(); ok {
-						a.extPlayerButton(c, "watch-output", h.handoff)
+				// Leave room for the panel and fit controls in a narrow theater.
+				if h.width >= 690 && h.handoff != nil && (!a.theater || h.width >= 780) {
+					if player, ok := a.extPlayer(); ok {
+						label := "用 " + player.Name + " 打开"
+						if watchIcon(c.Key("watch-output"), iconSpark, label, false).Tooltip(tl(label + "（超分、插帧在 设置 → 通用）")).Clicked() {
+							h.handoff()
+						}
 					}
 				}
 				if h.source == modeBili && h.width >= 595 && watchIcon(c.Key("watch-pip"), iconPip, onOff(a.pipOn, "关闭小窗", "小窗"), a.pipOn).Clicked() {
@@ -184,7 +189,10 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 				if a.theater {
 					if h.width >= 710 {
 						w, _ := a.roomSize(c)
-						a.fitButton(c, "watch-fit", a.fitFor(c, h.vp, h.width, 600, a.drawerPanel(h.panel, sideW(w))))
+						if fit := a.fitFor(c, h.vp, h.width, 600, a.drawerPanel(h.panel, sideW(w))); fit != nil &&
+							watchIcon(c.Key("watch-fit"), iconFitVideo, "去黑边：窗口贴合视频比例", false).Clicked() {
+							a.fitWindow(c.Zoom(), fit)
+						}
 					}
 					if watchIcon(c.Key("watch-panel-toggle"), iconWatchPanel, onOff(*h.panel, "收起栏", "展开栏"), *h.panel).Label(tl("切换侧栏")).Clicked() {
 						*h.panel = !*h.panel
@@ -201,21 +209,52 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 	})
 }
 
-// A session opt-in keeps comments in their column by default. The global
-// danmaku preference still takes precedence when disabled.
-func (a *app) watchBulletChoice(c *ui.Context) {
-	if !a.dmOff && choice(c, "显示弹幕", a.watchBullets).Clicked() {
-		a.watchBullets = !a.watchBullets
+// Bilibili and Renren group captions and quality in a single popover.
+// Captions remain available on trailers and single-stream sources.
+type watchSettings struct {
+	open, subtitles bool
+}
+
+func (m *watchSettings) draw(c *ui.Context, closeMenus, quality, subtitles func()) {
+	btn := watchIcon(c.Key("watch-settings-button"), iconSettings, "播放设置", m.open)
+	if btn.Clicked() {
+		open := !m.open
+		closeMenus()
+		m.open = open
+	}
+	panel := barMenu(c, "watch-settings-menu", btn, &m.open, 244, func() {
+		if quality != nil {
+			ui.Row(c.Key("watch-setting-tabs")).Padding(3).Gap(3).Margin(3, 3, 6, 3).Radius(11).Background(ui.RGBA(0, 0, 0, 0.22)).Children(func() {
+				for i, label := range []string{"清晰度", "字幕"} {
+					selected := m.subtitles == (i == 1)
+					tab := ui.ButtonBase(c.Key(label)).Grow(1).Basis(0).Height(34).Radius(8).Center().AccessSelected(selected).Label(tl(label))
+					if selected || tab.Hovered() {
+						tab.Background(onOff(selected, ui.RGBA(255, 255, 255, 0.22), vid.press))
+					}
+					tab.Children(func() {
+						ui.Text(c, tl(label)).FontSize(14).FontWeight(600).TextColor(onOff(selected, white, vid.muted)).SingleLine()
+					})
+					if tab.Clicked() {
+						m.subtitles = i == 1
+					}
+				}
+			})
+		}
+		captions := quality == nil || m.subtitles
+		ui.Scroll(c.Key(onOff(captions, "watch-caption-options", "watch-quality-options"))).MaxHeight(274).Gap(2).AlignItems(ui.Stretch).Children(onOff(captions, subtitles, quality))
+	})
+	if m.open {
+		panel.Margin(0, 0, watchTrackHeight+8, 0)
 	}
 }
 
 func (a *app) watchSpeed(c *ui.Context, h watchHUD) {
 	sp := a.speedOf(h.source)
-	btn := ui.ButtonBase(c.Key("watch-speed")).Height(30).PaddingX(7).Radius(15).Center().Label(tl("倍速")).Tooltip(tl("倍速"))
+	btn := ui.ButtonBase(c.Key("watch-speed")).MinWidth(watchTarget).Height(watchTarget).PaddingX(6).Radius(watchTarget / 2).Center().Label(tl("倍速")).Tooltip(tl("倍速"))
 	if btn.Hovered() || *h.speed {
 		btn.Background(vid.press)
 	}
-	btn.Children(func() { ui.Text(c, fmt.Sprintf("%g×", sp)).FontSize(13).FontWeight(600).TextColor(white).SingleLine() })
+	btn.Children(func() { ui.Text(c, fmt.Sprintf("%g×", sp)).FontSize(16).FontWeight(600).TextColor(white).SingleLine() })
 	if btn.Clicked() {
 		open := !*h.speed
 		h.closeMenus()
@@ -242,7 +281,7 @@ func (a *app) watchVolume(c *ui.Context, h watchHUD) {
 		h.closeMenus()
 		*h.volume = open
 	}
-	barMenu(c, "watch-volume-menu", btn, h.volume, 52, func() {
+	barMenu(c, "watch-volume-menu", btn, h.volume, 60, func() {
 		ui.Text(c, tl(fmt.Sprint(int(math.Round(a.loudness()*100))))).FontSize(12).TextColor(vid.text).AlignSelf(ui.Center).Margin(4, 0)
 		const knob, track = 14, 4
 		v := onOff(a.muted, 0, a.volume)
@@ -283,7 +322,7 @@ type watchTimeline struct {
 }
 
 func (t watchTimeline) draw(c *ui.Context) {
-	bar := ui.Box(c.Key("watch-progress")).Height(22).Margin(0, 18).Cursor(ui.CursorPointer).Label(tl("进度"))
+	bar := ui.Box(c.Key("watch-progress")).Height(watchTrackHeight).Margin(0, 18).Cursor(ui.CursorPointer).Label(tl("进度"))
 	w := bar.Bounds().W
 	frac := func(x float32) float32 { return min(1, max(0, x/max(1, w))) }
 	bar.HandleInput(func(ev ui.InputEvent) bool {
@@ -335,19 +374,19 @@ func (t watchTimeline) draw(c *ui.Context) {
 	})
 	if hot && t.duration > 0 && w > 0 {
 		at := time.Duration(float64(t.duration) * float64(pointer))
-		tip := formatClock(at)
+		tip := formatClock(at) + " / " + formatClock(t.duration)
 		if t.chapter != nil {
 			tip = tvJoin(tip, t.chapter(at))
 		}
 		if name := sponsorMarkAt(t.marks, pointer, w); name != "" {
 			tip = tvJoin(tip, tl(name))
 		}
-		tipW := min(w, 280, max(64, float32(len([]rune(tip))*9+20)))
+		tipW := min(w, 280, max(116, float32(len([]rune(tip))*9+24)))
 		x := max(0, min(w-tipW, w*pointer-tipW/2))
 		bar.Children(func() {
-			ui.Box(c.Key("watch-tip")).Absolute().Bottom(22).Left(x).Width(tipW).Height(28).PaddingX(9).Radius(9).Center().
+			ui.Box(c.Key("watch-tip")).Absolute().Bottom(watchTrackHeight).Left(x).Width(tipW).Height(32).PaddingX(9).Radius(9).Center().
 				Background(ui.RGBA(20, 20, 24, 0.88)).PassThrough().Children(func() {
-				ui.Text(c, tl(tip)).FontSize(12).FontWeight(600).TextColor(white).SingleLine()
+				ui.Text(c, tl(tip)).FontSize(14).FontWeight(600).TextColor(white).SingleLine()
 			})
 		})
 	}

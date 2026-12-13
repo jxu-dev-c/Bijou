@@ -243,7 +243,7 @@ func TestSharedWatchGeometry(t *testing.T) {
 				view = func(c *ui.Context) { a.rrPlayerView(c, a.rr, nil) }
 			case modeTVBox:
 				label, tab = "Cinema", "选集"
-				a.tv = &tvApp{player: &tvPlayer{paused: true, site: tvbox.Site{Name: label}, vod: tvbox.Vod{ID: "id", Title: title}}}
+				a.tv = &tvApp{player: &tvPlayer{paused: true, subIdx: -1, site: tvbox.Site{Name: label}, vod: tvbox.Vod{ID: "id", Title: title}}}
 				view = func(c *ui.Context) { a.tvPlayerView(c, a.tv) }
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -262,12 +262,80 @@ func TestSharedWatchGeometry(t *testing.T) {
 				if !ok || !hasTitle || countText(tt, title) != 1 || !hasPanel || !tt.HasText(label) || text.Y < bar.Y+bar.H || panel.Bounds.X < bar.X+bar.W || text.Y+text.H > float32(size[1]) {
 					t.Fatalf("%v: stage %+v, title %+v, side tab %+v, texts %v", size, bar, text, panel.Bounds, tt.Texts())
 				}
-				for _, control := range []string{"音量", "播放", "倍速", "剧场", "全屏", "收起侧栏"} {
-					if _, ok := tt.Access(control); !ok {
-						t.Errorf("missing shared control %s", control)
+				if _, ok := tt.Access("收起侧栏"); !ok {
+					t.Error("missing panel toggle")
+				}
+				controls := []string{"播放", "音量"}
+				if m == modeBili {
+					controls = append(controls, "弹幕开关", "发弹幕")
+				}
+				if m == modeYouTube {
+					controls = append(controls, "字幕")
+				} else if m == modeTVBox {
+					controls = append(controls, "字幕：字幕关")
+				}
+				controls = append(controls, "倍速")
+				if m == modeRenren || m == modeBili {
+					controls = append(controls, "播放设置")
+					if _, ok := tt.Access("字幕"); ok {
+						t.Error("captions must be inside playback settings")
 					}
+				}
+				controls = append(controls, "剧场", "全屏")
+				var right float32
+				for _, control := range controls {
+					button, ok := tt.Access(control)
+					b := button.Bounds
+					if !ok || b.H < 44 || b.W < 44 || b.X < right || b.X+b.W > panel.Bounds.X {
+						t.Errorf("%v: missing, small or overlapping %s: %+v after x=%v", size, control, b, right)
+					}
+					right = b.X + b.W
 				}
 			}
 		})
+	}
+}
+
+func TestWatchTimeFollowsPointer(t *testing.T) {
+	var dragging bool
+	var dragAt float32
+	var seek time.Duration
+	track := watchTimeline{
+		duration: 2 * time.Minute, at: func() time.Duration { return 15 * time.Second },
+		ready: true, dragging: &dragging, dragAt: &dragAt, seek: func(d time.Duration) { seek = d },
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		testViewMu.Lock()
+		defer testViewMu.Unlock()
+		ui.Column(c).Fill().Justify(ui.End).Children(func() { track.draw(c) })
+	}, 640, 240)
+	tt.Frame()
+	tt.Frame()
+	bar, ok := tt.Find("进度")
+	if !ok || bar.W <= 0 || tt.HasText("0:15 / 2:00") {
+		t.Fatalf("initial timeline: %+v, %q", bar, tt.Texts())
+	}
+	y := bar.Y + bar.H/2
+	for _, f := range []float32{0.01, 0.5, 0.99} {
+		tt.Move(bar.X+bar.W*f, y)
+		tt.Frame()
+		tt.Frame()
+		want := formatClock(time.Duration(float64(track.duration)*float64(f))) + " / 2:00"
+		tip, ok := tt.Find(want)
+		if !ok || tip.X < bar.X || tip.X+tip.W > bar.X+bar.W || tip.Y+tip.H > bar.Y {
+			t.Fatalf("tip %q %+v outside track %+v, %q", want, tip, bar, tt.Texts())
+		}
+	}
+	tt.Press(bar.X+bar.W/2, y)
+	tt.Move(bar.X+bar.W*0.75, y)
+	tt.Frame()
+	if !tt.HasText("1:30 / 2:00") || seek != 0 {
+		t.Fatalf("scrub preview %q, seek=%v", tt.Texts(), seek)
+	}
+	tt.Release(bar.X+bar.W*0.75, y)
+	tt.Move(12, 12)
+	tt.Frame()
+	if seek != 90*time.Second || tt.HasText("1:30 / 2:00") {
+		t.Fatalf("after leaving timeline: %q, seek=%v", tt.Texts(), seek)
 	}
 }

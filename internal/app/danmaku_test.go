@@ -228,7 +228,7 @@ func TestLongVideoReplayResetsDanmakuLanes(t *testing.T) {
 	for _, name := range []string{"Bilibili", "Hongguo", "Renren"} {
 		t.Run(name, func(t *testing.T) {
 			vp := &delayedSeekPlayer{fakeHGVideoPlayer: fakeHGVideoPlayer{dur: end}}
-			a := withRoots(&app{pages: []*page{stub("feed", 1)}, dmMergeOff: true, watchBullets: true})
+			a := withRoots(&app{pages: []*page{stub("feed", 1)}, dmMergeOff: true, biliBullets: true, rrBullets: true})
 			var dm *dmField
 			var replay func()
 			var stage func(*ui.Context)
@@ -286,7 +286,7 @@ func TestLongVideoReplayResetsDanmakuLanes(t *testing.T) {
 
 			lane, placed := dm.lane[opening]
 			withDanmaku := tt.Image()
-			a.dmOff = true
+			a.dmOff, a.biliBullets = true, false
 			tt.Frame()
 			withoutDanmaku := tt.Image()
 			pixels := 0

@@ -1263,8 +1263,18 @@ func TestBiliSubtitlesChaptersAndInteractions(t *testing.T) {
 		return bp != nil && bp.pl.vp != nil && bp.infoLoaded && bp.comments != nil && bp.comments.loaded
 	})
 
-	// Select subtitle track -> verify subtitle cue renders on stage!
-	a.biliSelectSubtitle(a.bili.player, 0)
+	// The settings gear exposes both quality and subtitle options.
+	a.bili.player.paused = true
+	tt.Frame()
+	if _, ok := tt.Access("字幕"); ok {
+		t.Fatal("standalone caption button on Bilibili")
+	}
+	for _, label := range []string{"播放设置", "字幕", "中文（自动生成）"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
 	waitUntil(t, a, tt, "subtitle cue visible", func() bool {
 		return len(a.bili.player.subCues) == 1 && tt.HasText("这里是字幕测试文本")
 	})
@@ -1288,9 +1298,16 @@ func TestBiliSubtitlesChaptersAndInteractions(t *testing.T) {
 		return len(a.bili.player.comments.items) == 2 && a.bili.player.comments.items[0].Content == "做得很棒"
 	})
 
-	// Send danmaku -> optimistically inserted into bp.danmaku!
-	a.bili.player.dmDraft = "弹幕打卡"
-	a.biliSendDanmaku(a.bili.player)
+	// Exercise the real composer through the UI, with a local write service.
+	if err := tt.Click("发弹幕"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Type("弹幕打卡")
+	tt.Frame()
+	if err := tt.Click("发送弹幕"); err != nil {
+		t.Fatal(err)
+	}
 	waitUntil(t, a, tt, "danmaku sent and inserted", func() bool {
 		return len(a.bili.player.danmaku) == 1 && a.bili.player.danmaku[0].Text == "弹幕打卡"
 	})
@@ -1686,7 +1703,7 @@ func TestBiliTheaterStageMovesWindowAndKeepsCommentsOnPicture(t *testing.T) {
 		return ok && bp.dmLoaded
 	})
 	bp := a.bili.player
-	a.watchBullets = true
+	a.biliBullets = true
 	bp.drawerOpen, a.theater = false, true
 	tt.SetSize(800, 800)
 	tt.Frame()
@@ -1748,19 +1765,15 @@ func TestBiliWatchPageActionsBeforeDescription(t *testing.T) {
 	if !ok || !ok2 || desc.Bounds.Y <= later.Bounds.Y {
 		t.Fatalf("description %+v should follow the actions %+v", desc, later)
 	}
-	if a.watchBullets {
+	if a.biliBullets {
 		t.Fatal("timed comments should be opt-in")
 	}
 	bp.paused = true
 	tt.Frame()
-	if err := tt.Click("字幕"); err != nil {
+	if err := tt.Click("弹幕开关"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	if err := tt.Click("显示弹幕"); err != nil {
-		t.Fatal(err)
-	}
-	if !a.watchBullets {
+	if !a.biliBullets {
 		t.Fatal("timed comments did not turn on")
 	}
 }

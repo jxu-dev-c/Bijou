@@ -185,11 +185,10 @@ type biliPlayer struct {
 	dragAt   float32
 
 	hud            hgStageHUD
-	qualityOpen    bool
+	settings       watchSettings
 	speedOpen      bool
 	volumeOpen     bool
-	dmSettingsOpen bool
-	subtitleOpen   bool
+	dmComposerOpen bool
 	coinOpen       bool
 	shareOpen      bool // 分享's menu (#309)
 
@@ -1645,10 +1644,10 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 		bounds := box.Bounds()
 		now := c.Now()
 		px, py, over := box.PointerPosition()
-		overBar := over && bounds.H > 0 && py >= bounds.H-78
+		overBar := over && bounds.H > 0 && py >= bounds.H-watchBarInset
 		overOverlay := over && !a.clear && bp.hud.overlayHovered
 		pinned := bp.paused || bp.dragging || (bp.loading && !a.clear) || bp.errMsg != "" ||
-			bp.qualityOpen || bp.speedOpen || bp.volumeOpen || bp.dmSettingsOpen || bp.subtitleOpen || bp.coinOpen || bp.shareOpen || bp.favOpen || overBar || overOverlay ||
+			bp.watchMenuOpen() || bp.favOpen || overBar || overOverlay ||
 			bp.sponsor.menuOpen || bp.sponsor.hovered
 		wantControls, hideIn := bp.hud.wantClear(bp.stageKey(), now, px, py, over, pinned, a.clear) // 清屏: the next part shows no bars (#330)
 		if hideIn > 0 {
@@ -1685,10 +1684,10 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 		dur := bp.duration()
 		a.biliTick(bp, at, dur)
 
-		if !a.clear && !a.pipOn && a.watchBullets {
+		if !a.clear && !a.pipOn && a.biliBullets {
 			top, height := biliPictureBand(bp.pl.vp, bounds)
 			ui.Box(c.Key("bili-danmaku-band")).Absolute().Top(top).Left(0).Right(0).Height(height).PassThrough().Children(func() {
-				a.danmakuLayer(c, "bili-danmaku-layer", !bp.paused, func(w, h float32, late time.Duration, pt dmPointer) ([]dmFlying, time.Duration) {
+				a.drawDanmakuLayer(c, "bili-danmaku-layer", !bp.paused, func(w, h float32, late time.Duration, pt dmPointer) ([]dmFlying, time.Duration) {
 					if overBar || bp.hud.overlayHovered {
 						pt = dmPointer{}
 					}
@@ -1704,7 +1703,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 		a.stageIndicator(c)
 		a.biliSponsorOverlay(c, bp, at, wantControls)
 		a.biliPGCHintOverlay(c, bp, wantControls)
-		subBottom := onOff(wantControls, float32(78), 28)
+		subBottom := onOff(wantControls, float32(watchBarInset), 28)
 		hasNative := bp.activeSubIdx >= 0 && len(bp.subCues) > 0
 		if !a.syncAndDrawAISubtitle(c, "bili", bp.aiSubSource(), at, bp.paused, hasNative, subBottom, bounds.H) {
 			a.biliSubtitleOverlay(c, bp, at, wantControls, bounds.H)
@@ -1804,6 +1803,15 @@ func (a *app) biliStageStatusOverlay(c *ui.Context, bp *biliPlayer) {
 	}
 }
 
+func (bp *biliPlayer) watchMenuOpen() bool {
+	return bp.settings.open || bp.speedOpen || bp.volumeOpen || bp.dmComposerOpen || bp.coinOpen || bp.shareOpen
+}
+
+func (bp *biliPlayer) closeWatchMenus() {
+	bp.settings.open, bp.speedOpen, bp.volumeOpen = false, false, false
+	bp.dmComposerOpen, bp.coinOpen, bp.shareOpen = false, false, false
+}
+
 func (a *app) biliControls(c *ui.Context, bp *biliPlayer, dur time.Duration, w, alpha float32, active bool) {
 	if alpha <= 0.01 && !active {
 		return
@@ -1812,16 +1820,16 @@ func (a *app) biliControls(c *ui.Context, bp *biliPlayer, dur time.Duration, w, 
 		source: modeBili, width: w, alpha: alpha, active: active, paused: bp.paused,
 		panel: &bp.drawerOpen, volume: &bp.volumeOpen, speed: &bp.speedOpen,
 		toggle:     a.biliTogglePlay,
-		closeMenus: func() { bp.speedOpen, bp.qualityOpen, bp.subtitleOpen, bp.volumeOpen = false, false, false, false },
+		closeMenus: bp.closeWatchMenus,
 	}
 	h.vp, h.handoff = bp.pl.vp, a.biliHandoff
 	if prev, next, multi := bp.episodeNav(); multi {
 		h.prev, h.next, h.step = prev, next, a.biliStepPart
 	}
 	h.timeline = a.biliTimeline(bp, dur)
-	h.subtitle = func() { a.biliSubtitleMenu(c, bp) }
-	if len(bp.qualityOptions()) > 0 {
-		h.quality = func() { a.biliQualityMenu(c, bp) }
+	h.danmaku = func() { a.biliDanmakuControls(c, bp, w) }
+	h.settings = func() {
+		bp.settings.draw(c, bp.closeWatchMenus, func() { a.biliQualityOptions(c, bp) }, func() { a.biliSubtitleOptions(c, bp) })
 	}
 	a.watchControls(c, h)
 }
@@ -1907,24 +1915,13 @@ func (a *app) biliPickQuality(opt bili.QualityOption) {
 	a.biliSetQuality(opt.QN, opt.Label)
 }
 
-func (a *app) biliQualityMenu(c *ui.Context, bp *biliPlayer) {
-	label := bp.qualityLabel()
-	btn := watchIcon(c.Key("bili-quality"), iconSettings, "清晰度", bp.qualityOpen)
-	btn.Label(tl("清晰度：" + label))
-	if btn.Clicked() {
-		bp.qualityOpen = !bp.qualityOpen
-		if bp.qualityOpen {
-			bp.speedOpen, bp.volumeOpen, bp.dmSettingsOpen, bp.subtitleOpen, bp.coinOpen, bp.shareOpen = false, false, false, false, false, false
+func (a *app) biliQualityOptions(c *ui.Context, bp *biliPlayer) {
+	for _, opt := range bp.qualityOptions() {
+		if choice(c, biliQualityText(opt), opt.QN == bp.pb.Quality).Clicked() {
+			bp.settings.open = false
+			a.biliPickQuality(opt)
 		}
 	}
-	barMenu(c, "bili-quality-menu", btn, &bp.qualityOpen, 154, func() {
-		for _, opt := range bp.qualityOptions() {
-			if choice(c, biliQualityText(opt), opt.QN == bp.pb.Quality).Clicked() {
-				bp.qualityOpen = false
-				a.biliPickQuality(opt)
-			}
-		}
-	})
 }
 
 func (a *app) biliDrawer(c *ui.Context, b *biliApp, bp *biliPlayer, width float32) {

@@ -967,6 +967,15 @@ func TestRRQualityGatingVIPPreRollAndWebRestriction(t *testing.T) {
 		})
 		rp := a.rr.player
 		opened.at(0).setPos(40 * time.Second)
+		for _, label := range []string{"播放设置", "字幕", "关闭字幕"} {
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+		}
+		if rp.settings.open || a.aiSub.on {
+			t.Fatal("subtitle selection did not close settings")
+		}
 
 		// Login-gated quality while signed out opens login modal instead of calling ResolvePlay.
 		a.rrSetQuality(rp, qLogin)

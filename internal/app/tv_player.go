@@ -1732,7 +1732,7 @@ func (a *app) tvStage(c *ui.Context, t *tvApp, tp *tvPlayer) {
 		picture := ui.Box(c.Key("tv-picture")).Absolute().Top(0).Left(0).Right(0).Bottom(0).HandleInput(a.videoInput(a.tvTogglePlay))
 		bounds := box.Bounds()
 		px, py, over := box.PointerPosition()
-		overBar := over && bounds.H > 0 && py >= bounds.H-78
+		overBar := over && bounds.H > 0 && py >= bounds.H-watchBarInset
 		pinned := tp.paused || tp.dragging || tp.loading || tp.errMsg != "" || tp.detailErr != "" ||
 			tp.menuOpen() || overBar || tp.hud.overlayHovered
 		wantControls, hideIn := tp.hud.want(tp.stageKey(), c.Now(), px, py, over, pinned)
@@ -1763,7 +1763,7 @@ func (a *app) tvStage(c *ui.Context, t *tvApp, tp *tvPlayer) {
 			c.After(250 * time.Millisecond)
 		}
 
-		subBottom := onOff(wantControls, float32(76), 28)
+		subBottom := onOff(wantControls, float32(watchBarInset), 28)
 		hasNative := tp.subIdx >= 0 && len(tp.cues) > 0
 		if !a.syncAndDrawAISubtitle(c, "tv", tp.aiSubSource(), at, tp.paused, hasNative, subBottom, bounds.H) {
 			a.tvSubtitleOverlay(c, tp, at, subBottom, bounds.H)
@@ -1969,7 +1969,7 @@ func (a *app) tvControls(c *ui.Context, tp *tvPlayer, dur time.Duration, w, alph
 		h.subtitle = func() { a.tvSubMenu(c, tp) }
 	}
 	if tp.res != nil && len(tp.res.Streams) > 1 || tp.live && len(tp.channel.URLs) > 1 {
-		h.quality = func() { a.tvStreamMenu(c, tp) }
+		h.settings = func() { a.tvStreamMenu(c, tp) }
 	}
 	a.watchControls(c, h)
 }

@@ -539,10 +539,7 @@ func TestExtPlayerClearDropsTheProgramPickedByHand(t *testing.T) {
 	}
 }
 
-// extFits lays the player out from wide to narrow: 外部播放 shows on the
-// widest bar, and wherever it shows it keeps clear of the time, which keeps
-// its width (a live bar, timed false, has none), and of the buttons beside it
-// that always show.
+// The time belongs to the hover preview, clear of the handoff button.
 func extFits(t *testing.T, tt *ui.Tester, timed bool) {
 	t.Helper()
 	defer tt.SetSize(1100, 760)
@@ -553,15 +550,11 @@ func extFits(t *testing.T, tt *ui.Tester, timed bool) {
 				return r
 			}
 		}
-		if timed {
-			t.Fatalf("no time on the bar: %q", tt.Texts())
-		}
 		return ui.Rect{}
 	}
 	overlap := func(p, q ui.Rect) bool {
 		return p.W > 0 && q.W > 0 && p.X < q.X+q.W && q.X < p.X+p.W && p.Y < q.Y+q.H && q.Y < p.Y+p.H
 	}
-	var clockW float32
 	for i, w := range []int{1400, 1100, 900, 760, 640, 560} {
 		tt.SetSize(w, 760)
 		tt.Move(float32(w)/2, 400)
@@ -569,9 +562,10 @@ func extFits(t *testing.T, tt *ui.Tester, timed bool) {
 		tt.Frame()
 		tt.Frame() // YouTube's bar fits 外部播放 to the room it measured
 		shot(t, tt, fmt.Sprintf("ext-bar-%s-%d.png", strings.ReplaceAll(t.Name(), "/", "-"), w))
-		c := clock()
-		if i == 0 {
-			clockW = c.W
+		tt.Move(10, 10)
+		tt.Frame()
+		if c := clock(); c.W > 0 {
+			t.Fatalf("unexpected resting clock at width %d: %+v", w, c)
 		}
 		ext, ok := tt.Access("用 mpv 打开")
 		shown := ok && ext.Bounds.W > 0
@@ -581,8 +575,19 @@ func extFits(t *testing.T, tt *ui.Tester, timed bool) {
 		if !shown {
 			continue // the bar as it was before 外部播放
 		}
-		if c.W < clockW-0.5 {
-			t.Fatalf("at %d wide, beside 外部播放, the time is %.1f wide, %.1f at 1400", w, c.W, clockW)
+		var c ui.Rect
+		if timed {
+			bar, ok := tt.Find("进度")
+			if !ok {
+				t.Fatalf("missing timeline at width %d", w)
+			}
+			tt.Move(bar.X+bar.W/2, bar.Y+bar.H/2)
+			tt.Frame()
+			tt.Frame()
+			c = clock()
+			if c.W == 0 || c.Y+c.H > bar.Y {
+				t.Fatalf("missing or obscured clock on hover at width %d: %q", w, tt.Texts())
+			}
 		}
 		if overlap(ext.Bounds, c) || ext.Bounds.X+ext.Bounds.W > float32(w) {
 			t.Fatalf("at %d wide 外部播放 %+v runs into the time %+v or past the window", w, ext.Bounds, c)

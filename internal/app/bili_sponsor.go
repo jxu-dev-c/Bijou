@@ -497,7 +497,7 @@ func (a *app) biliSponsorMenu(c *ui.Context, bp *biliPlayer) {
 	if btn.Clicked() {
 		sp.menuOpen = !sp.menuOpen
 		if sp.menuOpen {
-			bp.qualityOpen, bp.speedOpen, bp.volumeOpen, bp.dmSettingsOpen, bp.subtitleOpen, bp.coinOpen = false, false, false, false, false, false
+			bp.closeWatchMenus()
 		}
 	}
 	barMenu(c, "bili-sponsor-menu", btn, &sp.menuOpen, 240, func() {

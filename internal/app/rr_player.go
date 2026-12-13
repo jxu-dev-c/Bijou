@@ -174,12 +174,10 @@ type rrPlayer struct {
 	dragging       bool
 	dragAt         float32
 
-	hud            hgStageHUD
-	qualityOpen    bool
-	speedOpen      bool
-	volumeOpen     bool
-	subtitleOpen   bool
-	dmSettingsOpen bool
+	hud        hgStageHUD
+	settings   watchSettings
+	speedOpen  bool
+	volumeOpen bool
 
 	drawerOpen bool
 	drawerW    float32
@@ -502,12 +500,8 @@ func (a *app) rrPlayerEscape() bool {
 		return false
 	}
 	rp := a.rr.player
-	if rp.qualityOpen || rp.speedOpen || rp.volumeOpen || rp.subtitleOpen || rp.dmSettingsOpen {
-		rp.qualityOpen = false
-		rp.speedOpen = false
-		rp.volumeOpen = false
-		rp.subtitleOpen = false
-		rp.dmSettingsOpen = false
+	if rp.settings.open || rp.speedOpen || rp.volumeOpen {
+		rp.closeWatchMenus()
 		return true
 	}
 	return false
@@ -1608,10 +1602,10 @@ func (a *app) rrStage(c *ui.Context, r *rrApp, rp *rrPlayer) {
 		bounds := box.Bounds()
 		now := c.Now()
 		px, py, over := box.PointerPosition()
-		overBar := over && bounds.H > 0 && py >= bounds.H-78
+		overBar := over && bounds.H > 0 && py >= bounds.H-watchBarInset
 		overOverlay := over && !a.clear && rp.hud.overlayHovered
 		pinned := rp.paused || rp.dragging || rp.loading || rp.errMsg != "" ||
-			rp.qualityOpen || rp.speedOpen || rp.volumeOpen || rp.subtitleOpen || rp.dmSettingsOpen || overBar || overOverlay
+			rp.settings.open || rp.speedOpen || rp.volumeOpen || overBar || overOverlay
 		wantControls, hideIn := rp.hud.want(rp.stageKey(), now, px, py, over, pinned)
 		if hideIn > 0 {
 			c.After(hideIn)
@@ -1639,7 +1633,7 @@ func (a *app) rrStage(c *ui.Context, r *rrApp, rp *rrPlayer) {
 		dur := rp.duration()
 		a.rrTick(rp, at, dur)
 
-		if !a.clear && !rp.playingTrailer && a.watchBullets {
+		if !a.clear && !rp.playingTrailer && a.rrBullets {
 			top, height := biliPictureBand(rp.pl.vp, bounds)
 			ui.Box(c.Key("rr-danmaku-band")).Absolute().Top(top).Left(0).Right(0).Height(height).PassThrough().Children(func() {
 				a.danmakuLayer(c, "rr-danmaku-layer", !rp.paused, func(w, h float32, late time.Duration, pt dmPointer) ([]dmFlying, time.Duration) {
@@ -1656,7 +1650,7 @@ func (a *app) rrStage(c *ui.Context, r *rrApp, rp *rrPlayer) {
 
 		a.rrStageStatusOverlay(c, rp)
 		a.stageIndicator(c)
-		subBottom := onOff(wantControls, float32(78), 28)
+		subBottom := onOff(wantControls, float32(watchBarInset), 28)
 		a.syncAndDrawAISubtitle(c, "rr", rp.aiSubSource(), at, rp.paused, false, subBottom, bounds.H)
 
 		title := rrFirstNonEmpty(rp.drama.Title, rp.drama.ID)
@@ -1712,6 +1706,10 @@ func (a *app) rrStageStatusOverlay(c *ui.Context, rp *rrPlayer) {
 	}
 }
 
+func (rp *rrPlayer) closeWatchMenus() {
+	rp.settings.open, rp.speedOpen, rp.volumeOpen = false, false, false
+}
+
 func (a *app) rrControls(c *ui.Context, r *rrApp, rp *rrPlayer, dur time.Duration, w, alpha float32, active bool) {
 	if alpha <= 0.01 && !active {
 		return
@@ -1720,7 +1718,7 @@ func (a *app) rrControls(c *ui.Context, r *rrApp, rp *rrPlayer, dur time.Duratio
 		source: modeRenren, width: w, alpha: alpha, active: active, paused: rp.paused,
 		panel: &rp.drawerOpen, volume: &rp.volumeOpen, speed: &rp.speedOpen,
 		toggle:     a.rrTogglePlay,
-		closeMenus: func() { rp.speedOpen, rp.qualityOpen, rp.subtitleOpen, rp.volumeOpen = false, false, false, false },
+		closeMenus: rp.closeWatchMenus,
 	}
 	h.vp, h.handoff = rp.pl.vp, a.rrHandoff
 	if n := len(rp.detail.Episodes); n > 1 && !rp.playingTrailer {
@@ -1731,9 +1729,12 @@ func (a *app) rrControls(c *ui.Context, r *rrApp, rp *rrPlayer, dur time.Duratio
 		dragging: &rp.dragging, dragAt: &rp.dragAt,
 		seek: func(target time.Duration) { a.rrSeek(rp, target) },
 	}
-	h.subtitle = func() { a.rrSubtitleMenu(c, rp) }
-	if !rp.playingTrailer && len(rp.qualityOptions()) > 0 {
-		h.quality = func() { a.rrQualityMenu(c, r, rp) }
+	h.settings = func() {
+		var quality func()
+		if !rp.playingTrailer && len(rp.qualityOptions()) > 0 {
+			quality = func() { a.rrQualityOptions(c, r, rp) }
+		}
+		rp.settings.draw(c, rp.closeWatchMenus, quality, func() { a.rrSubtitleOptions(c, rp) })
 	}
 	a.watchControls(c, h)
 }
@@ -1758,26 +1759,20 @@ func (rp *rrPlayer) aiSubSource() aisub.StreamSource {
 	}
 }
 
-func (a *app) rrSubtitleMenu(c *ui.Context, rp *rrPlayer) {
-	label := onOff(a.aiSub.on, "AI 字幕", "字幕")
-	btn := watchIcon(c.Key("rr-subtitle"), iconWatchCaptions, "字幕", a.aiSub.on)
-	btn.Label(tl("字幕：" + label))
-	if btn.Clicked() {
-		rp.subtitleOpen = !rp.subtitleOpen
-		if rp.subtitleOpen {
-			rp.qualityOpen, rp.speedOpen, rp.volumeOpen, rp.dmSettingsOpen = false, false, false, false
+func (a *app) rrSubtitleOptions(c *ui.Context, rp *rrPlayer) {
+	key := rp.aiSubKey()
+	if choice(c, "关闭字幕", !a.aiSub.on).Clicked() {
+		rp.settings.open = false
+		a.setAISubEnabled(false, key)
+	}
+	a.aiSubMenuItems(c, "rr-sub", key, func() { rp.settings.open = false }, nil)
+	a.subtitleSizeRow(c, "rr-sub-size")
+	if !rp.playingTrailer && !a.dmOff && choice(c, "显示弹幕", a.rrBullets).Clicked() {
+		a.rrBullets = !a.rrBullets
+		if a.rrBullets {
+			a.rrEnsureDanmaku(rp)
 		}
 	}
-	key := rp.aiSubKey()
-	barMenu(c, "rr-subtitle-menu", btn, &rp.subtitleOpen, 184, func() {
-		if choice(c, "关闭字幕", !a.aiSub.on).Clicked() {
-			rp.subtitleOpen = false
-			a.setAISubEnabled(false, key)
-		}
-		a.aiSubMenuItems(c, "rr-sub", key, func() { rp.subtitleOpen = false }, nil)
-		a.subtitleSizeRow(c, "rr-sub-size")
-		a.watchBulletChoice(c)
-	})
 }
 
 // rrFly is the bullet comments flying over rp's picture, w×h, for a frame
@@ -1830,25 +1825,14 @@ func rrQualityText(r *rrApp, opt rr.QualityOption) string {
 	return disp
 }
 
-func (a *app) rrQualityMenu(c *ui.Context, r *rrApp, rp *rrPlayer) {
-	label := rrPlayerActiveQualityLabel(rp.pb)
-	btn := watchIcon(c.Key("rr-quality"), iconSettings, "清晰度", rp.qualityOpen)
-	btn.Label(tl("清晰度：" + label))
-	if btn.Clicked() {
-		rp.qualityOpen = !rp.qualityOpen
-		if rp.qualityOpen {
-			rp.speedOpen, rp.volumeOpen, rp.subtitleOpen, rp.dmSettingsOpen = false, false, false, false
+func (a *app) rrQualityOptions(c *ui.Context, r *rrApp, rp *rrPlayer) {
+	for _, opt := range rp.qualityOptions() {
+		active := opt.Code != "" && strings.EqualFold(opt.Code, rp.pb.Quality)
+		if choice(c, rrQualityText(r, opt), active).Clicked() {
+			rp.settings.open = false
+			a.rrSetQuality(rp, opt)
 		}
 	}
-	barMenu(c, "rr-quality-menu", btn, &rp.qualityOpen, 172, func() {
-		for _, opt := range rp.qualityOptions() {
-			active := opt.Code != "" && strings.EqualFold(opt.Code, rp.pb.Quality)
-			if choice(c, rrQualityText(r, opt), active).Clicked() {
-				rp.qualityOpen = false
-				a.rrSetQuality(rp, opt)
-			}
-		}
-	})
 }
 
 func (a *app) rrDrawer(c *ui.Context, r *rrApp, rp *rrPlayer, width float32) {

@@ -145,40 +145,28 @@ func (bp *biliPlayer) aiSubSource() aisub.StreamSource {
 	}
 }
 
-func (a *app) biliSubtitleMenu(c *ui.Context, bp *biliPlayer) {
-	nativeActive := !a.aiSub.on && bp.activeSubIdx >= 0 && bp.activeSubIdx < len(bp.subtitles)
-	active := a.aiSub.on || nativeActive
-	btn := watchIcon(c.Key("bili-subtitle"), iconWatchCaptions, "字幕", active)
-	if btn.Clicked() {
-		bp.subtitleOpen = !bp.subtitleOpen
-		if bp.subtitleOpen {
-			bp.qualityOpen, bp.speedOpen, bp.volumeOpen, bp.dmSettingsOpen, bp.coinOpen = false, false, false, false, false
+func (a *app) biliSubtitleOptions(c *ui.Context, bp *biliPlayer) {
+	key := bp.aiSubKey()
+	if choice(c, "关闭字幕", !a.aiSub.on && bp.activeSubIdx < 0).Clicked() {
+		bp.settings.open = false
+		a.setAISubEnabled(false, key)
+		a.biliSelectSubtitle(bp, -1)
+	}
+	if len(bp.subtitles) == 0 && bp.needLoginSubtitle {
+		if choice(c, "扫码登录解锁 B 站字幕", false).Clicked() {
+			bp.settings.open = false
+			a.biliOpenLogin()
 		}
 	}
-	key := bp.aiSubKey()
-	barMenu(c, "bili-subtitle-menu", btn, &bp.subtitleOpen, 184, func() {
-		if choice(c, "关闭字幕", !a.aiSub.on && bp.activeSubIdx < 0).Clicked() {
-			bp.subtitleOpen = false
+	for i, tr := range bp.subtitles {
+		if choice(c, biliFirstNonEmpty(tr.Label, tr.Lang), !a.aiSub.on && bp.activeSubIdx == i).Clicked() {
+			bp.settings.open = false
 			a.setAISubEnabled(false, key)
-			a.biliSelectSubtitle(bp, -1)
+			a.biliSelectSubtitle(bp, i)
 		}
-		if len(bp.subtitles) == 0 && bp.needLoginSubtitle {
-			if choice(c, "扫码登录解锁 B 站字幕", false).Clicked() {
-				bp.subtitleOpen = false
-				a.biliOpenLogin()
-			}
-		}
-		for i, tr := range bp.subtitles {
-			if choice(c, biliFirstNonEmpty(tr.Label, tr.Lang), !a.aiSub.on && bp.activeSubIdx == i).Clicked() {
-				bp.subtitleOpen = false
-				a.setAISubEnabled(false, key)
-				a.biliSelectSubtitle(bp, i)
-			}
-		}
-		a.aiSubMenuItems(c, "bili-sub", key, func() { bp.subtitleOpen = false }, func() { a.biliSelectSubtitle(bp, -1) })
-		a.subtitleSizeRow(c, "bili-sub-size")
-		a.watchBulletChoice(c)
-	})
+	}
+	a.aiSubMenuItems(c, "bili-sub", key, func() { bp.settings.open = false }, func() { a.biliSelectSubtitle(bp, -1) })
+	a.subtitleSizeRow(c, "bili-sub-size")
 }
 
 func (a *app) biliSubtitleOverlay(c *ui.Context, bp *biliPlayer, at time.Duration, controlsVisible bool, stageH float32) {
@@ -191,7 +179,7 @@ func (a *app) biliSubtitleOverlay(c *ui.Context, bp *biliPlayer, at time.Duratio
 	}
 	bottomInset := float32(28)
 	if controlsVisible {
-		bottomInset = 78
+		bottomInset = watchBarInset
 	}
 	ui.Row(c.Key("bili-sub-overlay")).Absolute().Left(32).Right(32).Bottom(bottomInset).
 		Justify(ui.Center).AlignItems(ui.End).PassThrough().ZIndex(18).Children(func() {
@@ -640,6 +628,68 @@ func (a *app) biliFavDialog(c *ui.Context) {
 }
 
 // --- Danmaku & Comment Composers + Comment Like ---
+
+func (a *app) biliDanmakuControls(c *ui.Context, bp *biliPlayer, width float32) {
+	on := a.biliBullets
+	toggle := ui.ButtonBase(c.Key("bili-dm-toggle")).Height(watchTarget).MinWidth(watchTarget).PaddingX(10).Gap(7).Radius(watchTarget / 2).
+		AlignItems(ui.Center).Role(ui.RoleSwitch).Checked(on).Label(tl("弹幕开关")).Tooltip(tl(onOff(on, "关闭弹幕", "开启弹幕")))
+	if toggle.Hovered() {
+		toggle.Background(vid.press)
+	}
+	toggle.Children(func() {
+		ui.Box(c).Size(32, 19).Radius(10).Background(onOff(on, ui.Hex("#32c759"), ui.RGBA(255, 255, 255, 0.32))).Children(func() {
+			ui.Box(c).Absolute().Top(2).Left(onOff[float32](on, 15, 2)).Size(15, 15).Radius(8).Background(white)
+		})
+		if width >= 540 {
+			ui.Text(c, tl("弹幕")).FontSize(14).FontWeight(600).TextColor(white).SingleLine()
+		}
+	})
+	if toggle.Clicked() {
+		a.biliBullets = !on
+		if a.biliBullets && !bp.dmLoaded && !bp.dmLoading {
+			a.biliLoadDanmaku(bp, bp.currentCID(), bp.duration())
+		}
+		if !a.biliBullets {
+			a.clearDanmakuCanvases()
+		}
+	}
+	ui.Box(c).Width(1).Height(18).Background(ui.RGBA(255, 255, 255, 0.25))
+	write := ui.ButtonBase(c.Key("bili-dm-write")).Height(watchTarget).MinWidth(watchTarget).Center().Gap(7).PaddingX(11).
+		Radius(watchTarget / 2).Label(tl("发弹幕")).Tooltip(tl("发送弹幕")).Disabled(bp.dmSending)
+	if write.Hovered() || bp.dmComposerOpen {
+		write.Background(vid.press)
+	}
+	write.Children(func() {
+		ui.Icon(c, iconChat).Size(19, 19).TextColor(white)
+		if width >= 830 {
+			ui.Text(c, tl("发弹幕")).FontSize(14).FontWeight(600).TextColor(white).SingleLine()
+		}
+	})
+	if write.Clicked() {
+		open := !bp.dmComposerOpen
+		bp.closeWatchMenus()
+		bp.dmComposerOpen = open
+	}
+	ui.PopoverBase(c.Key("bili-dm-composer"), write, &bp.dmComposerOpen, func(panel ui.Element) {
+		panel.AttachTo(write, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, watchTrackHeight+8, 0).Width(350).Padding(8).Radius(18).
+			Background(ui.Hex("#2c2c2e")).Border(0.5, ui.RGBA(255, 255, 255, 0.22)).Shadow(0, 12, 32, -6, ui.RGBA(0, 0, 0, 0.52)).
+			Row().Gap(8).AlignItems(ui.Center).Children(func() {
+			in := ui.TextInputBase(c.Key("bili-dm-input"), &bp.dmDraft).Bind(&bp.dmInputBox).AutoFocus().Label(tl("弹幕输入框")).
+				Grow(1).MinWidth(0).Height(watchTarget).PaddingX(12).Radius(11).FontSize(15).TextColor(white).
+				Background(ui.RGBA(255, 255, 255, 0.09)).Placeholder(tl("发一条友好的弹幕吧")).PlaceholderColor(vid.muted)
+			ready := strings.TrimSpace(bp.dmDraft) != "" && !bp.dmSending && bp.currentCID() > 0
+			send := ui.ButtonBase(c.Key("bili-dm-send")).Height(watchTarget).PaddingX(15).Center().Radius(11).
+				Label(tl("发送弹幕")).Disabled(!ready).Background(onOff(ready, white, vid.press))
+			send.Children(func() {
+				ui.Text(c, tl("发送")).FontSize(14).FontWeight(600).TextColor(onOff(ready, ui.Hex("#17171a"), vid.muted))
+			})
+			if ready && (in.Submitted() || send.Clicked()) {
+				bp.dmComposerOpen = false
+				a.biliSendDanmaku(bp)
+			}
+		})
+	})
+}
 
 func (a *app) biliSendDanmaku(bp *biliPlayer) {
 	if !a.biliRequireLogin("登录后可发送弹幕") || bp == nil || bp.dmSending {
