@@ -4,7 +4,7 @@
 
 ## 开关
 
-设置 → 通用 → 本机 Agent 里有两个开关，**默认都关**，存在 `settings.json` 的 `agentRead`、`agentControl` 里：
+设置 → 通用 → 本机 Agent 里有两个开关，**默认都关**，存在 `settings.json` 的 `agentRead`、`agentControl` 里，仅保存在本机，不随配置备份或恢复同步：
 
 | 开关 | 允许什么 |
 |---|---|
