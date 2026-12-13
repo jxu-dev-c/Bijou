@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"runtime"
 	"testing"
 	"time"
 
@@ -413,5 +414,54 @@ func TestWatchTimeFollowsPointer(t *testing.T) {
 	tt.Frame()
 	if seek != 90*time.Second || tt.HasText("1:30 / 2:00") {
 		t.Fatalf("after leaving timeline: %q, seek=%v", tt.Texts(), seek)
+	}
+}
+
+// #11: once 隐藏侧栏 puts the wide sidebar away, every page shows 显示侧栏
+// to bring it back, 长视频 among them, and so does the shortcut its tooltip
+// names.
+func TestSidebarShowsAgainAfterHiding(t *testing.T) {
+	pages := []struct {
+		name string
+		open func(a *app)
+	}{
+		{"长视频", func(a *app) { a.openVideos(modeBili) }},
+		{"YouTube", func(a *app) { a.switchMode(modeYouTube) }},
+	}
+	for _, p := range pages {
+		t.Run(p.name, func(t *testing.T) {
+			a, tt := allModesApp(t)
+			tt.SetSize(1280, 820)
+			p.open(a)
+			tt.Frame()
+			tt.Frame()
+			if err := tt.Click("隐藏侧栏"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			tt.Frame()
+			if a.sidebarExpanded() || tt.HasText("资料库") {
+				t.Fatal("隐藏侧栏 did not put the sidebar away")
+			}
+			if err := tt.Click("显示侧栏"); err != nil {
+				t.Fatalf("no way back: %v", err)
+			}
+			tt.Frame()
+			tt.Frame()
+			if !a.sidebarExpanded() || !tt.HasText("资料库") {
+				t.Fatal("显示侧栏 did not bring the sidebar back")
+			}
+
+			tt.Key(sidebarShortcut(runtime.GOOS), ui.KeyS)
+			tt.Frame()
+			if a.sidebarExpanded() {
+				t.Fatal("the shortcut did not hide the sidebar")
+			}
+			tt.Key(sidebarShortcut(runtime.GOOS), ui.KeyS)
+			tt.Frame()
+			if !a.sidebarExpanded() {
+				t.Fatal("the shortcut did not show the sidebar")
+			}
+		})
 	}
 }

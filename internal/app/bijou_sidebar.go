@@ -12,11 +12,23 @@ import (
 )
 
 // sidebarExpanded reports whether the full 220px Apple TV macOS sidebar is
-// active for the current window size and playback state. Narrow windows (< 1180)
-// and active video playback / split / theater states automatically yield the
-// wide sidebar so the cinema stage takes priority. Creator pages also use the
-// full window; their background must not leave a transparent sidebar strip.
+// active: there is room for it and 隐藏侧栏 has not put it away.
 func (a *app) sidebarExpanded() bool {
+	return !a.sidebarCollapsed && a.sidebarRoom()
+}
+
+// sidebarHidden reports whether only 隐藏侧栏 keeps the wide sidebar away,
+// so a page's toolbar offers 显示侧栏 to bring it back (#11).
+func (a *app) sidebarHidden() bool {
+	return a.sidebarCollapsed && a.sidebarRoom()
+}
+
+// sidebarRoom reports whether the window size and playback state leave room
+// for the wide sidebar. Narrow windows (< 1180) and active video playback /
+// split / theater states yield it so the cinema stage takes priority. Creator
+// pages also use the full window; their background must not leave a
+// transparent sidebar strip.
+func (a *app) sidebarRoom() bool {
 	if !a.bijouHomeOpen {
 		switch a.mode {
 		case modeBili:
@@ -29,7 +41,13 @@ func (a *app) sidebarExpanded() bool {
 			}
 		}
 	}
-	return a.winW >= bijouSidebarBreakpoint && !a.sidebarCollapsed && !a.showsPlayer() && !a.dockAway() && !a.split.on && !a.theater
+	return a.winW >= bijouSidebarBreakpoint && !a.showsPlayer() && !a.dockAway() && !a.split.on && !a.theater
+}
+
+// sidebarShortcut is the modifier set of 显示/隐藏侧栏 with S: ⌃⌘ on macOS,
+// Ctrl+Alt elsewhere, where Cmd is Ctrl and Ctrl+S alone would be save.
+func sidebarShortcut(goos string) ui.Modifiers {
+	return ui.Ctrl | onOff(goos == "darwin", ui.Super, ui.Alt)
 }
 
 // toggleSidebar collapses or expands the Apple TV sidebar (⌃⌘S).
@@ -397,7 +415,7 @@ func (a *app) channelHeaderControl(c *ui.Context) {
 		})
 		return
 	}
-	if a.winW >= bijouSidebarBreakpoint && a.sidebarCollapsed && !a.split.on && !a.theater {
+	if a.sidebarHidden() {
 		a.sidebarToggleButton(c, "tb-sidebar-show")
 	}
 	a.brandSwitcher(c)

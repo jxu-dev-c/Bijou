@@ -183,7 +183,7 @@ func (a *app) view(c *ui.Context) {
 			a.toggleAlwaysOnTop()
 		}
 	})
-	c.OnWindowShortcut(ui.Ctrl|ui.Cmd, ui.KeyS, func() {
+	c.OnWindowShortcut(sidebarShortcut(runtime.GOOS), ui.KeyS, func() {
 		if !c.ShortcutRepeated() {
 			a.toggleSidebar()
 		}
