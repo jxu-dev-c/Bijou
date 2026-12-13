@@ -1198,11 +1198,7 @@ func (a *app) biliLiveVolumeButton(c *ui.Context, lp *biliLivePlayer) {
 		})
 		m := iconButton(c.Key("blive-mute"), onOff(a.muted, iconMuted, iconVolume), 15, vid.text, onOff(a.muted, "取消静音", "静音")).AlignSelf(ui.Center)
 		if m.Clicked() {
-			if a.volume == 0 {
-				a.volume = 0.5
-			}
-			a.setVolume(a.volume, !a.muted)
-			lp.applyVolume(a.sound(modeBili))
+			a.toggleMute()
 		}
 	})
 }

@@ -13,6 +13,7 @@ import (
 	"douyin/internal/dy"
 	"douyin/internal/media"
 	"douyin/internal/tvbox"
+	"douyin/internal/yt"
 )
 
 // The player's keys are Douyin's web player's: → or D tapped goes on 5 s;
@@ -450,24 +451,22 @@ func checkVolumeArrows(t *testing.T, a *app, tt *ui.Tester) {
 	t.Helper()
 	a.setVolume(0.5, false)
 	tt.Frame()
-	tt.Key(0, ui.KeyDown)
-	tt.Frame()
-	down := a.loudness()
+	check := func(want float64) {
+		t.Helper()
+		tt.Frame()
+		if got := a.loudness(); math.Abs(got-want) > 1e-8 {
+			t.Fatalf("%v: volume %g, want %g", a.mode, got, want)
+		}
+	}
+	tt.KeyDown(ui.KeyDown)
+	check(0.45)
 	tt.KeyRepeat(0, ui.KeyDown)
-	tt.Frame()
-	if !(a.loudness() < down && down < 0.5) {
-		t.Fatalf("↓ then repeat: volume 0.5 → %g → %g", down, a.loudness())
-	}
+	check(0.40)
+	tt.KeyUp(ui.KeyDown)
 	tt.Key(0, ui.KeyUp)
-	tt.Frame()
-	if math.Abs(a.loudness()-down) > 1e-8 {
-		t.Fatalf("↑: volume %g, want %g", a.loudness(), down)
-	}
+	check(0.45)
 	tt.Key(0, ui.KeyUp)
-	tt.Frame()
-	if math.Abs(a.loudness()-0.5) > 1e-8 {
-		t.Fatalf("↑: volume %g, want 0.5", a.loudness())
-	}
+	check(0.5)
 }
 
 func TestBiliPlayerKeys(t *testing.T) {
@@ -492,6 +491,19 @@ func TestBiliPlayerKeys(t *testing.T) {
 	if a.biliBullets || bp.at() != 0 {
 		t.Fatalf("D again: danmaku %v, position %v", a.biliBullets, bp.at())
 	}
+	tt.KeyDown(ui.KeyRight)
+	tt.Frame()
+	tt.KeyRepeat(0, ui.KeyRight)
+	tt.Frame()
+	tt.KeyDown(ui.KeyD)
+	tt.Frame()
+	tt.KeyUp(ui.KeyRight)
+	tt.Frame()
+	if a.rate() != 1 || !a.biliBullets {
+		t.Fatal("D kept the right arrow's speed boost active")
+	}
+	tt.KeyUp(ui.KeyD)
+	tt.Frame()
 	tt.Key(0, ui.KeyW)
 	tt.Frame()
 	if !a.theater {
@@ -506,7 +518,7 @@ func TestBiliPlayerKeys(t *testing.T) {
 		tt.Key(0, k)
 		tt.Frame()
 	}
-	if a.biliBullets || a.mode != modeBili || a.loudness() != before {
+	if !a.biliBullets || a.mode != modeBili || a.loudness() != before {
 		t.Fatal("typing in the danmaku field triggered a player shortcut")
 	}
 }
@@ -536,7 +548,7 @@ func TestYouTubePlayerKeys(t *testing.T) {
 		t.Fatal("K did not pause")
 	}
 	press(0, ui.KeyT)
-	if !a.theater || a.split.on {
+	if !a.theater || a.split.on || a.splitKeyName() != "" {
 		t.Fatal("T did not switch to theater in the same pane")
 	}
 	fp := players.at(0)
@@ -565,6 +577,18 @@ func TestYouTubePlayerKeys(t *testing.T) {
 	if a.playSpeed() != 1 {
 		t.Fatalf("<: rate %g, want 1", a.playSpeed())
 	}
+
+	yp.video.IsLive = true
+	tt.Frame()
+	press(0, ui.KeyJ)
+	press(0, ui.Key0)
+	if a.clear || fp.Position() != 10*time.Minute {
+		t.Fatal("live stream accepted a seek or fell through to clear screen")
+	}
+	yp.detail.Related = []yt.Video{{ID: "next", Title: "Next"}}
+	tt.Frame()
+	press(ui.Shift, ui.KeyN)
+	waitYTPost(t, a, tt, func() bool { return a.yt.player.video.ID == "next" && a.yt.player.pl.vp != nil })
 }
 
 func TestPlatformKeysYieldToBindingsAndDialogs(t *testing.T) {
@@ -581,6 +605,14 @@ func TestPlatformKeysYieldToBindingsAndDialogs(t *testing.T) {
 	if !yp.paused || a.muted || a.playSpeed() != 1.25 {
 		t.Fatal("platform defaults took the user's M or J")
 	}
+	a.openBijouHome()
+	tt.Frame()
+	tt.Key(0, ui.KeyL)
+	tt.Frame()
+	if yp.at() != 0 {
+		t.Fatal("L sought in a video hidden behind the home page")
+	}
+	a.bijouHomeOpen = false
 	a.openSettings(settingsKeys)
 	tt.Frame()
 	before := a.loudness()

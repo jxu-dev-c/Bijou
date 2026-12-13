@@ -11,9 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The players' keys are Douyin's web player's, as its list under ? has them
-// (2026-11). Each can be bound to other keys in 设置 → 快捷键: keyActions is
-// both what the players register and what 快捷键 lists.
+// keyActions lists the configurable defaults shared across players.
+// navigationKeys and platformKeys handle the keys specific to a playback surface.
 
 // keyCombo is a key with the modifiers held with it.
 type keyCombo struct {
@@ -186,8 +185,7 @@ var keyActions = [actCount]keyAction{
 	actBoss: {"boss", scopeGlobal, "老板键", nil, nil},
 }
 
-// fixedKey is a key 快捷键 lists that cannot be bound elsewhere: one view
-// takes itself, or the window's.
+// fixedKey is an entry the shortcuts page shows without a recorder.
 type fixedKey struct{ name, what string }
 
 // windowKeys are the keys view registers on the window, with ⌘ (Ctrl off
@@ -214,7 +212,9 @@ func reservedKey(k keyCombo) (string, bool) {
 		return "窗口快捷键", true
 	case slices.Contains(systemKeys, k):
 		return "系统快捷键", true
-	case k.mods == 0 && (k.key == ui.KeyUp || k.key == ui.KeyDown || k.key == ui.KeyW || k.key == ui.KeyS):
+	case k.mods == 0 && (k.key == ui.KeyUp || k.key == ui.KeyDown):
+		return "长视频调音量，短视频切换视频", true
+	case k.mods == 0 && (k.key == ui.KeyW || k.key == ui.KeyS):
 		return "上一个/下一个", true
 	case k.mods == ui.Shift && k.key == ui.KeySlash:
 		return "快捷键列表", true
@@ -222,24 +222,46 @@ func reservedKey(k keyCombo) (string, bool) {
 	return "", false
 }
 
-// The window's own keys, which view registers, named as this OS has them.
+// Modifiers and shortcut labels vary by OS.
 var (
+	chapterMod        = onOff(runtime.GOOS == "darwin", ui.Alt, ui.Ctrl)
 	pinKeyName        = onOff(runtime.GOOS == "darwin", "⌘⇧T", "Ctrl + Shift + T")
 	seeThroughKeyName = onOff(runtime.GOOS == "darwin", "⌘⇧[ / ⌘⇧]", "Ctrl + Shift + [ / ]")
 	zoomKeyName       = onOff(runtime.GOOS == "darwin", "⌘= / ⌘- / ⌘0", "Ctrl + = / - / 0")
 )
 
-// keyGroups are 快捷键's lists: the keys that cannot be bound, then the
-// actions whose keys can.
+// keyGroups lists each section's built-in shortcuts and configurable actions.
 var keyGroups = []struct {
 	title string
 	fixed []fixedKey
 	acts  []keyActionID
 }{
 	{"播放", []fixedKey{
-		{"↑ / ↓  或  W / S", "上一个/下一个（红果：上一集/下一集，刷剧里换一部或换一集）"},
+		{"↑ / ↓", "长视频调音量，短视频切换视频"},
+		{"W / S", "抖音、TikTok 切视频，红果、人人视频和 MyTV 切集"},
+		{"↑ / ↓", "红果短剧切集，刷剧时按设置换剧或换集"},
 		{"?", "快捷键列表"},
 	}, []keyActionID{actPlayPause, actSeekBack, actSeekForward, actClear, actFullscreen, actTheater, actVolumeUp, actVolumeDown, actSpeedUp, actSpeedDown, actSpeedReset, actRotateVideo, actResetRotation}},
+	{"B 站播放（自定义键优先）", []fixedKey{
+		{"D", "开启/关闭弹幕"},
+		{"M", "静音/取消静音"},
+		{"F / W", "全屏 / 网页全屏"},
+		{"[ / ]", "多集或多分 P 视频切换上一集 / 下一集"},
+		{"- / =", "减速 / 加速"},
+		{"Q / E / G", "点赞 / 收藏夹 / 关注 UP 主"},
+	}, nil},
+	{"YouTube 播放（自定义键优先）", []fixedKey{
+		{"K", "播放/暂停"},
+		{"M", "静音/取消静音"},
+		{"F / T", "全屏 / 剧场模式"},
+		{"C", "开启/关闭字幕"},
+		{"J / L", "后退 / 前进 10 秒"},
+		{"0–9", "跳到视频的 0%–90%"},
+		{"Home / End", "跳到开头 / 结尾"},
+		{onOff(runtime.GOOS == "darwin", "⌥ ← / →", "Ctrl + ← / →"), "上一章 / 下一章"},
+		{"< / >", "减速 / 加速"},
+		{"Shift + N", "播放下一个推荐视频"},
+	}, nil},
 	{"抖音 / TikTok", nil, []keyActionID{actLike, actComments, actCollect, actAuthor, actFollow, actLater, actDownload, actAutoNext, actDanmaku, actNotInterested, actRecommend}},
 	{"本地视频", nil, []keyActionID{actLocalCategory, actLocalTrash}},
 	{"红果短剧", nil, []keyActionID{actHGComments, actHGNextDrama, actHGFavorite, actHGEpisodes, actHGSeason, actHGDownload}},
@@ -441,9 +463,16 @@ func (a *app) bound(id keyActionID) *boundKeys {
 // defaults for the settings to save.
 func (a *app) setKeyBindings(b keyBindings) {
 	overrides := map[string]string{}
+	a.customKeys = make(map[keyCombo]bool)
 	for id, act := range keyActions {
-		if !slices.Equal(b[id].combos, act.keys) {
-			overrides[act.id] = formatCombos(b[id].combos)
+		if slices.Equal(b[id].combos, act.keys) {
+			continue
+		}
+		overrides[act.id] = formatCombos(b[id].combos)
+		if act.scope == scopePlayer || act.scope == scopeWindow || act.scope == scopeGlobal {
+			for _, k := range b[id].combos {
+				a.customKeys[k] = true
+			}
 		}
 	}
 	if len(overrides) == 0 {
@@ -553,26 +582,117 @@ func (a *app) resetKeys() {
 	a.toast = "已恢复默认快捷键"
 }
 
-// anyKeyDown reports whether a key of combos is held.
-func anyKeyDown(c *ui.Context, combos []keyCombo) bool {
-	for _, k := range combos {
-		if c.KeyDown(k.key) {
-			return true
-		}
+// navigationKeys keeps vertical navigation on feeds and short dramas.
+// Long videos use the same volume path as the wheel, including on live streams.
+func (a *app) navigationKeys(c *ui.Context) {
+	var step func(int)
+	switch {
+	case a.isShortVideo():
+		step = a.step
+	case a.hgPlaying():
+		step = a.hgSwipe
+	case a.rrPlaying():
+		step = a.rrStepEpisode
+	case a.tvPlaying():
+		step = a.tvStepEpisode
 	}
-	return false
+	if step != nil {
+		c.OnShortcut(0, ui.KeyW, func() { step(-1) })
+		c.OnShortcut(0, ui.KeyS, func() { step(1) })
+	}
+	if a.longVideoPlaying() || a.biliLivePlaying() {
+		c.OnShortcut(0, ui.KeyUp, func() { a.nudgeVolume(0.05) })
+		c.OnShortcut(0, ui.KeyDown, func() { a.nudgeVolume(-0.05) })
+	} else if step != nil {
+		c.OnShortcut(0, ui.KeyUp, func() { step(-1) })
+		c.OnShortcut(0, ui.KeyDown, func() { step(1) })
+	}
 }
 
-// wasd are the letters Douyin's web player takes as ↑ and ↓, though its list
-// under ? leaves them out.
-var wasd = map[ui.Key]ui.Key{ui.KeyUp: ui.KeyW, ui.KeyDown: ui.KeyS}
+// platformKeys gives the site's shortcuts priority over shared defaults.
+// A custom player or window binding still wins, even if it predates these keys.
+func (a *app) platformKeys(c *ui.Context) {
+	if !a.biliPlaying() && !a.biliLivePlaying() && !a.ytPlaying() {
+		return
+	}
+	on := func(mods ui.Modifiers, key ui.Key, run func()) {
+		if a.customKeys[keyCombo{mods, key}] {
+			return
+		}
+		c.OnShortcut(mods, key, func() {
+			if !c.ShortcutRepeated() {
+				run()
+			}
+		})
+	}
+	on(0, ui.KeyM, func() {
+		a.toggleMute()
+		a.indicate(onOff(a.muted, "静音", "取消静音"), "")
+	})
+	on(0, ui.KeyF, a.toggleFullScreen)
+	if a.mode == modeBili {
+		on(0, ui.KeyW, a.toggleTheater)
+		if a.biliLivePlaying() {
+			on(0, ui.KeyD, func() {
+				a.dmOff = !a.dmOff
+				a.indicate(onOff(a.dmOff, "已关闭弹幕", "已开启弹幕"), "")
+			})
+			return
+		}
+		bp := a.bili.player
+		if bp == nil {
+			return
+		}
+		on(0, ui.KeyD, func() {
+			a.biliToggleDanmaku(bp)
+			a.indicate(onOff(a.biliBullets, "已开启弹幕", "已关闭弹幕"), "")
+		})
+		if _, _, multi := bp.episodeNav(); multi {
+			on(0, ui.KeyBracketLeft, func() { a.biliStepPart(-1) })
+			on(0, ui.KeyBracketRight, func() { a.biliStepPart(1) })
+		}
+		on(0, ui.KeyMinus, func() { a.nudgeSpeed(-1) })
+		on(0, ui.KeyEqual, func() { a.nudgeSpeed(1) })
+		if bp.video.BVID != "" && bp.video.AID > 0 {
+			on(0, ui.KeyQ, func() { a.biliToggleLike(bp) })
+			on(0, ui.KeyE, func() { a.biliOpenFavDialog(bp) })
+		}
+		if bp.pgc == nil && bp.video.Owner.MID > 0 {
+			on(0, ui.KeyG, func() { a.biliToggleFollow(bp) })
+		}
+		return
+	}
 
-// onArrow runs f on arrow, and on its letter in wasd too when typing cannot
-// take the letter.
-func onArrow(c *ui.Context, arrow ui.Key, letters bool, f func()) {
-	c.OnShortcut(0, arrow, f)
-	if letters {
-		c.OnShortcut(0, wasd[arrow], f)
+	yp := a.yt.player
+	if yp == nil {
+		return
+	}
+	on(0, ui.KeyK, a.ytTogglePlay)
+	on(0, ui.KeyT, a.toggleTheater)
+	on(0, ui.KeyC, func() { a.ytToggleCaptions(yp) })
+	if len(yp.detail.Related) > 0 {
+		on(ui.Shift, ui.KeyN, func() { a.ytOpenVideo(yp.detail.Related[0]) })
+	}
+	on(0, ui.KeyJ, func() { a.ytSeekRelative(-10 * time.Second) })
+	on(0, ui.KeyL, func() { a.ytSeekRelative(10 * time.Second) })
+	if yp.isLive() {
+		return
+	}
+	on(ui.Shift, ui.KeyComma, func() { a.nudgeSpeed(-1) })
+	on(ui.Shift, ui.KeyPeriod, func() { a.nudgeSpeed(1) })
+	jump := func(tenth int) {
+		if d := yp.duration(); tenth == 0 || d > 0 {
+			a.ytSeekTo(yp, d*time.Duration(tenth)/10)
+		}
+	}
+	for n := range 10 {
+		on(0, ui.Key0+ui.Key(n), func() { jump(n) })
+	}
+	on(0, ui.KeyHome, func() { jump(0) })
+	on(0, ui.KeyEnd, func() { jump(10) })
+	if len(yp.detail.Chapters) > 0 {
+		on(chapterMod, ui.KeyLeft, func() { a.ytStepChapter(yp, -1) })
+		on(chapterMod, ui.KeyRight, func() { a.ytStepChapter(yp, 1) })
 	}
 }
 
@@ -583,8 +703,9 @@ const boostRate = 2
 // keyboard repeats it, the video goes on 5 s; held on, it plays at boostRate
 // until let go of, as Douyin's.
 type forward struct {
-	held, boosted bool
-	backAt        time.Time // ← held repeats a step back at most every backEvery
+	key     ui.Key // only the key that started the seek can keep the boost active
+	boosted bool
+	backAt  time.Time // ← held repeats a step back at most every backEvery
 }
 
 const backEvery = 200 * time.Millisecond
@@ -632,7 +753,7 @@ func (a *app) seekBy() func(d time.Duration) {
 			return a.biliSeekRelative
 		}
 	case modeYouTube:
-		if a.ytPlaying() && a.yt.player != nil {
+		if a.ytPlaying() && a.yt.player != nil && !a.yt.player.isLive() {
 			return func(d time.Duration) { a.ytSeekRelative(d) }
 		}
 	case modeRenren:
@@ -651,20 +772,25 @@ func (a *app) seekBy() func(d time.Duration) {
 // a dialog or a text field, and ends a held → once it is let go of.
 func (a *app) playerKeys(c *ui.Context, blocked bool) {
 	seek := a.seekBy()
-	if a.fwd.held && !anyKeyDown(c, a.bound(actSeekForward).combos) {
+	if a.fwd.key != ui.KeyUnknown && !c.KeyDown(a.fwd.key) {
 		switch {
 		case a.fwd.boosted:
 			a.fwd.boosted = false
 			a.applyRate()
-		case seek != nil:
+		case !blocked && seek != nil:
 			seek(5 * time.Second)
 			a.indicate("快进", "+5秒")
 		}
-		a.fwd.held = false
+		a.fwd.key = ui.KeyUnknown
 	}
 	if blocked {
 		return
 	}
+	if a.hgPlaying() && a.hg.player != nil {
+		a.hgPickerKeys(c) // the episode picker gets the arrows first
+	}
+	a.navigationKeys(c)
+	a.platformKeys(c)
 	scope := scopePlayer // the players without keys of their own
 	s := a.shownVideo()
 	switch {
@@ -727,29 +853,27 @@ func (a *app) playerKeys(c *ui.Context, blocked bool) {
 	for _, k := range a.bound(actSeekBack).combos {
 		c.OnShortcut(k.mods, k.key, back)
 	}
-	forward := func() {
-		switch {
-		case !c.ShortcutRepeated():
-			a.fwd.held = true
-		case a.fwd.held && !a.fwd.boosted:
-			a.fwd.boosted = true
-			a.applyRate()
-		}
-	}
 	for _, k := range a.bound(actSeekForward).combos {
-		c.OnShortcut(k.mods, k.key, forward)
+		c.OnShortcut(k.mods, k.key, func() {
+			switch {
+			case !c.ShortcutRepeated():
+				a.fwd.key = k.key
+			case a.fwd.key == k.key && !a.fwd.boosted:
+				a.fwd.boosted = true
+				a.applyRate()
+			}
+		})
 	}
 }
 
 // playPause is what the 播放/暂停 keys do in the player showing, nil without
 // one that takes them now.
-func (a *app) playPause(blocked, shortVideoBlocked bool) func() {
+func (a *app) playPause(blocked bool) func() {
 	switch {
-	case a.isShortVideo():
-		if !shortVideoBlocked {
-			return a.toggle
-		}
 	case blocked:
+		return nil
+	case a.isShortVideo():
+		return a.toggle
 	case a.hgPlaying():
 		return a.hgTogglePlay
 	case a.biliPlaying():
@@ -795,7 +919,7 @@ func (a *app) liveShowing() bool {
 	if s := a.shownVideo(); s != nil && s.v.Live != nil {
 		return true
 	}
-	return a.biliLivePlaying() || a.tvLivePlaying()
+	return a.biliLivePlaying() || a.tvLivePlaying() || a.ytPlaying() && a.yt.player.isLive()
 }
 
 // albumShowing reports whether the player showing shows a 图文 post,

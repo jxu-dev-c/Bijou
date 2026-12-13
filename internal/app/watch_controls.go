@@ -260,6 +260,13 @@ func (a *app) watchSpeed(c *ui.Context, h watchHUD) {
 	})
 }
 
+func (a *app) toggleMute() {
+	if a.volume == 0 {
+		a.volume = 0.5
+	}
+	a.setVolume(a.volume, !a.muted)
+}
+
 func (a *app) watchVolume(c *ui.Context, h watchHUD) {
 	btn := watchIcon(c.Key("watch-volume"), onOff(a.muted || a.volume == 0, iconMuted, iconVolume), "音量", *h.volume)
 	if btn.Clicked() {
@@ -285,10 +292,7 @@ func (a *app) watchVolume(c *ui.Context, h watchHUD) {
 			p.Fill(ui.Rect{X: r.X + (r.W-knob)/2, Y: y - knob/2, W: knob, H: knob}, white, knob/2)
 		})
 		if watchIcon(c.Key("watch-mute"), onOff(a.muted, iconMuted, iconVolume), onOff(a.muted, "取消静音", "静音"), false).AlignSelf(ui.Center).Clicked() {
-			if a.volume == 0 {
-				a.volume = 0.5
-			}
-			a.setVolume(a.volume, !a.muted)
+			a.toggleMute()
 		}
 	})
 }

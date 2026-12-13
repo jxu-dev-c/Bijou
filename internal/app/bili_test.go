@@ -1290,6 +1290,18 @@ func TestBiliSubtitlesChaptersAndInteractions(t *testing.T) {
 		return a.bili.player.following && a.bili.player.rel.Liked && a.bili.player.video.Stat.Like == 11
 	})
 
+	// Q and G undo the clicks and restore the same state on a second press.
+	for _, want := range []bool{false, true} {
+		for _, key := range []ui.Key{ui.KeyQ, ui.KeyG} {
+			tt.Key(0, key)
+			tt.Frame()
+		}
+		waitUntil(t, a, tt, "Q and G updated the video and uploader", func() bool {
+			bp := a.bili.player
+			return bp.following == want && bp.rel.Liked == want
+		})
+	}
+
 	// Post comment and like existing comment.
 	a.bili.player.cmDraft = "做得很棒"
 	a.biliPostComment(a.bili.player)
@@ -1663,7 +1675,8 @@ func TestBiliDialogButtonsTakeClicks(t *testing.T) {
 		t.Fatal("the account card's close button did not close it")
 	}
 
-	a.biliOpenFavDialog(b.player)
+	tt.Key(0, ui.KeyE)
+	tt.Frame()
 	waitUntil(t, a, tt, "folders loaded", func() bool { return tt.HasText("默认收藏夹") })
 	if err := tt.Click("默认收藏夹"); err != nil {
 		t.Fatal(err)

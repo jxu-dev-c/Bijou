@@ -626,6 +626,28 @@ func TestYTDirectVideoURLOpensSABRPlayerWithSubtitlesAndChapters(t *testing.T) {
 		t.Fatalf("expected title and bilingual subtitles rendered, texts=%q", tt.Texts())
 	}
 
+	// C hides both lines and restores the same track without a second fetch.
+	for _, visible := range []bool{false, true} {
+		tt.Key(0, ui.KeyC)
+		tt.Frame()
+		tt.Frame()
+		if tt.HasText("你好 YouTube") != visible || tt.HasText("Hello YouTube") != visible {
+			t.Fatalf("C: expected both subtitle lines visible=%v", visible)
+		}
+	}
+
+	mod := onOff(runtime.GOOS == "darwin", ui.Alt, ui.Ctrl)
+	tt.Key(mod, ui.KeyRight)
+	tt.Frame()
+	if fp.Position() != 90*time.Second {
+		t.Fatalf("next chapter: position %v", fp.Position())
+	}
+	tt.Key(mod, ui.KeyLeft)
+	tt.Frame()
+	if fp.Position() != 0 {
+		t.Fatalf("previous chapter: position %v", fp.Position())
+	}
+
 	// Switch to Chapters and Comments drawer tabs and render cleanly.
 	a.yt.player.drawerTab = ytDrawerTabChapters
 	tt.Frame()

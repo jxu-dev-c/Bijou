@@ -380,6 +380,7 @@ type app struct {
 	speeds         [modeCount]float64 // each mode's own speed (#217); 0 plays at 1x
 	speedStep      float64            // 调速步进, one of speedSteps; 0 for the default
 	keys           keyBindings        // every action's keys (shortcuts.go); zero for the defaults
+	customKeys     map[keyCombo]bool  // custom bindings that take priority over platform defaults
 	keyOverrides   map[string]string
 	keyRec         *keyRecording // 快捷键 waiting for a key, nil otherwise
 	speedBits      atomic.Uint64 // speed for the decoders
