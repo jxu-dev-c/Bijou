@@ -314,8 +314,8 @@ func TestHongguoShellViewAndAccentIsolation(t *testing.T) {
 		t.Fatalf("expected shared settings button in Hongguo view: %v", err)
 	}
 	tt.Frame()
-	if !a.settingsOpen {
-		t.Fatal("settings dialog did not open from Hongguo view")
+	if !a.onPage(pageSettings) {
+		t.Fatal("settings page did not open from Hongguo view")
 	}
 	if pal.accent != bijouAccent(pal.dark) {
 		t.Fatalf("expected Bijou unified accent %v, got %v", bijouAccent(pal.dark), pal.accent)
@@ -345,7 +345,7 @@ func TestHGSettingsReconfigureAndReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.settingsOpen || a.settingsPage != settingsChannels {
+	if !a.onPage(pageSettings) || a.settingsPage != settingsChannels {
 		t.Fatalf("settings did not open on 频道与账号: %q", tt.Texts())
 	}
 	tvClickScrolled(t, a, tt, "高级 · 红果签名与影视引擎")
@@ -366,7 +366,7 @@ func TestHGSettingsReconfigureAndReset(t *testing.T) {
 	// The signer URL/Token changed apply as the settings close.
 	a.hgSignerURL = "https://sign.local/v1"
 	a.hgSignerToken = "abc"
-	if err := tt.Click("关闭设置"); err != nil {
+	if err := tt.Click("返回"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

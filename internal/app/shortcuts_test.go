@@ -353,16 +353,19 @@ func TestSeekKeysIndicator(t *testing.T) {
 	}
 }
 
-func TestShortVideoShortcutsBlockedByModals(t *testing.T) {
+func TestSecondaryPagesBlockShortVideoShortcuts(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name string
 		open func(a *app)
 	}{
-		{"settings", func(a *app) { a.settingsOpen = true }},
-		{"hub", func(a *app) { a.hubUI.open = true }},
-		{"login", func(a *app) { a.loginOpen = true }},
-		{"group", func(a *app) { a.group = groupPreview{open: true, data: &groupDetails{loading: true}} }},
+		{"settings", func(a *app) { a.pushPage(pageSettings) }},
+		{"hub", func(a *app) { a.pushPage(pageHub) }},
+		{"login", func(a *app) { a.pushPage(pageLogin) }},
+		{"group", func(a *app) {
+			a.group = &groupDetails{loading: true}
+			a.pushPage(pageGroup)
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -427,10 +430,10 @@ func TestMouseSideButtonBinds(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyBack)
 	tt.Frame()
-	if a.keyRec != nil || !a.settingsOpen || a.bound(actComments).name != "鼠标侧键（后退）" {
-		t.Fatalf("side button while recording: recording %v, 设置 open %v, 评论 %q", a.keyRec, a.settingsOpen, a.bound(actComments).name)
+	if a.keyRec != nil || !a.onPage(pageSettings) || a.bound(actComments).name != "鼠标侧键（后退）" {
+		t.Fatalf("side button while recording: recording %v, 设置 open %v, 评论 %q", a.keyRec, a.onPage(pageSettings), a.bound(actComments).name)
 	}
-	a.settingsOpen = false
+	a.dropPage(pageSettings)
 	tt.Frame()
 	tt.Key(0, ui.KeyBack)
 	tt.Frame()

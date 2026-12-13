@@ -120,10 +120,10 @@ func TestFQHubOpenResumesChapterOrDetail(t *testing.T) {
 	}
 
 	// Unread search result opens book detail.
-	a.hubUI.open = true
+	a.pushPage(pageHub)
 	a.hubOpenItem(hub.Item{Source: hub.Fanqie, ID: "7143038691944959011", Title: "十日终焉", Author: "杀虫队队员"})
-	if a.hubUI.open || a.mode != modeFanqie {
-		t.Fatalf("after hubOpenItem: open=%v mode=%v", a.hubUI.open, a.mode)
+	if a.onPage(pageHub) || a.mode != modeFanqie {
+		t.Fatalf("after hubOpenItem: open=%v mode=%v", a.onPage(pageHub), a.mode)
 	}
 	if top := a.fq.top(); top == nil || top.kind != fqPageDetail || top.detail.bookID != "7143038691944959011" {
 		t.Fatalf("unread top page = %+v", top)
@@ -422,8 +422,8 @@ func TestHubSearchIncludesFanqieResultsAndOpenNative(t *testing.T) {
 	}
 
 	a.hubOpenNative(hub.Fanqie, "十日")
-	if a.hubUI.open || a.mode != modeFanqie {
-		t.Fatalf("after hubOpenNative: open=%v mode=%v", a.hubUI.open, a.mode)
+	if a.onPage(pageHub) || a.mode != modeFanqie {
+		t.Fatalf("after hubOpenNative: open=%v mode=%v", a.onPage(pageHub), a.mode)
 	}
 	if top := a.fq.top(); top == nil || top.kind != fqPageSearch || top.search.query != "十日" {
 		t.Fatalf("fq top after hubOpenNative = %+v", top)

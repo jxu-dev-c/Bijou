@@ -977,10 +977,10 @@ func TestRRQualityGatingVIPPreRollAndWebRestriction(t *testing.T) {
 			t.Fatal("subtitle selection did not close settings")
 		}
 
-		// Login-gated quality while signed out opens login modal instead of calling ResolvePlay.
+		// Login-gated quality while signed out opens login page instead of calling ResolvePlay.
 		a.rrSetQuality(rp, qLogin)
-		if !a.rr.loginOpen {
-			t.Fatal("expected login modal opened for CanShowLogin quality while signed out")
+		if !a.hasPage(pageRRLogin) {
+			t.Fatal("expected login page opened for CanShowLogin quality while signed out")
 		}
 		if len(svc.resolveSnapshot()) != 0 {
 			t.Fatalf("unexpected ResolvePlay for login-gated quality: %+v", svc.resolveSnapshot())
@@ -990,8 +990,8 @@ func TestRRQualityGatingVIPPreRollAndWebRestriction(t *testing.T) {
 		// VIP-gated quality while non-VIP sets toast without calling ResolvePlay.
 		a.toast = ""
 		a.rrSetQuality(rp, qVIP)
-		if a.rr.loginOpen {
-			t.Fatal("VIP-gated quality should not open login modal")
+		if a.hasPage(pageRRLogin) {
+			t.Fatal("VIP-gated quality should not open login page")
 		}
 		if !strings.Contains(a.toast, "VIP") {
 			t.Fatalf("expected VIP toast, got %q", a.toast)
@@ -1344,8 +1344,8 @@ func TestRRAuthSMSCaptchaQRAndWebLogin(t *testing.T) {
 		// and exposes no manual F12 token copy-paste UI.
 		a.rrOpenLogin()
 		tt.Frame()
-		if !a.rr.loginOpen || a.rr.loginMode != rrLoginSMS {
-			t.Fatalf("loginOpen=%v mode=%v, want open+rrLoginSMS", a.rr.loginOpen, a.rr.loginMode)
+		if !a.hasPage(pageRRLogin) || a.rr.loginMode != rrLoginSMS {
+			t.Fatalf("loginOpen=%v mode=%v, want open+rrLoginSMS", a.hasPage(pageRRLogin), a.rr.loginMode)
 		}
 		svc.mu.Lock()
 		qrStarts := svc.qrStartCalls
@@ -1379,14 +1379,14 @@ func TestRRAuthSMSCaptchaQRAndWebLogin(t *testing.T) {
 			return !a.rr.captchaOpen && !a.rr.smsSending && a.rr.smsCountdown == rrSMSCountdownSeconds
 		})
 
-		// Submitting SMS code signs in, closes the modal, and refreshes the active player at 42s.
+		// Submitting SMS code signs in, leaves the login page, and refreshes the active player at 42s.
 		a.rr.smsCodeDraft = "654321"
 		tt.Frame()
 		if err := tt.Click("登录"); err != nil {
 			t.Fatalf("click 登录: %v, texts=%q", err, tt.Texts())
 		}
 		waitRRPost(t, a, tt, func() bool {
-			return a.rr.signedIn && !a.rr.loginOpen && !a.rr.smsLoggingIn &&
+			return a.rr.signedIn && !a.hasPage(pageRRLogin) && !a.rr.smsLoggingIn &&
 				len(svc.dramaPageSnapshot()) == 2 && opened.len() == 2 &&
 				a.rr.player != nil && a.rr.player.pl.vp != nil
 		})
@@ -1452,14 +1452,14 @@ func TestRRAuthSMSCaptchaQRAndWebLogin(t *testing.T) {
 			pollMu.Lock()
 			gotPolls := polls
 			pollMu.Unlock()
-			return a.rr.loginOpen && a.rr.loginMode == rrLoginQR &&
+			return a.hasPage(pageRRLogin) && a.rr.loginMode == rrLoginQR &&
 				a.rr.qrMark == "mark-42" && a.rr.qrBmp != nil &&
 				a.rr.qrStatus == rr.QRWaiting && gotPolls >= 1
 		})
 
 		close(allowSuccess)
 		waitRRPost(t, a, tt, func() bool {
-			return a.rr.signedIn && !a.rr.loginOpen && a.rr.account.ID == "u88"
+			return a.rr.signedIn && !a.hasPage(pageRRLogin) && a.rr.account.ID == "u88"
 		})
 		if a.rr.account.Nickname != "美剧达人" || !a.rr.account.IsVIP {
 			t.Fatalf("unexpected QR account = %+v", a.rr.account)
@@ -1509,15 +1509,20 @@ func TestRRAuthSMSCaptchaQRAndWebLogin(t *testing.T) {
 			t.Fatalf("click 应用内网页登录: %v, texts=%q", err, tt.Texts())
 		}
 		tt.Frame()
-		if a.rr.loginMode != rrLoginWeb {
-			t.Fatalf("loginMode = %v, want rrLoginWeb", a.rr.loginMode)
+		if !tt.HasText("请在下方页面完成登录，成功后自动保存") || tt.HasText("手机号登录") {
+			t.Fatalf("expected in-app web sign-in only, got %q", tt.Texts())
 		}
-		if err := tt.Click("返回手机号登录"); err != nil {
-			t.Fatalf("click 返回手机号登录: %v, texts=%q", err, tt.Texts())
+		if err := tt.Click("返回"); err != nil {
+			t.Fatalf("click 返回: %v, texts=%q", err, tt.Texts())
 		}
 		tt.Frame()
-		if a.rr.loginMode != rrLoginSMS {
-			t.Fatalf("loginMode after back = %v, want rrLoginSMS", a.rr.loginMode)
+		if !tt.HasText("手机号登录") || !tt.HasText("获取验证码") {
+			t.Fatalf("back did not return to the phone form, got %q", tt.Texts())
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if tt.HasText("获取验证码") || a.hasPage(pageRRLogin) {
+			t.Fatal("Esc should now leave phone sign-in")
 		}
 	})
 }
@@ -1625,7 +1630,7 @@ func TestRRHubIntegrationSearchAndOpenItem(t *testing.T) {
 	}
 
 	// Opening a hub.Renren item with Episode & Ref switches to modeRenren, selects that episode, and resumes at Progress.
-	a.hubUI.open = true
+	a.pushPage(pageHub)
 	a.hubOpenItem(hub.Item{
 		Source:   hub.Renren,
 		ID:       "58458",
@@ -1634,7 +1639,7 @@ func TestRRHubIntegrationSearchAndOpenItem(t *testing.T) {
 		Ref:      438436,
 		Progress: 95 * time.Second,
 	})
-	if a.hubUI.open {
+	if a.onPage(pageHub) {
 		t.Fatal("expected hub panel closed by hubOpenItem")
 	}
 	if a.mode != modeRenren {
@@ -1894,14 +1899,19 @@ func TestRRSearchPickRecentSuggestAndHubEverywhere(t *testing.T) {
 		t.Fatalf("click 在所有来源中搜索: %v, texts=%q", err, tt.Texts())
 	}
 	tt.Frame()
-	if !a.hubUI.open || a.hubUI.mode != hubPanelSearch || a.hubUI.query != "老友记" {
+	if !a.onPage(pageHub) || a.hubUI.mode != hubPanelSearch || a.hubUI.query != "老友记" {
 		t.Fatalf("hubUI = %+v, want open search panel for 老友记", a.hubUI)
 	}
 	waitRRPost(t, a, tt, func() bool {
 		return len(a.hubUI.pending) == 0
 	})
-	if !tt.HasText("人人视频") || !tt.HasText("老友记 精选剧集") {
-		t.Fatalf("expected Renren section in hub search panel, texts=%q", tt.Texts())
+	if card, ok := tt.AccessByRole(ui.RoleButton, "老友记 精选剧集"); !ok || card.Description != "人人视频" || tt.HasText("黑镜 精选剧集") {
+		t.Fatalf("expected Renren results on the all-sources page, texts=%q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !tt.HasText("黑镜 精选剧集") || tt.HasText("老友记 精选剧集") {
+		t.Fatalf("expected the original Renren results after Esc, texts=%q", tt.Texts())
 	}
 }
 

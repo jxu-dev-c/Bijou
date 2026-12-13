@@ -566,6 +566,7 @@ func (d *fqDetailState) toggleReverse() {
 
 // fqSearchState holds one search page's query, source filter, and results.
 type fqSearchState struct {
+	sourceTabs    ui.ScrollState
 	query         string
 	sourceFilter  string // "" = all enabled sources, "fanqie" = built-in only, else custom source ID
 	list          *fqBookList
@@ -574,6 +575,7 @@ type fqSearchState struct {
 
 // fqRankState holds leaderboards from Ranks and optional openhongguo RankGroups/RankRows.
 type fqRankState struct {
+	rankTabs    ui.ScrollState
 	boards      []fq.RankBoard
 	categories  []fq.RankCategory
 	ohgLists    map[string]*fqBookList
@@ -592,18 +594,20 @@ func newFQRankState() *fqRankState {
 
 // fqCategoryState holds the 书城 → 分类 page state and filter selections.
 type fqCategoryState struct {
-	tabs       []fq.FilterOption
-	categories []fq.FilterOption
-	catsByTab  map[string][]fq.FilterOption
-	page       *fq.CategoryPage
-	catID      string
-	activeTab  string
-	filters    map[string]string
-	list       *fqBookList
-	loaded     bool
-	loading    bool
-	err        string
-	gen        int
+	tabScroll, catScroll ui.ScrollState
+	filterScroll         []ui.ScrollState
+	tabs                 []fq.FilterOption
+	categories           []fq.FilterOption
+	catsByTab            map[string][]fq.FilterOption
+	page                 *fq.CategoryPage
+	catID                string
+	activeTab            string
+	filters              map[string]string
+	list                 *fqBookList
+	loaded               bool
+	loading              bool
+	err                  string
+	gen                  int
 }
 
 func newFQCategoryState() *fqCategoryState {
@@ -887,10 +891,6 @@ func (a *app) fqPop() {
 func (a *app) fqEscape() {
 	f := a.fq
 	if f == nil {
-		return
-	}
-	if a.fqModalOpen() {
-		a.fqCloseDialogs()
 		return
 	}
 	if top := f.top(); top != nil && top.kind == fqPageReader && a.fqReaderEscape() {
@@ -1210,6 +1210,7 @@ func (a *app) fqSelectMallCategory(catID string) {
 		return
 	}
 	f.mallCat.catID = catID
+	clear(f.mallCat.filterScroll)
 	f.mallCat.filters = map[string]string{}
 	a.fqLoadMallCategory(true)
 }
@@ -1221,6 +1222,8 @@ func (a *app) fqSelectMallCategoryTab(tab string) {
 		return
 	}
 	cat.activeTab = tab
+	cat.catScroll = ui.ScrollState{}
+	clear(cat.filterScroll)
 	if cached := cat.catsByTab[fqFirstNonEmpty(tab, "8")]; len(cached) > 0 {
 		cat.categories = cached
 		if !fqHasFilterOption(cached, cat.catID) {

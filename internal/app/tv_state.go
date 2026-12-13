@@ -118,11 +118,9 @@ func (l *tvVodList) appendUnique(items []tvbox.Vod) int {
 	return added
 }
 
-// tvSubBoxes are the focus handles of one 添加订阅 form (tvSubForm).
-type tvSubBoxes struct{ name, url ui.Handle }
-
 // tvSearchState is one aggregated search, filled site by site as answers come.
 type tvSearchState struct {
+	siteTabs   ui.ScrollState
 	query      string
 	hits       []tvbox.SearchHit // sites with items, in arrival order
 	remoteHits []tvbox.SearchHit // OpenList / WebDAV libraries with matching files
@@ -205,30 +203,33 @@ type tvApp struct {
 	castScanGen  int
 
 	// 片库: home categories + recommended items, active category & filters.
-	homeLoading bool
-	homeLoaded  bool
-	homeErr     string
-	homeGen     int
-	categories  []tvbox.Category
-	homeItems   []tvbox.Vod
-	catID       string      // "" = 推荐
-	folders     []tvbox.Vod // folders opened inside the category, innermost last
-	filterSel   map[string]string
-	filtersOpen bool
-	vodList     *tvVodList
+	homeLoading           bool
+	homeLoaded            bool
+	homeErr               string
+	homeGen               int
+	categories            []tvbox.Category
+	homeItems             []tvbox.Vod
+	catID                 string      // "" = 推荐
+	folders               []tvbox.Vod // folders opened inside the category, innermost last
+	filterSel             map[string]string
+	filtersOpen           bool
+	catTabs, folderCrumbs ui.ScrollState
+	filterScroll          []ui.ScrollState
+	vodList               *tvVodList
 
 	// 直播
-	liveSrc      int
-	liveGroups   []tvbox.LiveGroup
-	liveLoading  bool
-	liveLoaded   bool
-	liveErr      string
-	liveGen      int
-	liveGroupIdx int
-	liveFilter   string
-	liveFiltered tvLiveFilterCache
-	liveFilterBx ui.Handle
-	liveList     ui.ListState
+	liveSrc                    int
+	liveGroups                 []tvbox.LiveGroup
+	liveLoading                bool
+	liveLoaded                 bool
+	liveErr                    string
+	liveGen                    int
+	liveGroupIdx               int
+	liveFilter                 string
+	liveFiltered               tvLiveFilterCache
+	liveFilterBx               ui.Handle
+	liveList                   ui.ListState
+	liveSources, liveGroupTabs ui.ScrollState
 
 	searchBox     ui.Handle
 	searchFieldEl ui.Element
@@ -236,49 +237,51 @@ type tvApp struct {
 	pendingSearch string // a 发现 title to search once a source is added
 
 	// 发现: Douban / TMDB shelves, or a mood's picks.
-	discCatID    string
-	discMood     string
-	discItems    []tvbox.DiscoverItem
-	discSeen     map[string]bool
-	discPage     int
-	discHasMore  bool
-	discLoading  bool
-	discLoaded   bool
-	discErr      string
-	discGen      int
-	discList     ui.ListState
-	discHintGone bool
+	discTabs, moodTabs ui.ScrollState
+	discCatID          string
+	discMood           string
+	discItems          []tvbox.DiscoverItem
+	discSeen           map[string]bool
+	discPage           int
+	discHasMore        bool
+	discLoading        bool
+	discLoaded         bool
+	discErr            string
+	discGen            int
+	discList           ui.ListState
+	discHintGone       bool
 
 	// 网盘: OpenList / WebDAV browsing.
-	remoteLibID        string
-	remotePath         string
-	remoteEntries      []tvbox.RemoteEntry
-	remoteLoading      bool
-	remoteLoaded       bool
-	remoteErr          string
-	remoteGen          int
-	remoteSearchQuery  string
-	remoteSearchBox    ui.Handle
-	remoteSearchActive bool
-	remoteList         ui.ListState
+	remoteLibID              string
+	remotePath               string
+	remoteEntries            []tvbox.RemoteEntry
+	remoteLoading            bool
+	remoteLoaded             bool
+	remoteErr                string
+	remoteGen                int
+	remoteSearchQuery        string
+	remoteSearchBox          ui.Handle
+	remoteSearchActive       bool
+	remoteList               ui.ListState
+	remoteTabs, remoteCrumbs ui.ScrollState
 
-	// 添加网盘 dialog
-	remoteDialogOpen bool
-	remKind          tvbox.RemoteKind
-	remName          string
-	remURL           string
-	remUser          string
-	remPass          string
-	remToken         string
-	remRoot          string
-	remNameBox       ui.Handle
-	remURLBox        ui.Handle
-	remUserBox       ui.Handle
-	remPassBox       ui.Handle
-	remTokenBox      ui.Handle
-	remRootBox       ui.Handle
-	remErr           string
-	remSubmitting    bool // connecting to the library before it is saved
+	// 添加网盘
+	remGen        int
+	remKind       tvbox.RemoteKind
+	remName       string
+	remURL        string
+	remUser       string
+	remPass       string
+	remToken      string
+	remRoot       string
+	remNameBox    ui.Handle
+	remURLBox     ui.Handle
+	remUserBox    ui.Handle
+	remPassBox    ui.Handle
+	remTokenBox   ui.Handle
+	remRootBox    ui.Handle
+	remErr        string
+	remSubmitting bool // connecting to the library before it is saved
 
 	// 一键测速
 	probes   map[string]tvbox.SiteProbe
@@ -339,26 +342,22 @@ type tvApp struct {
 	compUICancel    context.CancelFunc
 
 	// Universal in-app netdisk WebView login (quark / baidu / uc / pan115)
-	panLoginOpen bool
-	panProvider  string
-	panSaving    bool
-	panErr       string
-	panGen       int
-	panCancel    context.CancelFunc
-	panWV        *mygo.WebView
+	panProvider string
+	panSaving   bool
+	panErr      string
+	panGen      int
+	panCancel   context.CancelFunc
+	panWV       *mygo.WebView
 
-	// 片源管理 dialog & site popover
-	subDialogOpen bool
+	// 片源管理 and 选择站点
 	formatsOpen   bool // 支持哪些格式？ unfolded
-	onboardBoxes  tvSubBoxes
-	dialogBoxes   tvSubBoxes
+	subNameBox    ui.Handle
+	subURLBox     ui.Handle
 	subName       string
 	subURL        string
 	subSubmitting bool
 	subErr        string
 	subScroll     ui.ScrollState
-	siteMenuOpen  bool
-	siteMenuX     float32
 	siteScroll    ui.ScrollState
 
 	player *tvPlayer
@@ -456,7 +455,7 @@ func (t *tvApp) top() *tvPage {
 }
 
 func (t *tvApp) inputFocused(c *ui.Context) bool {
-	for _, h := range []ui.Handle{t.searchBox, t.onboardBoxes.name, t.onboardBoxes.url, t.dialogBoxes.name, t.dialogBoxes.url, t.liveFilterBx, t.remoteSearchBox, t.tmdbBox,
+	for _, h := range []ui.Handle{t.searchBox, t.subNameBox, t.subURLBox, t.liveFilterBx, t.remoteSearchBox, t.tmdbBox,
 		t.compDirBox, t.compJavaBox, t.compURLBox, t.compPkgBox, t.remNameBox, t.remURLBox, t.remUserBox, t.remPassBox, t.remTokenBox, t.remRootBox} {
 		if c.Focused(h) {
 			return true
@@ -532,30 +531,13 @@ func (t *tvApp) saveState() {
 	}
 }
 
-func (a *app) tvModalOpen() bool {
-	if a.mode != modeTVBox || a.tv == nil {
-		return false
-	}
-	return a.tv.subDialogOpen || a.tv.siteMenuOpen || a.tv.remoteDialogOpen
-}
-
-// tvEscape closes the topmost MyTV layer: a dialog, a menu, 网页全屏, then a page.
 func (a *app) tvEscape() {
-	t := a.tv
-	if t == nil {
+	if a.tv == nil {
 		return
 	}
-	switch {
-	case t.remoteDialogOpen:
-		t.remoteDialogOpen = false
-	case t.subDialogOpen:
-		t.subDialogOpen = false
-	case t.siteMenuOpen:
-		t.siteMenuOpen = false
-	case a.theater || a.fullScreen():
+	if a.theater || a.fullScreen() {
 		a.setFullScreen(false)
-	case a.tvPlayerEscape():
-	default:
+	} else if !a.tvPlayerEscape() {
 		a.tvPop()
 	}
 }
@@ -683,11 +665,25 @@ func (a *app) tvPop() {
 
 // --- Subscriptions & config ---
 
-func (a *app) tvOpenSubDialog() {
+func (a *app) tvOpenSubPage() {
 	t := a.ensureTV()
-	t.siteMenuOpen = false
-	t.subDialogOpen = true
+	a.pushPage(pageTVSubs)
 	t.subErr = ""
+}
+
+func (a *app) tvCloseSourcePage() {
+	t := a.tv
+	if a.onPage(pageTVRemote) {
+		a.dropPage(pageTVRemote)
+		t.remGen++ // Discard an in-flight connection even if the form is reopened.
+		t.remSubmitting = false
+		t.remPass, t.remToken = "", ""
+		return
+	}
+	a.dropPage(pageTVSubs)
+	if !t.subSubmitting && !t.configLoading {
+		t.pendingSearch = ""
+	}
 }
 
 // tvAddSubscription loads rawURL and only once it loads saves it as the
@@ -723,7 +719,7 @@ func (a *app) tvAddSubscription(name, rawURL string) {
 				if errors.Is(err, fs.ErrNotExist) && !strings.Contains(rawURL, "://") {
 					t.subErr = "这不是订阅地址：订阅地址一般以 http:// 或 https:// 开头"
 				}
-				if !t.subDialogOpen { // added from 发现's banner, with no field to show it under
+				if !a.hasPage(pageTVSubs) { // added from 发现's banner, with no field to show it under
 					a.toast = "添加片源失败：" + t.subErr
 				}
 				return
@@ -863,7 +859,7 @@ func (a *app) tvResetConfig() {
 	t.loaded = nil
 	t.configLoading, t.configErr = false, ""
 	t.diagDismissed = false
-	t.siteMenuOpen = false
+	a.dropPage(pageTVSites)
 	t.resetSite()
 	t.liveSrc = 0
 	t.resetLive()
@@ -875,9 +871,11 @@ func (t *tvApp) resetSite() {
 	t.homeGen++
 	t.homeLoading, t.homeLoaded, t.homeErr = false, false, ""
 	t.categories, t.homeItems = nil, nil
+	t.catTabs, t.folderCrumbs = ui.ScrollState{}, ui.ScrollState{}
 	t.catID = ""
 	t.folders = nil
 	t.filterSel = map[string]string{}
+	t.filterScroll = nil
 	t.filtersOpen = false
 	t.vodList.reset()
 }
@@ -968,7 +966,7 @@ func (a *app) tvLoadConfig() {
 // tvApplyConfig shows cfg, the active subscription's config, superseding a
 // load under way: its depot and first visible site, then what waited for it
 // (a search, a history entry). added is a subscription just added, which
-// closes the dialog and opens 直播 when it has nothing else.
+// leaves 片源管理 and opens 直播 when it has nothing else.
 func (a *app) tvApplyConfig(cfg *tvbox.LoadedConfig, added bool) {
 	t := a.tv
 	t.configGen++
@@ -976,7 +974,7 @@ func (a *app) tvApplyConfig(cfg *tvbox.LoadedConfig, added bool) {
 	t.loaded = cfg
 	a.tvSyncSavedPanCookies()
 	if added && len(cfg.Depots) <= 1 {
-		t.subDialogOpen = false
+		a.dropPage(pageTVSubs)
 	}
 	if added && len(t.sites()) == 0 && len(cfg.Lives) > 0 && t.root == tvRootVod {
 		t.root = tvRootLive
@@ -1015,7 +1013,7 @@ func (a *app) tvApplyConfig(cfg *tvbox.LoadedConfig, added bool) {
 // tvSelectSite switches 片库 to another site of the subscription.
 func (a *app) tvSelectSite(key string) {
 	t := a.ensureTV()
-	t.siteMenuOpen = false
+	a.dropPage(pageTVSites)
 	if _, ok := t.site(key); !ok {
 		return
 	}
@@ -1089,6 +1087,7 @@ func (a *app) tvSelectCategory(id string) {
 	}
 	t.catID, t.folders = id, nil
 	t.filterSel = map[string]string{}
+	t.filterScroll = nil
 	t.vodList.reset()
 	if id != "" {
 		a.tvLoadCategory(true)
@@ -1418,7 +1417,7 @@ func (a *app) tvOpenDiscoverItem(item tvbox.DiscoverItem) {
 	}
 	if !t.hasSources() {
 		t.pendingSearch = title
-		a.tvOpenSubDialog()
+		a.tvOpenSubPage()
 		a.toast = "先添加一个片源，就能直接搜索播放「" + title + "」"
 		return
 	}
@@ -1526,10 +1525,9 @@ func (a *app) tvFinishRemote(t *tvApp, gen int, entries []tvbox.RemoteEntry, err
 	t.remoteList = ui.ListState{} // here, not on click: the click runs inside the list
 }
 
-func (a *app) tvOpenRemoteDialog() {
+func (a *app) tvOpenRemotePage() {
 	t := a.ensureTV()
-	t.siteMenuOpen = false
-	t.remoteDialogOpen = true
+	a.pushPage(pageTVRemote)
 	t.remErr = ""
 	if t.remRoot == "" {
 		t.remRoot = "/"
@@ -1565,16 +1563,17 @@ func (a *app) tvAddRemoteLib() {
 		RootPath: tvFirst(t.remRoot, "/"),
 	}
 	t.remSubmitting, t.remErr = true, ""
+	gen := t.remGen
 	cine := t.cine()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), tvRequestTimeout)
 		_, err := cine.BrowseRemote(ctx, lib, "")
 		cancel()
 		a.post(func() {
-			t.remSubmitting = false
-			if a.tv != t || !t.remoteDialogOpen { // closed while connecting: given up on
+			if a.tv != t || gen != t.remGen || !a.hasPage(pageTVRemote) {
 				return
 			}
+			t.remSubmitting = false
 			if err != nil {
 				t.remErr = "连不上这个网盘：" + tvErrorText(err)
 				return
@@ -1595,7 +1594,8 @@ func (a *app) tvSaveRemoteLib(lib tvbox.RemoteLibrary) {
 	}
 	t.state = st
 	t.remName, t.remURL, t.remUser, t.remPass, t.remToken, t.remRoot, t.remErr = "", "", "", "", "", "/", ""
-	t.remoteDialogOpen, t.subDialogOpen = false, false
+	a.dropPage(pageTVRemote)
+	a.dropPage(pageTVSubs)
 	a.toast = "已添加网盘「" + lib.Name + "」"
 	if q := t.pendingSearch; q != "" {
 		t.pendingSearch = ""
@@ -1978,6 +1978,17 @@ func (t *tvApp) topDialog() *tvCompDialog {
 	return &t.compDialogs[len(t.compDialogs)-1]
 }
 
+// The spider is waiting for input. Its prompt belongs to the TV view or
+// 片源管理, which other channels can reach through Settings.
+func (a *app) tvPromptOpen() bool {
+	return a.tv != nil && a.tv.topDialog() != nil &&
+		(a.onPage(pageTVSubs) || a.mode == modeTVBox && a.currentPage() == 0)
+}
+
+func (a *app) tvCancelPrompt() {
+	a.tvSendCompanionInput(map[string]any{"dialog": a.tv.topDialog().d.ID, "type": "cancel"})
+}
+
 // tvDropDialog forgets dialog id, uncovering the one under it. With none
 // left the scan hint goes too, and a player that sent the user to log in plays
 // again.
@@ -2185,8 +2196,12 @@ func (a *app) tvOpenNetdiskLogin(want string, from *tvPlayer) {
 			if a.tv != t {
 				return
 			}
-			t.netdiskBusy, t.subDialogOpen = false, false
+			t.netdiskBusy = false
+			if from == nil && !a.hasPage(pageTVSubs) {
+				return
+			}
 			if !found {
+				a.dropPage(pageTVSubs)
 				a.tvOpenConfigCenter()
 				a.toast = "没找到登录入口，已打开「" + site.Name + "」"
 				return

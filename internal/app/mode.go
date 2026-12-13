@@ -253,7 +253,7 @@ func (a *app) resetHGDevice() {
 // so returning to MyHongguo resumes at the saved position.
 func (a *app) hgSuspend() {
 	if a.hg != nil {
-		a.hgCloseAuthDialogs()
+		a.hgCloseLogin()
 		a.hg.closeStackPrefetch()
 		if a.hg.player != nil {
 			hp := a.hg.player
@@ -321,7 +321,6 @@ func (a *app) ensureBili() *biliApp {
 func (a *app) biliSuspend() {
 	if a.bili != nil {
 		a.biliCloseLogin()
-		a.bili.accountOpen = false
 		if a.bili.player != nil {
 			bp := a.bili.player
 			if bp.pl.vp != nil && !bp.finished {
@@ -391,9 +390,7 @@ func (a *app) ytSuspend() {
 		a.yt.prefetch.close()
 		a.ytCloseLogin()
 		a.ytCloseVerify()
-		a.yt.accountOpen = false
-		a.yt.downloadsOpen, a.yt.downloadOptionsOpen = false, false
-		a.yt.downloadOptions = nil
+		a.ytCloseDownloadOptions()
 		a.ytCheckpoint()
 		if a.yt.player != nil {
 			yp := a.yt.player
@@ -462,7 +459,6 @@ func (a *app) ensureRR() *rrApp {
 func (a *app) rrSuspend() {
 	if a.rr != nil {
 		a.rrCloseLogin()
-		a.rr.accountOpen = false
 		a.rrCheckpoint(true)
 		if a.rr.player != nil {
 			rp := a.rr.player
@@ -517,8 +513,6 @@ func (a *app) ensureTV() *tvApp {
 // MyTV mode, keeping the player page on the stack so returning resumes.
 func (a *app) tvSuspend() {
 	if a.tv != nil {
-		a.tv.subDialogOpen = false
-		a.tv.siteMenuOpen = false
 		a.tvCheckpoint(true)
 		if tp := a.tv.player; tp != nil {
 			if tp.pl.vp != nil && !tp.finished {
@@ -596,7 +590,7 @@ func (a *app) ensureFQ() *fqApp {
 // when leaving MyFanqie mode, keeping the page stack intact to resume cleanly.
 func (a *app) fqSuspend() {
 	if a.fq != nil {
-		a.fqCloseDialogs()
+		a.fqCloseAccountPages()
 		a.fqReaderCheckpoint()
 		a.fq.img.clear()
 	}
@@ -633,14 +627,11 @@ func (a *app) switchMode(next appMode) {
 	a.closeAISubSession()
 	a.sheet, a.notes, a.dms = nil, nil, nil
 	a.sugSeq++
-	a.ttWeb.layout = false
-	a.shareOpen, a.moreOpen, a.qualityOpen, a.speedOpen, a.volumeOpen, a.dmSettingsOpen = false, false, false, false, false, false
-	a.orbit.hotOpen = false
-	a.group.open = false
-	a.picViewer.open = false
-	if a.liveChat != nil {
-		a.liveChat.gifts.open = false
+	for a.currentPage() != 0 {
+		a.backPage()
 	}
+	a.moreOpen, a.qualityOpen, a.speedOpen, a.volumeOpen, a.dmSettingsOpen = false, false, false, false, false
+	a.orbit.hotOpen = false
 	if a.theater || a.fullScreen() {
 		a.setFullScreen(false)
 	}

@@ -199,6 +199,7 @@ type biliApp struct {
 	// Partition ranking lists (rid -> list)
 	rankRID   int
 	rankLists map[int]*biliVideoList
+	rankTabs  ui.ScrollState
 
 	// Bangumi / PGC index (season_type -> list), or biliPGCMine: 我的追番,
 	// its 追番 or 追剧 (pgcFollowList) list showing (#301)
@@ -233,8 +234,6 @@ type biliApp struct {
 	authChecked    bool
 	signedIn       bool
 	account        bili.Account
-	loginOpen      bool
-	accountOpen    bool
 	qrLoading      bool
 	qrKey          string
 	qrURL          string

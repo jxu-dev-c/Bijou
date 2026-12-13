@@ -32,7 +32,7 @@ func TestWebIdleKeepsPageInUse(t *testing.T) {
 			case "script":
 				w.busy = 1
 			case "login":
-				a.loginOpen = true
+				a.pushPage(pageLogin)
 			case "layout":
 				w.layout = true
 			case "stale timer":
@@ -283,7 +283,7 @@ func TestLoginLostKeepsLoginUnlessInvalid(t *testing.T) {
 }
 
 func TestVerifyPanelSaysCaptchaDidNotLoad(t *testing.T) {
-	a := &app{loginOpen: true}
+	a := &app{secondary: []secondaryPage{pageLogin}}
 	a.web.a, a.web.v = a, &mygo.WebView{}
 	tt := ui.NewTester(func(c *ui.Context) { a.loginPanel(c) }, 960, 700)
 	t0 := time.Now()
@@ -314,7 +314,7 @@ func TestVerifyPanelSaysCaptchaDidNotLoad(t *testing.T) {
 
 func TestLoginPanelSlowFallback(t *testing.T) {
 	a := &app{
-		loginOpen: true,
+		secondary: []secondaryPage{pageLogin},
 		login:     login{status: "二维码载入中…"},
 	}
 	a.web.a, a.web.v = a, &mygo.WebView{}
@@ -341,7 +341,7 @@ func TestLoginPanelSlowFallback(t *testing.T) {
 
 func TestLoginPanelOffersWebLoginOnceQRLoaded(t *testing.T) {
 	a := &app{
-		loginOpen: true,
+		secondary: []secondaryPage{pageLogin},
 		login:     login{qr: logo, status: "打开抖音 App，点左上角的扫一扫"},
 	}
 	a.web.a, a.web.v = a, &mygo.WebView{}

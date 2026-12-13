@@ -1244,3 +1244,42 @@ func TestHGHotSearchFailureWaitsForRetry(t *testing.T) {
 		t.Fatalf("hot search calls after a retry = %d, want 2", got)
 	}
 }
+
+func TestHGDetailKeepsEpisodeGroupAndScrollAfterSettings(t *testing.T) {
+	t.Parallel()
+	a, tt := newHGTestApp(t, &stubHGService{})
+	a.switchMode(modeHongguo)
+	p := &hgPage{
+		kind: hgPageDetail, seriesID: "s", series: hg.Series{ID: "s", Title: "测试剧"},
+		episodes: make([]hg.Episode, 60), recommends: []hg.Series{{ID: "r", Title: "推荐剧"}},
+	}
+	a.hg.stack = append(a.hg.stack, p)
+	tt.SetSize(980, 660)
+	tt.Frame()
+	if err := tt.Click("31-60"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	first, ok := tt.Find("第31集")
+	if !ok {
+		t.Fatal("second episode group missing")
+	}
+	tt.Scroll(first.X+10, first.Y+10, 0, 140)
+	tt.Frame()
+	before, ok := tt.Find("第31集")
+	if !ok || before.Y >= first.Y {
+		t.Fatalf("episode list did not scroll: %v to %v", first, before)
+	}
+	if err := tt.Click("设置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText("第31集") || !tt.HasText("频道与账号") {
+		t.Fatalf("expected only settings: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyBack)
+	tt.Frame()
+	if after, ok := tt.Find("第31集"); !ok || after.Y != before.Y {
+		t.Fatalf("expected selected episode group and scroll to survive: %v to %v", before, after)
+	}
+}

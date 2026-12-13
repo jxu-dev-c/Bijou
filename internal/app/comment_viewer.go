@@ -24,7 +24,6 @@ import (
 // picViewer shows a comment's pictures in the app, in any mode: img is the
 // cache of the mode they came from, which loads, copies and saves them.
 type picViewer struct {
-	open       bool
 	img        *images
 	pics       []dy.CommentPic
 	idx        int
@@ -44,7 +43,8 @@ func (a *app) openPicViewer(img *images, pics []dy.CommentPic, idx int) {
 	if idx < 0 || idx >= len(pics) {
 		idx = 0
 	}
-	a.picViewer = picViewer{open: true, img: img, pics: pics, idx: idx, zoom: 1}
+	a.pushPage(pagePictures)
+	a.picViewer = picViewer{img: img, pics: pics, idx: idx, zoom: 1}
 }
 
 func (v *picViewer) step(delta int) {
@@ -69,10 +69,10 @@ func (v *picViewer) setZoom(z float32) {
 	v.zoom = z
 }
 
-func (a *app) picViewerDialog(c *ui.Context) {
+func (a *app) picViewerPage(c *ui.Context) {
 	v := &a.picViewer
-	if !v.open || len(v.pics) == 0 || v.img == nil {
-		v.open = false
+	if len(v.pics) == 0 || v.img == nil {
+		a.dropPage(pagePictures)
 		return
 	}
 	if v.idx < 0 || v.idx >= len(v.pics) {
@@ -104,29 +104,27 @@ func (a *app) picViewerDialog(c *ui.Context) {
 	stageW := max(float32(320), winW-140)
 	stageH := max(float32(260), winH-150)
 
-	ui.DialogBase(c.Key("comment-pic-viewer"), &v.open, func(back, panel ui.Element) {
-		if panel.OverlayShortcut(0, ui.KeyLeft) {
+	title := v.label
+	if title == "" {
+		title = "查看评论图片"
+	}
+	a.pageBody(c, "comment-pic-viewer", title, winW, func(panel ui.Element) {
+		if c.Shortcut(0, ui.KeyLeft) {
 			v.step(-1)
 		}
-		if panel.OverlayShortcut(0, ui.KeyRight) {
+		if c.Shortcut(0, ui.KeyRight) {
 			v.step(1)
 		}
-		if panel.OverlayShortcut(0, ui.KeyEqual) {
+		if c.Shortcut(0, ui.KeyEqual) {
 			v.setZoom(v.zoom + 0.25)
 		}
-		if panel.OverlayShortcut(0, ui.KeyMinus) {
+		if c.Shortcut(0, ui.KeyMinus) {
 			v.setZoom(v.zoom - 0.25)
 		}
-		if panel.OverlayShortcut(0, ui.Key0) {
+		if c.Shortcut(0, ui.Key0) {
 			v.zoom = 1
 		}
-		back.Background(ui.RGBA(0, 0, 0, 0.78))
-		dialogLabel := v.label
-		if dialogLabel == "" {
-			dialogLabel = "查看评论图片"
-		}
-		panel.Gap(10).Padding(12, 16, 16, 16).Radius(14).Background(ui.RGBA(18, 20, 28, 0.94)).Label(tl(dialogLabel))
-
+		panel.Gap(10).Padding(12, 16, 16, 16).Background(vid.bg)
 		ui.Row(c.Key("bar")).Gap(8).AlignItems(ui.Center).Children(func() {
 			title := "图片预览"
 			if len(v.pics) > 1 {
@@ -166,12 +164,10 @@ func (a *app) picViewerDialog(c *ui.Context) {
 			if toolBtn("save-pic", iconDownload, "保存图片") {
 				a.saveCommentPic(fullURL)
 			}
-			if toolBtn("close-pic", iconClose, "关闭图片预览") {
-				v.open = false
-			}
+
 		})
 
-		ui.Row(c.Key("stage-row")).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("stage-row")).Grow(1).Justify(ui.Center).Gap(10).AlignItems(ui.Center).Children(func() {
 			if len(v.pics) > 1 {
 				nav := ui.ButtonBase(c.Key("prev-pic")).Size(34, 34).Radius(17).Center().FocusRing(false).Label(tl("上一张"))
 				nav.Background(onOff(nav.Hovered(), ui.RGBA(255, 255, 255, 0.22), ui.RGBA(255, 255, 255, 0.1)))

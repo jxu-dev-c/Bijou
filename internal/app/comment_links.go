@@ -175,11 +175,6 @@ func (a *app) commentRichText(c *ui.Context, sh *sheet, cm dy.Comment, size floa
 	})
 }
 
-type groupPreview struct {
-	open bool
-	data *groupDetails
-}
-
 type groupDetails struct {
 	label, pageURL  string
 	group           dy.CommentGroup
@@ -194,31 +189,22 @@ func (a *app) openCommentGroup(sh *sheet, cid, label, target string) {
 	if cid != "" {
 		d.pageURL += "?comment_id=" + url.QueryEscape(cid)
 	}
-	a.group = groupPreview{open: true, data: d}
+	a.group = d
+	a.pushPage(pageGroup)
 	go func() {
 		group, err := a.c.CommentGroup(target)
 		a.post(func() {
-			if a.group.data == d {
+			if a.group == d {
 				d.group, d.loading, d.failed = group, false, err != nil
 			}
 		})
 	}()
 }
 
-func (a *app) commentGroupDialog(c *ui.Context) {
-	if !a.group.open {
-		return
-	}
-	d := a.group.data
-	ui.DialogBase(c.Key("comment-group"), &a.group.open, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(380).Padding(18, 20).Gap(12).Radius(14).Background(pal.raised).Label(tl("群聊邀请"))
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tl("群聊邀请")).FontSize(16).FontWeight(700).Grow(1)
-			if iconButton(c.Key("close"), iconClose, iconMD, pal.muted, "关闭群聊邀请").Clicked() {
-				a.group.open = false
-			}
-		})
+func (a *app) commentGroupPage(c *ui.Context) {
+	d := a.group
+	a.pageBody(c, "comment-group", "群聊邀请", 560, func(panel ui.Element) {
+		panel.Padding(24, 20).Gap(12)
 		switch {
 		case d.loading:
 			ui.Text(c, tl("正在加载群聊…")).TextColor(pal.muted)
@@ -241,7 +227,7 @@ func (a *app) commentGroupDialog(c *ui.Context) {
 								ui.Text(c, tl(label)).FontSize(13).TextColor(hoverLinkInk(commentLinkInk(), link.Hovered()))
 							})
 							if link.Clicked() {
-								a.group.open = false
+								a.dropPage(pageGroup)
 								a.openAuthor(a.cur(), g.Owner.Name, g.Owner.SecUID)
 							}
 						}

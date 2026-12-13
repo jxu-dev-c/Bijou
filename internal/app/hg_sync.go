@@ -90,17 +90,15 @@ type hgAuth struct {
 	signedIn bool
 	account  hg.Account
 
-	loginOpen   bool
-	accountOpen bool
-	loginMode   hgLoginMode
-	qrID        string
-	qrBmp       *ui.Bitmap
-	qrStatus    hg.QRStatus
-	qrMsg       string
-	qrErr       string
-	qrLoading   bool
-	qrGen       int
-	qrCancel    context.CancelFunc
+	loginMode hgLoginMode
+	qrID      string
+	qrBmp     *ui.Bitmap
+	qrStatus  hg.QRStatus
+	qrMsg     string
+	qrErr     string
+	qrLoading bool
+	qrGen     int
+	qrCancel  context.CancelFunc
 
 	webPhase  hgWebLoginPhase
 	webView   *mygo.WebView
@@ -288,6 +286,7 @@ func (a *app) hgLogout() {
 		return
 	}
 	a.hgCloseLogin()
+	a.dropPage(pageHGAccount)
 	if h.auth.upCancel != nil {
 		h.auth.upCancel()
 	}
@@ -725,7 +724,7 @@ func hgCloudReservedIn(au *hgAuth, seriesID string) bool {
 }
 
 // hgStartQR fetches a fresh login code and polls it until it is confirmed,
-// expires or the dialog closes.
+// expires or the user leaves the page.
 func (a *app) hgStartQR() {
 	h := a.hg
 	api := a.hgAccount()
@@ -741,7 +740,7 @@ func (a *app) hgStartQR() {
 	au.qrLoading, au.qrErr, au.qrBmp, au.qrStatus = true, "", nil, hg.QRWaiting
 	au.qrMsg = "正在生成登录二维码…"
 	interval := hgQRPollInterval
-	live := func() bool { return ctx.Err() == nil && a.hg == h && au.qrGen == gen && au.loginOpen }
+	live := func() bool { return ctx.Err() == nil && a.hg == h && au.qrGen == gen && a.hasPage(pageHGLogin) }
 	go func() {
 		gctx, gcancel := context.WithTimeout(ctx, hgRequestTimeout)
 		qr, err := api.QRGenerate(gctx)
@@ -878,8 +877,8 @@ func (a *app) hgOpenLogin() {
 		return
 	}
 	a.hgCloseLogin()
-	h.auth.accountOpen = false
-	h.auth.loginOpen = true
+	a.dropPage(pageHGAccount)
+	a.pushPage(pageHGLogin)
 	h.auth.loginMode = hgLoginQR
 	a.hgStartQR()
 }
@@ -896,16 +895,16 @@ func (a *app) hgStopQR() {
 }
 
 func (a *app) hgCloseLogin() {
+	a.dropPage(pageHGLogin)
 	if a.hg == nil {
 		return
 	}
-	a.hg.auth.loginOpen = false
 	a.hgStopQR()
 	a.hgCloseWebLogin()
 }
 
 func (a *app) hgSwitchLoginMode(mode hgLoginMode) {
-	if a.hg == nil || !a.hg.auth.loginOpen || a.hg.auth.loginMode == mode {
+	if a.hg == nil || !a.hasPage(pageHGLogin) || a.hg.auth.loginMode == mode {
 		return
 	}
 	a.hg.auth.loginMode = mode
@@ -933,7 +932,7 @@ func (a *app) hgCloseWebLogin() {
 }
 
 func (a *app) hgReloadWebLogin() {
-	if a.hg != nil && a.hg.auth.loginOpen && a.hg.auth.loginMode == hgLoginWeb {
+	if a.hg != nil && a.hasPage(pageHGLogin) && a.hg.auth.loginMode == hgLoginWeb {
 		a.hgOpenWebLogin()
 	}
 }
@@ -964,7 +963,7 @@ func (a *app) hgOpenWebLogin() {
 	gen, previous := au.webGen, au.webDone
 	done := make(chan struct{})
 	au.webDone = done
-	live := func() bool { return ctx.Err() == nil && a.hg == h && au.webGen == gen && au.loginOpen }
+	live := func() bool { return ctx.Err() == nil && a.hg == h && au.webGen == gen && a.hasPage(pageHGLogin) }
 	post := func(fn func()) {
 		a.post(func() {
 			if live() {
@@ -1118,25 +1117,4 @@ func clearHongguoWebCookies() error {
 		}
 	}
 	return nil
-}
-
-// hgCloseAuthDialogs closes the login or account dialog; it reports whether
-// one was open.
-func (a *app) hgCloseAuthDialogs() bool {
-	if a.hg == nil {
-		return false
-	}
-	switch {
-	case a.hg.auth.loginOpen:
-		a.hgCloseLogin()
-	case a.hg.auth.accountOpen:
-		a.hg.auth.accountOpen = false
-	default:
-		return false
-	}
-	return true
-}
-
-func (a *app) hgModalOpen() bool {
-	return a.mode == modeHongguo && a.hg != nil && (a.hg.auth.loginOpen || a.hg.auth.accountOpen)
 }

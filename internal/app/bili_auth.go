@@ -62,23 +62,23 @@ func (a *app) biliCheckAuth() {
 	}()
 }
 
-// biliOpenLogin opens the Bilibili Web QR login modal and generates a fresh QR code.
+// biliOpenLogin opens the Bilibili Web QR login page and generates a fresh QR code.
 func (a *app) biliOpenLogin() {
 	b := a.ensureBili()
 	if b == nil || b.svc == nil {
 		return
 	}
-	b.accountOpen = false
-	b.loginOpen = true
+	a.dropPage(pageBiliAccount)
+	a.pushPage(pageBiliLogin)
 	a.biliStartQR()
 }
 
 func (a *app) biliCloseLogin() {
+	a.dropPage(pageBiliLogin)
 	b := a.bili
 	if b == nil {
 		return
 	}
-	b.loginOpen = false
 	b.qrGen++
 	if b.qrCancel != nil {
 		b.qrCancel()
@@ -122,7 +122,7 @@ func (a *app) biliStartQR() {
 			}
 		}
 		a.post(func() {
-			if a.bili != b || b.qrGen != gen || !b.loginOpen {
+			if a.bili != b || b.qrGen != gen || !a.hasPage(pageBiliLogin) {
 				return
 			}
 			b.qrLoading = false
@@ -165,7 +165,7 @@ func (a *app) biliStartQR() {
 			}
 			done := res.Status == bili.QRExpired || res.Status == bili.QRSuccess
 			a.post(func() {
-				if a.bili != b || b.qrGen != gen || !b.loginOpen {
+				if a.bili != b || b.qrGen != gen || !a.hasPage(pageBiliLogin) {
 					return
 				}
 				b.qrStatus = res.Status
@@ -250,7 +250,7 @@ func (a *app) biliLogout() {
 			b.logoutBusy = false
 			b.signedIn = false
 			b.account = bili.Account{}
-			b.accountOpen = false
+			a.dropPage(pageBiliAccount)
 			if b.dynamic != nil {
 				b.dynamic.reset()
 			}
@@ -267,148 +267,113 @@ func (a *app) biliLogout() {
 	}()
 }
 
-func (a *app) biliModalOpen() bool {
-	if a.mode != modeBili || a.bili == nil {
-		return false
-	}
-	if a.bili.loginOpen || a.bili.accountOpen {
-		return true
-	}
-	if a.bili.player != nil && a.bili.player.favOpen {
-		return true
-	}
-	return false
-}
-
-// biliLoginDialog renders the Bilibili Web QR scan login modal.
-func (a *app) biliLoginDialog(c *ui.Context) {
+func (a *app) biliLoginPage(c *ui.Context) {
 	b := a.bili
-	if a.mode != modeBili || b == nil || !b.loginOpen {
+	if b == nil {
 		return
 	}
-	dlg := ui.DialogBase(c.Key("bili-login"), &b.loginOpen, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.56))
-		panel.Width(356).Padding(22, 24).Gap(14).Radius(18).
-			AlignItems(ui.Center).Background(pal.popover).Border(1, pal.popoverBd).
-			Shadow(0, 20, 48, -12, pal.cardShadow).Label(tl("扫码登录 bilibili"))
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Children(func() {
-				if biliLogo != nil {
-					brandBadge(c, biliLogo, badgeMD)
-				}
-				ui.Text(c, tl("扫码登录 bilibili")).FontSize(15.5).FontWeight(700).TextColor(pal.strong)
-			})
-			if iconButton(c.Key("bili-login-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-				a.biliCloseLogin()
-			}
-		})
+	a.pageBody(c, "bili-login", "扫码登录 bilibili", 480, func(panel ui.Element) {
+		formScroll(c).AlignItems(ui.Center).Children(func() {
+			brandBadge(c, biliLogo, badgeXL)
+			ui.Text(c, tl("登录后解锁 1080P+/4K DASH 高清画质、AI 字幕、云端进度及完整互动")).
+				FontSize(12).TextColor(pal.muted).TextAlign(ui.Center)
 
-		ui.Text(c, tl("登录后解锁 1080P+/4K DASH 高清画质、AI 字幕、云端进度及完整互动")).
-			FontSize(12).TextColor(pal.muted).TextAlign(ui.Center)
-
-		// Crisp QR code box with pure white quiet zone for instant mobile scanning.
-		ui.Box(c.Key("bili-qr-frame")).Size(216, 216).Padding(12).Radius(14).
-			Background(white).Border(1, pal.hairline).Center().Children(func() {
-			switch {
-			case b.qrLoading:
-				ui.Text(c, tl("正在生成二维码…")).FontSize(12.5).TextColor(ui.Hex("#555a66"))
-			case b.qrErr != "":
-				ui.Column(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tl(b.qrErr)).FontSize(12).TextColor(biliAccent).TextAlign(ui.Center).MaxLines(3)
-					if ui.Button(c.Key("bili-qr-retry"), tl("重新获取")).Clicked() {
-						a.biliStartQR()
-					}
-				})
-			case b.qrBmp != nil:
-				ui.Image(c, b.qrBmp).Size(192, 192).Fit(ui.Contain)
-				if b.qrStatus == bili.QRExpired {
-					ui.Column(c.Key("bili-qr-expired")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-						Background(ui.RGBA(0, 0, 0, 0.74)).Center().Gap(10).Children(func() {
-						ui.Text(c, tl("二维码已过期")).FontSize(13).FontWeight(600).TextColor(white)
-						if ui.Button(c.Key("bili-qr-refresh"), tl("点击刷新")).Clicked() {
+			// Crisp QR code box with pure white quiet zone for instant mobile scanning.
+			ui.Box(c.Key("bili-qr-frame")).Size(216, 216).Padding(12).Radius(14).
+				Background(white).Border(1, pal.hairline).Center().Children(func() {
+				switch {
+				case b.qrLoading:
+					ui.Text(c, tl("正在生成二维码…")).FontSize(12.5).TextColor(ui.Hex("#555a66"))
+				case b.qrErr != "":
+					ui.Column(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, tl(b.qrErr)).FontSize(12).TextColor(biliAccent).TextAlign(ui.Center).MaxLines(3)
+						if ui.Button(c.Key("bili-qr-retry"), tl("重新获取")).Clicked() {
 							a.biliStartQR()
 						}
 					})
+				case b.qrBmp != nil:
+					ui.Image(c, b.qrBmp).Size(192, 192).Fit(ui.Contain)
+					if b.qrStatus == bili.QRExpired {
+						ui.Column(c.Key("bili-qr-expired")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+							Background(ui.RGBA(0, 0, 0, 0.74)).Center().Gap(10).Children(func() {
+							ui.Text(c, tl("二维码已过期")).FontSize(13).FontWeight(600).TextColor(white)
+							if ui.Button(c.Key("bili-qr-refresh"), tl("点击刷新")).Clicked() {
+								a.biliStartQR()
+							}
+						})
+					}
+				default:
+					ui.Text(c, tl("二维码准备中…")).FontSize(12.5).TextColor(ui.Hex("#555a66"))
 				}
-			default:
-				ui.Text(c, tl("二维码准备中…")).FontSize(12.5).TextColor(ui.Hex("#555a66"))
-			}
-		})
+			})
 
-		if b.qrMsg != "" {
-			col := pal.muted
-			weight := 500
-			switch b.qrStatus {
-			case bili.QRScanned:
-				col = pal.accent
-				weight = 600
-			case bili.QRExpired:
-				col = ui.Hex("#ff9f43")
+			if b.qrMsg != "" {
+				col := pal.muted
+				weight := 500
+				switch b.qrStatus {
+				case bili.QRScanned:
+					col = pal.accent
+					weight = 600
+				case bili.QRExpired:
+					col = ui.Hex("#ff9f43")
+				}
+				ui.Text(c, tl(b.qrMsg)).FontSize(13).FontWeight(weight).TextColor(col).TextAlign(ui.Center)
 			}
-			ui.Text(c, tl(b.qrMsg)).FontSize(13).FontWeight(weight).TextColor(col).TextAlign(ui.Center)
-		}
 
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c.Key("bili-qr-reload"), tl("刷新二维码")).Disabled(b.qrLoading).Clicked() {
-				a.biliStartQR()
-			}
-			if ui.Button(c.Key("bili-qr-cancel"), tl("取消")).Clicked() {
-				a.biliCloseLogin()
-			}
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				if ui.Button(c.Key("bili-qr-reload"), tl("刷新二维码")).Disabled(b.qrLoading).Clicked() {
+					a.biliStartQR()
+				}
+				if ui.Button(c.Key("bili-qr-cancel"), tl("取消")).Clicked() {
+					a.biliCloseLogin()
+				}
+			})
 		})
 	})
-	if dlg.Dismissed() {
-		a.biliCloseLogin()
-	}
 }
 
-// biliAccountDialog shows the signed-in Bilibili user profile and logout action.
-func (a *app) biliAccountDialog(c *ui.Context) {
+// biliAccountPage shows the signed-in Bilibili user profile and logout action.
+func (a *app) biliAccountPage(c *ui.Context) {
 	b := a.bili
-	if a.mode != modeBili || b == nil || !b.accountOpen {
+	if b == nil {
 		return
 	}
 	acc := b.account
-	ui.DialogBase(c.Key("bili-acc"), &b.accountOpen, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(320).Padding(20, 22).Gap(14).Radius(16).
-			AlignItems(ui.Stretch).Background(pal.popover).Border(1, pal.popoverBd).
-			Shadow(0, 18, 44, -10, pal.cardShadow).Label(tl("B 站账号"))
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			a.biliAvatar(c, b, acc.Avatar, acc.Name, 48)
-			ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				ui.Text(c, tl(biliFirstNonEmpty(acc.Name, "B 站用户"))).FontSize(15.5).FontWeight(700).TextColor(pal.strong).SingleLine()
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					if acc.Level > 0 {
-						ui.Row(c).Height(18).PaddingX(6).Radius(4).AlignItems(ui.Center).Background(pal.hover).Children(func() {
-							ui.Text(c, fmt.Sprintf("LV%d", acc.Level)).FontSize(10.5).FontWeight(700).TextColor(pal.text)
-						})
-					}
-					if acc.IsVIP() {
-						vipLabel := biliFirstNonEmpty(acc.VIPLabel, "大会员")
-						ui.Row(c).Height(18).PaddingX(6).Radius(4).AlignItems(ui.Center).Background(pal.accent.Alpha(0.16)).Children(func() {
-							ui.Text(c, tl(vipLabel)).FontSize(10.5).FontWeight(600).TextColor(pal.accent)
-						})
-					}
+	a.pageBody(c, "bili-acc", "B 站账号", 560, func(panel ui.Element) {
+		formScroll(c).Children(func() {
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				a.biliAvatar(c, b, acc.Avatar, acc.Name, 48)
+				ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+					ui.Text(c, tl(biliFirstNonEmpty(acc.Name, "B 站用户"))).FontSize(15.5).FontWeight(700).TextColor(pal.strong).SingleLine()
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						if acc.Level > 0 {
+							ui.Row(c).Height(18).PaddingX(6).Radius(4).AlignItems(ui.Center).Background(pal.hover).Children(func() {
+								ui.Text(c, fmt.Sprintf("LV%d", acc.Level)).FontSize(10.5).FontWeight(700).TextColor(pal.text)
+							})
+						}
+						if acc.IsVIP() {
+							vipLabel := biliFirstNonEmpty(acc.VIPLabel, "大会员")
+							ui.Row(c).Height(18).PaddingX(6).Radius(4).AlignItems(ui.Center).Background(pal.accent.Alpha(0.16)).Children(func() {
+								ui.Text(c, tl(vipLabel)).FontSize(10.5).FontWeight(600).TextColor(pal.accent)
+							})
+						}
+					})
 				})
 			})
-			if iconButton(c.Key("bili-acc-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-				b.accountOpen = false
-			}
-		})
 
-		ui.Box(c).Height(1).Background(pal.hairline)
+			ui.Box(c).Height(1).Background(pal.hairline)
 
-		ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, fmt.Sprintf("UID %d", acc.MID)).FontSize(12).TextColor(pal.faint)
-			ui.Spacer(c)
-			ui.Text(c, tl(fmt.Sprintf("硬币 %.1f", acc.Coins))).FontSize(12.5).FontWeight(600).TextColor(pal.text)
-		})
+			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, fmt.Sprintf("UID %d", acc.MID)).FontSize(12).TextColor(pal.faint)
+				ui.Spacer(c)
+				ui.Text(c, tl(fmt.Sprintf("硬币 %.1f", acc.Coins))).FontSize(12.5).FontWeight(600).TextColor(pal.text)
+			})
 
-		ui.Row(c).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c.Key("bili-acc-logout"), tl(onOff(b.logoutBusy, "退出中…", "退出登录"))).Disabled(b.logoutBusy).Clicked() {
-				a.biliLogout()
-			}
+			ui.Row(c).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+				if ui.Button(c.Key("bili-acc-logout"), tl(onOff(b.logoutBusy, "退出中…", "退出登录"))).Disabled(b.logoutBusy).Clicked() {
+					a.biliLogout()
+				}
+			})
 		})
 	})
 }

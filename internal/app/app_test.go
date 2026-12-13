@@ -695,7 +695,7 @@ func TestRail(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.shareOpen {
+	if a.onPage(pageShare) {
 		t.Fatal("the share panel stayed open after copying")
 	}
 	if err := tt.Click("听抖音"); err != nil {
@@ -2912,7 +2912,7 @@ func TestRailHitArea(t *testing.T) {
 // than show the verification again, which flashed it (2026-11-19).
 func TestRepliesVerifyOnce(t *testing.T) {
 	t.Parallel()
-	a := &app{posted: make(chan func(), 8), loginOpen: true, login: login{verify: true, stop: func() {}}}
+	a := &app{posted: make(chan func(), 8), secondary: []secondaryPage{pageLogin}, login: login{verify: true, stop: func() {}}}
 	held := func() ([]dy.Comment, error) { return nil, dy.ErrVerify }
 	run := func(th *thread) {
 		a.moreReplies(th)
@@ -3068,8 +3068,8 @@ func TestCommentsAndRepliesRetryAndPrefetchVerify(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("prefetch did not settle")
 	}
-	if a.loginOpen || sh.msg == "" {
-		t.Fatalf("prefetch verify: loginOpen=%v msg=%q", a.loginOpen, sh.msg)
+	if a.hasPage(pageLogin) || sh.msg == "" {
+		t.Fatalf("prefetch verify: loginOpen=%v msg=%q", a.hasPage(pageLogin), sh.msg)
 	}
 
 	// Opening the panel with the error shows a 重试 button that reloads comments.

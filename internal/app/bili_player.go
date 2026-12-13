@@ -225,7 +225,7 @@ type biliPlayer struct {
 	subGen            int
 	chapters          []bili.Chapter
 
-	// Authenticated video & author relations + fav folder modal
+	// Authenticated video & author relations + favorite folders
 	rel         bili.VideoRelation
 	relLoaded   bool
 	relGen      int
@@ -235,7 +235,6 @@ type biliPlayer struct {
 	likeBusy    bool
 	coinBusy    bool
 	tripleBusy  bool
-	favOpen     bool
 	favLoading  bool
 	favSaving   bool
 	favErr      string
@@ -1111,6 +1110,7 @@ func (a *app) biliHidePlayer() {
 // or theater, so opening another video/PGC/live keeps the current window state
 // (matching hgReleasePlayer, #62, #281).
 func (a *app) biliReleasePlayer() {
+	a.dropPage(pageBiliFav)
 	if a.bili != nil && a.bili.player != nil {
 		bp := a.bili.player
 		a.biliReportProgress(bp, bp.currentPos(), true)
@@ -1648,7 +1648,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 		overBar := over && bounds.H > 0 && py >= bounds.H-watchBarInset
 		overOverlay := over && !a.clear && bp.hud.overlayHovered
 		pinned := bp.paused || bp.dragging || (bp.loading && !a.clear) || bp.errMsg != "" ||
-			c.Focused(bp.dmInputBox) || bp.watchMenuOpen() || bp.favOpen || overBar || overOverlay ||
+			c.Focused(bp.dmInputBox) || bp.watchMenuOpen() || overBar || overOverlay ||
 			bp.sponsor.menuOpen || bp.sponsor.hovered
 		wantControls, hideIn := bp.hud.wantClear(bp.stageKey(), now, px, py, over, pinned, a.clear) // 清屏: the next part shows no bars (#330)
 		if hideIn > 0 {

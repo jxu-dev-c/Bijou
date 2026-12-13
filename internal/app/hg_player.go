@@ -108,6 +108,10 @@ type hgPlayer struct {
 	pickMoved bool // pick moved since the drawer last showed it
 	pickCols  int  // episodes in a row of 选集's grid as last laid out: wider under the video (#325)
 
+	episodesScroll ui.ScrollState
+	seasonsScroll  ui.ScrollState
+	groupsScroll   ui.ScrollState
+
 	listLoading bool
 	listLoaded  bool
 	listErr     hg.ErrorInfo
@@ -2624,7 +2628,7 @@ func (a *app) hgEpisodeDrawer(c *ui.Context, h *hgApp, hp *hgPlayer) {
 
 		// Multi-season pills
 		if len(hp.seasons) > 1 {
-			ui.ScrollHorizontal(c.Key("hg-drawer-seasons")).Height(34+barGutter).Padding(6, 14, barGutter, 14).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.ScrollHorizontal(c.Key("hg-drawer-seasons")).TrackScroll(&hp.seasonsScroll).Height(34+barGutter).Padding(6, 14, barGutter, 14).Gap(6).AlignItems(ui.Center).Children(func() {
 				for i, sn := range hp.seasons {
 					label := a.hgSeasonLabel(sn, i)
 					on := sn.SeriesID == hp.series.ID
@@ -2641,7 +2645,7 @@ func (a *app) hgEpisodeDrawer(c *ui.Context, h *hgApp, hp *hgPlayer) {
 			if hp.epGroup < 0 || hp.epGroup >= groups {
 				hp.epGroup = hp.epIdx / hgEpisodeGroupSize
 			}
-			ui.ScrollHorizontal(c.Key("hg-drawer-groups")).Height(34+barGutter).Padding(6, 14, barGutter, 14).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.ScrollHorizontal(c.Key("hg-drawer-groups")).TrackScroll(&hp.groupsScroll).Height(34+barGutter).Padding(6, 14, barGutter, 14).Gap(6).AlignItems(ui.Center).Children(func() {
 				for g := range groups {
 					start := g * hgEpisodeGroupSize
 					end := min(len(hp.episodes), start+hgEpisodeGroupSize)
@@ -2656,7 +2660,7 @@ func (a *app) hgEpisodeDrawer(c *ui.Context, h *hgApp, hp *hgPlayer) {
 		}
 
 		// Episode grid
-		ui.Scroll(c.Key("hg-drawer-scroll")).Grow(1).Padding(10, hgDrawerPadX, 16, hgDrawerPadX).Children(func() {
+		ui.Scroll(c.Key("hg-drawer-scroll")).TrackScroll(&hp.episodesScroll).Grow(1).Padding(10, hgDrawerPadX, 16, hgDrawerPadX).Children(func() {
 			if len(hp.episodes) == 0 {
 				switch {
 				case hp.series.IsUpcoming():

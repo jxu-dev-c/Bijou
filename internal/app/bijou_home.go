@@ -74,10 +74,10 @@ func (a *app) bijouHomeView(c *ui.Context) {
 		if dockRow(c, "bh-dock:upnext", iconPlayNow, "继续观看", true, pal.accent, look, "") {
 			a.bijouHomeOpen = true
 		}
-		if dockRow(c, "bh-dock:hist", iconHistory, "历史", a.hubUI.open, pal.strong, look, "") {
+		if dockRow(c, "bh-dock:hist", iconHistory, "历史", false, pal.strong, look, "") {
 			a.openHubHistory()
 		}
-		if dockRow(c, "bh-dock:downloads", iconDownload, "下载列表", a.dl.open, pal.strong, look, "") {
+		if dockRow(c, "bh-dock:downloads", iconDownload, "下载列表", false, pal.strong, look, "") {
 			a.openActiveDownloads()
 		}
 	}, nil)
@@ -101,7 +101,7 @@ func (a *app) bijouHomeView(c *ui.Context) {
 		a.bijouHomeTopBar(c)
 
 		// Main scrolling canvas
-		ui.Scroll(c.Key("bijou-home-scroll")).Grow(1).MinHeight(0).
+		ui.Scroll(c.Key("bijou-home-scroll")).TrackScroll(&a.homeScroll.body).Grow(1).MinHeight(0).
 			Padding(8, gutter, 40, leftInset+max(0, gutter-16)).Gap(bijouShelfSpacing).Children(func() {
 			// Cinematic Hero Stage
 			hero, ok := bijouHeroCandidate(items)
@@ -124,13 +124,13 @@ func (a *app) bijouHomeView(c *ui.Context) {
 				}
 			}
 			if len(upNext) > 0 {
-				a.bijouMediaShelf(c, "shelf-upnext", "继续观看", upNext, true, func() {
+				a.bijouMediaShelf(c, "shelf-upnext", "继续观看", upNext, true, &a.homeScroll.upNext, func() {
 					a.hubUI.unfinished = true
 					a.openHubHistory()
 				})
 			}
 			if len(recent) > 0 {
-				a.bijouMediaShelf(c, "shelf-recent", "最近看过", recent, false, func() {
+				a.bijouMediaShelf(c, "shelf-recent", "最近看过", recent, false, &a.homeScroll.recent, func() {
 					a.hubUI.unfinished = false
 					a.openHubHistory()
 				})
@@ -298,10 +298,10 @@ func (a *app) bijouWelcomeHero(c *ui.Context, winH float32) {
 	})
 }
 
-func (a *app) bijouMediaShelf(c *ui.Context, key, title string, items []hub.Item, showProgress bool, onHeader func()) {
+func (a *app) bijouMediaShelf(c *ui.Context, key, title string, items []hub.Item, showProgress bool, scroll *ui.ScrollState, onHeader func()) {
 	ui.Column(c.Key(key)).Gap(14).Children(func() {
 		bijouShelfHeader(c, key+"-head", title, title, onHeader)
-		ui.ScrollHorizontal(c.Key(key+"-row")).Padding(4, 4, 14, 2).Gap(bijouCardGapWide).Children(func() {
+		ui.ScrollHorizontal(c.Key(key+"-row")).TrackScroll(scroll).Padding(4, 4, 14, 2).Gap(bijouCardGapWide).Children(func() {
 			limit := min(len(items), 16)
 			for i := 0; i < limit; i++ {
 				a.bijouShelfCard(c, fmt.Sprintf("%s-%d", key, i), items[i], showProgress)
@@ -371,7 +371,7 @@ func (a *app) bijouChannelsShelf(c *ui.Context) {
 	shown := a.navigationModes()
 	ui.Column(c.Key("shelf-channels")).Gap(14).Children(func() {
 		bijouShelfHeader(c, "shelf-channels-head", "按频道浏览", "", nil)
-		ui.ScrollHorizontal(c.Key("shelf-channels-row")).Padding(4, 4, 14, 2).Gap(14).Children(func() {
+		ui.ScrollHorizontal(c.Key("shelf-channels-row")).TrackScroll(&a.homeScroll.channels).Padding(4, 4, 14, 2).Gap(14).Children(func() {
 			for _, m := range shown {
 				name, sub, badge := sourceLabel(m), modeAbout[m].sub, modeLogo(m)
 				videos := longVideoMode(m) && !a.split.on

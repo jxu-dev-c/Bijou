@@ -71,7 +71,7 @@ func TestHubHistoryPanel(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.hubUI.open || a.hubUI.mode != hubPanelHistory {
+	if !a.onPage(pageHub) || a.hubUI.mode != hubPanelHistory {
 		t.Fatal("历史 did not open the panel")
 	}
 	drainPost(t, a)
@@ -160,9 +160,9 @@ func TestHubOpenItemFetchesPlayAddress(t *testing.T) {
 	tt.SetBaseURLForTest(srv.URL)
 	a.tt = tt
 	a.mode = modeTikTok // this test app has no TikTok pages to switch to
-	a.hubUI.open = true
+	a.pushPage(pageHub)
 	a.hubOpenItem(hub.Item{Source: hub.TikTok, ID: "v9", Title: "看过", Author: "阿四"})
-	if a.hubUI.open {
+	if a.onPage(pageHub) {
 		t.Fatal("panel stayed open")
 	}
 	drainPost(t, a)
@@ -206,7 +206,7 @@ func TestSearchRecordsAndShowsRecent(t *testing.T) {
 		t.Fatalf("dropdown: %v, texts %q", err, tt.Texts())
 	}
 	tt.Frame()
-	if !a.hubUI.open || a.hubUI.mode != hubPanelSearch || a.hubUI.query != "短剧" {
+	if !a.onPage(pageHub) || a.hubUI.mode != hubPanelSearch || a.hubUI.query != "短剧" {
 		t.Fatalf("panel = %+v", a.hubUI)
 	}
 }
@@ -303,13 +303,13 @@ func TestHubSearchSourcePicker(t *testing.T) {
 	click("结果来源")
 	click("选择全局")
 	check(2, 2, true, true)
-	click("关闭")
+	click("返回")
 	// Hiding a source must also exclude a client that is already initialized.
 	click("设置")
 	click("频道与账号")
 	tvClickScrolled(t, a, tt, "显示 "+modeTitle(modeYouTube))
 	tt.Frame()
-	click("关闭设置")
+	click("返回")
 	click("搜索来源")
 	if _, ok := tt.Access("选择YouTube"); ok {
 		t.Fatal("hidden YouTube still offered")
@@ -340,7 +340,7 @@ func TestHubSearchPickSourceBeforeTyping(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.hubUI.open || len(a.hub.Searches(1)) != 0 {
+	if a.onPage(pageHub) || len(a.hub.Searches(1)) != 0 {
 		t.Fatal("selecting a source searched an empty query")
 	}
 	if err := tt.Click("在 YouTube 里搜索"); err != nil {
@@ -442,12 +442,12 @@ func TestBiliDockOpensHubHistory(t *testing.T) {
 		t.Fatalf("dock 历史: %v, texts %q", err, tt.Texts())
 	}
 	tt.Frame()
-	if !a.hubUI.open || a.mode != modeBili {
+	if !a.onPage(pageHub) || a.mode != modeBili {
 		t.Fatalf("panel = %+v in mode %v", a.hubUI, a.mode)
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.hubUI.open {
+	if a.onPage(pageHub) {
 		t.Fatal("Escape left the panel open")
 	}
 }
@@ -531,7 +531,7 @@ func TestHubForgetSingleItem(t *testing.T) {
 	}
 	tt.Frame()
 
-	if !a.hubUI.open {
+	if !a.onPage(pageHub) {
 		t.Fatal("deleting an item should not close the panel or open the video")
 	}
 	if tt.HasText("要删除的视频") || !tt.HasText("保留的短剧") {
@@ -598,7 +598,7 @@ func TestHubForgetPausedYouTubeDoesNotResurrectOnReopen(t *testing.T) {
 	// Close Hub history and reopen it without resuming playback.
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.hubUI.open {
+	if a.onPage(pageHub) {
 		t.Fatal("Escape did not close Hub panel")
 	}
 	if err := tt.Click("历史"); err != nil {

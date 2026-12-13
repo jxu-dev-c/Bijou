@@ -48,14 +48,15 @@ func TestCommentInlineLinkClickAndGroupEscape(t *testing.T) {
 		t.Fatalf("after the link: %q", tt.Texts())
 	}
 
-	a.group = groupPreview{open: true, data: &groupDetails{group: dy.CommentGroup{Name: "车友群", Members: 12}}}
-	a.group.data.group.Owner.Name, a.group.data.group.Owner.SecUID = "小王", "owner-id"
+	a.group = &groupDetails{group: dy.CommentGroup{Name: "车友群", Members: 12}}
+	a.pushPage(pageGroup)
+	a.group.group.Owner.Name, a.group.group.Owner.SecUID = "小王", "owner-id"
 	tt.Frame()
 	if !tt.HasText("群主 · 小王") || !tt.HasText("车友群 · 12 人") {
 		t.Fatalf("group preview: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
-	if a.group.open || a.sheet == nil {
+	if a.onPage(pageGroup) || a.sheet == nil {
 		t.Fatal("Escape should close the invite, leaving comments open")
 	}
 }

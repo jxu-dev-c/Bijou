@@ -66,7 +66,7 @@ func TestVideoRotationControls(t *testing.T) {
 	if p.idx != 2 {
 		t.Fatal("Down did not advance with 保持角度 enabled")
 	}
-	a.settingsOpen = true
+	a.pushPage(pageSettings)
 	tt.Frame()
 	tt.Key(0, ui.KeyR)
 	wantAngle(90)

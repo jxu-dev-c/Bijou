@@ -198,12 +198,12 @@ const (
 // cross-source search panel.
 const hubSearchPerSource = 6
 
-// hubUIState is the 历史 and 全部来源搜索 panel that lies over any mode.
+// hubUIState is the 历史 and 全部来源搜索 page shared by all modes.
 type hubUIState struct {
-	open       bool
-	mode       hubPanelMode
-	filter     hub.Source // "" lists every source
-	unfinished bool       // true shows only items with resumable progress
+	searchScroll, videoScroll ui.ScrollState
+	mode                      hubPanelMode
+	filter                    hub.Source // "" lists every source
+	unfinished                bool       // true shows only items with resumable progress
 
 	items     []hub.Item // the merged timeline
 	itemsRev  uint64
@@ -265,7 +265,8 @@ func (a *app) hubCheckpointActive() {
 // openHubHistory shows the merged timeline, reloading it when stale.
 func (a *app) openHubHistory() {
 	a.hubCheckpointActive()
-	a.hubUI.open, a.hubUI.mode, a.hubUI.clearAsk = true, hubPanelHistory, false
+	a.pushPage(pageHub)
+	a.hubUI.mode, a.hubUI.clearAsk = hubPanelHistory, false
 	if a.hubUI.loading || (time.Since(a.hubUI.loaded) < time.Minute && a.hubUI.loadedRev == a.hubRev) {
 		return
 	}
@@ -396,7 +397,9 @@ func (a *app) openHubSearch(q string) {
 		return
 	}
 	a.hubUI.videosOnly = false
-	a.hubUI.open, a.hubUI.mode, a.hubUI.query = true, hubPanelSearch, q
+	a.pushPage(pageHub)
+	a.hubUI.searchScroll, a.hubUI.videoScroll = ui.ScrollState{}, ui.ScrollState{}
+	a.hubUI.mode, a.hubUI.query = hubPanelSearch, q
 	src := a.hubUI.searchSource
 	if a.hub != nil {
 		a.hub.RecordSearch(q, onOff(src == "", a.currentHubSource(), src))
@@ -503,10 +506,10 @@ func (a *app) hubImages(src hub.Source) *images {
 	return a.img
 }
 
-// Sweep shared mode caches once, after the overlay and the underlying mode.
+// Sweep all source caches when the current page draws cards from multiple modes.
 func (a *app) sweepModeImages(hubWasOpen bool) {
 	active := a.currentHubSource()
-	if !hubWasOpen && !a.hubUI.open {
+	if !hubWasOpen && !a.onPage(pageHub) {
 		if im := a.hubImages(active); im != a.img {
 			im.sweep()
 		}
@@ -538,7 +541,7 @@ func (a *app) hubOpenItem(it hub.Item) {
 	if it.ID == "" {
 		return
 	}
-	a.hubUI.open = false
+	a.dropPage(pageHub)
 	switch it.Source {
 	case hub.TikTok:
 		a.switchMode(modeTikTok)
@@ -601,7 +604,7 @@ func (a *app) hubResume(it hub.Item) {
 // hubOpenNative runs q's search in src's own mode and page, which knows its
 // tabs, filters and pagination better than the panel's first six.
 func (a *app) hubOpenNative(src hub.Source, q string) {
-	a.hubUI.open = false
+	a.dropPage(pageHub)
 	switch src {
 	case hub.TikTok:
 		a.switchMode(modeTikTok)
@@ -632,13 +635,9 @@ func (a *app) hubOpenNative(src hub.Source, q string) {
 	}
 }
 
-// hubOverlay draws the 历史 / 全部来源搜索 panel over whatever the mode shows.
-func (a *app) hubOverlay(c *ui.Context) {
-	if !a.hubUI.open {
-		return
-	}
-	w, h := c.Size()
-	panelW := min(hubPanelMaxW, w-64)
+func (a *app) hubPage(c *ui.Context) {
+	w, _ := c.Size()
+	panelW := min(hubPanelMaxW, w)
 	cols := 1
 	if panelW >= hubTwoColMinW {
 		cols = 2
@@ -652,20 +651,9 @@ func (a *app) hubOverlay(c *ui.Context) {
 			title = "搜索「" + a.hubUI.query + "」"
 		}
 	}
-	ui.DialogBase(c.Key("hub"), &a.hubUI.open, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.5))
-		panel.Width(panelW).Height(min(720, h-56)).Radius(16).Clip().Background(pal.popover).
-			Border(1, pal.popoverBd).Shadow(0, 24, 64, -12, pal.cardShadow).Label(tl(title))
-		dlgTheme := *c.Theme()
-		dlgTheme.Background = pal.popover
-		ui.Themed(c, &dlgTheme).Fill().Background(ui.Transparent).Children(func() {
-			ui.Row(c.Key("hub-head")).Height(58).Padding(0, 16, 0, 22).Gap(10).AlignItems(ui.Center).Children(func() {
-				head := iconHistory
-				if a.hubUI.mode == hubPanelSearch {
-					head = iconGlobe
-				}
-				ui.Icon(c, head).Size(iconLG, iconLG).TextColor(pal.muted)
-				ui.Text(c, tl(title)).FontSize(16).FontWeight(700).TextColor(pal.strong).Grow(1).Shrink(1).MinWidth(0).SingleLine()
+	a.pageBody(c, "hub", title, panelW, func(panel ui.Element) {
+		if a.hubUI.mode == hubPanelHistory || !a.hubUI.videosOnly {
+			ui.Row(c.Key("hub-head")).Height(48).PaddingX(22).Gap(10).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 				if a.hubUI.mode == hubPanelHistory {
 					if a.hubUI.loading {
 						ui.Text(c, tl("正在同步各站历史…")).FontSize(12).TextColor(pal.faint).SingleLine()
@@ -674,28 +662,22 @@ func (a *app) hubOverlay(c *ui.Context) {
 					if refreshIconButton(c.Key("hub-reload"), iconMD, pal.muted, "刷新历史").Clicked() {
 						a.refreshHubHistory()
 					}
-				} else if !a.hubUI.videosOnly {
+				} else {
 					a.hubSourceSelect(c, "结果来源", a.hubUI.query, false)
 				}
-				if iconButton(c.Key("hub-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-					a.hubUI.open = false
-				}
 			})
-			if a.hubUI.mode == hubPanelHistory {
-				a.hubFilters(c)
-				a.hubHistoryBody(c, panelW, cols)
-				return
-			}
-			if a.hubUI.videosOnly {
-				a.videoSearchBody(c, panelW)
-			} else {
-				a.hubSearchBody(c, panelW, cols)
-			}
-		})
+		}
+		if a.hubUI.mode == hubPanelHistory {
+			a.hubFilters(c)
+			a.hubHistoryBody(c, panelW, cols)
+			return
+		}
+		if a.hubUI.videosOnly {
+			a.videoSearchBody(c, panelW)
+		} else {
+			a.hubSearchBody(c, panelW, cols)
+		}
 	})
-	if !a.hubUI.open && a.hubUI.mode == hubPanelSearch {
-		a.hubUI.searchSource = ""
-	}
 }
 
 // hubClearControl is 清空 in the panel's head, which asks once: it clears
@@ -958,7 +940,7 @@ func (a *app) hubHistoryBody(c *ui.Context, panelW float32, cols int) {
 func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 	colW := hubColW(panelW, cols)
 	noWhen := func(hub.Item) string { return "" }
-	ui.Scroll(c.Key("hub-search")).Grow(1).Padding(0, 0, 14, 0).Children(func() {
+	ui.Scroll(c.Key("hub-search")).TrackScroll(&a.hubUI.searchScroll).Grow(1).Padding(0, 0, 14, 0).Children(func() {
 		found, videosShown := false, false
 		for _, sec := range a.hubUI.sections {
 			if a.hubUI.searchSource == "" && longVideoMode(hubSourceMode(sec.Source)) {
@@ -990,7 +972,6 @@ func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 				switch {
 				case src == hub.Douyin && sec.Err == dy.ErrNeedLogin.Error():
 					if hubTextButton(c, "hub-login:"+string(src), "登录抖音", "登录抖音") {
-						a.hubUI.open = false
 						a.openLogin()
 					}
 				case !pending && sec.Err != "":

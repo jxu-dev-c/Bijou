@@ -120,7 +120,7 @@ func (w *web) expire(gen int) {
 		return
 	}
 	// While the comments show, logged in, their replies and likes go through the page (warm).
-	if w.busy > 0 || w.a.loginOpen || w.layout || w.a.sheet != nil && w.a.signedIn {
+	if w.busy > 0 || w.a.hasPage(pageLogin) || w.layout || w.a.sheet != nil && w.a.signedIn {
 		w.touch()
 		return
 	}
@@ -152,7 +152,7 @@ func (w *web) destroy() {
 }
 
 func (w *web) warmIdle() bool {
-	return w.v != nil && !w.closed && w.busy == 0 && !w.layout && (w.a == nil || !w.a.loginOpen)
+	return w.v != nil && !w.closed && w.busy == 0 && !w.layout && (w.a == nil || !w.a.hasPage(pageLogin))
 }
 
 // use pins the page until an evaluation or navigation finishes, even past webIdle.
@@ -584,21 +584,22 @@ func (w *web) checkSignedIn(ctx context.Context) loginCheck {
 // under the app, to scan with the Douyin app. The login is in once Douyin,
 // asked from the page, says so; a cookie alone is not enough.
 func (a *app) openLogin() {
-	if a.loginOpen {
+	if a.hasPage(pageLogin) {
 		return
 	}
 	if err := a.web.open(douyinHome); err != nil {
 		a.toast = "登录页打不开：" + err.Error()
 		return
 	}
-	a.loginOpen, a.web.layout = true, true
+	a.pushPage(pageLogin)
+	a.web.layout = true
 	a.login = login{status: "二维码载入中…"}
 	a.loginGen++
 	a.pollLogin(a.loginGen)
 }
 
 func (a *app) reloadLogin() {
-	if !a.loginOpen {
+	if !a.hasPage(pageLogin) {
 		return
 	}
 	if err := a.web.open(douyinHome); err != nil {
@@ -627,7 +628,7 @@ func (a *app) pollLogin(gen int) {
 			time.Sleep(400 * time.Millisecond)
 			var open, hasQR, inVerify bool
 			a.call(func() {
-				open = a.loginOpen && a.loginGen == gen
+				open = a.hasPage(pageLogin) && a.loginGen == gen
 				hasQR = a.login.qr != nil
 				inVerify = a.login.verify
 			})
@@ -716,7 +717,7 @@ func (a *app) finishLogin(gen int, confirmed bool) {
 	defer stop()
 	for ctx.Err() == nil {
 		active := false
-		a.call(func() { active = a.loginOpen && a.loginGen == gen && !a.web.closed })
+		a.call(func() { active = a.hasPage(pageLogin) && a.loginGen == gen && !a.web.closed })
 		if !active {
 			return
 		}
@@ -741,7 +742,7 @@ func (a *app) finishLogin(gen int, confirmed bool) {
 		time.Sleep(500 * time.Millisecond)
 	}
 	a.post(func() {
-		if !a.loginOpen || a.loginGen != gen || a.web.closed {
+		if !a.hasPage(pageLogin) || a.loginGen != gen || a.web.closed {
 			return
 		}
 		if !confirmed {
@@ -752,7 +753,8 @@ func (a *app) finishLogin(gen int, confirmed bool) {
 			a.pollLogin(a.loginGen)
 			return
 		}
-		a.loginOpen, a.web.layout, a.login = false, false, login{}
+		a.dropPage(pageLogin)
+		a.web.layout, a.login = false, login{}
 		if err := a.c.SaveCookies(cs); err != nil {
 			a.toast = "登录没保存：" + err.Error()
 			return
@@ -793,20 +795,15 @@ func (a *app) logout() {
 	}()
 }
 
-// loginPanel is the login over the window while it shows: the code to
-// scan and how the scan goes, natively; Douyin's own page only when it asks
-// to verify more than the scan.
+// Douyin's page supplies the QR image and becomes visible during verification.
 func (a *app) loginPanel(c *ui.Context) {
-	wasOpen := a.loginOpen
+	if !a.onPage(pageLogin) {
+		return
+	}
 	l := &a.login
 	verify := l.verify && a.web.v != nil
-	ui.DialogBase(c.Key("login"), &a.loginOpen, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.55))
-		panel.Radius(16).Clip().Background(pal.popover).Border(1, pal.popoverBd).
-			Shadow(0, 10, 30, -6, pal.cardShadow).Label(tl("扫码登录抖音"))
+	a.pageBody(c, "login", "扫码登录抖音", onOff[float32](verify, 960, 480), func(panel ui.Element) {
 		if verify {
-			w, h := c.Size()
-			panel.Width(min(960, w-48)).Height(min(660, h-48))
 			ui.Row(c).Height(52).PaddingX(18).Gap(12).AlignItems(ui.Center).Children(func() {
 				if l.hint != "" {
 					ui.Text(c, tl(l.hint)).FontSize(13).FontWeight(600).TextColor(pal.accent).Grow(1)
@@ -814,19 +811,20 @@ func (a *app) loginPanel(c *ui.Context) {
 					ui.Text(c, tl("请在下方完成登录或身份验证")).FontSize(14).FontWeight(600).TextColor(pal.strong).Grow(1)
 				}
 				if ui.Button(c.Key("later"), tl("以后再说")).Clicked() {
-					a.loginOpen = false
+					a.cancelLogin()
 				}
 			})
-			ui.WebView(c, a.web.v).Grow(1)
+			if a.onPage(pageLogin) {
+				ui.WebView(c, a.web.v).Grow(1)
+			}
 			return
 		}
-		panel.Width(340).Height(430)
+
 		if a.web.v != nil { // Douyin's page, laid out for its code to show, under what covers it
-			ui.WebView(c, a.web.v).Absolute().Top(0).Left(0).Right(0).Bottom(0)
+			ui.WebView(c, a.web.v).Absolute().Top(0).Left(0).Right(0).Bottom(0).ZIndex(-1)
 		}
-		ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(pal.popover).
+		ui.Scroll(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(pal.bg).
 			Padding(22, 24, 20, 24).Gap(14).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tl("扫码登录抖音")).FontSize(17).FontWeight(700).TextColor(pal.strong)
 			ui.Box(c).Size(220, 220).Radius(12).Background(white).Border(1, pal.hairline).Center().Children(func() {
 				if l.qr != nil {
 					ui.Image(c, l.qr).Size(196, 196).Opacity(onOff(strings.HasPrefix(l.status, "已扫码"), float32(0.25), 1))
@@ -848,26 +846,27 @@ func (a *app) loginPanel(c *ui.Context) {
 					}
 				}
 				if ui.Button(c.Key("later"), tl("以后再说")).Clicked() {
-					a.loginOpen = false
+					a.cancelLogin()
 				}
 			})
 		})
 	})
-	if wasOpen && !a.loginOpen {
-		verifying := a.login.stop != nil
-		if verifying {
-			a.login.stop()
-		}
-		a.loginGen++
-		a.web.layout = false
-		a.login = login{}
-		if verifying { // a verification let go unpassed: its challenge goes with the page
-			a.web.destroy()
-		} else {
-			a.web.touch()
-		}
+}
+
+func (a *app) cancelLogin() {
+	a.dropPage(pageLogin)
+	verifying := a.login.stop != nil
+	if verifying {
+		a.login.stop()
 	}
-	a.settleAccountLogin()
+	a.loginGen++
+	a.web.layout = false
+	a.login = login{}
+	if verifying { // a verification let go unpassed: its challenge goes with the page
+		a.web.destroy()
+	} else {
+		a.web.touch()
+	}
 }
 
 // verify shows Douyin's verification (dy.ErrVerify) over the window for the
@@ -881,7 +880,7 @@ func (a *app) loginPanel(c *ui.Context) {
 // left be: once passed, Douyin's scripts would send the held write
 // themselves, and the user, told to send again, would post it twice.
 func (a *app) verify(path string, retry func()) {
-	if a.loginOpen {
+	if a.hasPage(pageLogin) {
 		if a.login.verify && a.login.stop != nil { // one verification open already: runs this too once passed
 			a.login.retry = append(a.login.retry, retry)
 		}
@@ -893,7 +892,8 @@ func (a *app) verify(path string, retry func()) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	a.loginOpen, a.web.layout = true, true
+	a.pushPage(pageLogin)
+	a.web.layout = true
 	a.login = login{verify: true, stop: cancel, retry: []func(){retry}}
 	a.loginGen++
 	gen := a.loginGen
@@ -920,7 +920,8 @@ func (a *app) verify(path string, retry func()) {
 				return
 			}
 			retries := a.login.retry
-			a.loginOpen, a.web.layout, a.login = false, false, login{}
+			a.dropPage(pageLogin)
+			a.web.layout, a.login = false, login{}
 			a.loginGen++
 			if passed {
 				a.web.touch()

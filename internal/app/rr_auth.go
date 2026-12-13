@@ -54,8 +54,6 @@ func (a *app) rrCheckAuth() {
 	}()
 }
 
-// rrOpenLogin opens the Renren Video login modal on native SMS sign-in by default,
-// with Android QR scan and automatic in-app WebView login as zero-copy-paste options.
 func (a *app) rrOpenLogin() {
 	r := a.ensureRR()
 	if r == nil || r.svc == nil {
@@ -64,8 +62,9 @@ func (a *app) rrOpenLogin() {
 	a.rrStopQR()
 	a.rrCloseCaptcha()
 	a.rrCloseWebLogin()
-	r.accountOpen = false
-	r.loginOpen = true
+	a.dropPage(pageRRAccount)
+	a.pushPage(pageRRLogin)
+	r.loginScroll = ui.ScrollState{}
 	r.loginMode = rrLoginSMS
 	r.smsErr = ""
 	r.smsInfo = ""
@@ -73,11 +72,11 @@ func (a *app) rrOpenLogin() {
 }
 
 func (a *app) rrCloseLogin() {
+	a.dropPage(pageRRLogin)
 	r := a.rr
 	if r == nil {
 		return
 	}
-	r.loginOpen = false
 	a.rrStopQR()
 	a.rrStopSMSCountdown()
 	a.rrCloseCaptcha()
@@ -131,7 +130,7 @@ func (a *app) rrStartQR() {
 			}
 		}
 		a.post(func() {
-			if a.rr != r || r.qrGen != gen || !r.loginOpen {
+			if a.rr != r || r.qrGen != gen || !a.hasPage(pageRRLogin) {
 				return
 			}
 			r.qrLoading = false
@@ -176,7 +175,7 @@ func (a *app) rrStartQR() {
 			}
 			done := res.Status == rr.QRExpired || res.Status == rr.QRSuccess
 			a.post(func() {
-				if a.rr != r || r.qrGen != gen || !r.loginOpen {
+				if a.rr != r || r.qrGen != gen || !a.hasPage(pageRRLogin) {
 					return
 				}
 				r.qrStatus = res.Status
@@ -251,7 +250,7 @@ func (a *app) rrStartSMSCountdown(sec int) {
 	schedule = func() {
 		r.smsTimer = time.AfterFunc(time.Second, func() {
 			a.post(func() {
-				if a.rr != r || r.smsTimerGen != gen || !r.loginOpen {
+				if a.rr != r || r.smsTimerGen != gen || !a.hasPage(pageRRLogin) {
 					return
 				}
 				r.smsCountdown--
@@ -296,7 +295,7 @@ func (a *app) rrSendSMS(rid string) {
 		err := svc.SendSMSCode(ctx, mobile, rid)
 		cancel()
 		a.post(func() {
-			if a.rr != r || !r.loginOpen {
+			if a.rr != r || !a.hasPage(pageRRLogin) {
 				return
 			}
 			r.smsSending = false
@@ -375,7 +374,7 @@ func rrWebViewPageOptions() mygo.PageOptions {
 }
 
 // rrShumeiHTML hosts Shumei's official interactive embed slider inside the login
-// dialog so the human user completes verification directly when SMS requires it.
+// page so the user completes verification directly when SMS requires it.
 func rrShumeiHTML(dark bool) string {
 	bg := "#ffffff"
 	fg := "#555a66"
@@ -583,7 +582,7 @@ func (a *app) rrOpenCaptcha() {
 			if res.RID != "" {
 				rid := strings.TrimSpace(res.RID)
 				a.post(func() {
-					if a.rr != r || r.captchaGen != gen || !r.loginOpen {
+					if a.rr != r || r.captchaGen != gen || !a.hasPage(pageRRLogin) {
 						return
 					}
 					a.rrCloseCaptcha()
@@ -594,7 +593,7 @@ func (a *app) rrOpenCaptcha() {
 			if res.Err != "" {
 				errMsg := res.Err
 				a.post(func() {
-					if a.rr != r || r.captchaGen != gen || !r.loginOpen {
+					if a.rr != r || r.captchaGen != gen || !a.hasPage(pageRRLogin) {
 						return
 					}
 					r.captchaErr = errMsg
@@ -639,6 +638,7 @@ func rrExtractWebTokenAt(raw string, now time.Time) string {
 }
 
 func (a *app) rrCloseWebLogin() {
+	a.dropPage(pageRRWebLogin)
 	r := a.rr
 	if r == nil {
 		return
@@ -665,7 +665,7 @@ func (a *app) rrOpenWebLogin() {
 	a.rrStopQR()
 	a.rrCloseCaptcha()
 	a.rrCloseWebLogin()
-	r.loginMode = rrLoginWeb
+	a.pushPage(pageRRWebLogin)
 	r.webLoginStatus = "请在下方页面完成登录，成功后自动保存"
 	r.webLoginErr = ""
 	if a.win == nil {
@@ -751,7 +751,7 @@ return "clean";`)
 			}
 
 			a.post(func() {
-				if a.rr != r || r.webLoginGen != gen || !r.loginOpen {
+				if a.rr != r || r.webLoginGen != gen || !a.hasPage(pageRRWebLogin) {
 					return
 				}
 				r.webLoginSaving = true
@@ -772,7 +772,7 @@ return "clean";`)
 				ccancel()
 				errMsg := serr.Error()
 				a.post(func() {
-					if a.rr != r || r.webLoginGen != gen || !r.loginOpen {
+					if a.rr != r || r.webLoginGen != gen || !a.hasPage(pageRRWebLogin) {
 						return
 					}
 					r.webLoginSaving = false
@@ -783,7 +783,7 @@ return "clean";`)
 			}
 
 			a.post(func() {
-				if a.rr != r || r.webLoginGen != gen || !r.loginOpen {
+				if a.rr != r || r.webLoginGen != gen || !a.hasPage(pageRRWebLogin) {
 					return
 				}
 				a.rrOnLoginSuccess(acc)
@@ -810,7 +810,7 @@ func (a *app) rrOnLoginSuccess(acc rr.Account) {
 	if len(r.stack) == 0 && r.root == rrRootMine {
 		a.rrEnsureMineLoaded()
 	}
-	if top := r.top(); top != nil && top.kind == rrPagePlayer && r.player != nil {
+	if a.rrPlaying() && r.player != nil {
 		rp := r.player
 		a.rrOpenDramaAt(rp.drama, rp.currentEpisodeSID(), rp.currentEpisodeNo(), rp.currentPos())
 	}
@@ -834,104 +834,50 @@ func (a *app) rrLogout() {
 			r.logoutBusy = false
 			r.signedIn = false
 			r.account = rr.Account{}
-			r.accountOpen = false
+			a.dropPage(pageRRAccount)
 			r.resetMine()
 			a.toast = "已退出人人视频账号"
 		})
 	}()
 }
 
-func (a *app) rrModalOpen() bool {
-	if a.mode != modeRenren || a.rr == nil {
-		return false
-	}
-	return a.rr.loginOpen || a.rr.accountOpen
+func (a *app) rrWebLoginPage(c *ui.Context) {
+	r := a.rr
+	a.pageBody(c, "rr-web-login", "应用内网页登录", 920, func(panel ui.Element) {
+		panel.Padding(0, 16, 16, 16)
+		ui.Row(c.Key("rr-weblogin-bar")).FillWidth().Height(52).PaddingX(16).Gap(10).AlignItems(ui.Center).Children(func() {
+			status := r.webLoginStatus
+			statusColor := pal.strong
+			if r.webLoginErr != "" {
+				status = r.webLoginErr
+				statusColor = pal.accent
+			} else if status == "" {
+				status = "请在下方页面完成登录，成功后自动保存"
+			}
+			ui.Text(c, tl(status)).FontSize(13).FontWeight(600).TextColor(statusColor).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+
+			if r.webLogin != nil && ui.Button(c.Key("rr-weblogin-reload"), tl("刷新")).Disabled(r.webLoginSaving).Clicked() {
+				r.webLoginErr = ""
+				r.webLogin.Page().Reload()
+			}
+		})
+		ui.Box(c).FillWidth().Height(1).Background(pal.hairline)
+		if r.webLogin != nil {
+			ui.WebView(c.Key("rr-web-login-view"), r.webLogin).Grow(1)
+		} else {
+			ui.Column(c).Grow(1).Center().Padding(24).Gap(8).Children(func() {
+				msg := rrFirstNonEmpty(r.webLoginErr, "正在准备应用内登录页…")
+				ui.Text(c, tl(msg)).FontSize(13).TextColor(pal.muted).TextAlign(ui.Center)
+			})
+		}
+	})
 }
 
-// --- Login & account modal views ---
-
-// rrLoginDialog renders the Renren Video login modal: native SMS verification
-// (with inline Shumei slider when triggered), Android App QR scan, and an
-// automatic in-app WebView login fallback with zero copy-paste.
-func (a *app) rrLoginDialog(c *ui.Context) {
+func (a *app) rrLoginPage(c *ui.Context) {
 	r := a.rr
-	if a.mode != modeRenren || r == nil || !r.loginOpen {
-		return
-	}
-	open := r.loginOpen
-	ui.DialogBase(c.Key("rr-login"), &open, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.56))
-		if r.loginMode == rrLoginWeb {
-			w, h := c.Size()
-			panel.Width(min(880, w-48)).Height(min(640, h-48)).Radius(16).Clip().
-				Background(pal.popover).Border(1, pal.popoverBd).
-				Shadow(0, 20, 48, -12, pal.cardShadow).Label(tl("登录人人视频"))
-			dlgTheme := *c.Theme()
-			dlgTheme.Background = pal.popover
-			ui.Themed(c, &dlgTheme).Fill().Background(ui.Transparent).Children(func() {
-				ui.Row(c.Key("rr-weblogin-bar")).FillWidth().Height(52).PaddingX(16).Gap(10).AlignItems(ui.Center).Children(func() {
-					backBtn := ui.ButtonBase(c.Key("rr-weblogin-back")).Height(30).PaddingX(10).Radius(8).
-						Center().Gap(4).FocusRing(false).Label(tl("返回手机号登录"))
-					backBtn.Background(onOff(backBtn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
-					backBtn.Children(func() {
-						ui.Icon(c, iconBack).Size(iconSM, iconSM).TextColor(pal.text)
-						ui.Text(c, tl("返回")).FontSize(12).FontWeight(500).TextColor(pal.text).SingleLine()
-					})
-					if backBtn.Clicked() {
-						a.rrCloseWebLogin()
-						r.loginMode = rrLoginSMS
-					}
-
-					status := r.webLoginStatus
-					statusColor := pal.strong
-					if r.webLoginErr != "" {
-						status = r.webLoginErr
-						statusColor = pal.accent
-					} else if status == "" {
-						status = "请在下方页面完成登录，成功后自动保存"
-					}
-					ui.Text(c, tl(status)).FontSize(13).FontWeight(600).TextColor(statusColor).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-
-					if r.webLogin != nil && ui.Button(c.Key("rr-weblogin-reload"), tl("刷新")).Disabled(r.webLoginSaving).Clicked() {
-						r.webLoginErr = ""
-						r.webLogin.Page().Reload()
-					}
-					if iconButton(c.Key("rr-weblogin-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-						open = false
-					}
-				})
-				ui.Box(c).FillWidth().Height(1).Background(pal.hairline)
-				if r.webLogin != nil {
-					ui.WebView(c.Key("rr-web-login-view"), r.webLogin).Grow(1)
-				} else {
-					ui.Column(c).Grow(1).Center().Padding(24).Gap(8).Children(func() {
-						msg := rrFirstNonEmpty(r.webLoginErr, "正在准备应用内登录页…")
-						ui.Text(c, tl(msg)).FontSize(13).TextColor(pal.muted).TextAlign(ui.Center)
-					})
-				}
-			})
-			return
-		}
-
-		panel.Width(404).Padding(22, 24).Gap(14).Radius(18).
-			AlignItems(ui.Center).Background(pal.popover).Border(1, pal.popoverBd).
-			Shadow(0, 20, 48, -12, pal.cardShadow).Label(tl("登录人人视频"))
-		dlgTheme := *c.Theme()
-		dlgTheme.Background = pal.popover
-		ui.Themed(c, &dlgTheme).FillWidth().AlignItems(ui.Center).Gap(14).Background(ui.Transparent).Children(func() {
-			// Header
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Children(func() {
-					if bmp := a.brandLogo(); bmp != nil {
-						ui.Image(c, bmp).Size(22, 22).Radius(6).Fit(ui.Cover)
-					}
-					ui.Text(c, tl("登录人人视频")).FontSize(15.5).FontWeight(700).TextColor(pal.strong)
-				})
-				if iconButton(c.Key("rr-login-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-					open = false
-				}
-			})
-
+	a.pageBody(c, "rr-login", "登录人人视频", 480, func(panel ui.Element) {
+		formScroll(c).TrackScroll(&r.loginScroll).AlignItems(ui.Center).Children(func() {
+			brandBadge(c, renrenLogo, badgeXL)
 			// Mode switcher: native SMS login (default) vs Android QR scan
 			ui.Row(c.Key("rr-login-tabs")).FillWidth().Padding(3).Gap(4).Radius(10).
 				Background(pal.hover).Border(1, pal.hairline).Children(func() {
@@ -964,15 +910,12 @@ func (a *app) rrLoginDialog(c *ui.Context) {
 			})
 
 			if r.loginMode == rrLoginQR {
-				a.rrLoginQRBody(c, r, &open)
+				a.rrLoginQRBody(c, r)
 				return
 			}
 			a.rrLoginSMSBody(c, r)
 		})
 	})
-	if !open {
-		a.rrCloseLogin()
-	}
 }
 
 func (a *app) rrLoginSMSBody(c *ui.Context, r *rrApp) {
@@ -1089,7 +1032,7 @@ func (a *app) rrLoginSMSBody(c *ui.Context, r *rrApp) {
 	})
 }
 
-func (a *app) rrLoginQRBody(c *ui.Context, r *rrApp, open *bool) {
+func (a *app) rrLoginQRBody(c *ui.Context, r *rrApp) {
 	ui.Text(c, tl("使用人人视频安卓版在「我的」页扫码登录")).
 		FontSize(13).FontWeight(600).TextColor(pal.text).TextAlign(ui.Center)
 	ui.Text(c, tl("登录后可解锁更高清晰度、同步云端观看历史与我的收藏")).
@@ -1139,7 +1082,7 @@ func (a *app) rrLoginQRBody(c *ui.Context, r *rrApp, open *bool) {
 			a.rrStartQR()
 		}
 		if ui.Button(c.Key("rr-qr-cancel"), tl("取消")).Clicked() {
-			*open = false
+			a.rrCloseLogin()
 		}
 	})
 
@@ -1147,22 +1090,16 @@ func (a *app) rrLoginQRBody(c *ui.Context, r *rrApp, open *bool) {
 		FontSize(11).TextColor(pal.faint).TextAlign(ui.Center)
 }
 
-// rrAccountDialog shows the signed-in Renren Video profile, VIP status, library
+// rrAccountPage shows the signed-in Renren Video profile, VIP status, library
 // shortcuts, and logout action.
-func (a *app) rrAccountDialog(c *ui.Context) {
+func (a *app) rrAccountPage(c *ui.Context) {
 	r := a.rr
-	if a.mode != modeRenren || r == nil || !r.accountOpen {
+	if r == nil {
 		return
 	}
 	acc := r.account
-	ui.DialogBase(c.Key("rr-acc"), &r.accountOpen, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(332).Padding(20, 22).Gap(14).Radius(16).
-			AlignItems(ui.Stretch).Background(pal.popover).Border(1, pal.popoverBd).
-			Shadow(0, 18, 44, -10, pal.cardShadow).Label(tl("人人视频账号"))
-		dlgTheme := *c.Theme()
-		dlgTheme.Background = pal.popover
-		ui.Themed(c, &dlgTheme).FillWidth().AlignItems(ui.Stretch).Gap(14).Background(ui.Transparent).Children(func() {
+	a.pageBody(c, "rr-acc", "人人视频账号", 560, func(panel ui.Element) {
+		formScroll(c).Children(func() {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				a.rrAvatar(c, r, acc.Avatar, acc.Nickname, 48)
 				ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {
@@ -1188,9 +1125,6 @@ func (a *app) rrAccountDialog(c *ui.Context) {
 						}
 					})
 				})
-				if iconButton(c.Key("rr-acc-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-					r.accountOpen = false
-				}
 			})
 
 			if acc.ID != "" || acc.Mobile != "" {
@@ -1219,11 +1153,11 @@ func (a *app) rrAccountDialog(c *ui.Context) {
 					return b.Clicked()
 				}
 				if quickBtn("rr-acc-hist", iconHistory, "观看历史") {
-					r.accountOpen = false
+					a.dropPage(pageRRAccount)
 					a.rrOpenMineTab(0)
 				}
 				if quickBtn("rr-acc-fav", iconHeart, "我的收藏") {
-					r.accountOpen = false
+					a.dropPage(pageRRAccount)
 					a.rrOpenMineTab(1)
 				}
 			})

@@ -641,7 +641,7 @@ func (a *app) accountCardBody(c *ui.Context) {
 	}
 }
 
-// relationTab is a list of the 关注 / 粉丝 dialog, in its order.
+// relationTab is a list of the 关注 / 粉丝 page, in its order.
 type relationTab int
 
 const (
@@ -660,18 +660,16 @@ type relationList struct {
 	list          ui.ListState
 }
 
-// relationDialog lists the accounts the signed-in one follows and those
+// relationPage lists the accounts the signed-in one follows and those
 // following it, as the web's does from the counts, on the platform it was
 // opened for.
-type relationDialog struct {
-	open   bool
+type relationPage struct {
 	tiktok bool
 	tab    relationTab
 	lists  [len(relationNames)]*relationList
 }
 
-// openRelations opens the 关注 / 粉丝 dialog at tab, over the account card,
-// which it closes.
+// openRelations opens the 关注 / 粉丝 page at tab.
 func (a *app) openRelations(tab relationTab) {
 	var following, followers dy.Pager[dy.User]
 	switch {
@@ -683,7 +681,8 @@ func (a *app) openRelations(tab relationTab) {
 		return
 	}
 	a.closeAccountCard()
-	a.relations = relationDialog{open: true, tiktok: a.isTikTok(), tab: tab,
+	a.pushPage(pageRelations)
+	a.relations = relationPage{tiktok: a.isTikTok(), tab: tab,
 		lists: [...]*relationList{relFollowing: {next: following}, relFollowers: {next: followers}}}
 }
 
@@ -710,20 +709,16 @@ func (a *app) moreRelations(l *relationList) {
 	}()
 }
 
-// relationsDialog is the 关注 / 粉丝 dialog: a tab for each list, each
+// relationsPage is the 关注 / 粉丝 page: a tab for each list, each
 // account in it a press away from its videos, with its follow button.
-func (a *app) relationsDialog(c *ui.Context) {
+func (a *app) relationsPage(c *ui.Context) {
 	d := &a.relations
-	if !d.open {
-		return
-	}
 	if a.isTikTok() != d.tiktok { // its lists are the other platform's
-		d.open = false
+		a.dropPage(pageRelations)
 		return
 	}
-	ui.DialogBase(c.Key("relations"), &d.open, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(400).Height(560).Padding(14, 0, 0, 0).Gap(4).Radius(14).Background(pal.raised).Label(tl("关注和粉丝"))
+	a.pageBody(c, "relations", "关注和粉丝", 720, func(panel ui.Element) {
+		panel.Padding(14, 0, 0, 0).Gap(4)
 		ui.Row(c).Height(40).PaddingX(22).Gap(26).AlignItems(ui.Center).Children(func() {
 			for tab, name := range relationNames {
 				tab := relationTab(tab)
@@ -740,10 +735,6 @@ func (a *app) relationsDialog(c *ui.Context) {
 				if b.Clicked() {
 					d.tab = tab
 				}
-			}
-			ui.Box(c).Grow(1)
-			if iconButton(c.Key("close"), iconClose, iconMD, pal.muted, "关闭关注和粉丝").Clicked() {
-				d.open = false
 			}
 		})
 		l := d.lists[d.tab]
@@ -773,7 +764,7 @@ func (a *app) relationsDialog(c *ui.Context) {
 					})
 				})
 				if b.Clicked() {
-					d.open = false
+					a.dropPage(pageRelations)
 					a.openAuthorHandle(a.cur(), u.Name, u.ID, u.Handle)
 				}
 				a.followPill(c, u.ID, u.UID, u.Name, fallback)
@@ -782,7 +773,7 @@ func (a *app) relationsDialog(c *ui.Context) {
 	})
 }
 
-// relationsFoot ends a list of the 关注 / 粉丝 dialog: loading, why it did
+// relationsFoot ends a list of the 关注 / 粉丝 page: loading, why it did
 // not load, or that there is no one. The list builds it only as it scrolls
 // into view, which is when the next page loads; the pager knows without
 // asking that there is none after the last.
@@ -905,8 +896,8 @@ func (a *app) windowTopControls(c *ui.Context, compact bool) {
 		a.toggleAlwaysOnTop()
 	}
 	ui.Box(c.Key("settings-wrap")).Children(func() {
-		if iconButton(c.Key("settings"), iconSettings, iconMD, onOff(a.settingsOpen, pal.strong, pal.muted), "设置").Clicked() {
-			a.settingsOpen = true
+		if iconButton(c.Key("settings"), iconSettings, iconMD, pal.muted, "设置").Clicked() {
+			a.pushPage(pageSettings)
 		}
 		if a.upd.found != nil && (a.upd.dismissed || compact) && !a.upd.busy {
 			ui.Box(c).Absolute().Top(5).Right(5).Size(7, 7).Radius(4).Background(pal.accent).
@@ -1016,14 +1007,13 @@ func (a *app) topRight(c *ui.Context) {
 				if b.signedIn {
 					btn := ui.ButtonBase(c.Key("bili-account")).Height(32).Padding(0, 11, 0, 5).Gap(7).Radius(16).
 						AlignItems(ui.Center).FocusRing(false).Label(tl(biliFirstNonEmpty(b.account.Name, "B站账号")))
-					on := b.accountOpen
-					btn.Background(onOff(on || btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
-						Border(1, onOff(on || b.account.IsVIP(), pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
+					btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
+						Border(1, onOff(b.account.IsVIP(), pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
 						a.biliAvatar(c, b, b.account.Avatar, b.account.Name, 22)
-						ui.Text(c, tl(biliFirstNonEmpty(b.account.Name, "已登录"))).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(pal.text).SingleLine().MaxWidth(nameW)
+						ui.Text(c, tl(biliFirstNonEmpty(b.account.Name, "已登录"))).FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine().MaxWidth(nameW)
 					})
 					if btn.Clicked() {
-						b.accountOpen = !b.accountOpen
+						a.pushPage(pageBiliAccount)
 					}
 				} else if b.svc != nil {
 					btn := ui.ButtonBase(c.Key("bili-login")).Height(32).PaddingX(12).Gap(6).Radius(16).
@@ -1041,14 +1031,13 @@ func (a *app) topRight(c *ui.Context) {
 				if y.signedIn {
 					btn := ui.ButtonBase(c.Key("yt-account")).Height(32).Padding(0, 11, 0, 5).Gap(7).Radius(16).
 						AlignItems(ui.Center).FocusRing(false).Label(tl(ytFirstNonEmpty(y.account.Name, "YouTube 账号")))
-					on := y.accountOpen
-					btn.Background(onOff(on || btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
-						Border(1, onOff(on, pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
+					btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
+						Border(1, pal.pillBorder).Children(func() {
 						a.ytAvatar(c, y, y.account.Avatar, y.account.Name, 22)
-						ui.Text(c, tl(ytFirstNonEmpty(y.account.Name, "已登录"))).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(pal.text).SingleLine().MaxWidth(nameW)
+						ui.Text(c, tl(ytFirstNonEmpty(y.account.Name, "已登录"))).FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine().MaxWidth(nameW)
 					})
 					if btn.Clicked() {
-						y.accountOpen = !y.accountOpen
+						a.pushPage(pageYTAccount)
 					}
 				} else if y.svc != nil {
 					btn := ui.ButtonBase(c.Key("yt-login")).Height(32).PaddingX(12).Gap(6).Radius(16).
@@ -1066,14 +1055,13 @@ func (a *app) topRight(c *ui.Context) {
 				if r.signedIn {
 					btn := ui.ButtonBase(c.Key("rr-account")).Height(32).Padding(0, 11, 0, 5).Gap(7).Radius(16).
 						AlignItems(ui.Center).FocusRing(false).Label(tl(rrFirstNonEmpty(r.account.Nickname, "人人视频账号")))
-					on := r.accountOpen
-					btn.Background(onOff(on || btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
-						Border(1, onOff(on || r.account.IsVIP, pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
+					btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
+						Border(1, onOff(r.account.IsVIP, pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
 						a.rrAvatar(c, r, r.account.Avatar, r.account.Nickname, 22)
-						ui.Text(c, tl(rrFirstNonEmpty(r.account.Nickname, "已登录"))).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(pal.text).SingleLine().MaxWidth(nameW)
+						ui.Text(c, tl(rrFirstNonEmpty(r.account.Nickname, "已登录"))).FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine().MaxWidth(nameW)
 					})
 					if btn.Clicked() {
-						r.accountOpen = !r.accountOpen
+						a.pushPage(pageRRAccount)
 					}
 				} else if r.svc != nil {
 					btn := ui.ButtonBase(c.Key("rr-login")).Height(32).PaddingX(12).Gap(6).Radius(16).
@@ -1087,17 +1075,15 @@ func (a *app) topRight(c *ui.Context) {
 					}
 				}
 			} else if a.mode == modeTVBox && a.tv != nil {
-				t := a.tv
 				btn := ui.ButtonBase(c.Key("tv-subs")).Height(32).PaddingX(12).Gap(6).Radius(16).
 					AlignItems(ui.Center).FocusRing(false).Label(tl("片源"))
-				on := t.subDialogOpen
-				btn.Background(onOff(on || btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
-					Border(1, onOff(on, pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
-					ui.Icon(c, iconLayers).Size(iconSM, iconSM).TextColor(onOff(on, pal.accent, pal.text))
+				btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
+					Border(1, pal.pillBorder).Children(func() {
+					ui.Icon(c, iconLayers).Size(iconSM, iconSM).TextColor(pal.text)
 					ui.Text(c, tl("片源")).FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine()
 				})
 				if btn.Clicked() {
-					a.tvOpenSubDialog()
+					a.tvOpenSubPage()
 				}
 			} else if a.mode == modeFanqie && a.fq != nil {
 				a.fqTopRight(c)
@@ -1105,8 +1091,8 @@ func (a *app) topRight(c *ui.Context) {
 		}
 		if !horizSplit && !sbExpanded {
 			ui.Box(c.Key("settings-wrap")).Children(func() {
-				if iconButton(c.Key("settings"), iconSettings, iconMD, onOff(a.settingsOpen, pal.strong, pal.muted), "设置").Clicked() {
-					a.settingsOpen = true
+				if iconButton(c.Key("settings"), iconSettings, iconMD, pal.muted, "设置").Clicked() {
+					a.pushPage(pageSettings)
 				}
 				if a.upd.found != nil && a.upd.dismissed && !a.upd.busy {
 					ui.Box(c).Absolute().Top(5).Right(5).Size(7, 7).Radius(4).Background(pal.accent).
@@ -1286,11 +1272,11 @@ func (a *app) dock(c *ui.Context, h float32) {
 		}
 	}
 	a.renderSideNav(c, "dock", h, rows, divs, func(look dockLook) {
-		if dockRow(c, "dock:hist", iconHistory, "历史", a.hubUI.open, pal.strong, look, "") {
+		if dockRow(c, "dock:hist", iconHistory, "历史", false, pal.strong, look, "") {
 			a.openHubHistory()
 		}
-		if dockRow(c, "dock:downloads", iconDownload, "下载列表", a.dl.open, pal.strong, look, "") {
-			a.dl.open = true
+		if dockRow(c, "dock:downloads", iconDownload, "下载列表", false, pal.strong, look, "") {
+			a.pushPage(pageDownloads)
 		}
 		ui.Box(c.Key("div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
 		drawRoots(look)

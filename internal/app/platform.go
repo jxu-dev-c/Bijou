@@ -104,7 +104,7 @@ func (a *app) applyTikTokRegion(region string) {
 	if a.tt != nil {
 		a.tt.SetRegion(region, regionDefaultLang(region))
 	}
-	if changed && a.ttWeb.v != nil && !a.ttWeb.layout {
+	if changed && a.ttWeb.v != nil && !a.hasPage(pageTikTokWeb) {
 		a.ttWeb.destroy()
 	}
 }

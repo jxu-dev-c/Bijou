@@ -101,7 +101,7 @@ func (a *app) rrDock(c *ui.Context, r *rrApp, winH float32) {
 		}
 	}
 	a.renderSideNav(c, "rr-dock", winH, len(items)+1, 1, func(look dockLook) {
-		if dockRow(c, "rr-dock:hist", iconHistory, "历史", a.hubUI.open, pal.accent, look, "") {
+		if dockRow(c, "rr-dock:hist", iconHistory, "历史", false, pal.accent, look, "") {
 			a.openHubHistory()
 		}
 		ui.Box(c.Key("rr-div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
@@ -399,7 +399,7 @@ func (a *app) rrHomeView(c *ui.Context, r *rrApp) {
 	ui.Column(c.Key("rr-home-head-wrap")).FillWidth().Children(func() {
 		ui.Row(c.Key("rr-home-ch-bar")).Height(44).Padding(0, inset+barGutter, 0, inset).Gap(12).AlignItems(ui.Center).Children(func() {
 			if len(r.channels) > 0 {
-				ui.ScrollHorizontal(c.Key("rr-home-channels")).Grow(1).Height(42).Gap(22).AlignItems(ui.Center).Children(func() {
+				ui.ScrollHorizontal(c.Key("rr-home-channels")).TrackScroll(&r.channelTabs).Grow(1).Height(42).Gap(22).AlignItems(ui.Center).Children(func() {
 					for i, ch := range r.channels {
 						lbl := rrFirstNonEmpty(ch.Name, ch.Position, fmt.Sprintf("频道 %d", i+1))
 						if a.rrUnderlineTab(c, fmt.Sprintf("rrch:%d:%s", i, ch.ID), lbl, r.chanIdx == i) {
@@ -489,7 +489,7 @@ func (a *app) rrHomeView(c *ui.Context, r *rrApp) {
 	ui.List(c.Key("rr-home-scroll:"+feedKey), &feed.list, end+1, func(row int) {
 		if row < head {
 			ui.Column(c).Padding(14, inset+barGutter, 14, inset).Children(func() {
-				a.rrBannerStrip(c, r, feedKey, feed.banners)
+				a.rrBannerStrip(c, r, feedKey, feed)
 			})
 			return
 		}
@@ -540,10 +540,10 @@ func (a *app) rrHomeView(c *ui.Context, r *rrApp) {
 	}).Grow(1)
 }
 
-func (a *app) rrBannerStrip(c *ui.Context, r *rrApp, feedKey string, banners []rr.Banner) {
-	ui.ScrollHorizontal(c.Key("rr-banners:"+feedKey)).FillWidth().Height(196+barGutter).
+func (a *app) rrBannerStrip(c *ui.Context, r *rrApp, feedKey string, feed *rrHomeFeed) {
+	ui.ScrollHorizontal(c.Key("rr-banners:"+feedKey)).TrackScroll(&feed.bannerPos).FillWidth().Height(196+barGutter).
 		Padding(2, 0, barGutter, 0).Gap(16).AlignItems(ui.Start).Children(func() {
-		for i, bn := range banners {
+		for i, bn := range feed.banners {
 			card := ui.ButtonBase(c.Key(fmt.Sprintf("rr-bn:%d:%s:%s", i, bn.ID, bn.DramaID))).
 				Width(348).Height(192).Radius(12).Clip().FocusRing(false).Label(tl(rrFirstNonEmpty(bn.Title, "精选推荐")))
 			hovered := card.Hovered()
@@ -616,7 +616,7 @@ func (a *app) rrFilterView(c *ui.Context, r *rrApp) {
 					if row.Name != "" {
 						ui.Text(c, tl(row.Name)).FontSize(12.5).FontWeight(600).TextColor(pal.faint).Width(48).SingleLine()
 					}
-					ui.ScrollHorizontal(c.Key(fmt.Sprintf("rr-fopts:%d:%s", ri, row.Type))).Grow(1).Height(30+barGutter).
+					ui.ScrollHorizontal(c.Key(fmt.Sprintf("rr-fopts:%d:%s", ri, row.Type))).TrackScroll(&r.filterScroll[ri]).Grow(1).Height(30+barGutter).
 						Padding(0, 0, barGutter, 0).Gap(6).AlignItems(ui.Center).Children(func() {
 						for oi, opt := range row.Options {
 							on := opt.Value == selectedVal
@@ -685,7 +685,7 @@ func (a *app) rrRankView(c *ui.Context, r *rrApp) {
 	ui.Column(c.Key("rr-rank-head")).FillWidth().Children(func() {
 		if len(r.rankContainers) > 0 {
 			ui.Row(c.Key("rr-rank-containers")).Height(44).Padding(0, inset+barGutter, 0, inset).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.ScrollHorizontal(c.Key("rr-rank-c-scroll")).Grow(1).Height(42).Gap(22).AlignItems(ui.Center).Children(func() {
+				ui.ScrollHorizontal(c.Key("rr-rank-c-scroll")).TrackScroll(&r.rankTabs).Grow(1).Height(42).Gap(22).AlignItems(ui.Center).Children(func() {
 					for i, item := range r.rankContainers {
 						if a.rrUnderlineTab(c, fmt.Sprintf("rr-rc:%d:%d", i, item.ID), item.Name, r.rankContainerIdx == i) {
 							a.rrSelectRankContainer(i)
@@ -710,7 +710,7 @@ func (a *app) rrRankView(c *ui.Context, r *rrApp) {
 
 		if hasContainer && len(rc.Boards) > 0 {
 			ui.Row(c.Key("rr-rank-boards-bar")).Padding(8, inset+barGutter, 4, inset).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.ScrollHorizontal(c.Key("rr-rank-boards")).Grow(1).Height(32+barGutter).Padding(0, 0, barGutter, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.ScrollHorizontal(c.Key("rr-rank-boards")).TrackScroll(&r.boardTabs).Grow(1).Height(32+barGutter).Padding(0, 0, barGutter, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 					for i, b := range rc.Boards {
 						if a.rrPill(c, fmt.Sprintf("rr-rb:%d:%d", i, b.ID), b.Name, r.rankBoardIdx == i) {
 							a.rrSelectRankBoard(i)
@@ -912,7 +912,7 @@ func (a *app) rrMineView(c *ui.Context, r *rrApp) {
 				}
 			}
 			ui.Spacer(c)
-			// Compact account badge button to open profile modal
+			// Compact account badge button to open profile page
 			accBtn := ui.ButtonBase(c.Key("rr-mine-account")).Height(30).Padding(0, 10, 0, 5).Gap(6).Radius(15).
 				AlignItems(ui.Center).FocusRing(false).Label(tl("账号信息"))
 			accBtn.Background(onOff(accBtn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
@@ -926,7 +926,7 @@ func (a *app) rrMineView(c *ui.Context, r *rrApp) {
 				}
 			})
 			if accBtn.Clicked() {
-				r.accountOpen = true
+				a.pushPage(pageRRAccount)
 			}
 
 			loading := r.historyLoading && len(r.historyItems) == 0

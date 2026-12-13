@@ -55,6 +55,6 @@ func TestLiveGiftRequiresNativeConfirmation(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	click("送礼")
 	if !tt.HasText("未收到送礼确认") || tt.HasText("确认送出") {
-		t.Fatal("reopening the dialog removed the unconfirmed purchase warning")
+		t.Fatal("reopening the page removed the unconfirmed purchase warning")
 	}
 }

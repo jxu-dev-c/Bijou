@@ -54,13 +54,12 @@ const (
 	rrPagePlayer
 )
 
-// rrLoginMode selects the active Renren Video sign-in flow in the login modal.
+// rrLoginMode selects the active Renren Video sign-in flow in the login page.
 type rrLoginMode uint8
 
 const (
 	rrLoginSMS rrLoginMode = iota
 	rrLoginQR
-	rrLoginWeb
 )
 
 // rrDramaList holds a paginated, ID-deduplicated slice of Renren dramas.
@@ -130,6 +129,7 @@ func (l *rrDramaList) removeByID(id string) {
 // Once the shelves' pages run out, it goes on with the channel's 猜你喜欢 flow,
 // whose dramas gather in flowItems.
 type rrHomeFeed struct {
+	bannerPos ui.ScrollState
 	banners   []rr.Banner
 	sections  []rr.Section
 	seenSec   map[string]bool
@@ -154,6 +154,7 @@ func newRRHomeFeed() *rrHomeFeed {
 func (f *rrHomeFeed) reset() {
 	f.gen++
 	f.banners = nil
+	f.bannerPos = ui.ScrollState{}
 	f.sections = nil
 	f.seenSec = map[string]bool{}
 	f.page = 1
@@ -239,10 +240,12 @@ type rrApp struct {
 	chanLoading bool
 	chanErr     string
 	chanIdx     int
+	channelTabs ui.ScrollState
 	homeFeeds   map[string]*rrHomeFeed
 
 	// Multi-dimensional category filter
 	filterRows    []rr.FilterRow
+	filterScroll  []ui.ScrollState
 	filterLoaded  bool
 	filterLoading bool
 	filterErr     string
@@ -256,6 +259,8 @@ type rrApp struct {
 	rankErr          string
 	rankContainerIdx int
 	rankBoardIdx     int
+	rankTabs         ui.ScrollState
+	boardTabs        ui.ScrollState
 	rankLists        map[int64]*rrDramaList
 
 	hotSearch     []rr.HotSearchItem
@@ -291,9 +296,8 @@ type rrApp struct {
 	authChecked          bool
 	signedIn             bool
 	account              rr.Account
-	loginOpen            bool
-	accountOpen          bool
 	loginMode            rrLoginMode
+	loginScroll          ui.ScrollState
 	qrMark               string
 	qrBmp                *ui.Bitmap
 	qrStatus             rr.QRStatus
@@ -754,6 +758,7 @@ func (a *app) rrLoadFilterPanel() {
 			r.filterLoaded = true
 			r.filterErr = ""
 			r.filterRows = rows
+			r.filterScroll = make([]ui.ScrollState, len(rows))
 			if r.filterSel == nil {
 				r.filterSel = map[string]string{}
 			}
@@ -935,6 +940,7 @@ func (a *app) rrSelectRankContainer(idx int) {
 		return
 	}
 	r.rankContainerIdx = idx
+	r.boardTabs = ui.ScrollState{}
 	r.rankBoardIdx = 0
 	if bd, ok := r.activeRankBoard(); ok {
 		l := r.rankList(bd.ID)

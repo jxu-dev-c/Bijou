@@ -255,11 +255,10 @@ func (a *app) fqRunSecretOp(store fq.SecretStore, work func() error, done func(e
 	done(work())
 }
 
-// fqAuthUIState holds modal/form state for web session login, sidecar, and
+// fqAuthUIState holds form state for web session login, sidecar, and
 // custom book source management inside fqApp.
 type fqAuthUIState struct {
-	// Auth modal state
-	authOpen        bool
+	// Account
 	authTab         fqAuthTab
 	reloginExpanded bool
 	authBusy        bool
@@ -279,8 +278,7 @@ type fqAuthUIState struct {
 	webDone   chan struct{}
 	webGen    int
 
-	// Sources & sidecar modal state
-	sourcesOpen        bool
+	// Sources & sidecar
 	sourcesTab         fqSourcesTab
 	sourcesScroll      ui.ScrollState
 	sidecarURL         string
@@ -382,34 +380,30 @@ func (a *app) fqEnsureSidecarTokenLoaded(forceProbe bool) {
 	})
 }
 
-// --- Modal lifecycle & focus ---
+// --- Account and source pages ---
 
-func (a *app) fqModalOpen() bool {
-	return a.mode == modeFanqie && a.fq != nil && (a.fq.authUI.authOpen || a.fq.authUI.sourcesOpen)
-}
-
-func (a *app) fqCloseAuthDialog() {
+func (a *app) fqCloseAuthPage() {
+	a.dropPage(pageFQAuth)
 	f := a.fq
 	if f == nil {
 		return
 	}
 	a.fqCloseWebLogin()
 	f.authUI.cookieInput = ""
-	f.authUI.authOpen = false
 }
 
-func (a *app) fqCloseSourcesDialog() {
+func (a *app) fqCloseSourcesPage() {
+	a.dropPage(pageFQSources)
 	f := a.fq
 	if f == nil {
 		return
 	}
 	f.authUI.sidecarToken = ""
-	f.authUI.sourcesOpen = false
 }
 
-func (a *app) fqCloseDialogs() {
-	a.fqCloseAuthDialog()
-	a.fqCloseSourcesDialog()
+func (a *app) fqCloseAccountPages() {
+	a.fqCloseAuthPage()
+	a.fqCloseSourcesPage()
 }
 
 func (f *fqApp) fqAuthInputFocused(c *ui.Context) bool {
@@ -424,17 +418,12 @@ func (f *fqApp) fqAuthInputFocused(c *ui.Context) bool {
 		c.Focused(au.sourceJSONBox)
 }
 
-func (a *app) fqOpenAuthDialog() {
-	a.settingsOpen = false
-	if a.mode != modeFanqie {
-		a.switchMode(modeFanqie)
-	}
+func (a *app) fqOpenAuthPage() {
 	f := a.ensureFQ()
 	if f == nil {
 		return
 	}
 	f.reloadLocal()
-	a.fqCloseSourcesDialog()
 	au := &f.authUI
 	au.authInfo = ""
 	au.authErr = ""
@@ -446,7 +435,7 @@ func (a *app) fqOpenAuthDialog() {
 	} else {
 		au.authTab = fqAuthTabCookie
 	}
-	au.authOpen = true
+	a.pushPage(pageFQAuth)
 	if au.authTab == fqAuthTabWeb && au.reloginExpanded {
 		a.fqOpenWebLogin()
 	} else {
@@ -454,21 +443,16 @@ func (a *app) fqOpenAuthDialog() {
 	}
 }
 
-func (a *app) fqOpenSourcesDialog() {
-	a.fqOpenSourcesDialogTab(fqSourcesTabSidecar)
+func (a *app) fqOpenSourcesPage() {
+	a.fqOpenSourcesPageTab(fqSourcesTabSidecar)
 }
 
-func (a *app) fqOpenSourcesDialogTab(tab fqSourcesTab) {
-	a.settingsOpen = false
-	if a.mode != modeFanqie {
-		a.switchMode(modeFanqie)
-	}
+func (a *app) fqOpenSourcesPageTab(tab fqSourcesTab) {
 	f := a.ensureFQ()
 	if f == nil {
 		return
 	}
 	f.reloadLocal()
-	a.fqCloseAuthDialog()
 	au := &f.authUI
 	au.sourcesTab = tab
 	au.sidecarURL = strings.TrimSpace(a.fqSidecarURL)
@@ -482,7 +466,7 @@ func (a *app) fqOpenSourcesDialogTab(tab fqSourcesTab) {
 	au.sourceErr = ""
 	au.sourceErrDetail = ""
 	au.sourcesScroll = ui.ScrollState{}
-	au.sourcesOpen = true
+	a.pushPage(pageFQSources)
 	a.fqEnsureSidecarTokenLoaded(true)
 }
 
@@ -509,7 +493,6 @@ func (a *app) fqTopRight(c *ui.Context) {
 	if f == nil {
 		return
 	}
-	a.fqEnsureSidecarTokenLoaded(false)
 
 	extActive := strings.TrimSpace(a.fqSidecarURL) != "" || len(f.enabledCustomSources()) > 0
 	srcBtn := ui.ButtonBase(c.Key("fq-sources")).Height(32).PaddingX(12).Gap(6).Radius(16).
@@ -523,7 +506,7 @@ func (a *app) fqTopRight(c *ui.Context) {
 		}
 	})
 	if srcBtn.Clicked() {
-		a.fqOpenSourcesDialog()
+		a.fqOpenSourcesPage()
 	}
 
 	st := f.authStatus
@@ -558,7 +541,7 @@ func (a *app) fqTopRight(c *ui.Context) {
 		}
 	})
 	if acctBtn.Clicked() {
-		a.fqOpenAuthDialog()
+		a.fqOpenAuthPage()
 	}
 }
 
@@ -682,7 +665,7 @@ func (a *app) fqOpenWebLogin() {
 	gen, previous := au.webGen, au.webDone
 	done := make(chan struct{})
 	au.webDone = done
-	live := func() bool { return ctx.Err() == nil && a.fq == f && au.webGen == gen && au.authOpen }
+	live := func() bool { return ctx.Err() == nil && a.fq == f && au.webGen == gen && a.hasPage(pageFQAuth) }
 	post := func(fn func()) {
 		a.post(func() {
 			if live() {
@@ -1800,18 +1783,9 @@ func fqShelfImportErrText(err error) string {
 	return err.Error()
 }
 
-// --- Modal dialog rendering ---
+// --- Account and source controls ---
 
-func (a *app) fqDialogs(c *ui.Context) {
-	if a.fq == nil {
-		return
-	}
-	a.fqEnsureSidecarTokenLoaded(false)
-	a.fqAuthDialog(c)
-	a.fqSourcesDialog(c)
-}
-
-func fqModalBanner(c *ui.Context, col ui.Color, msg, detail string) {
+func fqFormBanner(c *ui.Context, col ui.Color, msg, detail string) {
 	ui.Column(c).FillWidth().Padding(9, 12).Gap(3).Radius(10).
 		Background(col.Alpha(0.11)).Border(1, col.Alpha(0.32)).Children(func() {
 		if msg != "" {
@@ -1823,7 +1797,7 @@ func fqModalBanner(c *ui.Context, col ui.Color, msg, detail string) {
 	})
 }
 
-func fqModalTextField(c *ui.Context, key string, value *string, h *ui.Handle, label, placeholder string, secret bool) {
+func fqFormTextField(c *ui.Context, key string, value *string, h *ui.Handle, label, placeholder string, secret bool) {
 	focused := c.Focused(*h)
 	ui.Column(c.Key(key + "-field")).FillWidth().Gap(5).Children(func() {
 		ui.Text(c, tl(label)).FontSize(12).FontWeight(600).TextColor(pal.text)
@@ -1856,47 +1830,17 @@ func fqPrimaryBtn(c *ui.Context, key, label string, disabled bool) bool {
 	return !disabled && b.Clicked()
 }
 
-func (a *app) fqAuthDialog(c *ui.Context) {
+func (a *app) fqAuthPage(c *ui.Context) {
 	f := a.fq
-	if f == nil || !f.authUI.authOpen {
+	if f == nil {
 		return
 	}
 	au := &f.authUI
 	webAvail := fqWebViewAvailableFn()
 	showWeb := webAvail && au.reloginExpanded && au.authTab == fqAuthTabWeb
-	winW, winH := c.Size()
-
-	dlg := ui.DialogBase(c.Key("fq-auth-dlg"), &au.authOpen, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.52))
-		panel.Background(pal.popover).Border(1, pal.popoverBd).
-			Shadow(0, 20, 48, -12, pal.cardShadow).AlignItems(ui.Stretch).
-			Label(tl("番茄小说网页账号"))
-		if showWeb {
-			panel.Width(min(920, max(400, winW-48))).Height(min(720, max(460, winH-48))).
-				Padding(16, 18).Gap(12).Radius(16).Clip()
-		} else {
-			panel.Width(min(480, max(360, winW-48))).MaxHeight(max(360, winH-64)).
-				Padding(20, 22).Gap(14).Radius(18)
-		}
-
-		// Header
-		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				if fanqieLogo != nil {
-					brandBadge(c, fanqieLogo, badgeMD)
-				}
-				ui.Text(c, tl("番茄小说网页账号")).FontSize(15.5).FontWeight(700).TextColor(pal.strong).SingleLine()
-			})
-			if iconButton(c.Key("fq-auth-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-				a.fqCloseAuthDialog()
-			}
-		})
-		if !au.authOpen {
-			return
-		}
-
+	form := func() {
 		if kerr := f.keychainUnavailableErr(); kerr != nil {
-			fqModalBanner(c, fqWarnColor, "系统钥匙串不可用，登录凭证暂无法持久保存", kerr.Error())
+			fqFormBanner(c, fqWarnColor, "系统钥匙串不可用，登录凭证暂无法持久保存", kerr.Error())
 		}
 
 		// Current auth status card
@@ -1936,7 +1880,7 @@ func (a *app) fqAuthDialog(c *ui.Context) {
 					})
 				})
 				if st.Expired {
-					fqModalBanner(c, fqWarnColor, "网页登录态已过期或失效，请重新登录或更新 Cookie", "")
+					fqFormBanner(c, fqWarnColor, "网页登录态已过期或失效，请重新登录或更新 Cookie", "")
 				}
 				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 					if ui.Button(c.Key("fq-auth-verify"), tl(onOff(au.authBusy, "验证中…", "验证登录态"))).Disabled(au.authBusy).Clicked() {
@@ -1965,10 +1909,10 @@ func (a *app) fqAuthDialog(c *ui.Context) {
 		}
 
 		if au.authInfo != "" {
-			fqModalBanner(c, fqOKColor, au.authInfo, "")
+			fqFormBanner(c, fqOKColor, au.authInfo, "")
 		}
 		if au.authErr != "" {
-			fqModalBanner(c, fqErrColor, au.authErr, au.authErrDetail)
+			fqFormBanner(c, fqErrColor, au.authErr, au.authErrDetail)
 		}
 
 		if !au.reloginExpanded {
@@ -2009,10 +1953,15 @@ func (a *app) fqAuthDialog(c *ui.Context) {
 		} else {
 			a.fqAuthCookieBody(c, au)
 		}
-	})
-	if dlg.Dismissed() {
-		a.fqCloseAuthDialog()
 	}
+	a.pageBody(c, "fq-auth", "番茄小说网页账号", onOff[float32](showWeb, 980, 640), func(panel ui.Element) {
+		panel.Padding(20, 22).Gap(14)
+		if showWeb {
+			form()
+			return
+		}
+		ui.Scroll(c.Key("fq-auth-form")).Grow(1).MinHeight(0).Gap(14).Children(form)
+	})
 }
 
 func (a *app) fqAuthWebBody(c *ui.Context, au *fqAuthUIState) {
@@ -2059,7 +2008,7 @@ func (a *app) fqAuthCookieBody(c *ui.Context, au *fqAuthUIState) {
 			FontSize(11.5).TextColor(pal.faint)
 		ui.Row(c).FillWidth().Gap(8).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 			if ui.Button(c.Key("fq-cookie-cancel"), tl("取消")).Clicked() {
-				a.fqCloseAuthDialog()
+				a.fqCloseAuthPage()
 			}
 			disabled := au.authBusy || strings.TrimSpace(au.cookieInput) == ""
 			if fqPrimaryBtn(c, "fq-cookie-save", onOff(au.authBusy, "验证中…", "保存并验证"), disabled) {
@@ -2069,89 +2018,61 @@ func (a *app) fqAuthCookieBody(c *ui.Context, au *fqAuthUIState) {
 	})
 }
 
-func (a *app) fqSourcesDialog(c *ui.Context) {
+func (a *app) fqSourcesPage(c *ui.Context) {
 	f := a.fq
-	if f == nil || !f.authUI.sourcesOpen {
+	if f == nil {
 		return
 	}
 	au := &f.authUI
-	winW, winH := c.Size()
-
-	dlg := ui.DialogBase(c.Key("fq-sources-dlg"), &au.sourcesOpen, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.52))
-		panel.Width(min(620, max(380, winW-48))).MaxHeight(min(680, max(420, winH-64))).
-			Padding(20, 22).Gap(14).Radius(18).AlignItems(ui.Stretch).
-			Background(pal.popover).Border(1, pal.popoverBd).
-			Shadow(0, 20, 48, -12, pal.cardShadow).Label(tl("书源与外部解析"))
-
-		dlgTheme := *c.Theme()
-		dlgTheme.Background = pal.popover
-		ui.Themed(c, &dlgTheme).FillWidth().Shrink(1).MinHeight(0).AlignItems(ui.Stretch).Gap(14).Background(ui.Transparent).Children(func() {
-			// Header
-			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-					ui.Icon(c, iconLayers).Size(iconLG, iconLG).TextColor(pal.accent)
-					ui.Text(c, tl("书源与外部解析")).FontSize(16).FontWeight(700).TextColor(pal.strong).SingleLine()
+	a.pageBody(c, "fq-sources", "书源与外部解析", 760, func(panel ui.Element) {
+		panel.Padding(20, 22).Gap(14)
+		// Two tabs: 外部解析 (Sidecar) | 自定义书源
+		ui.Row(c.Key("fq-sources-tabs")).FillWidth().Padding(3).Gap(4).Radius(10).Shrink(0).
+			Background(pal.hover).Border(1, pal.hairline).Children(func() {
+			seg := func(key, label string, badge string, tab fqSourcesTab) {
+				active := au.sourcesTab == tab
+				btn := ui.ButtonBase(c.Key(key)).Grow(1).Basis(0).Height(32).Radius(8).
+					Center().Gap(6).FocusRing(false).Label(tl(label))
+				if active {
+					btn.Background(pal.popover).Border(1, pal.hairline)
+				} else if btn.Hovered() {
+					btn.Background(pal.press)
+				}
+				btn.Children(func() {
+					ui.Text(c, tl(label)).FontSize(12.5).FontWeight(onOff(active, 600, 500)).
+						TextColor(onOff(active, pal.accent, pal.muted)).SingleLine()
+					if badge != "" {
+						ui.Row(c).Height(18).PaddingX(5).Radius(9).AlignItems(ui.Center).
+							Background(onOff(active, pal.accent.Alpha(0.14), pal.pillBg)).Children(func() {
+							rawText(c, badge).FontSize(10.5).FontWeight(600).TextColor(onOff(active, pal.accent, pal.muted)).SingleLine()
+						})
+					}
 				})
-				if iconButton(c.Key("fq-sources-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-					a.fqCloseSourcesDialog()
+				if btn.Clicked() {
+					au.sourcesTab = tab
+					au.sourcesScroll = ui.ScrollState{}
 				}
-			})
-			if !au.sourcesOpen {
-				return
 			}
+			sidecarBadge := ""
+			if strings.TrimSpace(a.fqSidecarURL) != "" {
+				sidecarBadge = "ON"
+			}
+			srcBadge := ""
+			if len(f.sources) > 0 {
+				srcBadge = fmt.Sprintf("%d/%d", len(f.enabledCustomSources()), len(f.sources))
+			}
+			seg("fq-src-tab-sidecar", "外部解析 (Sidecar)", sidecarBadge, fqSourcesTabSidecar)
+			seg("fq-src-tab-custom", "自定义书源", srcBadge, fqSourcesTabCustom)
+		})
 
-			// Two tabs: 外部解析 (Sidecar) | 自定义书源
-			ui.Row(c.Key("fq-sources-tabs")).FillWidth().Padding(3).Gap(4).Radius(10).Shrink(0).
-				Background(pal.hover).Border(1, pal.hairline).Children(func() {
-				seg := func(key, label string, badge string, tab fqSourcesTab) {
-					active := au.sourcesTab == tab
-					btn := ui.ButtonBase(c.Key(key)).Grow(1).Basis(0).Height(32).Radius(8).
-						Center().Gap(6).FocusRing(false).Label(tl(label))
-					if active {
-						btn.Background(pal.popover).Border(1, pal.hairline)
-					} else if btn.Hovered() {
-						btn.Background(pal.press)
-					}
-					btn.Children(func() {
-						ui.Text(c, tl(label)).FontSize(12.5).FontWeight(onOff(active, 600, 500)).
-							TextColor(onOff(active, pal.accent, pal.muted)).SingleLine()
-						if badge != "" {
-							ui.Row(c).Height(18).PaddingX(5).Radius(9).AlignItems(ui.Center).
-								Background(onOff(active, pal.accent.Alpha(0.14), pal.pillBg)).Children(func() {
-								rawText(c, badge).FontSize(10.5).FontWeight(600).TextColor(onOff(active, pal.accent, pal.muted)).SingleLine()
-							})
-						}
-					})
-					if btn.Clicked() {
-						au.sourcesTab = tab
-						au.sourcesScroll = ui.ScrollState{}
-					}
-				}
-				sidecarBadge := ""
-				if strings.TrimSpace(a.fqSidecarURL) != "" {
-					sidecarBadge = "ON"
-				}
-				srcBadge := ""
-				if len(f.sources) > 0 {
-					srcBadge = fmt.Sprintf("%d/%d", len(f.enabledCustomSources()), len(f.sources))
-				}
-				seg("fq-src-tab-sidecar", "外部解析 (Sidecar)", sidecarBadge, fqSourcesTabSidecar)
-				seg("fq-src-tab-custom", "自定义书源", srcBadge, fqSourcesTabCustom)
-			})
-
-			ui.Scroll(c.Key("fq-sources-scroll")).Shrink(1).MinHeight(0).TrackScroll(&au.sourcesScroll).Gap(12).Children(func() {
-				if au.sourcesTab == fqSourcesTabSidecar {
-					a.fqSidecarTabBody(c, f, au)
-				} else {
-					a.fqCustomSourcesTabBody(c, f, au)
-				}
-			})
+		ui.Scroll(c.Key("fq-sources-scroll")).Grow(1).MinHeight(0).TrackScroll(&au.sourcesScroll).Gap(12).Children(func() {
+			if au.sourcesTab == fqSourcesTabSidecar {
+				a.fqSidecarTabBody(c, f, au)
+			} else {
+				a.fqCustomSourcesTabBody(c, f, au)
+			}
 		})
 	})
-	if dlg.Dismissed() {
-		a.fqCloseSourcesDialog()
-	}
 }
 
 func (a *app) fqSidecarTabBody(c *ui.Context, f *fqApp, au *fqAuthUIState) {
@@ -2159,12 +2080,12 @@ func (a *app) fqSidecarTabBody(c *ui.Context, f *fqApp, au *fqAuthUIState) {
 		FontSize(12).LineHeight(1.45).TextColor(pal.muted)
 
 	if kerr := f.keychainUnavailableErr(); kerr != nil {
-		fqModalBanner(c, fqWarnColor, "系统钥匙串不可用，访问令牌暂无法持久保存", kerr.Error())
+		fqFormBanner(c, fqWarnColor, "系统钥匙串不可用，访问令牌暂无法持久保存", kerr.Error())
 	}
 
-	fqModalTextField(c, "fq-sidecar-url", &au.sidecarURL, &au.sidecarURLBox,
+	fqFormTextField(c, "fq-sidecar-url", &au.sidecarURL, &au.sidecarURLBox,
 		"服务地址", "http://127.0.0.1:8080", false)
-	fqModalTextField(c, "fq-sidecar-path", &au.sidecarPath, &au.sidecarPathBox,
+	fqFormTextField(c, "fq-sidecar-path", &au.sidecarPath, &au.sidecarPathBox,
 		"章节路径模板（可选）", "/api/chapter?book_id={book_id}&item_id={item_id}", false)
 
 	// Masked bearer token field + 清除令牌 button if saved in Keychain
@@ -2196,21 +2117,21 @@ func (a *app) fqSidecarTabBody(c *ui.Context, f *fqApp, au *fqAuthUIState) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		ui.Checkbox(c.Key("fq-sidecar-remote"), &au.sidecarAllowRemote, tl("允许非本机地址"))
 		if au.sidecarAllowRemote {
-			fqModalBanner(c, fqWarnColor, "注意：开启后将允许向局域网或公网地址发送章节请求与访问令牌，请仅连接你信任的服务并优先使用 HTTPS", "")
+			fqFormBanner(c, fqWarnColor, "注意：开启后将允许向局域网或公网地址发送章节请求与访问令牌，请仅连接你信任的服务并优先使用 HTTPS", "")
 		}
 	})
 
 	if au.sidecarInfo != "" {
-		fqModalBanner(c, fqOKColor, au.sidecarInfo, "")
+		fqFormBanner(c, fqOKColor, au.sidecarInfo, "")
 	}
 	if au.sidecarErr != "" {
-		fqModalBanner(c, fqErrColor, au.sidecarErr, au.sidecarErrDetail)
+		fqFormBanner(c, fqErrColor, au.sidecarErr, au.sidecarErrDetail)
 	}
 	if au.sidecarTestDone {
 		if au.sidecarStatus.Healthy {
-			fqModalBanner(c, fqOKColor, fmt.Sprintf("连接正常 · %d ms", au.sidecarStatus.LatencyMs), "")
+			fqFormBanner(c, fqOKColor, fmt.Sprintf("连接正常 · %d ms", au.sidecarStatus.LatencyMs), "")
 		} else {
-			fqModalBanner(c, fqErrColor, "连接失败", au.sidecarStatus.Error)
+			fqFormBanner(c, fqErrColor, "连接失败", au.sidecarStatus.Error)
 		}
 	}
 
@@ -2303,10 +2224,10 @@ func (a *app) fqCustomSourcesTabBody(c *ui.Context, f *fqApp, au *fqAuthUIState)
 	}
 
 	if au.sourceInfo != "" {
-		fqModalBanner(c, fqOKColor, au.sourceInfo, "")
+		fqFormBanner(c, fqOKColor, au.sourceInfo, "")
 	}
 	if au.sourceErr != "" {
-		fqModalBanner(c, fqErrColor, au.sourceErr, au.sourceErrDetail)
+		fqFormBanner(c, fqErrColor, au.sourceErr, au.sourceErrDetail)
 	}
 
 	// Collapsible minimal book source JSON example
@@ -2418,7 +2339,7 @@ func (a *app) fqSettingsExtra(c *ui.Context, group func(string, func()), row fun
 					rawText(c, nick).FontSize(12).TextColor(pal.muted).SingleLine().MaxWidth(110)
 				}
 				if ui.Button(c.Key("fq-set-auth"), tl("登录 / 管理")).Clicked() {
-					a.fqOpenAuthDialog()
+					a.fqOpenAuthPage()
 				}
 				if signedOrExpired {
 					if ui.Button(c.Key("fq-set-logout"), tl("退出")).Clicked() {
@@ -2443,7 +2364,7 @@ func (a *app) fqSettingsExtra(c *ui.Context, group func(string, func()), row fun
 					rawText(c, strings.TrimSpace(a.fqSidecarURL)).FontSize(11.5).TextColor(pal.faint).SingleLine().MaxWidth(160)
 				}
 				if ui.Button(c.Key("fq-set-sidecar"), tl("配置")).Clicked() {
-					a.fqOpenSourcesDialogTab(fqSourcesTabSidecar)
+					a.fqOpenSourcesPageTab(fqSourcesTabSidecar)
 				}
 			})
 		})
@@ -2454,7 +2375,7 @@ func (a *app) fqSettingsExtra(c *ui.Context, group func(string, func()), row fun
 		}
 		row("自定义书源", srcNote, func() {
 			if ui.Button(c.Key("fq-set-sources"), tl("管理书源")).Clicked() {
-				a.fqOpenSourcesDialogTab(fqSourcesTabCustom)
+				a.fqOpenSourcesPageTab(fqSourcesTabCustom)
 			}
 		})
 

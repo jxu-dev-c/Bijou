@@ -114,17 +114,12 @@ type localVideos struct {
 	confirm  *slot                   // the video asked to go to the trash, until confirmed
 	trashing bool                    // a file on its way there
 
-	catOpen    bool      // the rail's 分类 menu
-	catName    string    // the new category typed there
-	catBox     ui.Handle // its field
-	manageOpen bool      // 管理分类
-	drafts     []string  // its fields, a category's new name by its place
-	newName    string    // its field for a new one
+	catOpen bool      // the rail's 分类 menu
+	catName string    // the new category typed there
+	catBox  ui.Handle // its field
+	drafts  []string  // its fields, a category's new name by its place
+	newName string    // its field for a new one
 }
-
-// modalOpen reports whether a dialog of 本地 is over the window, which the
-// player's keys stay out of.
-func (l *localVideos) modalOpen() bool { return l.confirm != nil || l.manageOpen }
 
 // loadLocalVideos reads local-videos.json and makes 本地's page.
 func (a *app) loadLocalVideos() {
@@ -522,7 +517,7 @@ func (a *app) localHeader(c *ui.Context) {
 	l := &a.lv
 	p := l.page
 	ui.Row(c.Key("local-head")).Height(40+barGutter).Padding(0, barGutter+16, barGutter, 24).Gap(16).AlignItems(ui.Center).Children(func() {
-		ui.ScrollHorizontal(c.Key("local-tabs")).Grow(1).Shrink(1).MinWidth(0).Gap(22).AlignItems(ui.Center).Children(func() {
+		ui.ScrollHorizontal(c.Key("local-tabs")).TrackScroll(&p.headerScroll).Grow(1).Shrink(1).MinWidth(0).Gap(22).AlignItems(ui.Center).Children(func() {
 			for i, name := range localShelfNames {
 				f := localFilter{shelf: localShelf(i)}
 				if localTab(c, "local-shelf-"+name, name, l.filter == f) {
@@ -541,7 +536,7 @@ func (a *app) localHeader(c *ui.Context) {
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if ui.Button(c.Key("local-manage"), tl("管理分类")).Clicked() {
-				l.manageOpen = true
+				a.openLocalManage()
 			}
 			if len(p.list) > 0 && ui.Button(c.Key("local-play"), tl("开始刷播")).Clicked() {
 				a.play(p, 0)
@@ -768,7 +763,8 @@ func (a *app) localCategoryMenu(c *ui.Context, anchor ui.Element, s *slot) {
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, tl("放进分类")).Grow(1).FontSize(14).FontWeight(600).TextColor(vid.text)
 			if menuItem(c, iconSettings, "管理").Clicked() {
-				l.catOpen, l.manageOpen = false, true
+				l.catOpen = false
+				a.openLocalManage()
 			}
 		})
 		if len(l.store.Categories) == 0 {
@@ -807,11 +803,9 @@ func (a *app) localCategoryMenu(c *ui.Context, anchor ui.Element, s *slot) {
 	})
 }
 
-// localDialogs are 本地's: asking before a file goes to the trash, and
-// 管理分类.
-func (a *app) localDialogs(c *ui.Context) {
+func (a *app) localTrashDialog(c *ui.Context) {
 	l := &a.lv
-	w, h := c.Size()
+	w, _ := c.Size()
 	if s := l.confirm; s != nil {
 		open := true
 		title := onOff(runtime.GOOS == "darwin", "把这个视频移入废纸篓？", "把这个视频移入回收站？")
@@ -837,10 +831,15 @@ func (a *app) localDialogs(c *ui.Context) {
 			l.confirm = nil
 		}
 	}
-	if !l.manageOpen {
-		l.drafts = nil
-		return
-	}
+}
+
+func (a *app) openLocalManage() {
+	a.lv.drafts = nil
+	a.pushPage(pageLocalManage)
+}
+
+func (a *app) localManagePage(c *ui.Context) {
+	l := &a.lv
 	if len(l.drafts) != len(l.store.Categories) {
 		l.drafts = slices.Clone(l.store.Categories)
 	}
@@ -850,22 +849,15 @@ func (a *app) localDialogs(c *ui.Context) {
 			counts[name]++
 		}
 	}
-	ui.DialogBase(c.Key("local-manage"), &l.manageOpen, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.5))
-		panel.Width(min(480, w-32)).MaxHeight(h - 32).Radius(16).Padding(20).Gap(10).Background(pal.popover).Label(tl("管理分类"))
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tl("管理分类")).FontSize(17).FontWeight(700).TextColor(pal.strong).Grow(1)
-			if iconButton(c.Key("local-manage-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-				l.manageOpen = false
-			}
-		})
+	a.pageBody(c, "local-manage", "管理分类", 720, func(panel ui.Element) {
+		panel.Padding(20).Gap(10)
 		if len(l.store.Categories) == 0 {
 			ui.Text(c, tl("还没有分类")).FontSize(13).TextColor(pal.muted)
 		}
 		field := func(key string, text *string, placeholder string) ui.Element {
 			return ui.TextInput(c.Key(key), text).Grow(1).Height(32).Placeholder(tl(placeholder)).Label(tl(placeholder))
 		}
-		ui.Scroll(c.Key("local-manage-list")).Shrink(1).MinHeight(0).Gap(8).Children(func() {
+		ui.Scroll(c.Key("local-manage-list")).Grow(1).MinHeight(0).Gap(8).Children(func() {
 			for i, name := range l.store.Categories {
 				ui.Row(c.Key(fmt.Sprint("cat", i))).Gap(8).AlignItems(ui.Center).Children(func() {
 					in := field("local-rename", &l.drafts[i], "分类名称")
@@ -877,7 +869,6 @@ func (a *app) localDialogs(c *ui.Context) {
 					}
 					if ui.Button(c.Key("local-delete"), tl("删除")).Label(tl("删除分类「" + name + "」")).Clicked() {
 						a.deleteLocalCategory(name)
-						l.drafts = nil
 					}
 				})
 			}

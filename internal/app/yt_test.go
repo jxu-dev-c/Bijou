@@ -744,11 +744,11 @@ func TestYTProxyPropagationAndDeviceOAuthLogin(t *testing.T) {
 		t.Fatalf("expected proxy propagated to yt.Service, got %v", gotProxies)
 	}
 
-	// Zero-friction Device OAuth2 login flow: open modal -> click browser button -> auto-poll login.
+	// Device OAuth2 polls while authorization is open in the browser.
 	a.yt.authPollInterval = 15 * time.Millisecond
 	a.ytOpenLogin()
 	waitYTPost(t, a, tt, func() bool {
-		return a.yt.loginOpen && a.yt.authUserCode == "ABC-DEF-GHI" && a.yt.authQRBmp != nil
+		return a.hasPage(pageYTLogin) && a.yt.authUserCode == "ABC-DEF-GHI" && a.yt.authQRBmp != nil
 	})
 	if err := tt.Click("一键前往浏览器登录"); err != nil {
 		t.Fatalf("click 一键前往浏览器登录: %v", err)
@@ -761,7 +761,7 @@ func TestYTProxyPropagationAndDeviceOAuthLogin(t *testing.T) {
 	a.yt.prefetch.putInFlight("guest-video")
 	close(allowSuccess)
 	waitYTPost(t, a, tt, func() bool {
-		return a.yt.signedIn && a.yt.account.Name == "YouTube Tester" && !a.yt.loginOpen
+		return a.yt.signedIn && a.yt.account.Name == "YouTube Tester" && !a.hasPage(pageYTLogin)
 	})
 	if a.yt.prefetch.hasFresh("guest-video", time.Now()) {
 		t.Fatal("sign-in kept a guest playback request")
@@ -1153,21 +1153,47 @@ func TestYTSignInRefusalOffersVerify(t *testing.T) {
 	}
 }
 
-// Google's verification page sits over the main pane, so it counts as a
-// YouTube dialog: the video under it hides and player keys stop (#339).
-func TestYTModalOpenCountsVerify(t *testing.T) {
+// The native picture and player shortcuts should both yield to the verification WebView (#339).
+func TestYTVerifyPageBlocksPlayer(t *testing.T) {
 	t.Parallel()
-	a := &app{mode: modeYouTube, yt: &ytApp{verify: &mygo.WebView{}}}
-	if !a.ytModalOpen() {
-		t.Fatal("ytModalOpen() = false with the verification page open")
+	a, tt, _ := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, nil)
+	yp := ytOpenAndWait(t, a, tt, "verify")
+	a.yt.verify = &mygo.WebView{}
+	defer func() { a.yt.verify = nil }() // Headless stand-in, no native view to destroy.
+	a.pushPage(pageYTVerify)
+	tt.Frame()
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	if !a.mainVideo.off || yp.paused || !tt.HasText("登录 YouTube 完成验证") {
+		t.Fatalf("during verification: off=%v paused=%v texts=%q", a.mainVideo.off, yp.paused, tt.Texts())
 	}
-	a.mode = modeBili
-	if a.ytModalOpen() {
-		t.Fatal("ytModalOpen() = true outside YouTube mode")
+}
+
+func TestYTAccountSettingsReturnToPlayingVideo(t *testing.T) {
+	t.Parallel()
+	a, tt, opened := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, nil)
+	yp := ytOpenAndWait(t, a, tt, "original")
+	a.yt.signedIn = true
+	a.yt.account = yt.Account{Name: "Test account"}
+	tt.Frame()
+	for _, label := range []string{"Test account", "海外代理设置"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("click %s: %v, texts=%q", label, err, tt.Texts())
+		}
+		tt.Frame()
 	}
-	a.mode, a.yt.verify = modeYouTube, nil
-	if a.ytModalOpen() {
-		t.Fatal("ytModalOpen() = true with no YouTube dialog open")
+	if !tt.HasText("通用") || tt.HasText("退出登录") {
+		t.Fatalf("expected general settings only, got %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !tt.HasText("海外代理设置") || !tt.HasText("Test account") {
+		t.Fatalf("expected account after Esc, got %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyBack)
+	tt.Frame()
+	if !tt.HasText("video original") || a.yt.player != yp || opened.len() != 1 || a.mainVideo.off {
+		t.Fatalf("expected the same playing video, got texts=%q opened=%d off=%v", tt.Texts(), opened.len(), a.mainVideo.off)
 	}
 }
 

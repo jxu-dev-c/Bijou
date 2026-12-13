@@ -37,24 +37,24 @@ func openExternalBrowser(rawURL string) error {
 	return mygo.Shell.OpenExternal(rawURL)
 }
 
-// ytOpenLogin opens the zero-friction YouTube OAuth2 login modal (one-click
-// browser activation + phone QR code) and requests a fresh device code.
+// ytOpenLogin requests a fresh device code for browser or QR login.
 func (a *app) ytOpenLogin() {
 	y := a.ensureYT()
 	if y == nil || y.svc == nil {
 		return
 	}
-	y.accountOpen = false
-	y.loginOpen = true
+	a.dropPage(pageYTAccount)
+	a.pushPage(pageYTLogin)
+	y.authScroll = ui.ScrollState{}
 	a.ytStartDeviceAuth()
 }
 
 func (a *app) ytCloseLogin() {
+	a.dropPage(pageYTLogin)
 	y := a.yt
 	if y == nil {
 		return
 	}
-	y.loginOpen = false
 	y.authGen++
 	if y.authCancel != nil {
 		y.authCancel()
@@ -101,7 +101,7 @@ func (a *app) ytStartDeviceAuth() {
 			}
 		}
 		a.post(func() {
-			if a.yt != y || y.authGen != gen || !y.loginOpen {
+			if a.yt != y || y.authGen != gen || !a.hasPage(pageYTLogin) {
 				return
 			}
 			y.authLoading = false
@@ -160,7 +160,7 @@ func (a *app) ytPollDeviceAuth(ctx context.Context, y *ytApp, gen int, deviceCod
 		}
 
 		a.post(func() {
-			if a.yt != y || y.authGen != gen || !y.loginOpen {
+			if a.yt != y || y.authGen != gen || !a.hasPage(pageYTLogin) {
 				return
 			}
 			y.authStatus = res.Status
@@ -197,34 +197,14 @@ func (a *app) ytPollDeviceAuth(ctx context.Context, y *ytApp, gen int, deviceCod
 	}
 }
 
-// ytLoginDialog renders the zero-friction YouTube OAuth2 login modal:
-// one-click system browser activation (with pre-filled user_code) + phone QR scan.
-func (a *app) ytLoginDialog(c *ui.Context) {
+func (a *app) ytLoginPage(c *ui.Context) {
 	y := a.yt
-	if a.mode != modeYouTube || y == nil || !y.loginOpen {
+	if y == nil {
 		return
 	}
-	open := y.loginOpen
-	ui.DialogBase(c.Key("yt-login-dlg"), &open, func(back, card ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.56))
-		card.Width(388).Padding(22, 24).Gap(14).Radius(18).
-			AlignItems(ui.Center).Background(pal.popover).Border(1, pal.popoverBd).
-			Shadow(0, 20, 48, -12, pal.cardShadow).Label(tl("登录 YouTube"))
-		dlgTheme := *c.Theme()
-		dlgTheme.Background = pal.popover
-		ui.Themed(c, &dlgTheme).FillWidth().AlignItems(ui.Center).Gap(14).Background(ui.Transparent).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Children(func() {
-					if youtubeLogo != nil {
-						brandBadge(c, youtubeLogo, badgeMD)
-					}
-					ui.Text(c, tl("登录 YouTube")).FontSize(15.5).FontWeight(700).TextColor(pal.strong)
-				})
-				if iconButton(c.Key("yt-login-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-					open = false
-				}
-			})
-
+	a.pageBody(c, "yt-login", "登录 YouTube", 480, func(panel ui.Element) {
+		formScroll(c).TrackScroll(&y.authScroll).AlignItems(ui.Center).Children(func() {
+			brandBadge(c, youtubeLogo, badgeXL)
 			ui.Text(c, tl("登录后自动同步个性化首页、频道订阅、观看历史、稍后观看与点赞互动")).
 				FontSize(12).TextColor(pal.muted).TextAlign(ui.Center)
 
@@ -258,7 +238,7 @@ func (a *app) ytLoginDialog(c *ui.Context) {
 				go func() {
 					err := openFn(urlToOpen)
 					a.post(func() {
-						if a.yt != y || !y.loginOpen {
+						if a.yt != y || !a.hasPage(pageYTLogin) {
 							return
 						}
 						if err != nil {
@@ -337,34 +317,27 @@ func (a *app) ytLoginDialog(c *ui.Context) {
 					a.ytStartDeviceAuth()
 				}
 				if ui.Button(c.Key("yt-auth-proxy"), tl("代理设置")).Clicked() {
-					open = false
+					if a.hasPage(pageSettings) {
+						a.ytCloseLogin()
+					}
 					a.openSettings(settingsGeneral)
 				}
 				if ui.Button(c.Key("yt-auth-cancel"), tl("取消")).Clicked() {
-					open = false
+					a.ytCloseLogin()
 				}
 			})
 		})
 	})
-	if !open {
-		a.ytCloseLogin()
-	}
 }
 
-func (a *app) ytAccountDialog(c *ui.Context) {
+func (a *app) ytAccountPage(c *ui.Context) {
 	y := a.yt
-	if a.mode != modeYouTube || y == nil || !y.accountOpen {
+	if y == nil {
 		return
 	}
 	acc := y.account
-	ui.DialogBase(c.Key("yt-acc-dlg"), &y.accountOpen, func(back, card ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		card.Width(320).Padding(20, 22).Gap(14).Radius(16).
-			AlignItems(ui.Stretch).Background(pal.popover).Border(1, pal.popoverBd).
-			Shadow(0, 18, 44, -10, pal.cardShadow).Label(tl("YouTube 账号"))
-		dlgTheme := *c.Theme()
-		dlgTheme.Background = pal.popover
-		ui.Themed(c, &dlgTheme).FillWidth().AlignItems(ui.Stretch).Gap(14).Background(ui.Transparent).Children(func() {
+	a.pageBody(c, "yt-acc", "YouTube 账号", 560, func(panel ui.Element) {
+		formScroll(c).Children(func() {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				a.ytAvatar(c, y, acc.Avatar, acc.Name, 48)
 				ui.Column(c).Gap(3).Grow(1).Shrink(1).MinWidth(0).Children(func() {
@@ -373,16 +346,12 @@ func (a *app) ytAccountDialog(c *ui.Context) {
 						ui.Text(c, tl(acc.Handle)).FontSize(12).TextColor(pal.muted).SingleLine()
 					}
 				})
-				if iconButton(c.Key("yt-acc-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-					y.accountOpen = false
-				}
 			})
 
 			ui.Box(c).Height(1).Background(pal.hairline)
 
 			ui.Row(c).Gap(8).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 				if ui.Button(c.Key("yt-acc-proxy"), tl("海外代理设置")).Clicked() {
-					y.accountOpen = false
 					a.openSettings(settingsGeneral)
 				}
 				if ui.Button(c.Key("yt-acc-logout"), tl(onOff(y.logoutBusy, "退出中…", "退出登录"))).Disabled(y.logoutBusy).Clicked() {
@@ -410,7 +379,7 @@ func ytWebSignIn() string {
 	return strings.Join(parts, "; ")
 }
 
-// ytOpenVerify shows Google's sign-in for YouTube in a page over the app,
+// ytOpenVerify shows Google's sign-in for YouTube in a WebView,
 // and plays yp again once the page is back on YouTube signed in.
 func (a *app) ytOpenVerify(yp *ytPlayer) {
 	y := a.yt
@@ -432,6 +401,7 @@ func (a *app) ytOpenVerify(yp *ytPlayer) {
 	}
 	v.Page().SetAudioMuted(true)
 	y.verify = v
+	a.pushPage(pageYTVerify)
 	go func() {
 		for {
 			time.Sleep(1500 * time.Millisecond)
@@ -466,33 +436,28 @@ func (a *app) ytOpenVerify(yp *ytPlayer) {
 }
 
 func (a *app) ytCloseVerify() {
+	a.dropPage(pageYTVerify)
 	if y := a.yt; y != nil && y.verify != nil {
 		y.verify.Destroy()
 		y.verify = nil
 	}
 }
 
-func (a *app) ytVerifyDialog(c *ui.Context) {
+func (a *app) ytVerifyPage(c *ui.Context) {
 	y := a.yt
-	if a.mode != modeYouTube || y == nil || y.verify == nil {
+	if y == nil || y.verify == nil {
 		return
 	}
-	open := true
-	ui.DialogBase(c.Key("yt-verify-dlg"), &open, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.55))
-		w, h := c.Size()
-		panel.Width(min(560, w-48)).Height(min(720, h-48)).Radius(16).Clip().
-			Background(pal.popover).Border(1, pal.popoverBd).
-			Shadow(0, 10, 30, -6, pal.cardShadow).Label(tl("登录 YouTube 完成验证"))
+	a.pageBody(c, "yt-verify", "登录 YouTube 完成验证", 880, func(panel ui.Element) {
+		panel.Padding(0, 16, 16, 16)
 		ui.Row(c).Height(52).PaddingX(18).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tl("登录 YouTube 账号完成验证，登录后自动继续播放")).FontSize(14).FontWeight(600).TextColor(pal.strong).Grow(1)
 			if ui.Button(c.Key("yt-verify-close"), tl("以后再说")).Clicked() {
-				open = false
+				a.ytCloseVerify()
 			}
 		})
-		ui.WebView(c, y.verify).Grow(1)
+		if y.verify != nil {
+			ui.WebView(c, y.verify).Grow(1)
+		}
 	})
-	if !open {
-		a.ytCloseVerify()
-	}
 }

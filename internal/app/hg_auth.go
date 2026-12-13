@@ -19,14 +19,13 @@ func (a *app) hgAccountCapsule(c *ui.Context, nameW float32) {
 		name := hgFirstNonEmpty(au.account.Name, "红果账号")
 		btn := ui.ButtonBase(c.Key("hg-account")).Height(32).Padding(0, 11, 0, 5).Gap(7).Radius(16).
 			AlignItems(ui.Center).FocusRing(false).Label(tl(name))
-		on := au.accountOpen
-		btn.Background(onOff(on || btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
-			Border(1, onOff(on, pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
+		btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
+			Border(1, pal.pillBorder).Children(func() {
 			a.hgAvatar(c, h, au.account.AvatarURL, name, 22)
-			ui.Text(c, tl(name)).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(pal.text).SingleLine().MaxWidth(nameW)
+			ui.Text(c, tl(name)).FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine().MaxWidth(nameW)
 		})
 		if btn.Clicked() {
-			au.accountOpen = !au.accountOpen
+			a.pushPage(pageHGAccount)
 		}
 		return
 	}
@@ -41,28 +40,18 @@ func (a *app) hgAccountCapsule(c *ui.Context, nameW float32) {
 	}
 }
 
-// hgLoginDialog offers native QR login and the official web login.
-func (a *app) hgLoginDialog(c *ui.Context) {
+// hgLoginPage offers native QR login and the official web login.
+func (a *app) hgLoginPage(c *ui.Context) {
 	h := a.hg
-	if h == nil || !h.auth.loginOpen {
+	if h == nil {
 		return
 	}
 	au := &h.auth
-	dlg := ui.DialogBase(c.Key("hg-login"), &au.loginOpen, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.56))
-		panel.Background(pal.popover).Border(1, pal.popoverBd).
-			Shadow(0, 20, 48, -12, pal.cardShadow).Label(tl("登录红果短剧"))
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Children(func() {
-				if hongguoLogo != nil {
-					brandBadge(c, hongguoLogo, badgeMD)
-				}
-				ui.Text(c, tl("登录红果短剧")).FontSize(15.5).FontWeight(700).TextColor(pal.strong)
-			})
-			if iconButton(c.Key("hg-login-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-				a.hgCloseLogin()
-			}
-		})
+	a.pageBody(c, "hg-login", "登录红果短剧", onOff[float32](au.loginMode == hgLoginWeb, 920, 480), func(panel ui.Element) {
+		panel.Padding(20, 24).Gap(14)
+		if au.loginMode == hgLoginQR {
+			brandBadge(c, hongguoLogo, badgeXL).AlignSelf(ui.Center)
+		}
 		ui.Row(c.Key("hg-login-tabs")).FillWidth().Padding(3).Gap(4).Radius(10).
 			Background(pal.hover).Border(1, pal.hairline).Children(func() {
 			seg := func(key, label string, tab hgLoginMode) {
@@ -85,22 +74,14 @@ func (a *app) hgLoginDialog(c *ui.Context) {
 			seg("hg-login-tab-qr", "扫码登录", hgLoginQR)
 			seg("hg-login-tab-web", "手机号 / 网页登录", hgLoginWeb)
 		})
-		if !au.loginOpen {
-			return
-		}
 		if au.loginMode == hgLoginWeb {
-			w, h := c.Size()
-			panel.Width(min(920, max(360, w-48))).Height(min(720, max(420, h-48))).
-				Padding(14, 16).Gap(10).Radius(16).Clip()
 			a.hgWebLoginBody(c, au)
 		} else {
-			panel.Width(356).Padding(22, 24).Gap(14).Radius(18).AlignItems(ui.Center)
-			a.hgQRLoginBody(c, au)
+			ui.Scroll(c.Key("hg-qr-login")).Grow(1).MinHeight(0).Gap(14).AlignItems(ui.Center).Children(func() {
+				a.hgQRLoginBody(c, au)
+			})
 		}
 	})
-	if dlg.Dismissed() {
-		a.hgCloseLogin()
-	}
 }
 
 func (a *app) hgWebLoginBody(c *ui.Context, au *hgAuth) {
@@ -176,41 +157,36 @@ func (a *app) hgQRLoginBody(c *ui.Context, au *hgAuth) {
 	})
 }
 
-// hgAccountDialog shows the signed-in account with refresh and logout.
-func (a *app) hgAccountDialog(c *ui.Context) {
+// hgAccountPage shows the signed-in account with refresh and logout.
+func (a *app) hgAccountPage(c *ui.Context) {
 	h := a.hg
-	if h == nil || !h.auth.accountOpen {
+	if h == nil {
 		return
 	}
 	au := &h.auth
-	ui.DialogBase(c.Key("hg-acc"), &au.accountOpen, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(320).Padding(20, 22).Gap(14).Radius(16).
-			AlignItems(ui.Stretch).Background(pal.popover).Border(1, pal.popoverBd).
-			Shadow(0, 18, 44, -10, pal.cardShadow).Label(tl("红果账号"))
-		name := hgFirstNonEmpty(au.account.Name, "红果用户")
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			a.hgAvatar(c, h, au.account.AvatarURL, name, 48)
-			ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				ui.Text(c, tl(name)).FontSize(15.5).FontWeight(700).TextColor(pal.strong).SingleLine()
-				ui.Text(c, tl(hgCloudSummary(au))).FontSize(12).TextColor(pal.faint).SingleLine()
+	a.pageBody(c, "hg-acc", "红果账号", 560, func(panel ui.Element) {
+		formScroll(c).Children(func() {
+			name := hgFirstNonEmpty(au.account.Name, "红果用户")
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				a.hgAvatar(c, h, au.account.AvatarURL, name, 48)
+				ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+					ui.Text(c, tl(name)).FontSize(15.5).FontWeight(700).TextColor(pal.strong).SingleLine()
+					ui.Text(c, tl(hgCloudSummary(au))).FontSize(12).TextColor(pal.faint).SingleLine()
+				})
 			})
-			if iconButton(c.Key("hg-acc-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-				au.accountOpen = false
+			if msg := hgFirstNonEmpty(au.profileErr, au.histErr, au.favErr, au.resvErr); msg != "" {
+				ui.Text(c, tl(msg)).FontSize(12).TextColor(ui.Hex("#ff9f43")).MaxLines(3)
 			}
-		})
-		if msg := hgFirstNonEmpty(au.profileErr, au.histErr, au.favErr, au.resvErr); msg != "" {
-			ui.Text(c, tl(msg)).FontSize(12).TextColor(ui.Hex("#ff9f43")).MaxLines(3)
-		}
-		ui.Box(c).Height(1).Background(pal.hairline)
-		ui.Row(c).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-			busy := au.histLoading || au.favLoading || au.resvLoading || au.profileLoading
-			if ui.Button(c.Key("hg-acc-refresh"), tl(onOff(busy, "同步中…", "刷新云端数据"))).Disabled(busy).Clicked() {
-				a.hgRefreshCloud()
-			}
-			if ui.Button(c.Key("hg-acc-logout"), tl("退出登录")).Clicked() {
-				a.hgLogout()
-			}
+			ui.Box(c).Height(1).Background(pal.hairline)
+			ui.Row(c).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+				busy := au.histLoading || au.favLoading || au.resvLoading || au.profileLoading
+				if ui.Button(c.Key("hg-acc-refresh"), tl(onOff(busy, "同步中…", "刷新云端数据"))).Disabled(busy).Clicked() {
+					a.hgRefreshCloud()
+				}
+				if ui.Button(c.Key("hg-acc-logout"), tl("退出登录")).Clicked() {
+					a.hgLogout()
+				}
+			})
 		})
 	})
 }
@@ -240,7 +216,6 @@ func (a *app) hgAccountSettingsRow(c *ui.Context, row func(label, note string, c
 	row("红果账号", who, func() {
 		if !au.signedIn {
 			if ui.Button(c.Key("hg-settings-login"), tl("登录")).Clicked() {
-				a.settingsOpen = false
 				a.hgOpenLogin()
 			}
 		} else if ui.Button(c.Key("hg-settings-logout"), tl("退出登录")).Clicked() {

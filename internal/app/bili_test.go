@@ -1160,12 +1160,12 @@ func TestBiliQRLoginUpgradesPlayerToDASH(t *testing.T) {
 		t.Fatal("expected guest playback to use 720P durl without DASH")
 	}
 
-	// Click top-right 登录 -> QR dialog opens, polls to success, upgrades active video to 1080P DASH!
+	// Login from the player upgrades the stream to 1080P DASH.
 	if err := tt.Click("登录"); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, a, tt, "QR login succeeded and upgraded stream to DASH", func() bool {
-		return a.bili.signedIn && !a.bili.loginOpen && opened.len() == 2 && a.bili.player != nil && a.bili.player.pl.vp != nil
+		return a.bili.signedIn && !a.hasPage(pageBiliLogin) && opened.len() == 2 && a.bili.player != nil && a.bili.player.pl.vp != nil
 	})
 	if a.bili.account.Name != "大会员测试号" {
 		t.Fatalf("unexpected signed-in account: %+v", a.bili.account)
@@ -1648,7 +1648,7 @@ func TestBiliCommentersOpenTheirSpace(t *testing.T) {
 	}
 }
 
-func TestBiliDialogButtonsTakeClicks(t *testing.T) {
+func TestBiliAccountAndFavoritesReturnToPlayer(t *testing.T) {
 	t.Parallel()
 	svc := &stubBiliService{}
 	svc.favFoldersFn = func(context.Context, int64) ([]bili.FavFolder, error) {
@@ -1656,6 +1656,7 @@ func TestBiliDialogButtonsTakeClicks(t *testing.T) {
 	}
 	a, tt := newBiliPlayingApp(t, svc)
 	b := a.bili
+	player, top := b.player, b.top()
 	b.signedIn = true
 	b.account = bili.Account{MID: 1, Name: "Margma", Level: 5}
 	tt.Frame()
@@ -1664,15 +1665,15 @@ func TestBiliDialogButtonsTakeClicks(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !b.accountOpen {
-		t.Fatal("account card did not open")
+	if !tt.HasText("B 站账号") || tt.HasText("评论区测试片") {
+		t.Fatal("account did not replace the player view")
 	}
-	if err := tt.Click("关闭"); err != nil {
+	if err := tt.Click("返回"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if b.accountOpen {
-		t.Fatal("the account card's close button did not close it")
+	if b.player != player || b.top() != top || !tt.HasText("评论区测试片") {
+		t.Fatal("back from the account did not restore the player")
 	}
 
 	tt.Key(0, ui.KeyE)
@@ -1683,14 +1684,12 @@ func TestBiliDialogButtonsTakeClicks(t *testing.T) {
 	}
 	tt.Frame()
 	if !b.player.favSelected[501] {
-		t.Fatal("clicking a folder in the favorites dialog did not select it")
+		t.Fatal("clicking a folder on the favorites page did not select it")
 	}
-	if err := tt.Click("关闭"); err != nil {
-		t.Fatal(err)
-	}
+	tt.Key(0, ui.KeyBack)
 	tt.Frame()
-	if b.player.favOpen {
-		t.Fatal("the favorites dialog's close button did not close it")
+	if b.player != player || b.top() != top || !tt.HasText("评论区测试片") || tt.HasText("默认收藏夹") {
+		t.Fatal("mouse back from favorites did not restore the player")
 	}
 }
 
@@ -1862,13 +1861,13 @@ func TestBiliCommentPictureOpensInApp(t *testing.T) {
 	if u := tt.OpenedURLs(); len(u) > 0 {
 		t.Fatalf("picture opened in the browser: %q", u)
 	}
-	if !a.picViewer.open || !tt.HasText("1 / 2") {
-		t.Fatalf("viewer not shown (open %v): %q", a.picViewer.open, tt.Texts())
+	if !a.onPage(pagePictures) || !tt.HasText("1 / 2") {
+		t.Fatalf("viewer not shown (open %v): %q", a.onPage(pagePictures), tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.picViewer.open || a.bili.top() == nil {
-		t.Fatalf("Escape should close only the viewer: open %v, top %+v", a.picViewer.open, a.bili.top())
+	if a.onPage(pagePictures) || a.bili.top() == nil {
+		t.Fatalf("Escape should close only the viewer: open %v, top %+v", a.onPage(pagePictures), a.bili.top())
 	}
 }
 

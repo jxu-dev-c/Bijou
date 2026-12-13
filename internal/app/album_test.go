@@ -518,8 +518,8 @@ func TestAlbumNavPinsHUDAndPhotoViewer(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.picViewer.open || !a.paused || fm.Playing() {
-		t.Fatalf("viewer open=%v paused=%v music=%v", a.picViewer.open, a.paused, fm.Playing())
+	if !a.onPage(pagePictures) || !a.paused || fm.Playing() {
+		t.Fatalf("viewer open=%v paused=%v music=%v", a.onPage(pagePictures), a.paused, fm.Playing())
 	}
 	if a.picViewer.label != "查看原图" || a.picViewer.saveTitle != "保存图片" || a.picViewer.fullEdge != photoEdge {
 		t.Fatalf("viewer metadata: label=%q saveTitle=%q fullEdge=%d", a.picViewer.label, a.picViewer.saveTitle, a.picViewer.fullEdge)
@@ -896,7 +896,7 @@ func TestLivePhotoPausesWithSlideshow(t *testing.T) {
 	}
 	tt.Frame()
 	together("查看原图", false)
-	a.picViewer.open = false
+	a.dropPage(pagePictures)
 	a.toggle()
 	tt.Frame()
 	together("played again", true)

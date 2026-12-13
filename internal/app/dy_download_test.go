@@ -55,6 +55,7 @@ func TestDownloadKeyCancelRestartRetry(t *testing.T) {
 		t.Fatalf("pressed again: %d jobs, %d downloads, saved %q", len(a.dl.jobs), slow.Load(), s.saved)
 	}
 
+	player := s.vp
 	if err := tt.Click("下载列表"); err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +64,13 @@ func TestDownloadKeyCancelRestartRetry(t *testing.T) {
 		t.Fatalf("取消: %v (texts %q)", err, tt.Texts())
 	}
 	waitFor(t, a, tt, func() bool { return tt.HasText("已中断") })
+	if err := tt.Click("返回"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText("已中断") || a.shownVideo() != s || s.vp != player {
+		t.Fatalf("下载列表返回后未保留原播放器 %q", tt.Texts())
+	}
 	dst := filepath.Join(downloads, "抖音-作者-9.mp4")
 	if _, err := os.Stat(dst + ".part"); !os.IsNotExist(err) || s.saved != "" {
 		t.Fatalf("cancelled: .part %v, saved %q", err, s.saved)
@@ -70,7 +78,7 @@ func TestDownloadKeyCancelRestartRetry(t *testing.T) {
 
 	a2 := withRoots(&app{pages: []*page{{title: "推荐", done: true}}, c: c, settingsFile: settings, posted: make(chan func(), 256)})
 	a2.loadDyDownloads()
-	a2.dl.open = true
+	a2.pushPage(pageDownloads)
 	tt2 := newTester(a2)
 	tt2.Frame()
 	if !tt2.HasText("标题九") || !tt2.HasText("已中断") {

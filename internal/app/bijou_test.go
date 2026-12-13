@@ -316,7 +316,7 @@ func TestBijouShots(t *testing.T) {
 
 	// 4. Settings — Dark & Light 1440x900
 	tt.SetSize(1440, 900)
-	a.settingsOpen = true
+	a.pushPage(pageSettings)
 	a.orbit.theme = "dark"
 	settle(tt, pics)
 	shoot(t, tt, filepath.Join(dir, "bijou-settings-dark-1440.png"))
@@ -324,7 +324,7 @@ func TestBijouShots(t *testing.T) {
 	a.orbit.theme = "light"
 	settle(tt, pics)
 	shoot(t, tt, filepath.Join(dir, "bijou-settings-light-1440.png"))
-	a.settingsOpen = false
+	a.dropPage(pageSettings)
 
 	// 5. Player HUD — Dark 1440x900
 	a.bijouHomeOpen = false

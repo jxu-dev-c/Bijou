@@ -134,6 +134,7 @@ func (a *app) tvResetAndOpenPanLogin(providerID string) {
 		}
 	}
 	a.toast = "正在清理旧的 " + p.name + " 登录态…"
+	gen := t.panGen
 	go func() {
 		if cs, err := siteCookies(p.domain); err == nil {
 			for _, ck := range cs {
@@ -146,7 +147,7 @@ func (a *app) tvResetAndOpenPanLogin(providerID string) {
 			cancel()
 		}
 		a.post(func() {
-			if a.tv != t {
+			if a.tv != t || t.panGen != gen {
 				return
 			}
 			a.tvOpenPanLogin(p.id)
@@ -170,7 +171,6 @@ func (a *app) tvOpenPanLogin(providerID string) {
 	}
 	p := tvPanProviderByID(providerID)
 	t.panProvider = p.id
-	t.panLoginOpen = true
 	t.panSaving = false
 	t.panErr = ""
 
@@ -180,7 +180,6 @@ func (a *app) tvOpenPanLogin(providerID string) {
 			Page: mygo.PageOptions{UserAgentSuffix: safariUA},
 		})
 		if err != nil {
-			t.panLoginOpen = false
 			a.toast = "打开内置登录页失败：" + err.Error()
 			return
 		}
@@ -189,8 +188,10 @@ func (a *app) tvOpenPanLogin(providerID string) {
 		_ = t.panWV.Page().LoadURL(p.loginURL)
 	}
 
+	a.pushPage(pageTVPanLogin)
 	if t.panCancel != nil {
 		t.panCancel()
+		t.panCancel = nil
 	}
 	t.panGen++
 	if p.domain == "" {
@@ -224,7 +225,7 @@ func (a *app) tvOpenPanLogin(providerID string) {
 				continue
 			}
 			a.post(func() {
-				if a.tv != t || t.panGen != gen || !t.panLoginOpen {
+				if a.tv != t || t.panGen != gen || !a.onPage(pageTVPanLogin) {
 					return
 				}
 				a.tvPushPanCookie(p, hdr)
@@ -235,13 +236,17 @@ func (a *app) tvOpenPanLogin(providerID string) {
 }
 
 func (a *app) tvClosePanLogin() {
+	a.dropPage(pageTVPanLogin)
 	t := a.tv
 	if t == nil {
 		return
 	}
-	t.panLoginOpen = false
 	t.panSaving = false
 	t.panGen++
+	if t.panWV != nil {
+		t.panWV.Destroy()
+		t.panWV = nil
+	}
 	if t.panCancel != nil {
 		t.panCancel()
 		t.panCancel = nil
@@ -284,6 +289,7 @@ func (a *app) tvPushPanCookie(p tvPanProvider, cookie string) {
 	}
 	t.panSaving = true
 	t.panErr = ""
+	gen := t.panGen
 	if t.store != nil {
 		if st, err := t.store.SetPanCookie(p.id, cookie); err == nil {
 			t.state = st
@@ -294,7 +300,7 @@ func (a *app) tvPushPanCookie(p tvPanProvider, cookie string) {
 		defer cancel()
 		err := qa.PushCompanionPanCookie(ctx, p.id, cookie)
 		a.post(func() {
-			if a.tv != t {
+			if a.tv != t || t.panGen != gen {
 				return
 			}
 			t.panSaving = false
@@ -341,15 +347,14 @@ func (a *app) tvSyncSavedPanCookies() {
 	}()
 }
 
-func (a *app) tvPanLoginOverlay(c *ui.Context, t *tvApp) {
-	if t == nil || !t.panLoginOpen || t.panWV == nil {
+func (a *app) tvPanLoginPage(c *ui.Context, t *tvApp) {
+	if t == nil || t.panWV == nil {
 		return
 	}
 	cur := tvPanProviderByID(t.panProvider)
-	ui.Column(c.Key("tv-pan-web-overlay")).Absolute().Top(topBarHeight).Left(0).Right(0).Bottom(0).
-		Background(pal.popover).ZIndex(85).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c.Key("tv-pan-web-bar")).Height(48).PaddingX(16).Gap(8).AlignItems(ui.Center).
-			Background(pal.raised).Shrink(0).Children(func() {
+	a.pageBody(c, "tv-pan-web", "网盘登录", 1100, func(panel ui.Element) {
+		panel.Padding(12, 16).Gap(12)
+		ui.Row(c.Key("tv-pan-web-bar")).Wrap().Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			for _, p := range tvPanProviders {
 				active := p.id == t.panProvider
 				if a.rrPill(c, "tv-pan-prov:"+p.id, p.name, active) && !active {
@@ -380,10 +385,9 @@ func (a *app) tvPanLoginOverlay(c *ui.Context, t *tvApp) {
 					a.tvSyncCurrentPanCookies()
 				}
 			}
-			if a.rrPill(c, "tv-pan-close", "关闭", false) {
-				a.tvClosePanLogin()
-			}
 		})
-		ui.WebView(c.Key("tv-pan-webview"), t.panWV).Grow(1)
+		if t.panWV != nil {
+			ui.WebView(c.Key("tv-pan-webview"), t.panWV).Grow(1)
+		}
 	})
 }

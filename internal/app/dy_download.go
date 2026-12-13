@@ -52,7 +52,6 @@ type dyDownloadJob struct {
 
 type dyDownloads struct {
 	jobs []*dyDownloadJob
-	open bool
 	file string // "" without a settings file, as in tests
 
 	batch    *dyBatch
@@ -325,7 +324,7 @@ func (a *app) runDownload(j *dyDownloadJob) {
 // not in Downloads yet saved, one after another.
 func (a *app) downloadAll(from string) {
 	d := &a.dl
-	d.open = true
+	a.pushPage(pageDownloads)
 	p := a.mine[from]
 	if d.batch != nil || p == nil || p.restart == nil {
 		return
@@ -434,19 +433,13 @@ func (j *dyDownloadJob) state() string {
 
 var revealLabel = onOff(runtime.GOOS == "darwin", "在访达中显示", "在资源管理器中显示")
 
-// downloadsDialog is 下载列表: the jobs, the latest first, each to cancel,
+// downloadsPage is 下载列表: the jobs, the latest first, each to cancel,
 // retry or show in its folder.
-func (a *app) downloadsDialog(c *ui.Context) {
+func (a *app) downloadsPage(c *ui.Context) {
 	d := &a.dl
-	if !d.open {
-		return
-	}
-	w, h := c.Size()
-	ui.DialogBase(c.Key("dy-downloads"), &d.open, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.5))
-		panel.Width(min(660, w-32)).Height(min(540, h-32)).Radius(16).Padding(20).Gap(10).Background(pal.popover).Label(tl("下载列表"))
-		ui.Row(c.Key("dy-downloads-head")).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, tl("下载列表")).FontSize(17).FontWeight(700).TextColor(pal.strong).Grow(1)
+	a.pageBody(c, "dy-downloads", "下载列表", 880, func(panel ui.Element) {
+		panel.Padding(20).Gap(10)
+		ui.Row(c.Key("dy-downloads-head")).AlignItems(ui.Center).Justify(ui.End).Gap(8).Children(func() {
 			active := func(j *dyDownloadJob) bool { return j.cancel != nil || j.queued }
 			if (d.batch != nil || slices.ContainsFunc(d.jobs, active)) && ui.Button(c.Key("dy-downloads-stop"), tl("全部取消")).Clicked() {
 				a.stopBatch("")
@@ -460,9 +453,6 @@ func (a *app) downloadsDialog(c *ui.Context) {
 				ui.Button(c.Key("dy-downloads-clear"), tl("清除记录")).Clicked() {
 				d.jobs = slices.DeleteFunc(d.jobs, func(j *dyDownloadJob) bool { return !active(j) })
 				a.persistDownloads()
-			}
-			if iconButton(c.Key("dy-downloads-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-				d.open = false
 			}
 		})
 		if b := d.batch; b != nil {

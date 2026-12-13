@@ -338,7 +338,7 @@ func TestBiliPGCFollowButton(t *testing.T) {
 
 	a.bili.signedIn = false
 	a.biliToggleFollowPGC(bp)
-	if !a.bili.loginOpen || len(calls) != 2 {
-		t.Fatalf("signed out: loginOpen=%v calls=%v", a.bili.loginOpen, calls)
+	if !a.hasPage(pageBiliLogin) || len(calls) != 2 {
+		t.Fatalf("signed out: loginOpen=%v calls=%v", a.hasPage(pageBiliLogin), calls)
 	}
 }

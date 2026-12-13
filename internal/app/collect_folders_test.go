@@ -32,8 +32,8 @@ func TestCollectFolderHover(t *testing.T) {
 		t.Fatal("悬停 550 毫秒就弹出了收藏夹")
 	}
 	tt.Advance(100 * time.Millisecond)
-	if !tt.HasText("选择收藏夹") {
-		t.Fatal("悬停 650 毫秒后没有弹出收藏夹")
+	if !tt.HasText("选择收藏夹") || tt.HasText("登录抖音后选择收藏夹") {
+		t.Fatal("悬停应显示收藏夹入口，点击后才进入选择页")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(1100 * time.Millisecond)
@@ -43,13 +43,61 @@ func TestCollectFolderHover(t *testing.T) {
 	tt.Move(500, 300)
 	tt.Move(star.X+star.W/2, star.Y+star.H/2)
 	tt.Advance(650 * time.Millisecond)
-	if !tt.HasText("选择收藏夹") {
-		t.Fatal("再次悬停没有弹出收藏夹")
+	if err := tt.Click("选择收藏夹"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("登录抖音后选择收藏夹") {
+		t.Fatalf("未进入收藏夹选择页 %q", tt.Texts())
 	}
 	a.step(1)
 	tt.Frame()
 	if tt.HasText("选择收藏夹") || p.idx != 1 {
 		t.Fatal("切换作品后，上一条作品的收藏夹仍然打开")
+	}
+}
+
+func TestCollectFolderBackKeepsSelectionAndScroll(t *testing.T) {
+	t.Parallel()
+	p := stub("推荐", 2)
+	a := withRoots(&app{pages: []*page{p}, c: &dy.Client{}, signedIn: true, paused: true})
+	m := &collectFolderMenu{slot: p.list[0]}
+	for i := range 40 {
+		name := fmt.Sprintf("相册 %d", i)
+		m.choices = append(m.choices, collectFolderChoice{folder: dy.CollectFolder{ID: name, Name: name}})
+	}
+	a.collectFolders = m
+	a.pushPage(pageCollectFolders)
+	tt := newTester(a)
+	tt.Frame()
+	before, ok := tt.Access("相册 12")
+	if !ok {
+		t.Fatal("未显示相册 12")
+	}
+	tt.Scroll(500, 300, 0, 440)
+	tt.Frame()
+	row, ok := tt.Access("相册 12")
+	if !ok || row.Offscreen || row.Bounds.Y >= before.Bounds.Y {
+		t.Fatalf("未滚动到相册 12 %+v", row.Bounds)
+	}
+	for _, label := range []string{"相册 12", "新建"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt.Frame()
+	if !tt.HasText("新建收藏夹") || tt.HasText("相册 12") {
+		t.Fatalf("未单独显示新建页 %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyBack)
+	tt.Frame()
+	if after, ok := tt.Access("相册 12"); !ok || after.Bounds.Y != row.Bounds.Y || !after.Checked {
+		t.Fatalf("返回后滚动位置或勾选丢失 %+v -> %+v，已选 %v", row.Bounds, after.Bounds, after.Checked)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if tt.HasText("选择收藏夹") || a.cur() != p || p.idx != 0 || !a.paused {
+		t.Fatalf("未返回原视频 %q", tt.Texts())
 	}
 }
 
@@ -82,10 +130,13 @@ func TestCollectIntoFolder(t *testing.T) {
 			}
 			tt.Move(star.X+star.W/2, star.Y+star.H/2)
 			tt.Advance(1100 * time.Millisecond)
+			if err := tt.Click("选择收藏夹"); err != nil {
+				t.Fatal(err)
+			}
 			waitFor(t, a, tt, func() bool { return tt.HasText("稍后 & 再看") })
 			row, ok := tt.Find("稍后 & 再看")
-			if !ok || row.X+row.W >= star.X {
-				t.Fatalf("收藏夹不在收藏按钮左侧：%+v，按钮 %+v", row, star)
+			if !ok || !tt.HasText("选择收藏夹") {
+				t.Fatalf("收藏夹页没有显示可选列表 %q", tt.Texts())
 			}
 			tt.Move(row.X+row.W/2, row.Y+row.H/2)
 			tt.Advance(400 * time.Millisecond)
@@ -97,7 +148,7 @@ func TestCollectIntoFolder(t *testing.T) {
 			tt.Move(500, 300)
 			tt.Advance(400 * time.Millisecond)
 			if !tt.HasText("选择收藏夹") || s.saving || !slices.Equal(web.requests, []string{"list:0", "list:20"}) {
-				t.Fatal("勾选过程中不应关闭菜单或发出收藏请求")
+				t.Fatal("勾选过程中不应退出选择页或发出收藏请求")
 			}
 			if err := tt.Click("保存"); err != nil {
 				t.Fatal(err)
@@ -144,6 +195,9 @@ func TestNewCollectFolder(t *testing.T) {
 	}
 	tt.Move(star.X+star.W/2, star.Y+star.H/2)
 	tt.Advance(1100 * time.Millisecond)
+	if err := tt.Click("选择收藏夹"); err != nil {
+		t.Fatal(err)
+	}
 	waitFor(t, a, tt, func() bool { return tt.HasText("旅行") })
 	for _, label := range []string{"新建", "收藏夹名称"} {
 		if err := tt.Click(label); err != nil {
@@ -151,12 +205,14 @@ func TestNewCollectFolder(t *testing.T) {
 		}
 	}
 	tt.Type("海边")
+	shot(t, tt, "dy-new-folder.png")
 	for _, label := range []string{"公开收藏夹开关", "确认新建"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
 	}
 	waitFor(t, a, tt, func() bool { return slices.Contains(tt.Texts(), "海边") })
+	shot(t, tt, "dy-folders.png")
 	if p.list[0].v.Saved || !slices.Equal(web.requests, []string{"list:0", "list:20", "new:1/海边/1/"}) {
 		t.Fatalf("新建完成前后不应触发收藏：%q", web.requests)
 	}
@@ -188,6 +244,9 @@ func TestCollectHeldForPassportOpensVerification(t *testing.T) {
 	}
 	tt.Move(star.X+star.W/2, star.Y+star.H/2)
 	tt.Advance(1100 * time.Millisecond)
+	if err := tt.Click("选择收藏夹"); err != nil {
+		t.Fatal(err)
+	}
 	waitFor(t, a, tt, func() bool { return tt.HasText("稍后 & 再看") })
 	for _, label := range []string{"旅行", "稍后 & 再看", "保存"} {
 		if err := tt.Click(label); err != nil {
