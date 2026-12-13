@@ -18,16 +18,17 @@ import (
 // A pick plays in the side; the main pane, its mode and its search box
 // (a.query) stay as they are.
 type splitPicker struct {
-	open      bool    // shown over what the side plays; a side playing nothing shows it anyway
-	mode      appMode // the side mode the search below is for
-	query     string
-	searchBox ui.Handle
-	searched  string // the query results answer, "" before a search
-	results   []hub.Item
-	searching bool
-	searchErr string
-	gen       int
-	hist      map[hub.Source]*splitHist // the site's own history, by source, as last read
+	scroll, shelf ui.ScrollState
+	open          bool    // shown over what the side plays; a side playing nothing shows it anyway
+	mode          appMode // the side mode the search below is for
+	query         string
+	searchBox     ui.Handle
+	searched      string // the query results answer, "" before a search
+	results       []hub.Item
+	searching     bool
+	searchErr     string
+	gen           int
+	hist          map[hub.Source]*splitHist // the site's own history, by source, as last read
 }
 
 // splitHist is one source's site history as the picker last read it.
@@ -267,7 +268,7 @@ func (a *app) sidePicker(c *ui.Context, playing bool, w float32) {
 				p.open = false
 			}
 		})
-		ui.Scroll(c.Key("split-picker-body")).Grow(1).Padding(0, 0, 12, 0).Children(func() {
+		ui.Scroll(c.Key("split-picker-body")).TrackScroll(&p.scroll).Grow(1).Padding(0, 0, 12, 0).Children(func() {
 			if p.searched != "" && strings.TrimSpace(p.query) != "" {
 				a.sidePickerResults(c, w)
 				return
@@ -435,7 +436,7 @@ func (a *app) sidePickerShelf(c *ui.Context, items []hub.Item) {
 	if portrait {
 		w, tall, textH = splitShelfPost, splitPosterTall, 42
 	}
-	ui.ScrollHorizontal(c.Key("split-pick-shelf")).Height(w*tall+textH+barGutter).
+	ui.ScrollHorizontal(c.Key("split-pick-shelf")).TrackScroll(&a.split.picker.shelf).Height(w*tall+textH+barGutter).
 		Padding(0, splitPickPad, barGutter, splitPickPad).Gap(splitPickGap).AlignItems(ui.Start).Children(func() {
 		for _, it := range items {
 			a.sidePickerTile(c, "recent", it, w, portrait)

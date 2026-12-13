@@ -232,7 +232,7 @@ func (a *app) syncPhotos(p *page) {
 	if a.photos == nil || len(a.photos.m) == 0 {
 		return
 	}
-	if a.picViewer.open && a.picViewer.img == a.photos {
+	if a.onPage(pagePictures) && a.picViewer.img == a.photos {
 		return
 	}
 	if p != nil && p.plays() {

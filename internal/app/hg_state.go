@@ -162,6 +162,10 @@ type hgPage struct {
 	// hgPageDetail
 	seriesID       string
 	series         hg.Series
+	detailScroll   ui.ScrollState
+	seasonTabs     ui.ScrollState
+	groupTabs      ui.ScrollState
+	recsScroll     ui.ScrollState
 	episodes       []hg.Episode
 	seasons        []hg.Season
 	recommends     []hg.Series
@@ -229,11 +233,15 @@ type hgApp struct {
 	rankLoading  bool
 	rankErr      hg.ErrorInfo
 	rankList     ui.ListState
+	rankTabs     ui.ScrollState
+	boardTabs    ui.ScrollState
 	rankGen      int
 
 	// Filter
 	filterGenre        string
 	filterRows         []hg.FilterRow
+	filterScroll       []ui.ScrollState
+	foldedScroll       ui.ScrollState
 	filterSelected     map[string]string
 	filterFolded       bool // the rows folded to one of what is picked, for more of the grid (#155)
 	filterResult       *hgSeriesList
@@ -245,6 +253,7 @@ type hgApp struct {
 	// New releases
 	newDate   string
 	newDays   []hg.NewReleaseDay
+	dayTabs   ui.ScrollState
 	newResult *hgSeriesList
 
 	// Track (favorites, watch history & reservations)
@@ -884,6 +893,7 @@ func (a *app) hgSelectRankContent(rc hg.RankContent) {
 		return
 	}
 	h.rankContent = rc.ID
+	h.boardTabs = ui.ScrollState{}
 	board := ""
 	for _, rb := range rc.Boards {
 		if rb.Selected {
@@ -1039,6 +1049,7 @@ func (a *app) hgLoadFilterPanel(genre string) {
 			h.filterPanelLoaded = true
 			h.filterPanelErr = hg.ErrorInfo{}
 			h.filterRows = rows
+			h.filterScroll = make([]ui.ScrollState, len(rows))
 			if h.filterSelected == nil {
 				h.filterSelected = map[string]string{}
 			}
@@ -1241,6 +1252,7 @@ func (a *app) hgSwitchSeason(p *hgPage, s hg.Season) {
 	}
 	p.closePrefetch()
 	p.seriesID = s.SeriesID
+	p.detailScroll, p.groupTabs, p.recsScroll = ui.ScrollState{}, ui.ScrollState{}, ui.ScrollState{}
 	statusText := s.StatusText
 	if s.IsUpcoming() && statusText == "待上线" {
 		statusText = ""

@@ -40,6 +40,9 @@ func TestLiveGiftRequiresNativeConfirmation(t *testing.T) {
 	}
 	click("送礼")
 	update()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "送礼给 主播甲"); !ok || a.mainVideo.off {
+		t.Fatal("choosing a gift should keep the live room visible")
+	}
 	click("小心心 · 1 钻")
 	if len(tt.OpenedURLs()) != 0 || len(sent) != 0 || !tt.HasText("送礼给 主播甲") || !tt.HasText("扣除 1 钻") {
 		t.Fatalf("gift selection must only display confirmation: %v", tt.Texts())

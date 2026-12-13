@@ -335,12 +335,10 @@ func TestYTSubtitleTranslationOptIn(t *testing.T) {
 	}
 
 	// Global settings switch enables translation and persists across restarts.
-	a.settingsOpen = true
-	a.settingsPage = settingsWatch
+	a.openSettings(settingsWatch)
 	tt.Frame()
 	tvClickScrolled(t, a, tt, "字幕自动译为中文开关")
-	a.settingsOpen = false
-	tt.Frame()
+	click(t, tt, "返回")
 	if !a.subTranslate || !tt.HasText("你好") {
 		t.Fatalf("expected global settings switch to enable translation: on=%v texts=%q", a.subTranslate, tt.Texts())
 	}

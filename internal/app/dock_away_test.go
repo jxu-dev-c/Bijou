@@ -37,7 +37,7 @@ func TestDockAwayWhilePlaying(t *testing.T) {
 		}
 		tt.Frame()
 	}
-	a.settingsOpen = false
+	a.dropPage(pageSettings)
 	settle()
 	shot(t, tt, "dock-away.png")
 	moved, _ := tt.Find("@作者")

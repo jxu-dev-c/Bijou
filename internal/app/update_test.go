@@ -8,10 +8,10 @@ import (
 )
 
 // A newer version shows as a compact pill in the top-right bar (never over the
-// video controls), opens a release-notes dialog on click, tracks download
-// progress in both dialog and pill, allows retry on failure, and can be
+// video controls), opens a release-notes page on click, tracks download
+// progress in both page and pill, allows retry on failure, and can be
 // dismissed with 稍后再说.
-func TestUpdatePillAndDialog(t *testing.T) {
+func TestUpdatePillAndPage(t *testing.T) {
 	t.Parallel()
 	a := withRoots(&app{pages: []*page{stub("推荐", 1)}, posted: make(chan func(), 8)})
 	tt := newTester(a)
@@ -62,11 +62,11 @@ func TestUpdatePillAndDialog(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.upd.dialogOpen || !a.mainVideo.off {
-		t.Fatalf("dialog did not open or hide native video: open=%v videoOff=%v", a.upd.dialogOpen, a.mainVideo.off)
+	if !a.onPage(pageUpdate) || !a.mainVideo.off {
+		t.Fatalf("page did not open or hide native video: open=%v videoOff=%v", a.onPage(pageUpdate), a.mainVideo.off)
 	}
 	if !tt.HasText("发现新版本 v9.9.9") || !tt.HasText("评论图片支持点击查看大图") {
-		t.Fatalf("dialog missing version or notes: %q", tt.Texts())
+		t.Fatalf("page missing version or notes: %q", tt.Texts())
 	}
 
 	if err := tt.Click("更新并重启"); err != nil {
@@ -74,7 +74,7 @@ func TestUpdatePillAndDialog(t *testing.T) {
 	}
 	tt.Frame()
 	pump("the progress")
-	if !tt.HasText("正在下载更新，可以放到后台继续看视频") || !tt.HasText("50%") || !tt.HasText("下载 50%") {
+	if !tt.HasText("正在下载更新，可以放到后台继续看视频") || !tt.HasText("50%") || tt.HasText("下载 50%") {
 		t.Fatalf("downloading progress missing: %q", tt.Texts())
 	}
 	a.checkUpdate(false) // a check while it installs does nothing
@@ -92,8 +92,8 @@ func TestUpdatePillAndDialog(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.upd.dialogOpen || !a.upd.dismissed {
-		t.Fatalf("later did not dismiss dialog: open=%v dismissed=%v", a.upd.dialogOpen, a.upd.dismissed)
+	if a.onPage(pageUpdate) || !a.upd.dismissed {
+		t.Fatalf("later did not dismiss page: open=%v dismissed=%v", a.onPage(pageUpdate), a.upd.dismissed)
 	}
 	// Clear error to confirm a dismissed clean update hides the top-right pill.
 	a.upd.err = ""
@@ -125,7 +125,7 @@ func TestUpdateInstallHasNoTotalDeadline(t *testing.T) {
 	}
 }
 
-// 后台下载 puts the dialog away while the download goes on in the pill; once
+// 后台下载 puts the page away while the download goes on in the pill; once
 // installed the app waits to be relaunched instead of cutting the video off
 // (#131).
 func TestUpdateDownloadsBehindTheVideo(t *testing.T) {
@@ -151,7 +151,7 @@ func TestUpdateDownloadsBehindTheVideo(t *testing.T) {
 	}
 	a.checkUpdate(false)
 	pump("the check")
-	a.upd.dialogOpen = true
+	a.pushPage(pageUpdate)
 	tt.Frame()
 	if err := tt.Click("更新并重启"); err != nil {
 		t.Fatal(err)
@@ -162,13 +162,13 @@ func TestUpdateDownloadsBehindTheVideo(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.upd.dialogOpen || !tt.HasText("下载 50%") {
-		t.Fatalf("后台下载 should close the dialog and keep the progress in the pill: open %v, texts %q", a.upd.dialogOpen, tt.Texts())
+	if a.onPage(pageUpdate) || !tt.HasText("下载 50%") {
+		t.Fatalf("后台下载 should close the page and keep the progress in the pill: open %v, texts %q", a.onPage(pageUpdate), tt.Texts())
 	}
 
 	close(halfway)
 	pump("the install")
-	if !a.upd.ready || a.upd.dialogOpen || !tt.HasText("重启更新") {
+	if !a.upd.ready || a.onPage(pageUpdate) || !tt.HasText("重启更新") {
 		t.Fatalf("installed behind the video, it should wait for a relaunch: ready %v, texts %q", a.upd.ready, tt.Texts())
 	}
 	if err := tt.Click("有新版本 v9.9.9"); err != nil {
@@ -176,6 +176,6 @@ func TestUpdateDownloadsBehindTheVideo(t *testing.T) {
 	}
 	tt.Frame()
 	if !tt.HasText("v9.9.9 已下载好") || !tt.HasText("立即重启") || !tt.HasText("稍后重启") {
-		t.Fatalf("the dialog should offer the relaunch: %q", tt.Texts())
+		t.Fatalf("the page should offer the relaunch: %q", tt.Texts())
 	}
 }

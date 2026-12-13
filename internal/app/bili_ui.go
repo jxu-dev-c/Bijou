@@ -205,7 +205,7 @@ func (a *app) biliDock(c *ui.Context, b *biliApp, winH float32) {
 		}
 	}
 	a.renderSideNav(c, "bili-dock", winH, len(items)+1, 1, func(look dockLook) {
-		if dockRow(c, "bili-dock:hist", iconHistory, "历史", a.hubUI.open, pal.accent, look, "") {
+		if dockRow(c, "bili-dock:hist", iconHistory, "历史", false, pal.accent, look, "") {
 			a.openHubHistory()
 		}
 		ui.Box(c.Key("bili-div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
@@ -562,7 +562,7 @@ func (a *app) biliPopularView(c *ui.Context, b *biliApp) {
 func (a *app) biliRankView(c *ui.Context, b *biliApp) {
 	winW, _ := a.roomSize(c)
 	inset := biliFeedInset(winW)
-	ui.ScrollHorizontal(c.Key("bili-rank-cats")).Height(42+barGutter).Padding(6, inset+barGutter, barGutter, inset).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.ScrollHorizontal(c.Key("bili-rank-cats")).TrackScroll(&b.rankTabs).Height(42+barGutter).Padding(6, inset+barGutter, barGutter, inset).Gap(8).AlignItems(ui.Center).Children(func() {
 		for _, rc := range bili.RankCategories {
 			if a.biliPill(c, fmt.Sprintf("brk:%d", rc.ID), rc.Name, b.rankRID == rc.ID) {
 				a.biliSelectRank(rc.ID)

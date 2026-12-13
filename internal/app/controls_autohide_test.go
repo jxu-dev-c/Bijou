@@ -106,15 +106,17 @@ func TestControlsAutoHideAndHoverReveal(t *testing.T) {
 	settle(controlsHideAfter + 500*time.Millisecond)
 	assertVisible("hovering author button", "第一条测试视频")
 
-	// Opening the share panel pins HUD visible past timeout even with pointer over the video.
+	// Keep the caption visible while choosing who to share this video with.
 	if err := tt.Click("分享"); err != nil {
 		t.Fatalf("click 分享: %v", err)
 	}
 	tt.Frame()
 	tt.Move(videoX, videoY)
 	settle(controlsHideAfter + 500*time.Millisecond)
-	assertVisible("share panel open", "第一条测试视频")
-	a.shareOpen = false
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "分享"); !ok || !tt.HasText("分享给朋友") || !tt.HasText("第一条测试视频") || a.mainVideo.off {
+		t.Fatalf("share dialog: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 
 	// Moving pointer off the stage hides overlays and keeps cursor visible.
@@ -217,7 +219,7 @@ func TestEscapeClosesStagePopovers(t *testing.T) {
 		{"speed", func(a *app) { a.speedOpen = true }, func(a *app) bool { return a.speedOpen }},
 		{"volume", func(a *app) { a.volumeOpen = true }, func(a *app) bool { return a.volumeOpen }},
 		{"more", func(a *app) { a.moreOpen = true }, func(a *app) bool { return a.moreOpen }},
-		{"share", func(a *app) { a.shareOpen = true }, func(a *app) bool { return a.shareOpen }},
+		{"share", func(a *app) { a.openShare(a.cur().list[0]) }, func(a *app) bool { return a.onPage(pageShare) }},
 		{"dmSettings", func(a *app) { a.dmSettingsOpen = true }, func(a *app) bool { return a.dmSettingsOpen }},
 	}
 	for _, tc := range cases {
@@ -259,7 +261,7 @@ func TestControlsStayWithImmersiveOff(t *testing.T) {
 	if err := tt.Click("沉浸播放开关"); err != nil {
 		t.Fatalf("play settings missing 沉浸播放: %v", err)
 	}
-	a.settingsOpen = false
+	a.dropPage(pageSettings)
 	tt.Frame()
 
 	bar, ok := tt.Find("进度")

@@ -22,7 +22,7 @@ import (
 )
 
 // settings are what the app keeps between launches: the choices of the
-// settings dialog, and of the bar under the video that are the same ones
+// settings page, and of the bar under the video that are the same ones
 // (连播, the bullet comments, the definition, the volume). They live beside
 // the login's cookies.
 type settings struct {
@@ -599,10 +599,10 @@ func writeSettings(path string, s *settings) error {
 	return os.Rename(tmp, path)
 }
 
-// qualityChoices are the settings dialog's definitions, Douyin's pick first.
+// qualityChoices are the settings page's definitions, Douyin's pick first.
 var qualityChoices = []string{"智能", "4K", "2K", "1080P", "720P", "540P"}
 
-// settingsPage is a page of the settings, which the dialog's side lists.
+// settingsPage is a page of the settings, listed in the sidebar.
 type settingsPage int
 
 const (
@@ -625,7 +625,8 @@ var settingsPageIcons = [...]*ui.SVG{
 
 // openSettings opens the settings on page p rather than the mode's own.
 func (a *app) openSettings(p settingsPage) {
-	a.settingsOpen, a.settingsWasOpen, a.settingsPage = true, true, p
+	a.pushPage(pageSettings)
+	a.settingsPage = p
 }
 
 // openAISubSettings opens 观影 with the AI 实时字幕接口 panel expanded.
@@ -640,129 +641,103 @@ func (a *app) openTVEngineSettings() {
 	a.openSettings(settingsChannels)
 }
 
-// settingsDialog is the settings, over the window while open: 5 pages listed
-// down the side with icons and a quiet version footer, the chosen page beside
-// them in grouped cards.
-func (a *app) settingsDialog(c *ui.Context) {
-	if a.settingsOpen && !a.settingsWasOpen {
-		switch a.mode {
-		case modeHongguo, modeTVBox, modeFanqie:
-			a.settingsPage = settingsChannels
-		default:
-			a.settingsPage = settingsWatch
-		}
-	}
-	// The signer's fields apply as they lose focus, the page or the dialog
-	// closing with them.
+func (a *app) settingsView(c *ui.Context) {
 	urlFocused, tokFocused := c.Focused(a.hgSignerURLBox), c.Focused(a.hgSignerTokenBox)
 	if (a.hgSignerURLFocused && !urlFocused || a.hgSignerTokenFocused && !tokFocused) && a.hg != nil && a.hgConfig() != a.hg.cfg {
 		a.reconfigureHG()
 	}
 	a.hgSignerURLFocused, a.hgSignerTokenFocused = urlFocused, tokFocused
-	_, winH := c.Size()
-	ui.DialogBase(c.Key("settings"), &a.settingsOpen, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(740).Height(min(560, winH-48)).Radius(14).Clip().Background(pal.popover).
-			Border(1, pal.popoverBd).Shadow(0, 10, 30, -6, pal.cardShadow).Label(tl("设置"))
-		// Window theme leaves Background transparent for the native video hole;
-		// restore an opaque background inside the dialog so ui.Select popups do
-		// not render transparent over the rows behind them.
-		dlgTheme := *c.Theme()
-		dlgTheme.Background = pal.popover
-		ui.Themed(c, &dlgTheme).Grow(1).Background(ui.Transparent).Children(func() {
-			ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-				settingsTileColors := [...]ui.Color{
-					bijouAccentDark,   // 观影 (Playback)
-					ui.Hex("#5E5CE6"), // 外观与窗口 (Appearance)
-					ui.Hex("#0A84FF"), // 频道与账号 (Channels)
-					ui.Hex("#FF9F0A"), // 快捷键 (Shortcuts)
-					ui.Hex("#8E8E93"), // 通用 (General)
-				}
-				ui.Column(c.Key("settings-nav")).Width(204).Padding(18, 12, 14, 12).Gap(3).
-					Background(onOff(pal.dark, pal.sidebarBg, pal.sidebarBg)).Role(ui.RoleTabList).Children(func() {
-					ui.Text(c, tl("设置")).FontSize(17).FontWeight(700).TextColor(pal.strong).Padding(0, 10, 12, 10)
-					for i, name := range settingsPageNames {
-						p := settingsPage(i)
-						on := p == a.settingsPage
-						b := ui.ButtonBase(c.Key("settings-nav-"+name)).Role(ui.RoleTab).AccessSelected(on).Label(tl(name)).
-							Row().Height(36).Padding(0, 10, 0, 8).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
-						switch {
-						case on:
-							b.Background(pal.sidebarActive)
-						case b.Hovered() || b.FocusVisible():
-							b.Background(pal.sidebarHover)
-						}
-						b.Children(func() {
-							ui.Box(c).Size(24, 24).Radius(6).Center().Background(settingsTileColors[i]).Children(func() {
-								ui.Icon(c, settingsPageIcons[p]).Size(iconSM, iconSM).TextColor(white)
-							})
-							ui.Text(c, tl(name)).FontSize(13).FontWeight(onOff(on, 600, 500)).TextColor(onOff(on, pal.strong, pal.text)).SingleLine()
+	w, _ := c.Size()
+	a.pageBody(c, "settings", "设置", w, func(panel ui.Element) {
+		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
+			settingsTileColors := [...]ui.Color{
+				bijouAccentDark,   // 观影 (Playback)
+				ui.Hex("#5E5CE6"), // 外观与窗口 (Appearance)
+				ui.Hex("#0A84FF"), // 频道与账号 (Channels)
+				ui.Hex("#FF9F0A"), // 快捷键 (Shortcuts)
+				ui.Hex("#8E8E93"), // 通用 (General)
+			}
+			ui.Column(c.Key("settings-nav")).Width(min(240, max(174, w*0.21))).Padding(18, 12, 14, 12).Gap(3).
+				Background(pal.sidebarBg).Role(ui.RoleTabList).Children(func() {
+				for i, name := range settingsPageNames {
+					p := settingsPage(i)
+					on := p == a.settingsPage
+					b := ui.ButtonBase(c.Key("settings-nav-"+name)).Role(ui.RoleTab).AccessSelected(on).Label(tl(name)).
+						Row().Height(36).Padding(0, 10, 0, 8).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
+					switch {
+					case on:
+						b.Background(pal.sidebarActive)
+					case b.Hovered() || b.FocusVisible():
+						b.Background(pal.sidebarHover)
+					}
+					b.Children(func() {
+						ui.Box(c).Size(24, 24).Radius(6).Center().Background(settingsTileColors[i]).Children(func() {
+							ui.Icon(c, settingsPageIcons[p]).Size(iconSM, iconSM).TextColor(white)
 						})
-						if b.Clicked() {
-							a.settingsPage = p
-							if p != settingsKeys {
-								a.keyRec = nil
-							}
-						}
-					}
-					ui.Spacer(c)
-					ui.Box(c).Height(1).Margin(8, 4, 8, 4).Background(pal.hairline)
-					verTag := "开发版"
-					if v := mygo.App.Version(); v != "" {
-						verTag = "v" + v
-					}
-					vb := ui.ButtonBase(c.Key("settings-nav-version")).Row().Height(30).PaddingX(10).Gap(6).Radius(7).
-						AlignItems(ui.Center).FocusRing(false).Label(tl("关于与更新"))
-					if vb.Hovered() || vb.FocusVisible() {
-						vb.Background(pal.hover)
-					}
-					vb.Children(func() {
-						ui.Text(c, tl(brandName)).FontSize(12).TextColor(pal.muted).Grow(1)
-						if a.upd.found != nil || a.upd.ready {
-							ui.Box(c).Size(6, 6).Radius(3).Background(pal.accent)
-						}
-						ui.Text(c, tl(verTag)).FontSize(12).TextColor(pal.muted).SingleLine()
+						ui.Text(c, tl(name)).FontSize(13).FontWeight(onOff(on, 600, 500)).TextColor(onOff(on, pal.strong, pal.text)).SingleLine()
 					})
-					if vb.Clicked() {
-						a.settingsPage = settingsGeneral
-						a.keyRec = nil
+					if b.Clicked() {
+						a.settingsPage = p
+						if p != settingsKeys {
+							a.keyRec = nil
+						}
+					}
+				}
+				ui.Spacer(c)
+				ui.Box(c).Height(1).Margin(8, 4, 8, 4).Background(pal.hairline)
+				verTag := "开发版"
+				if v := mygo.App.Version(); v != "" {
+					verTag = "v" + v
+				}
+				vb := ui.ButtonBase(c.Key("settings-nav-version")).Row().Height(30).PaddingX(10).Gap(6).Radius(7).
+					AlignItems(ui.Center).FocusRing(false).Label(tl("关于与更新"))
+				if vb.Hovered() || vb.FocusVisible() {
+					vb.Background(pal.hover)
+				}
+				vb.Children(func() {
+					ui.Text(c, tl(brandName)).FontSize(12).TextColor(pal.muted).Grow(1)
+					if a.upd.found != nil || a.upd.ready {
+						ui.Box(c).Size(6, 6).Radius(3).Background(pal.accent)
+					}
+					ui.Text(c, tl(verTag)).FontSize(12).TextColor(pal.muted).SingleLine()
+				})
+				if vb.Clicked() {
+					a.settingsPage = settingsGeneral
+					a.keyRec = nil
+				}
+			})
+			ui.Box(c).Width(1).Background(pal.hairline)
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				ui.Row(c).Height(54).AlignItems(ui.Center).Padding(0, 18, 0, 24).Gap(8).Children(func() {
+					ui.Text(c, tl(settingsPageNames[a.settingsPage])).FontSize(15).FontWeight(700).TextColor(pal.strong).Grow(1)
+					if a.settingsPage == settingsKeys {
+						rst := ui.Button(c.Key("keys-reset"), tl("恢复默认"))
+						if a.keyOverrides == nil {
+							rst.Disabled(true)
+						} else if rst.Clicked() {
+							a.resetKeys()
+						}
 					}
 				})
-				ui.Box(c).Width(1).Background(pal.hairline)
-				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-					ui.Row(c).Height(54).AlignItems(ui.Center).Padding(0, 18, 0, 24).Gap(8).Children(func() {
-						ui.Text(c, tl(settingsPageNames[a.settingsPage])).FontSize(15).FontWeight(700).TextColor(pal.strong).Grow(1)
-						if a.settingsPage == settingsKeys {
-							rst := ui.Button(c.Key("keys-reset"), tl("恢复默认"))
-							if a.keyOverrides == nil {
-								rst.Disabled(true)
-							} else if rst.Clicked() {
-								a.resetKeys()
-							}
-						}
-						if iconButton(c.Key("close"), iconClose, iconMD, pal.muted, "关闭设置").Clicked() {
-							a.settingsOpen = false
-						}
-					})
-					ui.Box(c).Height(1).Background(pal.hairline)
-					ui.Scroll(c.Key(fmt.Sprint("settings-page", a.settingsPage))).Grow(1).Padding(12, 24, 24, 24).Children(func() {
-						a.settingsBody(c)
-					})
+				ui.Box(c).Height(1).Background(pal.hairline)
+				ui.Scroll(c.Key(fmt.Sprint("settings-page", a.settingsPage))).TrackScroll(&a.settingsScroll[a.settingsPage]).
+					Grow(1).MinHeight(0).Padding(12, 24, 24, 24).Children(func() {
+					a.settingsBody(c)
 				})
 			})
 		})
 	})
-	if a.settingsWasOpen && !a.settingsOpen {
-		a.keyRec = nil
-		a.hgSignerURLFocused, a.hgSignerTokenFocused = false, false
-		if a.hg != nil && a.hgConfig() != a.hg.cfg {
-			a.reconfigureHG()
-		}
-		if err := a.saveWebDAV(); err != nil {
-			a.toast = err.Error()
-		}
+}
+
+func (a *app) closeSettings() {
+	a.keyRec = nil
+	a.hgSignerURLFocused, a.hgSignerTokenFocused = false, false
+	if a.hg != nil && a.hgConfig() != a.hg.cfg {
+		a.reconfigureHG()
 	}
-	a.settingsWasOpen = a.settingsOpen
+	if err := a.saveWebDAV(); err != nil {
+		a.toast = err.Error()
+	}
 }
 
 // settingsBody renders the chosen settings page in grouped cards.
@@ -1206,7 +1181,13 @@ func (a *app) settingsBody(c *ui.Context) {
 					row(act.what, r.note, func() {
 						// It holds the focus, so that Escape comes to it before 设置,
 						// which would close.
-						rec := ui.Row(c.Key("key-rec")).Gap(8).Focusable().FocusRing(false).Label(tl("录制" + act.what + "的快捷键")).ObserveInput(a.recordKey)
+						rec := ui.Row(c.Key("key-rec")).Gap(8).Focusable().FocusRing(false).Label(tl("录制" + act.what + "的快捷键")).HandleInput(func(ev ui.InputEvent) bool {
+							if ev.Kind != ui.InputKeyDown {
+								return false
+							}
+							a.recordKey(ev)
+							return true
+						})
 						rec.OnShortcut(0, ui.KeyEscape, func() { a.keyRec = nil })
 						if r.focus {
 							rec.Focus()
@@ -1295,11 +1276,9 @@ func (a *app) allAccountsRows(c *ui.Context, row func(string, string, func())) {
 			row("抖音账号", who, func() {
 				if !a.signedIn {
 					if ui.Button(c.Key("login"), tl("扫码登录")).Clicked() {
-						a.settingsOpen = false
 						a.openLogin()
 					}
 				} else if ui.Button(c.Key("logout"), tl("退出登录")).Clicked() {
-					a.settingsOpen = false
 					a.logout()
 				}
 			})
@@ -1311,11 +1290,9 @@ func (a *app) allAccountsRows(c *ui.Context, row func(string, string, func())) {
 			row("TikTok 账号", who, func() {
 				if !a.signedIn {
 					if ui.Button(c.Key("login"), tl("登录 TikTok")).Clicked() {
-						a.settingsOpen = false
 						a.openTikTokLogin()
 					}
 				} else if ui.Button(c.Key("logout"), tl("退出登录")).Clicked() {
-					a.settingsOpen = false
 					if a.tt != nil {
 						_ = a.tt.Logout()
 						clearTikTokWebCookies()
@@ -1355,12 +1332,9 @@ func (a *app) allAccountsRows(c *ui.Context, row func(string, string, func())) {
 	row("YouTube 账号", ytWho, func() {
 		if !ytSignedIn {
 			if ui.Button(c.Key("yt-settings-login"), tl("登录 YouTube")).Clicked() {
-				a.settingsOpen = false
-				a.ensureYT()
 				a.ytOpenLogin()
 			}
 		} else if ui.Button(c.Key("yt-settings-logout"), tl("退出登录")).Clicked() {
-			a.settingsOpen = false
 			a.ytLogout()
 		}
 	})
@@ -1381,12 +1355,9 @@ func (a *app) allAccountsRows(c *ui.Context, row func(string, string, func())) {
 	row("人人视频账号", rrWho, func() {
 		if !rrSignedIn {
 			if ui.Button(c.Key("rr-settings-login"), tl("登录人人视频")).Clicked() {
-				a.settingsOpen = false
-				a.ensureRR()
 				a.rrOpenLogin()
 			}
 		} else if ui.Button(c.Key("rr-settings-logout"), tl("退出登录")).Clicked() {
-			a.settingsOpen = false
 			a.rrLogout()
 		}
 	})
@@ -1446,8 +1417,7 @@ func (a *app) updateRows(c *ui.Context, row func(string, string, func())) {
 		}
 		if u.found != nil && !u.busy {
 			if ui.Button(c.Key("install"), tl("查看更新")).Clicked() {
-				a.settingsOpen = false
-				u.dialogOpen = true
+				a.pushPage(pageUpdate)
 			}
 			return
 		}

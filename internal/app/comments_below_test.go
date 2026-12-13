@@ -25,7 +25,7 @@ func TestCommentsBelowTheVideo(t *testing.T) {
 	click("设置")
 	click("互动面板位置选择")
 	click("下方")
-	click("关闭设置")
+	click("返回")
 	if !a.commentsBelow {
 		t.Fatal("互动面板位置 下方 not chosen")
 	}

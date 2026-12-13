@@ -67,18 +67,18 @@ func (a *app) contentBarLeft() float32 {
 // openBijouHome switches the main stage to the full-page Apple TV Up Next view.
 func (a *app) openBijouHome() {
 	a.hubCheckpointActive()
-	a.hubUI.open = false
+	a.dropPage(pageHub)
 	a.hubUI.searchSource = ""
 	a.bijouHomeOpen = true
 }
 
-// openActiveDownloads opens the downloads dialog appropriate for the active channel.
+// openActiveDownloads opens the downloads page appropriate for the active channel.
 func (a *app) openActiveDownloads() {
 	if a.mode == modeYouTube && a.yt != nil {
-		a.yt.downloadsOpen = true
+		a.pushPage(pageYTDownloads)
 		return
 	}
-	a.dl.open = true
+	a.pushPage(pageDownloads)
 }
 
 // openBijouSearch opens the cross-source search experience from the sidebar.
@@ -209,20 +209,19 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 			})
 
 			// Scrollable Library + Channels navigation
-			ui.Scroll(c.Key("sb-scroll")).Grow(1).MinHeight(0).Padding(2, 10, 12, 10).Gap(2).Children(func() {
+			ui.Scroll(c.Key("sb-scroll")).TrackScroll(&a.sidebarScroll).Grow(1).MinHeight(0).Padding(2, 10, 12, 10).Gap(2).Children(func() {
 				// Library section
 				sidebarSectionLabel(c, "资料库", false)
-				if sidebarNavRow(c, "sb-upnext", iconPlayNow, "继续观看", a.bijouHomeOpen && !a.hubUI.open, pal.accent) {
+				if sidebarNavRow(c, "sb-upnext", iconPlayNow, "继续观看", a.bijouHomeOpen, pal.accent) {
 					a.openBijouHome()
 				}
-				if sidebarNavRow(c, "sb-search", iconSearch, "搜索", a.hubUI.open && a.hubUI.mode == hubPanelSearch, pal.accent) {
+				if sidebarNavRow(c, "sb-search", iconSearch, "搜索", false, pal.accent) {
 					a.openBijouSearch()
 				}
-				if sidebarNavRow(c, "sb-history", iconHistory, "历史", a.hubUI.open && a.hubUI.mode == hubPanelHistory, pal.accent) {
+				if sidebarNavRow(c, "sb-history", iconHistory, "历史", false, pal.accent) {
 					a.openHubHistory()
 				}
-				dlOpen := a.dl.open || (a.mode == modeYouTube && a.yt != nil && a.yt.downloadsOpen)
-				if sidebarNavRow(c, "sb-downloads", iconDownload, "下载列表", dlOpen, pal.accent) {
+				if sidebarNavRow(c, "sb-downloads", iconDownload, "下载列表", false, pal.accent) {
 					a.openActiveDownloads()
 				}
 
@@ -257,22 +256,19 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 			ui.Row(c.Key("sb-footer")).Padding(8, 10).Gap(4).AlignItems(ui.Center).Children(func() {
 				sb := ui.ButtonBase(c.Key("sb-settings")).Row().Grow(1).Height(32).PaddingX(8).Gap(8).Radius(8).
 					AlignItems(ui.Center).FocusRing(false).Label(tl("设置"))
-				switch {
-				case a.settingsOpen:
-					sb.Background(pal.sidebarActive)
-				case sb.Hovered():
+				if sb.Hovered() {
 					sb.Background(pal.sidebarHover)
 				}
 				sb.Children(func() {
-					ui.Icon(c, iconSettings).Size(iconMD, iconMD).TextColor(onOff(a.settingsOpen, pal.accent, pal.muted))
-					ui.Text(c, tl("设置")).FontSize(bijouTypeSidebarItem).FontWeight(onOff(a.settingsOpen, 600, 500)).
-						TextColor(onOff(a.settingsOpen, pal.strong, pal.text)).SingleLine().Grow(1)
+					ui.Icon(c, iconSettings).Size(iconMD, iconMD).TextColor(pal.muted)
+					ui.Text(c, tl("设置")).FontSize(bijouTypeSidebarItem).FontWeight(500).
+						TextColor(pal.text).SingleLine().Grow(1)
 					if a.upd.found != nil && a.upd.dismissed && !a.upd.busy {
 						ui.Box(c).Size(7, 7).Radius(4).Background(pal.accent)
 					}
 				})
 				if sb.Clicked() {
-					a.settingsOpen = true
+					a.pushPage(pageSettings)
 				}
 
 				themeIcon := onOff(pal.dark, iconSun, iconMoon)
@@ -367,7 +363,7 @@ func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelR
 	})
 	if b.Clicked() {
 		a.bijouHomeOpen = false
-		a.hubUI.open = false
+		a.dropPage(pageHub)
 		a.switchMode(m)
 	}
 	if active && channelRoots != nil {

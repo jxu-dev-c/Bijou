@@ -133,6 +133,7 @@ type ytApp struct {
 	live        *ytVideoList
 	mineTab     int // 0=历史 1=稍后观看 2=赞过
 	mineLists   map[int]*ytVideoList
+	exploreTabs ui.ScrollState
 
 	searchBox     ui.Handle
 	searchFieldEl ui.Element
@@ -144,17 +145,14 @@ type ytApp struct {
 	player   *ytPlayer
 	prefetch ytWatchPrefetch
 
-	downloads           []*ytDownloadJob
-	downloadsOpen       bool
-	downloadOptions     *ytDownloadOptions
-	downloadOptionsOpen bool
+	downloads       []*ytDownloadJob
+	downloadOptions *ytDownloadOptions
 
 	authChecked       bool
 	signedIn          bool
 	account           yt.Account
-	loginOpen         bool
-	accountOpen       bool
 	authLoading       bool
+	authScroll        ui.ScrollState
 	authDeviceCode    string
 	authUserCode      string
 	authActivateURL   string
@@ -235,13 +233,6 @@ func ytFirstNonEmpty(vals ...string) string {
 		}
 	}
 	return ""
-}
-
-func (a *app) ytModalOpen() bool {
-	if a.mode != modeYouTube || a.yt == nil {
-		return false
-	}
-	return a.yt.loginOpen || a.yt.accountOpen || a.yt.verify != nil
 }
 
 func (a *app) ytSelectRoot(root ytRootKind) {
@@ -647,7 +638,7 @@ func (a *app) ytLogout() {
 			y.prefetch.close()
 			y.signedIn = false
 			y.account = yt.Account{}
-			y.accountOpen = false
+			a.dropPage(pageYTAccount)
 			y.subs.reset()
 			for _, ml := range y.mineLists {
 				ml.reset()

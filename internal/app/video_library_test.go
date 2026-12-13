@@ -142,7 +142,8 @@ func TestHubVideoShelfUsesSharedCards(t *testing.T) {
 	a, tt := allModesApp(t)
 	a.ensureBili()
 	a.ensureYT()
-	a.hubUI = hubUIState{open: true, mode: hubPanelSearch, query: "sea", sections: []hub.Section{
+	a.pushPage(pageHub)
+	a.hubUI = hubUIState{mode: hubPanelSearch, query: "sea", sections: []hub.Section{
 		{Source: hub.Bili, Items: []hub.Item{{Source: hub.Bili, ID: "B1", Title: "Shore"}}},
 		{Source: hub.YouTube, Items: []hub.Item{{Source: hub.YouTube, ID: "Y1", Title: "Reef"}}},
 	}}

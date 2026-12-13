@@ -129,7 +129,7 @@ func TestFQAuthSecretStoreIsolationAndKeychainAdapter(t *testing.T) {
 	}
 }
 
-func TestFQAuthDialogCookiePasteVerifyAndLogout(t *testing.T) {
+func TestFQAuthCookiePasteVerifyAndLogout(t *testing.T) {
 	var expired atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/reader/user/info" {
@@ -158,8 +158,8 @@ func TestFQAuthDialogCookiePasteVerifyAndLogout(t *testing.T) {
 		t.Fatalf("click 账号: %v", err)
 	}
 	tt.Frame()
-	if !a.fqModalOpen() || !a.fq.authUI.authOpen {
-		t.Fatalf("expected auth dialog open")
+	if !a.onPage(pageFQAuth) {
+		t.Fatalf("expected account page open")
 	}
 	if !tt.HasText("网页端免费账号仅可读前 10 章") {
 		t.Fatalf("missing honest free-account note; texts=%q", tt.Texts())
@@ -277,7 +277,7 @@ func TestFQAuthWebViewCookieExtractionAndImport(t *testing.T) {
 
 	a, tt := newFQTestApp(t, srv)
 	a.switchMode(modeFanqie)
-	a.fqOpenAuthDialog()
+	a.fqOpenAuthPage()
 	a.fqImportWebViewCookies()
 	waitFQ(t, a, tt, func() bool { return !a.fq.authUI.authBusy && a.fq.authStatus.Authenticated }, "webview cookie import")
 	if a.fq.authStatus.Nickname != "网页读者" || a.fq.authStatus.IsVIP {
@@ -358,8 +358,8 @@ func TestFQAuthSidecarValidationTokenStorageAndHealth(t *testing.T) {
 		t.Fatalf("click 书源: %v", err)
 	}
 	tt.Frame()
-	if !a.fqModalOpen() || !a.fq.authUI.sourcesOpen {
-		t.Fatal("expected sources dialog open")
+	if !a.onPage(pageFQSources) {
+		t.Fatal("expected sources page open")
 	}
 
 	// Non-loopback host rejected when AllowRemote is false.
@@ -477,7 +477,7 @@ func TestFQAuthSidecarValidationTokenStorageAndHealth(t *testing.T) {
 func TestFQAuthCustomBookSourcesRoundTripAndValidation(t *testing.T) {
 	a, tt := newFQTestApp(t, nil)
 	a.switchMode(modeFanqie)
-	a.fqOpenSourcesDialogTab(fqSourcesTabCustom)
+	a.fqOpenSourcesPageTab(fqSourcesTabCustom)
 	tt.Frame()
 
 	// Invalid rule inputs display categorized, localized inline errors without "fq:" prefix.
@@ -757,36 +757,34 @@ func TestFQAuthEscapeAndSettingsExtra(t *testing.T) {
 	if a.fq != nil {
 		t.Fatal("rendering fqSettingsExtra in Douyin mode must not initialize a.fq")
 	}
-	a.settingsOpen = false
+	tvClickScrolled(t, a, tt, "管理书源")
+	tt.Frame()
+	if a.mode != modeDouyin || !tt.HasText("书源与外部解析") {
+		t.Fatal("opening the source manager from settings should keep Douyin active")
+	}
+	tt.Key(0, ui.KeyBack)
+	tt.Frame()
+	if !a.onPage(pageSettings) || a.settingsPage != settingsChannels {
+		t.Fatal("mouse back should return to the original settings tab")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
 
-	// Enter Fanqie mode and verify Escape closes both auth and sources modals.
 	a.switchMode(modeFanqie)
 	tt.Frame()
-	a.fqOpenAuthDialog()
+	a.fqOpenSourcesPage()
 	tt.Frame()
-	if !a.fqModalOpen() {
-		t.Fatal("expected fqModalOpen() == true for auth dialog")
+	if !tt.HasText("书源与外部解析") {
+		t.Fatal("expected the sources page")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.fqModalOpen() {
-		t.Fatal("expected Escape to close auth dialog")
+	if a.currentPage() != 0 {
+		t.Fatal("expected Escape to leave the sources page")
 	}
 
-	a.fqOpenSourcesDialog()
-	tt.Frame()
-	if !a.fqModalOpen() {
-		t.Fatal("expected fqModalOpen() == true for sources dialog")
-	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if a.fqModalOpen() {
-		t.Fatal("expected Escape to close sources dialog")
-	}
-
-	// Verify clicking inside a dialog text input focuses it and Escape closes
-	// the modal while clearing any unsaved cookie draft.
-	a.fqOpenAuthDialog()
+	// Escape from the focused account form clears the unsaved cookie draft.
+	a.fqOpenAuthPage()
 	tt.Frame()
 	field, ok := tt.AccessByRole(ui.RoleTextField, "浏览器 Cookie")
 	if !ok || !field.Multiline {
@@ -804,20 +802,20 @@ func TestFQAuthEscapeAndSettingsExtra(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.fqModalOpen() {
-		t.Fatal("expected Escape to close auth dialog even when textarea was focused")
+	if a.currentPage() != 0 {
+		t.Fatal("expected Escape to leave the account page even when textarea was focused")
 	}
 	if a.fq.authUI.cookieInput != "" {
 		t.Fatalf("expected Escape close to clear unsaved cookie draft, got %q", a.fq.authUI.cookieInput)
 	}
 
 	// Verify Sidecar token input is masked (Password == true).
-	a.fqOpenSourcesDialogTab(fqSourcesTabSidecar)
+	a.fqOpenSourcesPageTab(fqSourcesTabSidecar)
 	tt.Frame()
 	if tokField, ok := tt.AccessByRole(ui.RoleTextField, "访问令牌"); !ok || !tokField.Password {
 		t.Fatalf("expected masked password field for 访问令牌, ok=%v info=%+v", ok, tokField)
 	}
-	a.fqCloseDialogs()
+	a.fqCloseAccountPages()
 	tt.Frame()
 
 	// Render fqSettingsExtra inside modeFanqie with 1/2 enabled sources.
@@ -832,8 +830,8 @@ func TestFQAuthEscapeAndSettingsExtra(t *testing.T) {
 	// Scroll to bottom of settingsChannels to render the extra rows.
 	tvClickScrolled(t, a, tt, "管理书源")
 	tt.Frame()
-	if !a.fqModalOpen() || !a.fq.authUI.sourcesOpen || a.fq.authUI.sourcesTab != fqSourcesTabCustom {
-		t.Fatalf("clicking 管理书源 from settings did not open custom sources tab: open=%v tab=%v", a.fq.authUI.sourcesOpen, a.fq.authUI.sourcesTab)
+	if !a.onPage(pageFQSources) || a.fq.authUI.sourcesTab != fqSourcesTabCustom {
+		t.Fatalf("clicking 管理书源 from settings did not open custom sources tab: open=%v tab=%v", a.onPage(pageFQSources), a.fq.authUI.sourcesTab)
 	}
 
 	// Verify English UI renders cleanly without panics.
@@ -842,6 +840,6 @@ func TestFQAuthEscapeAndSettingsExtra(t *testing.T) {
 	setUILang(langEnglish)
 	tt.Frame()
 	if !tt.HasText("Custom sources") {
-		t.Fatalf("expected English UI label in sources dialog; texts=%q", tt.Texts())
+		t.Fatalf("expected English UI label on the sources page; texts=%q", tt.Texts())
 	}
 }

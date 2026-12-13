@@ -389,7 +389,12 @@ func (a *app) biliOpenFavDialog(bp *biliPlayer) {
 		return
 	}
 	b := a.bili
-	bp.favOpen = true
+	a.pushPage(pageBiliFav)
+	// Reopening during a request should keep the existing selection until
+	// that request finishes, especially when a save is already in flight.
+	if bp.favLoading || bp.favSaving {
+		return
+	}
 	bp.favLoading = true
 	bp.favErr = ""
 	bp.favFolders = nil
@@ -402,10 +407,13 @@ func (a *app) biliOpenFavDialog(bp *biliPlayer) {
 		folders, err := svc.FavFolders(ctx, aid)
 		cancel()
 		a.post(func() {
-			if a.bili != b || b.player != bp || !bp.favOpen {
+			if a.bili != b || b.player != bp {
 				return
 			}
 			bp.favLoading = false
+			if !a.hasPage(pageBiliFav) {
+				return
+			}
 			if err != nil {
 				bp.favErr = err.Error()
 				return
@@ -437,7 +445,7 @@ func (a *app) biliSaveFavFolders(bp *biliPlayer) {
 		}
 	}
 	if len(addIDs) == 0 && len(delIDs) == 0 {
-		bp.favOpen = false
+		a.dropPage(pageBiliFav)
 		return
 	}
 	bp.favSaving = true
@@ -485,7 +493,7 @@ func (a *app) biliSaveFavFolders(bp *biliPlayer) {
 			} else {
 				a.toast = "收藏夹已更新"
 			}
-			bp.favOpen = false
+			a.dropPage(pageBiliFav)
 		})
 	}()
 }
@@ -550,23 +558,11 @@ func (a *app) biliCopy(text, done string) {
 
 func (a *app) biliFavDialog(c *ui.Context) {
 	b := a.bili
-	if a.mode != modeBili || b == nil || b.player == nil || !b.player.favOpen {
+	if b == nil || b.player == nil {
 		return
 	}
 	bp := b.player
-	ui.DialogBase(c.Key("bili-fav"), &bp.favOpen, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.5))
-		panel.Width(340).MaxHeight(440).Padding(18, 20).Gap(12).Radius(16).
-			AlignItems(ui.Stretch).Background(pal.popover).Border(1, pal.popoverBd).
-			Shadow(0, 18, 44, -10, pal.cardShadow).Label(tl("添加到收藏夹"))
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tl("添加到收藏夹")).FontSize(15).FontWeight(700).TextColor(pal.strong).Grow(1)
-			if iconButton(c.Key("bili-fav-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
-				bp.favOpen = false
-			}
-		})
-		ui.Box(c).Height(1).Background(pal.hairline)
-
+	a.actionDialog(c, "bili-fav", "添加到收藏夹", 340, func() {
 		switch {
 		case bp.favLoading:
 			ui.Column(c).Height(120).Center().Children(func() {
@@ -579,11 +575,12 @@ func (a *app) biliFavDialog(c *ui.Context) {
 				ui.Text(c, tl("暂无可用收藏夹")).FontSize(12.5).TextColor(pal.faint)
 			})
 		default:
-			ui.Scroll(c.Key("bili-fav-list")).MaxHeight(260).Gap(6).Children(func() {
+			ui.Scroll(c.Key("bili-fav-list")).MaxHeight(246).Shrink(1).MinHeight(0).Gap(6).Children(func() {
 				for _, f := range bp.favFolders {
 					sel := bp.favSelected[f.ID]
 					row := ui.ButtonBase(c.Key(fmt.Sprintf("bfav:%d", f.ID))).Row().FillWidth().Padding(9, 10).Gap(10).Radius(8).
-						AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(tl(f.Title))
+						AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(tl(f.Title)).
+						Role(ui.RoleCheckBox).Checked(sel).Disabled(bp.favSaving)
 					if sel {
 						row.Background(pal.accent.Alpha(0.12)).Border(1, pal.accent.Alpha(0.4))
 					} else if row.Hovered() {
@@ -611,7 +608,7 @@ func (a *app) biliFavDialog(c *ui.Context) {
 
 		ui.Row(c).Gap(8).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 			if ui.Button(c.Key("bili-fav-cancel"), tl("取消")).Clicked() {
-				bp.favOpen = false
+				a.dropPage(pageBiliFav)
 			}
 			if ui.Button(c.Key("bili-fav-save"), tl(onOff(bp.favSaving, "保存中…", "确认"))).Disabled(bp.favLoading || bp.favSaving).Clicked() {
 				a.biliSaveFavFolders(bp)

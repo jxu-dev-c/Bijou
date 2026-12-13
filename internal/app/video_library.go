@@ -72,7 +72,7 @@ func (a *app) openChannel(m appMode) {
 }
 
 func (a *app) openVideos(m appMode) {
-	a.hubUI.open = false
+	a.dropPage(pageHub)
 	a.switchMode(m)
 	a.videos.active = true
 	if a.videoRoot() {
@@ -315,7 +315,8 @@ func (a *app) searchVideos(q string) {
 			providers = append(providers, p)
 		}
 	}
-	a.hubUI.open, a.hubUI.mode, a.hubUI.query = true, hubPanelSearch, q
+	a.pushPage(pageHub)
+	a.hubUI.mode, a.hubUI.query = hubPanelSearch, q
 	a.hubUI.videosOnly = true
 	a.hubUI.searchGen++
 	a.hubUI.sections, a.hubUI.pending = nil, map[hub.Source]bool{}
@@ -330,11 +331,11 @@ func (a *app) videoLibraryView(c *ui.Context) {
 	w, h := a.roomSize(c)
 	a.mainVideo.background(c, pal.bg)
 	a.renderSideNav(c, "video-nav", h, 2, 0, func(look dockLook) {
-		if dockRow(c, "video-history", iconHistory, "历史", a.hubUI.open, pal.accent, look, "") {
+		if dockRow(c, "video-history", iconHistory, "历史", false, pal.accent, look, "") {
 			a.openHubHistory()
 		}
-		if dockRow(c, "video-settings", iconSettings, "设置", a.settingsOpen, pal.accent, look, "") {
-			a.settingsOpen = true
+		if dockRow(c, "video-settings", iconSettings, "设置", false, pal.accent, look, "") {
+			a.pushPage(pageSettings)
 		}
 	}, nil)
 	left := a.contentBarLeft()
@@ -352,7 +353,7 @@ func (a *app) videoLibraryView(c *ui.Context) {
 			ui.Spacer(c)
 			if !a.modes.hidden[modeTVBox] && iconButton(c.Key("videos-sources"), iconLayers, iconMD, pal.muted, "片源").Tooltip(tl("片源")).Clicked() {
 				a.openVideos(modeTVBox)
-				a.tvOpenSubDialog()
+				a.tvOpenSubPage()
 			}
 			if refreshIconButton(c.Key("videos-refresh"), iconMD, pal.muted, "刷新").Clicked() {
 				refresh = true
@@ -364,10 +365,6 @@ func (a *app) videoLibraryView(c *ui.Context) {
 			a.videoGrid(c, batch, &a.videos.list, w-a.pageLeft())
 		})
 	})
-	if a.mode == modeTVBox && a.tv != nil {
-		a.tvCompanionDialogOverlay(c, a.tv)
-		a.tvPanLoginOverlay(c, a.tv)
-	}
 }
 
 func (a *app) videoMatches() videoBatch {
@@ -407,7 +404,7 @@ func (a *app) hubVideoShelf(c *ui.Context) bool {
 			}
 		})
 		if len(batch.items) > 0 {
-			ui.ScrollHorizontal(c.Key("hub-video-row")).Gap(14).Padding(0, 0, 10, 0).Children(func() {
+			ui.ScrollHorizontal(c.Key("hub-video-row")).TrackScroll(&a.hubUI.videoScroll).Gap(14).Padding(0, 0, 10, 0).Children(func() {
 				for _, it := range batch.items {
 					ui.Row(c.Key(it.Key())).Width(235).AlignItems(ui.Start).Children(func() { a.videoCard(c, it) })
 				}

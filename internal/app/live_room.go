@@ -69,7 +69,7 @@ func (a *app) syncLiveRoom(p *page) {
 		return
 	}
 	var room *dy.Live
-	if !a.loginOpen && p.plays() && p.idx < len(p.list) {
+	if !a.hasPage(pageLogin) && p.plays() && p.idx < len(p.list) {
 		room = p.list[p.idx].v.Live
 	}
 	if a.liveChat != nil && a.liveChat.room == room && a.liveChat.signedIn == a.signedIn {

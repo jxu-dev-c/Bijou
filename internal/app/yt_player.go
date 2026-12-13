@@ -554,6 +554,7 @@ func (a *app) ytApplySpeed(speed float64) {
 
 func (a *app) ytStopPlayer() {
 	a.ytCheckpoint()
+	a.ytCloseDownloadOptions()
 	if a.yt != nil && a.yt.player != nil {
 		a.yt.player.releasePlayer()
 		a.yt.player = nil

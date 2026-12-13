@@ -192,7 +192,7 @@ func newHGAuthTestApp(t *testing.T, acct *fakeHGAccount) (*app, *ui.Tester) {
 	return a, tt
 }
 
-func TestHGQRLoginModalSignsIn(t *testing.T) {
+func TestHGQRLoginPageSignsIn(t *testing.T) {
 	old := hgQRPollInterval
 	hgQRPollInterval = 5 * time.Millisecond
 	t.Cleanup(func() { hgQRPollInterval = old })
@@ -203,20 +203,20 @@ func TestHGQRLoginModalSignsIn(t *testing.T) {
 		t.Fatalf("登录 pill: %v; texts=%q", err, tt.Texts())
 	}
 	tt.Frame()
-	if !a.hg.auth.loginOpen || !tt.HasText("登录红果短剧") {
-		t.Fatalf("login dialog not open: %q", tt.Texts())
+	if !a.hasPage(pageHGLogin) || !tt.HasText("登录红果短剧") {
+		t.Fatalf("login page not open: %q", tt.Texts())
 	}
 	waitUntil(t, a, tt, "signed in", func() bool { return a.hg.auth.signedIn })
 	tt.Frame()
-	if a.hg.auth.loginOpen || !tt.HasText("已登录红果账号：追剧达人") {
-		t.Fatalf("after login: open=%v texts=%q", a.hg.auth.loginOpen, tt.Texts())
+	if a.hasPage(pageHGLogin) || !tt.HasText("已登录红果账号：追剧达人") {
+		t.Fatalf("after login: open=%v texts=%q", a.hasPage(pageHGLogin), tt.Texts())
 	}
 	if !tt.HasText("追剧达人") {
 		t.Fatalf("account capsule missing: %q", tt.Texts())
 	}
 }
 
-func TestHGLoginDialogCloseCancelsAttempt(t *testing.T) {
+func TestHGLeaveLoginCancelsAttempt(t *testing.T) {
 	old := hgQRPollInterval
 	hgQRPollInterval = 5 * time.Millisecond
 	t.Cleanup(func() { hgQRPollInterval = old })
@@ -225,8 +225,8 @@ func TestHGLoginDialogCloseCancelsAttempt(t *testing.T) {
 	a.hgOpenLogin()
 	waitUntil(t, a, tt, "qr shown", func() bool { return a.hg.auth.qrBmp != nil && tt.HasText("请使用红果短剧 App 扫码登录") })
 	a.switchMode(modeDouyin)
-	if a.hg.auth.loginOpen {
-		t.Fatal("login dialog survived the mode switch")
+	if a.hasPage(pageHGLogin) {
+		t.Fatal("login page survived the mode switch")
 	}
 	waitForHGQRCancel(t, acct)
 }
@@ -298,7 +298,7 @@ func TestHGWebLoginSignsInAndSyncsCloud(t *testing.T) {
 	waitUntil(t, a, tt, "account and cloud refresh", func() bool {
 		return a.hg.auth.signedIn && a.hg.auth.histLoaded && a.hg.auth.favLoaded && a.hg.auth.resvLoaded
 	})
-	if a.hg.auth.loginOpen || a.hg.auth.webCancel != nil || !tt.HasText("网页追剧用户") || len(a.hg.auth.favs) != 1 {
+	if a.hasPage(pageHGLogin) || a.hg.auth.webCancel != nil || !tt.HasText("网页追剧用户") || len(a.hg.auth.favs) != 1 {
 		t.Fatalf("web login did not close and sync: %q", tt.Texts())
 	}
 	waitForHGQRCancel(t, acct)
@@ -311,8 +311,8 @@ func TestHGWebLoginCancelsOnExit(t *testing.T) {
 		qr   bool
 	}{
 		{name: "QR tab", qr: true, exit: func(a *app, tt *ui.Tester) error { return tt.Click("扫码登录") }},
-		{name: "dialog close", exit: func(a *app, tt *ui.Tester) error { return tt.Click("关闭") }},
-		{name: "backdrop", exit: func(a *app, tt *ui.Tester) error { tt.ClickAt(15, 15); return nil }},
+		{name: "back button", exit: func(a *app, tt *ui.Tester) error { return tt.Click("返回") }},
+		{name: "escape", exit: func(a *app, tt *ui.Tester) error { tt.Key(0, ui.KeyEscape); return nil }},
 		{name: "mode switch", exit: func(a *app, tt *ui.Tester) error { a.switchMode(modeDouyin); return nil }},
 		{name: "window close", exit: func(a *app, tt *ui.Tester) error { a.hgClose(); return nil }},
 	} {
@@ -343,7 +343,7 @@ func TestHGWebLoginCancelsOnExit(t *testing.T) {
 			if err := tc.exit(a, tt); err != nil {
 				t.Fatal(err)
 			}
-			if ctx.Err() != context.Canceled || au.webCancel != nil || au.webPhase != hgWebIdle || au.loginOpen != tc.qr {
+			if ctx.Err() != context.Canceled || au.webCancel != nil || au.webPhase != hgWebIdle || a.hasPage(pageHGLogin) != tc.qr {
 				t.Fatal("leaving web login did not cancel the attempt")
 			}
 			select {
@@ -390,7 +390,7 @@ func TestHGWebLoginFailureSurfacesAndRefreshRetries(t *testing.T) {
 			t.Fatal("polling did not continue after failure and cookie cleanup")
 		}
 	}
-	if attempts.Load() != 1 || !a.hg.auth.loginOpen || !tt.HasText("账号校验失败，请重新登录") {
+	if attempts.Load() != 1 || !a.hasPage(pageHGLogin) || !tt.HasText("账号校验失败，请重新登录") {
 		t.Fatalf("failed session was reverified or error was hidden: attempts=%d, texts=%q", attempts.Load(), tt.Texts())
 	}
 	if err := tt.Click("刷新"); err != nil {
@@ -685,7 +685,7 @@ func TestHGLogoutWipesAccountStateAndDropsLateReplies(t *testing.T) {
 	a.hgSyncProgress(hg.Series{ID: "7300000000000000005"}, hg.Episode{ID: "1", Index: 1}, time.Minute, 0, true)
 	gen := a.hg.auth.gen
 
-	a.hg.auth.accountOpen = true
+	a.pushPage(pageHGAccount)
 	tt.Frame()
 	if err := tt.Click("退出登录"); err != nil {
 		t.Fatal(err)

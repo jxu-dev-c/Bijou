@@ -158,8 +158,8 @@ func TestDanmakuFilterSettings(t *testing.T) {
 		}
 		tt.Frame()
 	}
-	if !a.settingsOpen || a.settingsPage != settingsWatch || a.dmSettingsOpen {
-		t.Fatalf("settings open %v on %v, popover open %v", a.settingsOpen, a.settingsPage, a.dmSettingsOpen)
+	if !a.onPage(pageSettings) || a.settingsPage != settingsWatch || a.dmSettingsOpen {
+		t.Fatalf("settings open %v on %v, popover open %v", a.onPage(pageSettings), a.settingsPage, a.dmSettingsOpen)
 	}
 	for _, word := range []string{"剧透", "广告"} {
 		tvClickScrolled(t, a, tt, "添加屏蔽词")

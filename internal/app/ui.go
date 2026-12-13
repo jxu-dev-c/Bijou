@@ -83,8 +83,15 @@ func (a *app) view(c *ui.Context) {
 		p = a.cur()
 		a.syncLiveRoom(p)
 	}
-	if m := a.collectFolders; m != nil && (a.mode != modeDouyin || !p.plays() || a.clear || p.idx >= len(p.list) || p.list[p.idx] != m.slot) {
+	// Autoplay can move on while a chooser is open. Never offer to act on
+	// the previous post under a new picture.
+	if a.shareSlot != nil && a.shareSlot != a.shownVideo() {
+		a.dropPage(pageShare)
+	}
+	if m := a.collectFolders; m != nil && (a.mode != modeDouyin || a.clear || a.shownVideo() != m.slot) {
 		a.collectFolders = nil
+		a.dropPage(pageNewCollectFolder)
+		a.dropPage(pageCollectFolders)
 	}
 	a.tickPictureTap(c)
 	if confirm := a.followConfirmation; confirm.slot != nil {
@@ -94,27 +101,13 @@ func (a *app) view(c *ui.Context) {
 			a.followConfirmation = followConfirmation{}
 		}
 	}
-	giftOpen := a.isShortVideo() && a.liveChat != nil && a.liveChat.gifts.open
+	pageTop := a.currentPage()
+	blocked := a.pageBlocked()
 	a.mainVideo.begin(a.win)
 	a.videoRotation.show(a.rotationVideo())
 	a.mainVideo.rotation = &a.videoRotation
 	defer a.mainVideo.end()
-	switch a.mode {
-	case modeHongguo:
-		a.mainVideo.off = !a.hgPlaying() || a.settingsOpen || a.upd.dialogOpen || a.brandMenuOpen || a.hgModalOpen() || a.picViewer.open
-	case modeBili:
-		a.mainVideo.off = !(a.biliPlaying() || a.biliLivePlaying()) || a.settingsOpen || a.upd.dialogOpen || a.brandMenuOpen || a.biliModalOpen() || a.picViewer.open
-	case modeYouTube:
-		a.mainVideo.off = !a.ytPlaying() || a.settingsOpen || a.upd.dialogOpen || a.brandMenuOpen || a.ytModalOpen() || a.picViewer.open
-	case modeRenren:
-		a.mainVideo.off = !a.rrPlaying() || a.settingsOpen || a.upd.dialogOpen || a.brandMenuOpen || a.rrModalOpen() || a.picViewer.open
-	case modeTVBox:
-		a.mainVideo.off = !(a.tvPlaying() || a.tvLivePlaying()) || a.settingsOpen || a.upd.dialogOpen || a.brandMenuOpen || a.tvModalOpen() || a.picViewer.open
-	case modeFanqie:
-		a.mainVideo.off = true
-	default:
-		a.mainVideo.off = giftOpen || a.group.open || a.picViewer.open || a.upd.dialogOpen || a.loginOpen && a.login.verify && a.web.v != nil
-	}
+	a.mainVideo.off = a.hideVideo() || !a.showsPlayer()
 	if a.dragTrack.on && !a.split.on { // the drop zone goes over the picture, which would hide it
 		a.mainVideo.off = true
 	}
@@ -125,7 +118,7 @@ func (a *app) view(c *ui.Context) {
 	t.Selection = pal.accent.Alpha(0.35)
 	t.Font = appFont
 	c.SetTheme(&t)
-	defer a.sweepModeImages(a.hubUI.open || a.videoRoot())
+	defer a.sweepModeImages(a.onPage(pageHub) || a.videoRoot())
 	defer a.fqSweepImages()
 	defer a.img.sweep()
 	defer a.photos.sweep()
@@ -133,7 +126,6 @@ func (a *app) view(c *ui.Context) {
 
 	liveInputFocused := a.isShortVideo() && a.liveChat != nil && c.Focused(a.liveChat.input)
 	commentInputFocused := a.isShortVideo() && a.sheet != nil && a.sheet.tab == sheetTabComments && (c.Focused(a.sheet.draft.input) || a.sheet.draft.emojiOpen)
-	settingsInputFocused := c.Focused(a.hgSignerURLBox) || c.Focused(a.hgSignerTokenBox) || c.Focused(a.dmBlockBox) || c.Focused(a.ext.argsBox)
 	hgSearchFocused := a.mode == modeHongguo && a.hg != nil && c.Focused(a.hg.searchBox)
 	biliSearchFocused := a.mode == modeBili && a.bili != nil && c.Focused(a.bili.searchBox)
 	biliPlayerInputFocused := a.mode == modeBili && a.bili != nil &&
@@ -144,13 +136,11 @@ func (a *app) view(c *ui.Context) {
 		(c.Focused(a.rr.searchBox) || c.Focused(a.rr.mobileBox) || c.Focused(a.rr.smsCodeBox))
 	tvInputFocused := a.mode == modeTVBox && a.tv != nil && a.tv.inputFocused(c)
 	fqInputFocused := (a.mode == modeFanqie || a.fqBeside()) && a.fq != nil && a.fq.inputFocused(c)
-	collectFolderInput := a.collectFolders != nil && a.collectFolders.open && a.collectFolders.newOpen
-	modalOpen := a.settingsOpen || a.upd.dialogOpen || a.loginOpen || a.group.open || a.relations.open || a.picViewer.open || giftOpen || a.hgModalOpen() || a.biliModalOpen() || a.ytModalOpen() || a.rrModalOpen() || a.tvModalOpen() || a.fqModalOpen() || a.hubUI.open || a.dl.open || a.lv.modalOpen() && a.isShortVideo()
-	textFocused := liveInputFocused || commentInputFocused || settingsInputFocused || hgSearchFocused || biliSearchFocused || biliPlayerInputFocused || ytSearchFocused || rrInputFocused || tvInputFocused || fqInputFocused || c.Focused(a.searchBox) || c.Focused(a.bijouHomeSearch) || c.Focused(a.videos.search) || c.Focused(a.shareBox) || c.Focused(a.dmBox) || collectFolderInput || c.Focused(a.lv.catBox) || c.Focused(a.split.picker.searchBox)
+	textFocused := liveInputFocused || commentInputFocused || hgSearchFocused || biliSearchFocused || biliPlayerInputFocused || ytSearchFocused || rrInputFocused || tvInputFocused || fqInputFocused || c.Focused(a.searchBox) || c.Focused(a.bijouHomeSearch) || c.Focused(a.videos.search) || c.Focused(a.dmBox) || c.Focused(a.lv.catBox) || c.Focused(a.split.picker.searchBox)
 	showHome := a.bijouHomeOpen && !a.split.on && !a.theater
-	playerBlocked := modalOpen || textFocused || showHome
+	playerBlocked := blocked || textFocused || showHome
 	a.playerKeys(c, playerBlocked) // platform defaults precede window defaults (M and T)
-	if !modalOpen && !textFocused {
+	if !blocked && !textFocused {
 		c.OnShortcut(ui.Cmd, ui.Key1, func() { a.switchMode(modeDouyin) })
 		c.OnShortcut(ui.Cmd, ui.Key2, func() { a.switchMode(modeHongguo) })
 		c.OnShortcut(ui.Cmd, ui.Key3, func() { a.switchMode(modeTikTok) })
@@ -177,7 +167,9 @@ func (a *app) view(c *ui.Context) {
 	c.OnShortcut(0, ui.KeyEscape, a.escape)
 	// A mouse's back button goes back, after the player's keys: bound to an
 	// action there (#331), the first shortcut registered takes it.
-	c.OnShortcut(0, ui.KeyBack, a.escape)
+	if a.keyRec == nil { // the recorder consumes the button itself
+		c.OnShortcut(0, ui.KeyBack, a.escape)
+	}
 	c.OnWindowShortcut(ui.Cmd|ui.Shift, ui.KeyT, func() {
 		if !c.ShortcutRepeated() {
 			a.toggleAlwaysOnTop()
@@ -195,7 +187,9 @@ func (a *app) view(c *ui.Context) {
 	c.OnWindowShortcut(ui.Cmd, ui.KeyMinus, func() { a.stepZoom(-1) })
 	c.OnWindowShortcut(ui.Cmd, ui.Key0, func() { a.stepZoom(0) })
 	root := ui.Box(c).Fill()
-	a.dragTrack.watch(root)
+	if pageTop == 0 {
+		a.dragTrack.watch(root)
+	}
 	if toggle := a.playPause(playerBlocked); toggle != nil {
 		// 播放/暂停 works wherever the focus is, as in MySpotify: on the box
 		// around everything it comes before a button the pointer focused,
@@ -238,81 +232,6 @@ func (a *app) view(c *ui.Context) {
 		if a.mode == modeFanqie {
 			a.fqView(c)
 			return
-		}
-		if chat := a.liveChat; chat != nil && chat.view != nil {
-			ui.WebView(c.Key("live-web"), chat.view).Absolute().Top(0).Left(0).Size(4, 4).ZIndex(-3)
-		}
-		if a.web.v != nil && a.web.layout && !a.loginOpen { // the login lays it out itself
-			// Laid out for a script, under the app: the rows paint over it.
-			ui.WebView(c.Key("bg-web"), a.web.v).Absolute().Top(0).Left(0).Right(0).Bottom(0).ZIndex(-2)
-		}
-		if a.ttWeb.v != nil && a.ttWeb.layout {
-			title := a.ttWeb.title
-			if title == "" {
-				title = "TikTok"
-			}
-			ui.Column(c.Key("tt-web-overlay")).Absolute().Top(topBarHeight).Left(0).Right(0).Bottom(0).
-				Background(pal.popover).ZIndex(40).Children(func() {
-				ui.Row(c.Key("tt-web-bar")).Height(44).PaddingX(16).Gap(8).AlignItems(ui.Center).
-					Background(pal.raised).Children(func() {
-					ui.Text(c, tl(title)).FontSize(13.5).FontWeight(600).TextColor(pal.strong).Grow(1).SingleLine()
-					if a.ttWeb.login {
-						if ui.Button(c.Key("tt-login-browser"), tl("浏览器通行密钥登录")).Clicked() {
-							a.ttWeb.importOpen = true
-							a.ttWeb.importErr = ""
-							if err := mygo.Shell.OpenExternal(tiktokLoginURL); err != nil {
-								a.toast = "打不开浏览器：" + err.Error()
-							} else {
-								a.toast = "已在浏览器打开 TikTok，登录后点「从剪贴板导入」"
-							}
-						}
-						if ui.Button(c.Key("tt-login-import"), tl("导入 Cookie")).Clicked() {
-							a.ttWeb.importOpen = !a.ttWeb.importOpen
-							a.ttWeb.importErr = ""
-						}
-						if ui.Button(c.Key("tt-login-all"), tl("全部方式")).Clicked() {
-							a.ttWeb.importOpen = false
-							_ = a.ttWeb.open(tiktokLoginURL)
-						}
-						if ui.Button(c.Key("tt-login-email"), tl("密码登录")).Clicked() {
-							a.ttWeb.importOpen = false
-							_ = a.ttWeb.open(tiktokLoginEmailURL)
-						}
-						if ui.Button(c.Key("tt-login-qr"), tl("二维码")).Clicked() {
-							a.ttWeb.importOpen = false
-							_ = a.ttWeb.open(tiktokLoginQRURL)
-						}
-					}
-					if ui.Button(c.Key("tt-web-close"), tl("关闭")).Clicked() {
-						a.ttWeb.layout = false
-						a.ttWeb.login = false
-						a.ttWeb.importOpen = false
-						a.ttWeb.title = ""
-					}
-				})
-				if a.ttWeb.login && a.ttWeb.importOpen {
-					ui.Column(c.Key("tt-cookie-import")).Padding(12, 16).Gap(8).Background(pal.popover).Children(func() {
-						ui.Text(c, tl("浏览器通行密钥登录步骤：1. 在外部浏览器登录 tiktok.com  →  2. 按 F12 打开「网络(Network)」右键任意 tiktok.com 请求选「复制为 cURL」（或用 Cookie-Editor 导出 JSON）  →  3. 点下方「从剪贴板导入」即可")).
-							FontSize(12).TextColor(pal.muted)
-						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-							ui.TextInput(c.Key("tt-cookie-input"), &a.ttWeb.cookieDraft).Grow(1).Height(32).
-								Placeholder(tl("粘贴 Copy as cURL / Cookie-Editor JSON / Cookie 请求头")).Label("TikTok Cookie")
-							if ui.Button(c.Key("tt-cookie-paste"), tl("从剪贴板导入")).Disabled(a.ttWeb.importing).Clicked() {
-								clip := mygo.Clipboard.ReadText()
-								a.ttWeb.cookieDraft = clip
-								a.importTikTokCookies(clip)
-							}
-							if ui.Button(c.Key("tt-cookie-apply"), tl("确认导入")).Disabled(a.ttWeb.importing).Clicked() {
-								a.importTikTokCookies(a.ttWeb.cookieDraft)
-							}
-						})
-						if a.ttWeb.importErr != "" {
-							ui.Text(c, tl(a.ttWeb.importErr)).FontSize(12).TextColor(pal.accent)
-						}
-					})
-				}
-				ui.WebView(c.Key("tt-web"), a.ttWeb.v).Grow(1)
-			})
 		}
 		a.mainVideo.background(c, pal.bg)
 		if a.theater && p.plays() { // 网页全屏: the video filling the window, its comments beside it once opened
@@ -399,83 +318,78 @@ func (a *app) view(c *ui.Context) {
 		})
 	}
 	root.Children(func() {
+		if a.isShortVideo() {
+			if chat := a.liveChat; chat != nil && chat.view != nil {
+				ui.WebView(c.Key("live-web"), chat.view).Absolute().Top(0).Left(0).Size(4, 4).ZIndex(-3)
+			}
+			if a.web.v != nil && a.web.layout && !a.hasPage(pageLogin) { // the login lays it out itself
+				// Laid out for a script, under the app: the rows paint over it.
+				ui.WebView(c.Key("bg-web"), a.web.v).Absolute().Top(0).Left(0).Right(0).Bottom(0).ZIndex(-2)
+			}
+		}
+		if contentPage := a.contentPage(); contentPage != 0 {
+			a.tickBehindPage(c, a.mode)
+			if a.split.on {
+				a.splitVideo.begin(a.win)
+				a.splitVideo.off = true
+				a.splitVideo.end()
+				a.tickBehindPage(c, a.split.side)
+			}
+			a.secondaryView(c, contentPage)
+			return
+		}
 		if a.split.on {
 			a.splitView(c, content)
 			return
 		}
 		content()
 	})
-	if a.split.search { // 副栏搜索 opened the side's picker
-		a.split.search = false
-		c.Resolve(a.split.picker.searchBox).Focus()
+	if pageTop == 0 {
+		if a.split.search { // 副栏搜索 opened the side's picker
+			a.split.search = false
+			c.Resolve(a.split.picker.searchBox).Focus()
+		}
+		if a.isShortVideo() && c.Focused(a.searchBox) && !a.isHome(p) {
+			a.searchList(c)
+		}
+		if a.mode == modeHongguo && a.hg != nil && c.Focused(a.hg.searchBox) && !a.isHGOrbit() {
+			a.hgSearchList(c)
+		}
+		if a.mode == modeBili && a.bili != nil && c.Focused(a.bili.searchBox) {
+			a.biliSearchList(c)
+		}
+		if a.mode == modeYouTube && a.yt != nil && c.Focused(a.yt.searchBox) {
+			a.ytSearchList(c)
+		}
+		if a.mode == modeRenren && a.rr != nil && c.Focused(a.rr.searchBox) {
+			a.rrSearchList(c)
+		}
+		if (a.mode == modeFanqie || a.fqBeside()) && a.fq != nil && c.Focused(a.fq.searchBox) {
+			a.fqSearchList(c)
+		}
+		a.brandMenu(c, a.brandMenuLeft())
+		px, _, over := root.PointerPosition()
+		// The left edge brings back the page's dock while it is away (#331),
+		// which 网页全屏 does not draw: the mode dock waits.
+		a.edgeDock(c, px, over, a.showsPlayer() && !a.longVideoPlaying() && !blocked && (a.theater || !a.dockAway()))
+		a.modeDropZone(c)
+		if a.dragTrack.settle() {
+			c.Invalidate()
+		}
 	}
-	if a.isShortVideo() && c.Focused(a.searchBox) && !a.isHome(p) {
-		a.searchList(c)
+	if a.tvPromptOpen() {
+		a.tvCompanionDialogOverlay(c, a.tv)
+	} else if a.isShortVideo() && a.lv.confirm != nil {
+		a.localTrashDialog(c)
+	} else if dialog := pageTop.dialog(); dialog != nil && a.onPage(pageTop) {
+		dialog(a, c)
 	}
-	if a.mode == modeHongguo && a.hg != nil && c.Focused(a.hg.searchBox) && !a.isHGOrbit() {
-		a.hgSearchList(c)
-	}
-	if a.mode == modeBili && a.bili != nil && c.Focused(a.bili.searchBox) {
-		a.biliSearchList(c)
-	}
-	if a.mode == modeYouTube && a.yt != nil && c.Focused(a.yt.searchBox) {
-		a.ytSearchList(c)
-	}
-	if a.mode == modeRenren && a.rr != nil && c.Focused(a.rr.searchBox) {
-		a.rrSearchList(c)
-	}
-	if (a.mode == modeFanqie || a.fqBeside()) && a.fq != nil && c.Focused(a.fq.searchBox) {
-		a.fqSearchList(c)
-	}
-	a.brandMenu(c, a.brandMenuLeft())
-	px, _, over := root.PointerPosition()
-	// The left edge brings back the page's dock while it is away (#331),
-	// which 网页全屏 does not draw: the mode dock waits.
-	a.edgeDock(c, px, over, a.showsPlayer() && !a.longVideoPlaying() && !modalOpen && !a.brandMenuOpen && (a.theater || !a.dockAway()))
-	a.modeDropZone(c)
-	if a.dragTrack.settle() {
+	if pageTop != a.currentPage() {
 		c.Invalidate()
 	}
-	a.settingsDialog(c)
-	a.updateDialog(c)
-	a.picViewerDialog(c) // comment pictures, of whichever mode
-	a.downloadsDialog(c) // 抖音, TikTok and 红果's (#315)
 	if a.isShortVideo() {
-		a.commentGroupDialog(c)
-		a.relationsDialog(c)
-		a.localDialogs(c)
-		if a.liveChat != nil && a.liveChat.gifts.open && p.idx < len(p.list) {
-			a.liveGiftDialog(c, a.liveChat, p.list[p.idx].v.Author)
-		}
-		a.loginPanel(c)
+		a.settleAccountLogin()
 	}
-	if a.mode == modeHongguo {
-		a.hgLoginDialog(c)
-		a.hgAccountDialog(c)
-	}
-	if a.mode == modeBili {
-		a.biliLoginDialog(c)
-		a.biliAccountDialog(c)
-		a.biliFavDialog(c)
-	}
-	if a.mode == modeYouTube {
-		a.ytLoginDialog(c)
-		a.ytAccountDialog(c)
-		a.ytVerifyDialog(c)
-		a.ytDownloadDialogs(c)
-	}
-	if a.mode == modeRenren {
-		a.rrLoginDialog(c)
-		a.rrAccountDialog(c)
-	}
-	if a.mode == modeTVBox {
-		a.tvSiteMenu(c)
-		a.tvSubDialog(c)
-	}
-	if a.mode == modeFanqie {
-		a.fqDialogs(c)
-	}
-	a.hubOverlay(c) // 历史 / 全部来源搜索, over whichever mode shows
 	a.indicatorElsewhere(c)
 	a.settleSpeed(c)
 	if a.toast != "" {
@@ -684,7 +598,7 @@ func (a *app) usersRow(c *ui.Context, us []dy.User, rooms []dy.Video) {
 	if len(us) == 0 && len(rooms) == 0 {
 		return
 	}
-	ui.ScrollHorizontal(c).Height(84+barGutter).Padding(0, 18, barGutter, 18).Gap(4).AlignItems(ui.Center).Children(func() {
+	ui.ScrollHorizontal(c).TrackScroll(&a.cur().headerScroll).Height(84+barGutter).Padding(0, 18, barGutter, 18).Gap(4).AlignItems(ui.Center).Children(func() {
 		live := make(map[string]bool, len(rooms))
 		for _, v := range rooms {
 			live[v.AuthorID] = true
@@ -1000,7 +914,7 @@ func (a *app) topBar(c *ui.Context, p *page) {
 // tabsRow is 精选's categories, the one shown marked, scrolling sideways
 // where the window is too narrow for them.
 func (a *app) tabsRow(c *ui.Context) {
-	ui.ScrollHorizontal(c.Key("tabs")).Height(40+barGutter).Padding(0, 24, barGutter, 24).Gap(22).AlignItems(ui.Center).Children(func() {
+	ui.ScrollHorizontal(c.Key("tabs")).TrackScroll(&a.picks.headerScroll).Height(40+barGutter).Padding(0, 24, barGutter, 24).Gap(22).AlignItems(ui.Center).Children(func() {
 		for _, t := range dy.Tabs {
 			b := ui.ButtonBase(c.Key(t.Name)).Column().Gap(5).AlignItems(ui.Center).FocusRing(false).Label(tl(t.Name))
 			on := t.ID == a.tab
@@ -1600,8 +1514,8 @@ func (a *app) stage(c *ui.Context, p *page) {
 		overBar := over && bounds.H > 0 && (py >= bounds.H-68 || a.overVideoRotation(px, py, bounds, onOff(s.v.Live != nil, rotationLiveBottom, rotationVODBottom)))
 		overOverlay := over && !a.clear && a.stageHUD.overlayHovered
 		pinned := (!a.clear && a.keepOverlay) || a.paused || a.dragging || a.listen || a.pipOn ||
-			a.qualityOpen || a.speedOpen || a.volumeOpen || a.dmSettingsOpen || a.subtitleOpen || a.moreOpen || a.shareOpen ||
-			a.collectFolders != nil && a.collectFolders.open || a.lv.catOpen ||
+			a.qualityOpen || a.speedOpen || a.volumeOpen || a.dmSettingsOpen || a.subtitleOpen || a.moreOpen ||
+			a.collectFolders != nil && a.collectFolders.hint || a.currentPage().dialog() != nil || a.lv.catOpen ||
 			c.Focused(a.dmBox) || overBar || overOverlay
 		wantControls, hideIn := a.stageHUD.want(s, now, px, py, over, pinned, a.clear)
 		if hideIn > 0 {
@@ -3272,7 +3186,7 @@ func (a *app) rail(c *ui.Context, p *page, s *slot, height, alpha float32, activ
 				collect.Opacity(0.55)
 			} else if collect.Clicked() {
 				if m := a.collectFolders; m != nil {
-					m.open, m.hoverUsed = false, true
+					m.hint, m.hoverUsed = false, true
 				}
 				a.collect(s)
 			}
@@ -3287,14 +3201,9 @@ func (a *app) rail(c *ui.Context, p *page, s *slot, height, alpha float32, activ
 				a.copyLink(s.v)
 			}
 		} else {
-			share := action("share", iconShare, "分享", shares, onOff(a.shareOpen, vid.accent, white))
-			if share.Clicked() {
-				a.shareOpen, a.shareQuery = !a.shareOpen, ""
-				if a.shareOpen {
-					a.openShare(s.v)
-				}
+			if action("share", iconShare, "分享", shares, white).Clicked() {
+				a.openShare(s)
 			}
-			a.sharePanel(c, share, s)
 		}
 		color := white
 		if a.listen {
@@ -3340,101 +3249,92 @@ func railAction(c *ui.Context, key string, ic *ui.SVG, icon float32, label, text
 	})
 }
 
-// sharePanel opens beside the rail's 分享, as Douyin's: a search, the
-// friends Douyin's panel offers, each with a button that sends them the video in a
-// direct message (through the app's page, some seconds on), and below, copying
-// its link, saving it, and opening it on the web.
-func (a *app) sharePanel(c *ui.Context, anchor ui.Element, s *slot) {
-	ui.PopoverBase(c.Key("share-panel"), anchor, &a.shareOpen, func(panel ui.Element) {
-		panel.AttachTo(anchor, ui.AnchorStart, ui.AnchorEnd).Margin(0, 10, 0, 0).Width(340).Height(440).Padding(12, 0, 0, 0).
-			Radius(14).Background(ui.Hex("#252632")).Border(0.5, ui.RGBA(255, 255, 255, 0.12)).Shadow(0, 10, 30, -6, ui.RGBA(0, 0, 0, 0.5)).
-			Role(ui.RoleDialog).Label(tl("分享")).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96}, Exit: &ui.Motion{Scale: 0.98}})
-		panel.Children(func() {
-			ui.Row(c).Height(38).Margin(0, 12, 8, 12).PaddingX(12).Gap(8).Radius(10).AlignItems(ui.Center).Background(vid.hover).Children(func() {
-				ui.Icon(c, iconSearch).Size(iconMD, iconMD).TextColor(vid.faint)
-				ui.TextInputBase(c.Key("share-search"), &a.shareQuery).Bind(&a.shareBox).Grow(1).Placeholder(tl("搜索")).PlaceholderColor(vid.faint).TextColor(vid.text).FontSize(13.5).Label(tl("搜索朋友"))
-			})
-			ui.Text(c, tl("分享给朋友")).FontSize(12).TextColor(vid.faint).Margin(4, 16, 6, 16)
-			ui.Scroll(c.Key("share-list")).Grow(1).Children(func() {
-				q := strings.ToLower(strings.TrimSpace(a.shareQuery))
-				shown := 0
-				for _, u := range a.shareFriends {
-					if q != "" && !strings.Contains(strings.ToLower(u.Name), q) {
-						continue
-					}
-					shown++
-					state := a.shared[s.v.ID+"|"+u.ID]
-					ui.Row(c.Key("to:" + u.ID)).Height(56).PaddingX(16).Gap(12).AlignItems(ui.Center).Children(func() {
-						a.avatar(c, vid, u.Avatar, u.Name, 40)
-						ui.Row(c).Gap(6).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-							ui.Text(c, tl(u.Name)).FontSize(14).TextColor(vid.text).SingleLine().Shrink(1).MinWidth(0)
-							if u.Group {
-								ui.Text(c, tl("群聊")).FontSize(11).TextColor(vid.faint).Padding(1, 5).Radius(4).Background(vid.hover)
-							}
-						})
-						label := map[string]string{"": "分享", "sending": "发送中…", "done": "已分享"}[state]
-						b := ui.ButtonBase(c.Key("send")).Height(32).Width(72).Radius(8).Center().FocusRing(false).Label(tl("分享给" + u.Name))
-						bg := vid.accent
-						switch {
-						case state != "":
-							bg = vid.press
-						case b.Hovered():
-							bg = ui.Hex("#ff4d6d")
-						}
-						b.Background(bg).Children(func() {
-							ui.Text(c, tl(label)).FontSize(13).FontWeight(600).TextColor(white)
-						})
-						if state != "" {
-							b.Disabled(true)
-						} else if b.Clicked() {
-							a.shareTo(s.v, u)
+func (a *app) shareDialog(c *ui.Context) {
+	s := a.shareSlot
+	a.actionDialog(c, "share", "分享", 388, func() {
+		ui.Row(c).Height(38).PaddingX(12).Gap(8).Radius(10).AlignItems(ui.Center).Background(pal.hover).Children(func() {
+			ui.Icon(c, iconSearch).Size(iconMD, iconMD).TextColor(pal.faint)
+			ui.TextInputBase(c.Key("share-search"), &a.shareQuery).Grow(1).Placeholder(tl("搜索")).PlaceholderColor(pal.faint).TextColor(pal.text).FontSize(13.5).Label(tl("搜索朋友"))
+		})
+		ui.Text(c, tl("分享给朋友")).FontSize(12).TextColor(pal.faint)
+		ui.Scroll(c.Key("share-list")).MaxHeight(280).Shrink(1).MinHeight(0).Children(func() {
+			q := strings.ToLower(strings.TrimSpace(a.shareQuery))
+			shown := 0
+			for _, u := range a.shareFriends {
+				if q != "" && !strings.Contains(strings.ToLower(u.Name), q) {
+					continue
+				}
+				shown++
+				state := a.shared[s.v.ID+"|"+u.ID]
+				ui.Row(c.Key("to:" + u.ID)).Height(56).Gap(12).AlignItems(ui.Center).Children(func() {
+					a.avatar(c, pal, u.Avatar, u.Name, 40)
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+						ui.Text(c, tl(u.Name)).FontSize(14).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0)
+						if u.Group {
+							ui.Text(c, tl("群聊")).FontSize(11).TextColor(pal.faint).Padding(1, 5).Radius(4).Background(pal.hover)
 						}
 					})
-				}
-				if shown == 0 {
-					text := "没有搜索到朋友"
+					label := map[string]string{"": "分享", "sending": "发送中…", "done": "已分享"}[state]
+					b := ui.ButtonBase(c.Key("send")).Height(32).Width(72).Radius(8).Center().FocusRing(false).Label(tl("分享给" + u.Name))
+					bg := pal.accent
 					switch {
-					case len(a.shareFriends) > 0:
-					case a.shareLoading:
-						text = "载入中…"
-					case a.shareMsg != "":
-						text = a.shareMsg
-					default:
-						text = "抖音的分享列表里还没有人"
+					case state != "":
+						bg = pal.press
+					case b.Hovered():
+						bg = pal.accent.Alpha(0.88)
 					}
-					ui.Text(c, tl(text)).FontSize(12.5).TextColor(vid.faint).Margin(16, 16)
-				}
-			})
-			ui.Row(c).Padding(10, 12, 12, 12).Gap(8).AlignItems(ui.Center).BorderWidth(0.5, 0, 0, 0).BorderColor(vid.hairline).Children(func() {
-				link := ui.ButtonBase(c.Key("copy")).Grow(1).Height(38).Radius(10).Gap(6).Center().FocusRing(false).Label(tl("复制链接"))
-				link.Background(onOff(link.Hovered(), vid.press, vid.hover)).Children(func() {
-					ui.Icon(c, iconLink).Size(iconMD, iconMD).TextColor(vid.text)
-					ui.Text(c, tl("复制链接")).FontSize(13.5).TextColor(vid.text)
-				})
-				if link.Clicked() {
-					a.shareOpen = false
-					a.copyLink(s.v)
-				}
-				square := func(key string, ic *ui.SVG, label string) ui.Element {
-					b := ui.ButtonBase(c.Key(key)).Size(38, 38).Radius(10).Center().FocusRing(false).Label(tl(label))
-					return b.Background(onOff(b.Hovered(), vid.press, vid.hover)).Children(func() {
-						ui.Icon(c, ic).Size(iconMD, iconMD).TextColor(vid.text)
+					b.Background(bg).Children(func() {
+						ui.Text(c, tl(label)).FontSize(13).FontWeight(600).TextColor(onOff(state == "", white, pal.muted))
 					})
-				}
-				if b := square("download", iconDownload, onOff(s.v.IsAlbum(), "保存全部图片", "下载")); !canSave(s) {
-					b.Disabled(true).Opacity(0.4)
-				} else if b.Clicked() {
-					a.shareOpen = false
-					a.save(s)
-				}
-				if square("web", iconGlobe, "在浏览器中打开").Clicked() {
-					a.shareOpen = false
-					if err := mygo.Shell.OpenExternal(videoURL(s.v)); err != nil {
-						a.toast = "打不开浏览器：" + err.Error()
+					if state != "" {
+						b.Disabled(true)
+					} else if b.Clicked() {
+						a.shareTo(s.v, u)
 					}
+				})
+			}
+			if shown == 0 {
+				text := "没有搜索到朋友"
+				switch {
+				case len(a.shareFriends) > 0:
+				case a.shareLoading:
+					text = "载入中…"
+				case a.shareMsg != "":
+					text = a.shareMsg
+				default:
+					text = "抖音的分享列表里还没有人"
 				}
+				ui.Text(c, tl(text)).FontSize(12.5).TextColor(pal.faint).Margin(16, 16)
+			}
+		})
+		ui.Row(c).Padding(12, 0, 0, 0).Gap(8).AlignItems(ui.Center).BorderWidth(0.5, 0, 0, 0).BorderColor(pal.hairline).Children(func() {
+			link := ui.ButtonBase(c.Key("copy")).Grow(1).Height(38).Radius(10).Gap(6).Center().FocusRing(false).Label(tl("复制链接"))
+			link.Background(onOff(link.Hovered(), pal.press, pal.hover)).Children(func() {
+				ui.Icon(c, iconLink).Size(iconMD, iconMD).TextColor(pal.text)
+				ui.Text(c, tl("复制链接")).FontSize(13.5).TextColor(pal.text)
 			})
+			if link.Clicked() {
+				a.dropPage(pageShare)
+				a.copyLink(s.v)
+			}
+			square := func(key string, ic *ui.SVG, label string) ui.Element {
+				b := ui.ButtonBase(c.Key(key)).Size(38, 38).Radius(10).Center().FocusRing(false).Label(tl(label))
+				return b.Background(onOff(b.Hovered(), pal.press, pal.hover)).Children(func() {
+					ui.Icon(c, ic).Size(iconMD, iconMD).TextColor(pal.text)
+				})
+			}
+			if b := square("download", iconDownload, onOff(s.v.IsAlbum(), "保存全部图片", "下载")); !canSave(s) {
+				b.Disabled(true).Opacity(0.4)
+			} else if b.Clicked() {
+				a.dropPage(pageShare)
+				a.save(s)
+			}
+			if square("web", iconGlobe, "在浏览器中打开").Clicked() {
+				a.dropPage(pageShare)
+				if err := mygo.Shell.OpenExternal(videoURL(s.v)); err != nil {
+					a.toast = "打不开浏览器：" + err.Error()
+				}
+			}
 		})
 	})
 }
@@ -4603,7 +4503,7 @@ func (a *app) notePanel(c *ui.Context, n *notes) {
 				a.notes = nil
 			}
 		})
-		ui.Scroll(c.Key("note-list")).Grow(1).Padding(0, 0, listFade, 0).Children(func() {
+		ui.Scroll(c.Key("note-list")).TrackScroll(&n.scroll).Grow(1).Padding(0, 0, listFade, 0).Children(func() {
 			for i, it := range n.items {
 				ui.Row(c.Key(fmt.Sprint(i))).Padding(10, 16).Gap(10).AlignItems(ui.Start).Children(func() {
 					a.avatar(c, pal, it.User.Avatar, it.User.Name, 34)
@@ -4682,7 +4582,7 @@ func (a *app) dmPanel(c *ui.Context, d *dms) {
 			if open != nil {
 				a.chatView(c, d, open)
 			} else {
-				ui.Scroll(c.Key("chat-list")).Grow(1).Padding(0, 0, listFade, 0).Children(func() {
+				ui.Scroll(c.Key("chat-list")).TrackScroll(&d.listScroll).Grow(1).Padding(0, 0, listFade, 0).Children(func() {
 					for i, ch := range d.chats {
 						b := ui.ButtonBase(c.Key(ch.ID)).Row().Padding(10, 16).Gap(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(tl(ch.Peer.Name))
 						if b.Hovered() {
@@ -4732,7 +4632,7 @@ func (a *app) dmPanel(c *ui.Context, d *dms) {
 // shared work as its cover, a shared comment with its work's, as Douyin's
 // web page shows them; one clicked plays.
 func (a *app) chatView(c *ui.Context, d *dms, ch *dy.Chat) {
-	ui.Scroll(c.Key("chat:"+ch.ID)).Grow(1).Padding(8, 14, listFade, 14).Gap(10).Children(func() {
+	ui.Scroll(c.Key("chat:"+ch.ID)).TrackScroll(&d.chatScroll).Grow(1).Padding(8, 14, listFade, 14).Gap(10).Children(func() {
 		for i, m := range ch.Msgs {
 			if m.Tip {
 				ui.Text(c.Key(fmt.Sprint(i)), tl(m.Text)).FontSize(11).TextColor(pal.faint).TextAlign(ui.Center).Margin(4, 16)

@@ -120,11 +120,11 @@ func (a *app) hgDock(c *ui.Context, h *hgApp, winH float32) {
 		}
 	}
 	a.renderSideNav(c, "hg-dock", winH, len(items)+2, 1, func(look dockLook) {
-		if dockRow(c, "hg-dock:hist", iconHistory, "历史", a.hubUI.open, pal.strong, look, "") {
+		if dockRow(c, "hg-dock:hist", iconHistory, "历史", false, pal.strong, look, "") {
 			a.openHubHistory()
 		}
-		if dockRow(c, "hg-dock:downloads", iconDownload, "下载列表", a.dl.open, pal.strong, look, "") { // #315
-			a.dl.open = true
+		if dockRow(c, "hg-dock:downloads", iconDownload, "下载列表", false, pal.strong, look, "") { // #315
+			a.pushPage(pageDownloads)
 		}
 		ui.Box(c.Key("hg-div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
 		drawRoots(look)
@@ -415,7 +415,7 @@ func (a *app) hgErrorBanner(c *ui.Context, key string, info hg.ErrorInfo, onRetr
 			}
 			if info.CanOpenSettings {
 				if ui.Button(c.Key("settings:"+key), tl("红果设置")).Clicked() {
-					a.settingsOpen = true
+					a.pushPage(pageSettings)
 				}
 			}
 		})
@@ -440,7 +440,7 @@ func (a *app) hgDiscoverView(c *ui.Context, h *hgApp) {
 
 func (a *app) hgRankView(c *ui.Context, h *hgApp) {
 	if len(h.rankContents) > 0 {
-		ui.ScrollHorizontal(c.Key("hg-rank-contents")).Height(40+barGutter).Padding(0, 24, barGutter, 24).Gap(22).AlignItems(ui.Center).Children(func() {
+		ui.ScrollHorizontal(c.Key("hg-rank-contents")).TrackScroll(&h.rankTabs).Height(40+barGutter).Padding(0, 24, barGutter, 24).Gap(22).AlignItems(ui.Center).Children(func() {
 			for _, rc := range h.rankContents {
 				if a.hgUnderlineTab(c, "rc:"+rc.ID, rc.Name, rc.ID == h.rankContent) {
 					a.hgSelectRankContent(rc)
@@ -449,7 +449,7 @@ func (a *app) hgRankView(c *ui.Context, h *hgApp) {
 		})
 	}
 	if boards := h.activeRankBoards(); len(boards) > 0 {
-		ui.ScrollHorizontal(c.Key("hg-rank-boards")).Height(34+barGutter).Padding(0, 24, barGutter, 24).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.ScrollHorizontal(c.Key("hg-rank-boards")).TrackScroll(&h.boardTabs).Height(34+barGutter).Padding(0, 24, barGutter, 24).Gap(8).AlignItems(ui.Center).Children(func() {
 			for _, rb := range boards {
 				if a.hgPill(c, "rb:"+rb.ID, rb.Name, rb.ID == h.rankBoard) {
 					a.hgSelectRankBoard(rb.ID)
@@ -601,12 +601,12 @@ func (a *app) hgFilterView(c *ui.Context, h *hgApp) {
 					h.filterFolded = !h.filterFolded
 				}
 			}
-			pills := func(key string, fill func()) {
-				ui.ScrollHorizontal(c.Key(key)).Grow(1).Height(30+barGutter).Padding(0, 0, barGutter, 0).Gap(6).AlignItems(ui.Center).Children(fill)
+			pills := func(key string, scroll *ui.ScrollState, fill func()) {
+				ui.ScrollHorizontal(c.Key(key)).TrackScroll(scroll).Grow(1).Height(30+barGutter).Padding(0, 0, barGutter, 0).Gap(6).AlignItems(ui.Center).Children(fill)
 			}
 			if h.filterFolded {
 				ui.Row(c.Key("frow:folded")).Gap(10).AlignItems(ui.Center).Children(func() {
-					pills("fopts:folded", func() {
+					pills("fopts:folded", &h.foldedScroll, func() {
 						for _, name := range hgFilterPicks(h) {
 							if a.hgPill(c, "fpick:"+name, name, true) {
 								h.filterFolded = false
@@ -618,14 +618,14 @@ func (a *app) hgFilterView(c *ui.Context, h *hgApp) {
 				return
 			}
 			first := true
-			for _, row := range h.filterRows {
+			for i, row := range h.filterRows {
 				if len(row.Options) == 0 {
 					continue
 				}
 				selectedVal := h.filterSelected[row.Key]
 				ui.Row(c.Key("frow:" + row.Key)).Gap(10).AlignItems(ui.Center).Children(func() {
 					// No name before the row: its first pill, 全部主题, names it (#55).
-					pills("fopts:"+row.Key, func() {
+					pills("fopts:"+row.Key, &h.filterScroll[i], func() {
 						for _, opt := range row.Options {
 							on := opt.Value == selectedVal
 							if a.hgPill(c, "fopt:"+row.Key+":"+opt.Value+":"+opt.Name, opt.Name, on) {
@@ -673,7 +673,7 @@ func hgFilterPicks(h *hgApp) []string {
 
 func (a *app) hgNewView(c *ui.Context, h *hgApp) {
 	if len(h.newDays) > 0 {
-		ui.ScrollHorizontal(c.Key("hg-new-days")).Height(36+barGutter).Padding(4, 24, barGutter, 24).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.ScrollHorizontal(c.Key("hg-new-days")).TrackScroll(&h.dayTabs).Height(36+barGutter).Padding(4, 24, barGutter, 24).Gap(8).AlignItems(ui.Center).Children(func() {
 			for _, d := range h.newDays {
 				label := hgFirstNonEmpty(d.Label, d.Date)
 				on := d.Date == h.newDate
@@ -933,7 +933,7 @@ func (a *app) hgDetailView(c *ui.Context, h *hgApp, p *hgPage) {
 	}
 	fav = hgIsFavorited(h, p.seriesID)
 
-	ui.Scroll(c.Key("hg-detail-scroll:"+p.seriesID)).Grow(1).Padding(8, 24+barGutter, 28, 24).Gap(20).Children(func() {
+	ui.Scroll(c.Key("hg-detail-scroll:"+p.seriesID)).TrackScroll(&p.detailScroll).Grow(1).Padding(8, 24+barGutter, 28, 24).Gap(20).Children(func() {
 		if p.err.Kind != hg.ErrKindNone {
 			a.hgErrorBanner(c, "detail:"+p.seriesID, p.err, func() {
 				a.hgLoadDetail(p)
@@ -1115,7 +1115,7 @@ func (a *app) hgDetailView(c *ui.Context, h *hgApp, p *hgPage) {
 		if len(p.seasons) > 1 {
 			ui.Column(c.Key("hg-seasons")).Gap(10).Children(func() {
 				ui.Text(c, tl("系列季数")).FontSize(15).FontWeight(700).TextColor(pal.strong)
-				ui.ScrollHorizontal(c.Key("hg-seasons-row")).Height(34+barGutter).Padding(0, 0, barGutter, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.ScrollHorizontal(c.Key("hg-seasons-row")).TrackScroll(&p.seasonTabs).Height(34+barGutter).Padding(0, 0, barGutter, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 					for i, sn := range p.seasons {
 						label := a.hgSeasonLabel(sn, i)
 						on := sn.SeriesID == p.seriesID
@@ -1153,7 +1153,7 @@ func (a *app) hgDetailView(c *ui.Context, h *hgApp, p *hgPage) {
 					p.epGroup = 0
 				}
 				if groups > 1 {
-					ui.ScrollHorizontal(c.Key("hg-ep-groups")).Height(32+barGutter).Padding(0, 0, barGutter, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.ScrollHorizontal(c.Key("hg-ep-groups")).TrackScroll(&p.groupTabs).Height(32+barGutter).Padding(0, 0, barGutter, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 						for g := range groups {
 							start := g * hgEpisodeGroupSize
 							end := min(len(p.episodes), start+hgEpisodeGroupSize)
@@ -1213,7 +1213,7 @@ func (a *app) hgDetailView(c *ui.Context, h *hgApp, p *hgPage) {
 		if len(p.recommends) > 0 {
 			ui.Column(c.Key("hg-recs")).Gap(12).Children(func() {
 				ui.Text(c, tl("相关推荐")).FontSize(15).FontWeight(700).TextColor(pal.strong)
-				ui.ScrollHorizontal(c.Key("hg-recs-row")).Height(268+barGutter).Padding(0, 0, barGutter, 0).Gap(14).AlignItems(ui.Start).Children(func() {
+				ui.ScrollHorizontal(c.Key("hg-recs-row")).TrackScroll(&p.recsScroll).Height(268+barGutter).Padding(0, 0, barGutter, 0).Gap(14).AlignItems(ui.Start).Children(func() {
 					for i, rec := range p.recommends {
 						a.hgSeriesCard(c.Key(fmt.Sprintf("rec:%s:%d", rec.ID, i)), h, rec).Width(154)
 					}

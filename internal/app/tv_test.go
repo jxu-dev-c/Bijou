@@ -875,7 +875,7 @@ func TestTVDefaultExternalPlayer(t *testing.T) {
 	a.settingsExtAdvOpen = true
 	tvFrames(a, tt, 1)
 	tvClickScrolled(t, a, tt, "默认使用外部播放器打开开关")
-	a.settingsOpen = false
+	a.dropPage(pageSettings)
 	if !tvbox.NewStore(a.tvDir()).LoadState().DefaultExternalPlayer {
 		t.Fatal("toggle not persisted")
 	}
@@ -1209,8 +1209,8 @@ func TestTVDiscoverAndMoodSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	const hint = "先添加一个片源，就能直接搜索播放「请回答1988」"
-	if !tv.subDialogOpen || (!tt.HasText(hint) && a.toast != hint) {
-		t.Fatalf("no source: dialog=%v toast=%q", tv.subDialogOpen, a.toast)
+	if !a.onPage(pageTVSubs) || (!tt.HasText(hint) && a.toast != hint) {
+		t.Fatalf("no source: source page=%v toast=%q", a.onPage(pageTVSubs), a.toast)
 	}
 	a.tvAddSubscription("", "http://nas/t4/tok")
 	waitTV(t, a, tt, "pending search", func() bool {
@@ -1397,7 +1397,7 @@ func TestTVSiteProbeAndFilterAds(t *testing.T) {
 	a.tvAddSubscription("", "http://nas/t4/tok")
 	waitTV(t, a, tt, "home", func() bool { return a.tv.homeLoaded })
 	tv := a.tv
-	tv.siteMenuOpen = true
+	a.pushPage(pageTVSites)
 	tt.Frame()
 	if err := tt.Click("一键测速"); err != nil {
 		t.Fatal(err)
@@ -1411,7 +1411,7 @@ func TestTVSiteProbeAndFilterAds(t *testing.T) {
 			t.Fatalf("site menu does not show %q", s)
 		}
 	}
-	tv.siteMenuOpen = false
+	a.escape()
 
 	a.tvOpenVod(tvbox.Vod{SiteKey: "alist", ID: "v1"})
 	waitTV(t, a, tt, "playing", func() bool { return tv.player != nil && tv.player.pl.vp != nil })
@@ -1469,7 +1469,7 @@ func TestTVSwitchDepot(t *testing.T) {
 	tt.Frame()
 	switchTo("仓库乙", "http://repo/b")
 
-	a.tvOpenSubDialog()
+	a.tvOpenSubPage()
 	tt.Frame()
 	switchTo("仓库甲", "http://repo/a")
 
@@ -1485,7 +1485,7 @@ func TestTVInlineTextConfigImport(t *testing.T) {
 	svc := newFakeTVService()
 	a, tt, _ := newTVTestApp(t, svc)
 	a.switchMode(modeTVBox)
-	a.tvOpenSubDialog()
+	a.tvOpenSubPage()
 	const pasted = "家里 T4|http://nas/t4/a\n量子|http://cms/api.php/provide/vod"
 	a.tv.subURL = pasted
 	tt.Frame()
@@ -1579,7 +1579,7 @@ func TestTVRealCineFlowEndToEnd(t *testing.T) {
 	})
 
 	// 3) OpenList library added with bare host:port (no http://) browses and plays with sibling subtitle.
-	a.tvOpenRemoteDialog()
+	a.tvOpenRemotePage()
 	a.tv.remName = "本地OpenList"
 	a.tv.remURL = strings.TrimPrefix(srvURL, "http://")
 	a.tv.remRoot = "/"
@@ -1657,7 +1657,7 @@ func TestTVOpenListDirectoryPlaylist(t *testing.T) {
 
 	a, tt, opened := newTVTestApp(t, tvbox.New(tvbox.Config{}))
 	a.switchMode(modeTVBox)
-	a.tvOpenRemoteDialog()
+	a.tvOpenRemotePage()
 	a.tv.remURL = srv.URL
 	a.tvAddRemoteLib()
 	waitTV(t, a, tt, "OpenList root", func() bool { return a.tv.remoteLoaded && !a.tv.remoteLoading })
@@ -1782,12 +1782,12 @@ func TestTVBadSourcesLeaveWorkingOneInPlace(t *testing.T) {
 		t.Fatalf("after bad addresses: subscriptions=%+v active=%q (want %q) loaded=%v", st.Subscriptions, st.ActiveSubID, good, a.tv.loaded != nil)
 	}
 
-	a.tvOpenRemoteDialog()
+	a.tvOpenRemotePage()
 	a.tv.remURL = strings.TrimPrefix(refused, "http://")
 	a.tvAddRemoteLib()
 	waitTV(t, a, tt, "netdisk rejected", func() bool { return !a.tv.remSubmitting })
-	if !a.tv.remoteDialogOpen || !strings.Contains(a.tv.remErr, "服务器拒绝连接") {
-		t.Fatalf("dialog open=%v error=%q", a.tv.remoteDialogOpen, a.tv.remErr)
+	if !a.onPage(pageTVRemote) || !strings.Contains(a.tv.remErr, "服务器拒绝连接") {
+		t.Fatalf("remote page open=%v error=%q", a.onPage(pageTVRemote), a.tv.remErr)
 	}
 	if n := len(tvbox.NewStore(a.tvDir()).LoadState().Libraries); n != 0 {
 		t.Fatalf("an unreachable netdisk was saved: %d libraries", n)
@@ -1977,8 +1977,7 @@ func TestTVPlayQRLoginOffersRescan(t *testing.T) {
 }
 
 // 片源管理's 扫码登录 finds the config center's login card in its categories,
-// past the 清除…Cookie cards, and runs it, closing the dialog for the one the
-// spider opens.
+// past the 清除…Cookie cards, and runs it without leaving 片源管理.
 func TestTVNetdiskLoginRunsConfigCenterCard(t *testing.T) {
 	t.Parallel()
 	svc := &fakeTVUI{fakeTVService: newFakeTVService()}
@@ -1991,14 +1990,21 @@ func TestTVNetdiskLoginRunsConfigCenterCard(t *testing.T) {
 	a.switchMode(modeTVBox)
 	a.tvAddSubscription("", "http://nas/t4/tok")
 	waitTV(t, a, tt, "config", func() bool { return a.tv.loaded != nil })
-	a.tvOpenSubDialog()
+	a.tvOpenSubPage()
 	tvFrames(a, tt, 1)
 	if err := tt.Click("扫码登录"); err != nil {
 		t.Fatal(err)
 	}
 	waitTV(t, a, tt, "login card run", func() bool { _, act := svc.log(); return act == "MDrive:LoginShow" })
-	if a.tv.subDialogOpen {
-		t.Fatal("片源管理 stayed open over the login dialog")
+	a.tvApplyCompanionUIEvent(a.tv, tvbox.CompanionUIEvent{Type: "show", Dialog: tvQRDialog(t, 3)})
+	tt.Frame()
+	if !tt.HasText("扫码登录网盘") {
+		t.Fatal("the spider's prompt did not reach the source page")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !tt.HasText("片源管理") || a.tv.topDialog() != nil {
+		t.Fatal("Escape should dismiss only the spider's prompt")
 	}
 }
 
@@ -2050,18 +2056,53 @@ func TestTVConfigCenterCardRunsDetail(t *testing.T) {
 	}
 }
 
-// 片源管理 opens over an empty 片库, whose onboarding card has its own 添加订阅
-// form: the two forms show at once and must not share their fields.
-func TestTVSubDialogOverOnboarding(t *testing.T) {
+func TestTVSourcePagesReturnOneLevel(t *testing.T) {
 	t.Parallel()
 	a, tt, _ := newTVTestApp(t, newFakeTVService())
 	a.switchMode(modeTVBox)
 	a.tvSelectRoot(tvRootVod)
 	tt.Frame()
-	a.tvOpenSubDialog()
+	a.tvOpenSubPage()
 	tt.Frame()
-	if !tt.HasText("先添加一个片源") || !tt.HasText("片源管理") {
-		t.Fatal("onboarding card or 片源管理 not shown")
+	if tt.HasText("先添加一个片源") || !tt.HasText("片源管理") {
+		t.Fatal("opening 片源管理 should replace the onboarding page")
+	}
+	if err := tt.Click("名称（可选）"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("未提交的订阅")
+	if err := tt.Click("支持哪些格式？"); err != nil {
+		t.Fatal(err)
+	}
+	tt.SetSize(900, 460)
+	tt.Frame()
+	tvClickScrolled(t, a, tt, "连接网盘")
+	scroll := a.tv.subScroll.Y
+	if scroll <= 0 {
+		t.Fatal("expected to scroll to the cloud drive button")
+	}
+	tt.Frame()
+	if !tt.HasText("添加网盘") || tt.HasText("片源管理") {
+		t.Fatal("the cloud drive form should be a separate page")
+	}
+	tt.Key(0, ui.KeyBack)
+	tt.Frame()
+	if !tt.HasText("片源管理") || a.tv.subName != "未提交的订阅" || a.tv.subScroll.Y != scroll {
+		t.Fatalf("mouse back should restore the form and draft at %v, got %q at %v", scroll, a.tv.subName, a.tv.subScroll.Y)
+	}
+	tvClickScrolled(t, a, tt, "打开设置")
+	tt.Frame()
+	tvClickScrolled(t, a, tt, "管理片源")
+	tt.Frame()
+	if !tt.HasText("片源管理") {
+		t.Fatal("the settings link should return to the open source page")
+	}
+	if err := tt.Click("返回"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("先添加一个片源") || a.tv.root != tvRootVod {
+		t.Fatal("返回 should restore the empty 片库")
 	}
 }
 
@@ -2638,7 +2679,7 @@ func TestTVCompanionT3SitesVisible(t *testing.T) {
 		t.Fatalf("filtered to T3 = %+v", got)
 	}
 
-	tv.subDialogOpen = true
+	a.tvOpenSubPage()
 	tvFrames(a, tt, 1)
 	if want := "支持 3 个站源 · 1 个直播源 · 已启用 1 个 T3 源"; !tt.HasText(want) {
 		t.Fatalf("订阅管理 lacks %q", want)
@@ -2740,8 +2781,8 @@ func TestTVCompanionInstallFromBanner(t *testing.T) {
 		t.Fatal(err)
 	}
 	tvFrames(a, tt, 1)
-	if !a.settingsOpen || a.settingsPage != settingsChannels || !a.settingsChanAdvOpen {
-		t.Fatalf("banner shortcut: settings=%v page=%v advOpen=%v", a.settingsOpen, a.settingsPage, a.settingsChanAdvOpen)
+	if !a.onPage(pageSettings) || a.settingsPage != settingsChannels || !a.settingsChanAdvOpen {
+		t.Fatalf("banner shortcut: settings=%v page=%v advOpen=%v", a.onPage(pageSettings), a.settingsPage, a.settingsChanAdvOpen)
 	}
 	waitTV(t, a, tt, "progress", func() bool { return tt.HasText("下载中 5.0 / 10.0 MB") })
 	close(svc.installGate)
@@ -2769,6 +2810,8 @@ func TestTVCompanionOneClickInstall(t *testing.T) {
 	if _, comp := svc.logs(); !strings.HasSuffix(comp, ",install:") {
 		t.Fatalf("engine calls = %s, want the official package", comp)
 	}
+	tt.Advance(5 * time.Second) // Let the installation toast clear the update button.
+	tt.Frame()
 	svc.compNext.Running = true
 	tv.homeErr = "old dex2jar error"
 	tv.homeLoaded = false
@@ -2818,7 +2861,7 @@ func TestTVCompanionDownloadLinks(t *testing.T) {
 // 频道与账号 with the MyTV advanced section expanded for engine/TMDB tests.
 func tvOpenSettings(t *testing.T, a *app, tt *ui.Tester) {
 	t.Helper()
-	a.settingsOpen = true
+	a.pushPage(pageSettings)
 	a.settingsChanAdvOpen = true
 	tvFrames(a, tt, 1)
 	if a.settingsPage != settingsChannels {
@@ -2826,7 +2869,7 @@ func tvOpenSettings(t *testing.T, a *app, tt *ui.Tester) {
 	}
 }
 
-// tvClickScrolled scrolls a dialog near its top, as a user would, until label
+// tvClickScrolled scrolls the page, as a user would, until label
 // is on screen, then clicks it.
 func tvClickScrolled(t *testing.T, a *app, tt *ui.Tester, label string) {
 	t.Helper()

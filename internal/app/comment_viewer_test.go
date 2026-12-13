@@ -64,7 +64,7 @@ func TestCommentPictureClickOpensLightboxAndEscapeKeepsComments(t *testing.T) {
 		t.Fatalf("click comment pic: %v", err)
 	}
 	tt.Frame()
-	if !a.picViewer.open || a.picViewer.idx != 0 {
+	if !a.onPage(pagePictures) || a.picViewer.idx != 0 {
 		t.Fatalf("pic viewer did not open: %+v", a.picViewer)
 	}
 	if !a.mainVideo.off {
@@ -133,8 +133,8 @@ func TestCommentPictureClickOpensLightboxAndEscapeKeepsComments(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.picViewer.open || a.sheet == nil {
-		t.Fatalf("Escape should close only pic viewer: open=%v sheet=%v", a.picViewer.open, a.sheet != nil)
+	if a.onPage(pagePictures) || a.sheet == nil {
+		t.Fatalf("Escape should close only pic viewer: open=%v sheet=%v", a.onPage(pagePictures), a.sheet != nil)
 	}
 }
 

@@ -24,7 +24,6 @@ import (
 // picViewer shows a comment's pictures in the app, in any mode: img is the
 // cache of the mode they came from, which loads, copies and saves them.
 type picViewer struct {
-	open       bool
 	img        *images
 	pics       []dy.CommentPic
 	idx        int
@@ -44,7 +43,8 @@ func (a *app) openPicViewer(img *images, pics []dy.CommentPic, idx int) {
 	if idx < 0 || idx >= len(pics) {
 		idx = 0
 	}
-	a.picViewer = picViewer{open: true, img: img, pics: pics, idx: idx, zoom: 1}
+	a.pushPage(pagePictures)
+	a.picViewer = picViewer{img: img, pics: pics, idx: idx, zoom: 1}
 }
 
 func (v *picViewer) step(delta int) {
@@ -71,8 +71,8 @@ func (v *picViewer) setZoom(z float32) {
 
 func (a *app) picViewerDialog(c *ui.Context) {
 	v := &a.picViewer
-	if !v.open || len(v.pics) == 0 || v.img == nil {
-		v.open = false
+	if len(v.pics) == 0 || v.img == nil {
+		a.dropPage(pagePictures)
 		return
 	}
 	if v.idx < 0 || v.idx >= len(v.pics) {
@@ -104,7 +104,7 @@ func (a *app) picViewerDialog(c *ui.Context) {
 	stageW := max(float32(320), winW-140)
 	stageH := max(float32(260), winH-150)
 
-	ui.DialogBase(c.Key("comment-pic-viewer"), &v.open, func(back, panel ui.Element) {
+	a.dialog(c, "comment-pic-viewer", func(back, panel ui.Element) {
 		if panel.OverlayShortcut(0, ui.KeyLeft) {
 			v.step(-1)
 		}
@@ -167,7 +167,7 @@ func (a *app) picViewerDialog(c *ui.Context) {
 				a.saveCommentPic(fullURL)
 			}
 			if toolBtn("close-pic", iconClose, "关闭图片预览") {
-				v.open = false
+				a.dropPage(pagePictures)
 			}
 		})
 

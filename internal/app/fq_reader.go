@@ -1333,10 +1333,6 @@ func fqSourceBadge(f *fqApp, rd *fqReaderState, ch *fq.ChapterContent) (label st
 	return "网页正文", false
 }
 
-func (a *app) fqReaderModalBlocked() bool {
-	return a.settingsOpen || a.upd.dialogOpen || a.brandMenuOpen || a.fqModalOpen() || a.hubUI.open
-}
-
 // --- Main Reader View ---
 
 // fqReaderView renders the active chapter inside a full-canvas pane respecting
@@ -1379,7 +1375,7 @@ func (a *app) fqReaderView(c *ui.Context) {
 	rd.pageStep = fqReaderPageStep(prevViewportH, fontSize, lineH)
 	rd.totalPages = fqReaderTotalPages(rd.scroll.MaxY, rd.pageStep)
 
-	// Detect page-mode changes initiated from Settings dialog.
+	// Detect page-mode changes initiated from Settings.
 	if rd.lastPageMode != "" && rd.lastPageMode != pageMode && paged {
 		rd.pageIdx = max(0, min(rd.totalPages-1, int(math.Round(float64(rd.scroll.Y)/float64(rd.pageStep)))))
 		rd.pageSnap = true
@@ -1459,11 +1455,11 @@ func (a *app) fqReaderView(c *ui.Context) {
 		c.AnimationFrame()
 	}
 
-	// Keyboard shortcuts when global modals are closed. Use OnWindowShortcut
+	// Keyboard shortcuts while the reader is active. Use OnWindowShortcut
 	// because fqReaderView renders inside fqView's Box subtree while focus may
 	// sit elsewhere or nowhere.
 	nb := fqReaderNeighbors(f, rd)
-	if !a.fqReaderModalBlocked() {
+	if !a.pageBlocked() {
 		c.OnWindowShortcut(ui.Cmd, ui.KeyF, func() {
 			a.fqReaderOpenSearch()
 		})
@@ -1860,11 +1856,11 @@ func (a *app) fqReaderLockedCard(c *ui.Context, rd *fqReaderState, rp fqReaderPa
 			ui.Text(c, tl(body)).FontSize(13).LineHeight(1.55).TextColor(rp.muted).TextAlign(ui.Center).MaxWidth(440)
 			ui.Row(c).Margin(4, 0, 0, 0).Gap(10).Justify(ui.Center).AlignItems(ui.Center).Wrap().Children(func() {
 				if fqReaderPrimaryBtn(c.Key("fq-rd-lock-login"), rp, iconUser, "登录网页账号").Clicked() {
-					a.fqOpenAuthDialog()
+					a.fqOpenAuthPage()
 				}
 				if !isPaid {
 					if fqReaderOutlineBtn(c.Key("fq-rd-lock-src"), rp, iconLayers, "配置外部解析 / 书源").Clicked() {
-						a.fqOpenSourcesDialog()
+						a.fqOpenSourcesPage()
 					}
 				}
 				if fqReaderOutlineBtn(c.Key("fq-rd-lock-reload"), rp, nil, "重新加载").Clicked() {

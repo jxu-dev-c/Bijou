@@ -201,6 +201,7 @@ type page struct {
 	liveOnly     bool   // dedicated 直播 page: never filtered by skipLive
 	sheetAway    *sheet // the panel the live room at idx put away: the next video opens it again (#29)
 	gridList     ui.ListState
+	headerScroll ui.ScrollState
 	idx          int
 	fetching     bool
 	emptyBatches int  // consecutive upstream batches emptied by what the page skips
@@ -307,7 +308,7 @@ type app struct {
 	pictureTap          pictureTap
 	likeHeart           likeHeart
 	sheet               *sheet // the comments open beside the video, or nil
-	group               groupPreview
+	group               *groupDetails
 	picViewer           picViewer
 	liveChat            *liveRoomView
 
@@ -324,8 +325,8 @@ type app struct {
 	// toast of its ID in place, for the view to add (#57).
 	saveToasts []ui.Toast
 
-	dySync, ttSync accountSync    // when each platform's account and follows were last fetched (platform.go)
-	relations      relationDialog // the 关注 / 粉丝 lists, opened from the counts (orbit.go)
+	dySync, ttSync accountSync  // when each platform's account and follows were last fetched (platform.go)
+	relations      relationPage // the 关注 / 粉丝 lists, opened from the counts (orbit.go)
 
 	pickPrev pickPreview // which of 精选's covers plays, and how (#210)
 
@@ -491,12 +492,11 @@ type app struct {
 
 	collectFolders *collectFolderMenu
 
-	// The rail's share panel: open, its search, whom Douyin's panel offers
+	// Sharing: the video, its search, whom Douyin offers
 	// (loaded as it opens, or why not), and how sending a video to an
 	// account went, by video and account ID: "sending", "done".
-	shareOpen    bool
+	shareSlot    *slot
 	shareQuery   string
-	shareBox     ui.Handle
 	shareFriends []dy.Sharee
 	shareLoading bool
 	shareMsg     string
@@ -552,7 +552,10 @@ type app struct {
 	historyWait int    // 观看历史's gen while it waits for them to be told to load (freshHistory), 0 none
 	historyFind string // what is typed in 观看历史's search field (#61)
 
-	settingsOpen        bool         // the settings dialog (settings.go)
+	secondary           []secondaryPage
+	settingsScroll      [len(settingsPageNames)]ui.ScrollState
+	homeScroll          struct{ body, upNext, recent, channels ui.ScrollState }
+	sidebarScroll       ui.ScrollState
 	settingsPage        settingsPage // the page of it shown
 	settingsKeyQuery    string       // live search query on 快捷键
 	settingsKeyBox      ui.Handle    // focus handle for 快捷键 search input
@@ -623,7 +626,6 @@ type app struct {
 	hgSignerTokenBox     ui.Handle
 	hgSignerURLFocused   bool
 	hgSignerTokenFocused bool
-	settingsWasOpen      bool // as of the last frame, so the dialog knows it opened or closed
 	hgResetBusy          bool
 	hevc                 hevcFix                                              // the one-click HEVC Video Extension install, Windows only
 	installHEVCExt       func(context.Context, bool, func(int)) (bool, error) // test hook; nil means media.InstallHEVC
@@ -663,11 +665,11 @@ type app struct {
 	exposeStream         func(ctx context.Context, source string, opts media.StreamOptions, vod bool) (string, func(), error) // defaults to media.ExposeProxy
 	ext                  extPlayback                                                                                          // 外部播放器 for 红果 (ext_player.go)
 
-	web       web  // the app's Douyin page, which logs in and writes (web.go)
-	signedIn  bool // WebKit holds a login
-	loginOpen bool // Douyin's login shows over the window
-	loginGen  int  // counts the logins shown, each waited for once
-	login     login
+	web      web  // the app's Douyin page, which logs in and writes (web.go)
+	signedIn bool // WebKit holds a login
+
+	loginGen int // counts the logins shown, each waited for once
+	login    login
 
 	// The Douyin accounts kept and the one in use (dy_accounts.go).
 	accounts dy.Accounts
@@ -680,6 +682,7 @@ type app struct {
 
 // notes is the notifications, loaded a page at a time.
 type notes struct {
+	scroll   ui.ScrollState
 	items    []dy.Notice
 	next     dy.Pager[dy.Notice]
 	fetching bool
@@ -692,17 +695,19 @@ type notes struct {
 // show of them that the messages leave out, and what a click plays at once;
 // one asked for and not yet read has no ID.
 type dms struct {
-	chats   []dy.Chat
-	open    int
-	loading bool
-	msg     string
-	works   map[string]dy.Video
+	listScroll, chatScroll ui.ScrollState
+	chats                  []dy.Chat
+	open                   int
+	loading                bool
+	msg                    string
+	works                  map[string]dy.Video
 }
 
 // openChat shows chat i of the inbox and reads the works it shares, the
 // latest first, as the latest are what shows.
 func (a *app) openChat(d *dms, i int) {
 	d.open = i
+	d.chatScroll = ui.ScrollState{}
 	if d.works == nil {
 		d.works = map[string]dy.Video{}
 	}
@@ -1246,7 +1251,7 @@ func (a *app) verifyPassport(err error, landed func([]byte)) bool {
 	if !errors.As(err, &pe) {
 		return false
 	}
-	if a.loginOpen { // the panel holds the page for something else: this write stays refused
+	if a.hasPage(pageLogin) { // the panel holds the page for something else: this write stays refused
 		return true
 	}
 	wasFull := a.web.v != nil && !a.web.signOnly
@@ -1255,7 +1260,8 @@ func (a *app) verifyPassport(err error, landed func([]byte)) bool {
 		return true
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	a.loginOpen, a.web.layout = true, true
+	a.pushPage(pageLogin)
+	a.web.layout = true
 	a.login = login{verify: true, stop: cancel}
 	a.loginGen++
 	gen := a.loginGen
@@ -1275,7 +1281,8 @@ func (a *app) verifyPassport(err error, landed func([]byte)) bool {
 			if a.loginGen != gen { // closed already
 				return
 			}
-			a.loginOpen, a.web.layout, a.login = false, false, login{}
+			a.dropPage(pageLogin)
+			a.web.layout, a.login = false, login{}
 			a.loginGen++
 			if err != nil {
 				a.web.destroy() // not its failed verification for the next try
@@ -1359,9 +1366,12 @@ func (a *app) loadShareFriends() {
 	}()
 }
 
-// openShare opens v's share panel: whom to share to asked again, and v's
+// openShare opens the sharing dialog: whom to share to asked again, and v's
 // page loaded meanwhile, where the sharing goes, so a pick finds it up (#134).
-func (a *app) openShare(v dy.Video) {
+func (a *app) openShare(s *slot) {
+	a.shareSlot, a.shareQuery = s, ""
+	a.pushPage(pageShare)
+	v := s.v
 	a.loadShareFriends()
 	if a.prepareShare == nil || !a.signedIn {
 		return
@@ -2388,17 +2398,20 @@ func (a *app) moreComments(sh *sheet) {
 // escape leaves a chat for the inbox, closes what is open beside the page,
 // or else the page on top.
 func (a *app) escape() {
-	if a.hubUI.open {
-		a.hubUI.open = false
-		a.hubUI.searchSource = ""
+	if a.tvPromptOpen() {
+		a.tvCancelPrompt()
+		return
+	}
+	if a.isShortVideo() && a.lv.confirm != nil {
+		a.lv.confirm = nil
+		return
+	}
+	if a.currentPage() != 0 {
+		a.backPage()
 		return
 	}
 	if a.bijouHomeOpen {
 		a.bijouHomeOpen = false
-		return
-	}
-	if a.ttWeb.layout {
-		a.ttWeb.layout = false
 		return
 	}
 	if a.brandMenuOpen {
@@ -2417,22 +2430,7 @@ func (a *app) escape() {
 		a.split.zoomed = false
 		return
 	}
-	if a.picViewer.open {
-		a.picViewer.open = false
-		return
-	}
-	if a.upd.dialogOpen {
-		a.upd.dialogOpen = false
-		return
-	}
-	if a.settingsOpen {
-		a.settingsOpen = false
-		return
-	}
 	if a.mode == modeHongguo {
-		if a.hgCloseAuthDialogs() {
-			return
-		}
 		if a.theater || a.fullScreen() {
 			a.setFullScreen(false)
 			return
@@ -2452,26 +2450,12 @@ func (a *app) escape() {
 		return
 	}
 	if a.mode == modeBili {
-		if a.bili != nil {
-			if a.bili.loginOpen {
-				a.biliCloseLogin()
-				return
-			}
-			if a.bili.accountOpen {
-				a.bili.accountOpen = false
-				return
-			}
-		}
 		if a.theater || a.fullScreen() {
 			a.setFullScreen(false)
 			return
 		}
 		if a.bili != nil && a.bili.player != nil {
 			bp := a.bili.player
-			if bp.favOpen {
-				bp.favOpen = false
-				return
-			}
 			if bp.watchMenuOpen() {
 				bp.closeWatchMenus()
 				return
@@ -2488,16 +2472,6 @@ func (a *app) escape() {
 		return
 	}
 	if a.mode == modeYouTube {
-		if a.yt != nil {
-			if a.yt.loginOpen {
-				a.ytCloseLogin()
-				return
-			}
-			if a.yt.accountOpen {
-				a.yt.accountOpen = false
-				return
-			}
-		}
 		if a.theater || a.fullScreen() {
 			a.setFullScreen(false)
 			return
@@ -2513,16 +2487,6 @@ func (a *app) escape() {
 		return
 	}
 	if a.mode == modeRenren {
-		if a.rr != nil {
-			if a.rr.loginOpen {
-				a.rrCloseLogin()
-				return
-			}
-			if a.rr.accountOpen {
-				a.rr.accountOpen = false
-				return
-			}
-		}
 		if a.theater || a.fullScreen() {
 			a.setFullScreen(false)
 			return
@@ -2541,20 +2505,8 @@ func (a *app) escape() {
 		a.fqEscape()
 		return
 	}
-	if a.dmSettingsOpen || a.subtitleOpen || a.qualityOpen || a.speedOpen || a.volumeOpen || a.moreOpen || a.shareOpen {
-		a.dmSettingsOpen, a.subtitleOpen, a.qualityOpen, a.speedOpen, a.volumeOpen, a.moreOpen, a.shareOpen = false, false, false, false, false, false, false
-		return
-	}
-	if chat := a.liveChat; chat != nil && chat.gifts.open {
-		chat.gifts.open = false
-		return
-	}
-	if a.group.open {
-		a.group.open = false
-		return
-	}
-	if a.relations.open {
-		a.relations.open = false
+	if a.dmSettingsOpen || a.subtitleOpen || a.qualityOpen || a.speedOpen || a.volumeOpen || a.moreOpen {
+		a.dmSettingsOpen, a.subtitleOpen, a.qualityOpen, a.speedOpen, a.volumeOpen, a.moreOpen = false, false, false, false, false, false
 		return
 	}
 	if a.sheet != nil && a.sheet.draft.emojiOpen {
@@ -4154,7 +4106,7 @@ func (a *app) selfCheck(dir string) {
 			start := time.Now()
 			a.call(func() { a.toggleReplies(cm); th = sh.threads[cm.ID] })
 			for time.Since(start) < 2*time.Minute {
-				a.call(func() { n, msg, asking = len(th.items), th.msg, a.loginOpen && a.login.verify })
+				a.call(func() { n, msg, asking = len(th.items), th.msg, a.hasPage(pageLogin) && a.login.verify })
 				asked = asked || asking
 				if n > 0 || msg != "" && !asking {
 					break
@@ -4241,8 +4193,7 @@ func (a *app) ytCheck(ids []string) {
 			start := time.Now()
 			a.call(func() {
 				a.ytChooseDownload(a.yt.player)
-				if a.yt.downloadOptionsOpen {
-					a.yt.downloadOptionsOpen = false
+				if a.onPage(pageYTDownloadOptions) {
 					a.ytQueueDownload(a.yt.downloadOptions)
 				}
 			})

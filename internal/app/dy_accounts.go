@@ -108,7 +108,7 @@ func (a *app) rememberAccount(me dy.User) {
 
 // accountBusy tells, and says, that the login is changing already.
 func (a *app) accountBusy() bool {
-	if a.acctBusy || a.loginOpen {
+	if a.acctBusy || a.hasPage(pageLogin) {
 		a.toast = "账号正在切换，请稍候"
 		return true
 	}
@@ -199,7 +199,7 @@ func (a *app) addAccount() {
 // closes: logged in, the account stays; not, the one before comes back, and
 // the session tried, holding no account, is cleared.
 func (a *app) settleAccountLogin() {
-	if a.acctBack == nil || a.loginOpen || a.acctBusy {
+	if a.acctBack == nil || a.hasPage(pageLogin) || a.acctBusy {
 		return
 	}
 	back := *a.acctBack

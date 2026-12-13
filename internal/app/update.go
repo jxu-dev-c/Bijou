@@ -23,10 +23,10 @@ import (
 // release's manifest at launch and every few hours, unless the settings
 // turn that off, and when asked there; a newer version shows as a compact pill
 // in the top-right bar, and clicking it opens the release notes and install
-// dialog. A build of go build, which has no key, never checks.
+// page. A build of go build, which has no key, never checks.
 //
 // Installing leaves the running app as it is: the new version runs once the
-// app relaunches. So the download goes on behind the video once the dialog
+// app relaunches. So the download goes on behind the video once the page
 // is closed, and the app relaunches only when asked, opening what was
 // playing again where it was (#131).
 
@@ -42,18 +42,18 @@ type release struct {
 
 // updates is where updating is at, on the main thread like the rest of app.
 type updates struct {
-	check      func(context.Context) (*release, error) // nil while the build cannot update; a nil release when up to date
-	auto       bool                                    // checking by itself (the settings)
-	checking   bool
-	latest     bool   // the last check found nothing newer
-	checkErr   string // why the last check asked for in the settings failed
-	found      *release
-	dialogOpen bool // the release notes & install dialog is open
-	dismissed  bool // user clicked 稍后再说 for the current found version
-	busy       bool // downloading and installing found
-	ready      bool // found is installed, and runs once the app relaunches
-	progress   float64
-	err        string // why installing failed
+	check    func(context.Context) (*release, error) // nil while the build cannot update; a nil release when up to date
+	auto     bool                                    // checking by itself (the settings)
+	checking bool
+	latest   bool   // the last check found nothing newer
+	checkErr string // why the last check asked for in the settings failed
+	found    *release
+
+	dismissed bool // user clicked 稍后再说 for the current found version
+	busy      bool // downloading and installing found
+	ready     bool // found is installed, and runs once the app relaunches
+	progress  float64
+	err       string // why installing failed
 }
 
 // watchUpdates checks for a newer version now and every updateEvery, when
@@ -152,7 +152,7 @@ func (a *app) installUpdate() {
 				return
 			}
 			u.ready = true
-			if u.dialogOpen { // waited for in the dialog
+			if a.onPage(pageUpdate) { // the user stayed on the install page
 				a.relaunchUpdated()
 				return
 			}
@@ -235,31 +235,26 @@ func (a *app) updatePill(c *ui.Context) {
 
 	b := ui.ButtonBase(c.Key("update-pill")).Height(32).Padding(0, 11, 0, 9).Gap(6).Radius(16).
 		AlignItems(ui.Center).FocusRing(false).Label(tl("有新版本 v" + u.found.Version))
-	bg := onOff(b.Hovered() || u.dialogOpen, pal.pillHoverBg, pal.pillBg)
-	bd := pal.accent.Alpha(onOff(b.Hovered() || u.dialogOpen, float32(0.75), float32(0.45)))
+	bg := onOff(b.Hovered(), pal.pillHoverBg, pal.pillBg)
+	bd := pal.accent.Alpha(onOff(b.Hovered(), float32(0.75), float32(0.45)))
 	b.Background(bg).Border(1, bd).Children(func() {
 		ui.Box(c).Size(7, 7).Radius(4).Background(pal.accent)
 		ui.Text(c, tl(text)).FontSize(12).FontWeight(600).TextColor(pal.strong).SingleLine()
 	})
 	if b.Clicked() {
-		u.dialogOpen = !u.dialogOpen
+		a.pushPage(pageUpdate)
 	}
 }
 
-// updateDialog shows the found release's version, release notes, download
-// progress, and install / dismiss controls over the window.
-func (a *app) updateDialog(c *ui.Context) {
+func (a *app) updatePage(c *ui.Context) {
 	u := &a.upd
-	if !u.dialogOpen || u.found == nil {
-		u.dialogOpen = false
+	r := u.found
+	if r == nil {
+		a.dropPage(pageUpdate)
 		return
 	}
-	r := u.found
-	ui.DialogBase(c.Key("update-dialog"), &u.dialogOpen, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(400).Padding(18, 20, 20, 20).Gap(12).Radius(14).Background(pal.popover).
-			Border(1, pal.popoverBd).Shadow(0, 10, 30, -6, pal.cardShadow).Label(tl("发现新版本"))
-
+	a.pageBody(c, "update", "关于与更新", 680, func(panel ui.Element) {
+		panel.Padding(24).Gap(16)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(9, 9).Radius(5).Background(pal.accent)
 			title := "发现新版本 v" + r.Version
@@ -274,9 +269,6 @@ func (a *app) updateDialog(c *ui.Context) {
 			ui.Text(c, tl(title)).FontSize(16).FontWeight(700).TextColor(pal.strong).Grow(1)
 			if cur := mygo.App.Version(); cur != "" {
 				ui.Text(c, tl("当前 v"+cur)).FontSize(11.5).TextColor(pal.faint)
-			}
-			if iconButton(c.Key("close-update"), iconClose, iconMD, pal.muted, "关闭更新窗口").Clicked() {
-				u.dialogOpen = false
 			}
 		})
 
@@ -339,7 +331,7 @@ func (a *app) updateDialog(c *ui.Context) {
 				ui.Text(c, tl(laterText)).FontSize(13).TextColor(pal.muted)
 			})
 			if later.Clicked() {
-				u.dialogOpen = false
+				a.dropPage(pageUpdate)
 				u.dismissed = !u.busy && !u.ready
 			}
 			btnText := "更新并重启"

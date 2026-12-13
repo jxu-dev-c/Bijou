@@ -120,7 +120,7 @@ func TestEnglishLanguageSetting(t *testing.T) {
 func TestEnglishKeepsChoicesWorking(t *testing.T) {
 	setUILang(langEnglish)
 	defer setUILang("")
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}, settingsOpen: true, settingsWasOpen: true})
+	a := withRoots(&app{pages: []*page{stub("推荐", 1)}, secondary: []secondaryPage{pageSettings}})
 	tt := newTester(a)
 	tt.Frame()
 	tvClickScrolled(t, a, tt, tl("下方"))

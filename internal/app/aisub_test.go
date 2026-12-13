@@ -182,8 +182,8 @@ func TestAISubPlayerMenuRedirectAndBilingualOverlay(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.settingsOpen || a.settingsPage != settingsWatch || !a.settingsAISubOpen {
-		t.Fatalf("expected settings dialog on 观影 with AI 实时字幕 expanded, open=%v page=%v aiSubOpen=%v", a.settingsOpen, a.settingsPage, a.settingsAISubOpen)
+	if !a.onPage(pageSettings) || a.settingsPage != settingsWatch || !a.settingsAISubOpen {
+		t.Fatalf("expected settings page on 观影 with AI 实时字幕 expanded, open=%v page=%v aiSubOpen=%v", a.onPage(pageSettings), a.settingsPage, a.settingsAISubOpen)
 	}
 
 	// Configure endpoint + bilingual display, close settings, and enable AI subtitles.
@@ -192,7 +192,7 @@ func TestAISubPlayerMenuRedirectAndBilingualOverlay(t *testing.T) {
 		Model:     "whisper-1",
 		Bilingual: true,
 	}
-	a.settingsOpen = false
+	a.dropPage(pageSettings)
 	tt.Frame()
 
 	if err := tt.Click("字幕：字幕"); err != nil {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 
 	"douyin/internal/dy"
 	"douyin/internal/tiktok"
@@ -24,7 +25,7 @@ import (
 type ttWeb struct {
 	a           *app
 	v           *mygo.WebView
-	layout      bool
+	pageGen     int // a poll from a previous visit cannot dismiss a reopened page
 	login       bool
 	importOpen  bool
 	importing   bool
@@ -72,7 +73,7 @@ func (w *ttWeb) open(u string) error {
 	}
 	v.Page().SetAudioMuted(true)
 	v.Page().SetWindowOpenHandler(func(req mygo.WindowOpenRequest) *mygo.WindowOptions {
-		if !w.layout || !allowTikTokPopup(req.URL) {
+		if !w.a.onPage(pageTikTokWeb) || !allowTikTokPopup(req.URL) {
 			return nil
 		}
 		pw, ph := req.Width, req.Height
@@ -144,7 +145,7 @@ func (w *ttWeb) expire(gen int) {
 	if gen != w.idleGen || w.v == nil {
 		return
 	}
-	if w.busy > 0 || w.layout {
+	if w.busy > 0 || w.a.hasPage(pageTikTokWeb) {
 		w.touch()
 		return
 	}
@@ -267,8 +268,10 @@ func (w *ttWeb) Load(ctx context.Context, u string, layout bool) error {
 	defer w.use()()
 	var err error
 	w.a.call(func() {
-		w.layout = layout
 		err = w.open(u)
+		if err == nil && layout {
+			w.a.pushPage(pageTikTokWeb)
+		}
 	})
 	if err != nil {
 		return err
@@ -312,14 +315,15 @@ func (a *app) openTikTokLogin() {
 	a.ttWeb.login = true
 	a.ttWeb.importOpen = false
 	a.ttWeb.importErr = ""
-	a.ttWeb.layout = true
+	a.pushPage(pageTikTokWeb)
+	gen := a.ttWeb.pageGen
 	a.toast = "请在 TikTok 登录页完成登录"
 	go func() {
 		deadline := time.Now().Add(3 * time.Minute)
 		for time.Now().Before(deadline) {
 			time.Sleep(800 * time.Millisecond)
 			var open bool
-			a.call(func() { open = a.ttWeb.layout })
+			a.call(func() { open = a.ttWeb.pageGen == gen })
 			if !open {
 				return
 			}
@@ -330,9 +334,10 @@ func (a *app) openTikTokLogin() {
 			if tiktok.LoggedIn(cs) {
 				_ = a.tt.SaveCookies(cs)
 				a.post(func() {
-					a.ttWeb.layout = false
-					a.ttWeb.login = false
-					a.ttWeb.title = ""
+					if a.ttWeb.pageGen != gen {
+						return
+					}
+					a.dropPage(pageTikTokWeb)
 					if a.isTikTok() {
 						a.signedIn = true
 						if a.ttFeed != nil {
@@ -346,10 +351,10 @@ func (a *app) openTikTokLogin() {
 			}
 		}
 		a.post(func() {
-			a.ttWeb.layout = false
-			a.ttWeb.login = false
-			a.ttWeb.importOpen = false
-			a.ttWeb.title = ""
+			if a.ttWeb.pageGen != gen {
+				return
+			}
+			a.dropPage(pageTikTokWeb)
 		})
 	}()
 }
@@ -371,6 +376,7 @@ func (a *app) importTikTokCookies(raw string) {
 		a.ttWeb.importErr = "TikTok 客户端未就绪"
 		return
 	}
+	gen := a.ttWeb.pageGen
 	a.ttWeb.importing = true
 	a.ttWeb.importErr = ""
 	go func() {
@@ -397,16 +403,14 @@ func (a *app) importTikTokCookies(raw string) {
 		}
 		a.post(func() {
 			a.ttWeb.importing = false
+			if gen != a.ttWeb.pageGen {
+				return
+			}
 			if firstErr != nil {
 				a.ttWeb.importErr = "写入 Cookie 失败：" + firstErr.Error()
 				return
 			}
-			a.ttWeb.layout = false
-			a.ttWeb.login = false
-			a.ttWeb.importOpen = false
-			a.ttWeb.cookieDraft = ""
-			a.ttWeb.importErr = ""
-			a.ttWeb.title = ""
+			a.dropPage(pageTikTokWeb)
 			a.ttWeb.destroy()
 			if a.isTikTok() {
 				a.signedIn = true
@@ -436,7 +440,7 @@ func clearTikTokWebCookies() {
 // verifyTikTok surfaces the TikTok WebView on the video page so the user can
 // complete TikTok's captcha or login challenge, then retries the pending action.
 func (a *app) verifyTikTok(videoID string, retry func()) {
-	if a.ttWeb.layout {
+	if a.hasPage(pageTikTokWeb) {
 		return
 	}
 	a.ensureTikTokClient()
@@ -450,7 +454,8 @@ func (a *app) verifyTikTok(videoID string, retry func()) {
 	}
 	a.ttWeb.title = "完成 TikTok 验证（通过后自动继续）"
 	a.ttWeb.login = false
-	a.ttWeb.layout = true
+	a.pushPage(pageTikTokWeb)
+	gen := a.ttWeb.pageGen
 	a.toast = "请在页面中完成 TikTok 验证（按 Esc 可关闭）"
 	go func() {
 		deadline := time.Now().Add(3 * time.Minute)
@@ -458,7 +463,7 @@ func (a *app) verifyTikTok(videoID string, retry func()) {
 		time.Sleep(2 * time.Second)
 		for time.Now().Before(deadline) {
 			var open bool
-			a.call(func() { open = a.ttWeb.layout })
+			a.call(func() { open = a.ttWeb.pageGen == gen })
 			if !open {
 				return
 			}
@@ -467,8 +472,10 @@ func (a *app) verifyTikTok(videoID string, retry func()) {
 				if _, err := probe(); err == nil {
 					a.tt.SyncCookies()
 					a.post(func() {
-						a.ttWeb.layout = false
-						a.ttWeb.title = ""
+						if a.ttWeb.pageGen != gen {
+							return
+						}
+						a.dropPage(pageTikTokWeb)
 						a.toast = "TikTok 验证已通过"
 						if retry != nil {
 							retry()
@@ -480,11 +487,75 @@ func (a *app) verifyTikTok(videoID string, retry func()) {
 			time.Sleep(1500 * time.Millisecond)
 		}
 		a.post(func() {
-			a.ttWeb.layout = false
-			a.ttWeb.title = ""
+			if a.ttWeb.pageGen != gen {
+				return
+			}
+			a.dropPage(pageTikTokWeb)
 		})
 	}()
 }
 
 var _ dy.Web = (*ttWeb)(nil)
 var _ = json.Marshal
+
+func (a *app) tikTokWebPage(c *ui.Context) {
+	w, _ := c.Size()
+	title := a.ttWeb.title
+	if title == "" {
+		title = "TikTok"
+	}
+	a.pageBody(c, "tt-web-page", title, w, func(panel ui.Element) {
+		if a.ttWeb.login {
+			ui.Row(c.Key("tt-web-bar")).Height(44).PaddingX(16).Gap(8).AlignItems(ui.Center).
+				Background(pal.raised).Children(func() {
+				if ui.Button(c.Key("tt-login-browser"), tl("浏览器通行密钥登录")).Clicked() {
+					a.ttWeb.importOpen = true
+					a.ttWeb.importErr = ""
+					if err := mygo.Shell.OpenExternal(tiktokLoginURL); err != nil {
+						a.toast = "打不开浏览器：" + err.Error()
+					} else {
+						a.toast = "已在浏览器打开 TikTok，登录后点「从剪贴板导入」"
+					}
+				}
+				if ui.Button(c.Key("tt-login-import"), tl("导入 Cookie")).Clicked() {
+					a.ttWeb.importOpen = !a.ttWeb.importOpen
+					a.ttWeb.importErr = ""
+				}
+				if ui.Button(c.Key("tt-login-all"), tl("全部方式")).Clicked() {
+					a.ttWeb.importOpen = false
+					_ = a.ttWeb.open(tiktokLoginURL)
+				}
+				if ui.Button(c.Key("tt-login-email"), tl("密码登录")).Clicked() {
+					a.ttWeb.importOpen = false
+					_ = a.ttWeb.open(tiktokLoginEmailURL)
+				}
+				if ui.Button(c.Key("tt-login-qr"), tl("二维码")).Clicked() {
+					a.ttWeb.importOpen = false
+					_ = a.ttWeb.open(tiktokLoginQRURL)
+				}
+			})
+		}
+		if a.ttWeb.login && a.ttWeb.importOpen {
+			ui.Column(c.Key("tt-cookie-import")).Padding(12, 16).Gap(8).Background(pal.popover).Children(func() {
+				ui.Text(c, tl("浏览器通行密钥登录步骤：1. 在外部浏览器登录 tiktok.com  →  2. 按 F12 打开「网络(Network)」右键任意 tiktok.com 请求选「复制为 cURL」（或用 Cookie-Editor 导出 JSON）  →  3. 点下方「从剪贴板导入」即可")).
+					FontSize(12).TextColor(pal.muted)
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.TextInput(c.Key("tt-cookie-input"), &a.ttWeb.cookieDraft).Grow(1).Height(32).
+						Placeholder(tl("粘贴 Copy as cURL / Cookie-Editor JSON / Cookie 请求头")).Label("TikTok Cookie")
+					if ui.Button(c.Key("tt-cookie-paste"), tl("从剪贴板导入")).Disabled(a.ttWeb.importing).Clicked() {
+						clip := mygo.Clipboard.ReadText()
+						a.ttWeb.cookieDraft = clip
+						a.importTikTokCookies(clip)
+					}
+					if ui.Button(c.Key("tt-cookie-apply"), tl("确认导入")).Disabled(a.ttWeb.importing).Clicked() {
+						a.importTikTokCookies(a.ttWeb.cookieDraft)
+					}
+				})
+				if a.ttWeb.importErr != "" {
+					ui.Text(c, tl(a.ttWeb.importErr)).FontSize(12).TextColor(pal.accent)
+				}
+			})
+		}
+		ui.WebView(c.Key("tt-web"), a.ttWeb.v).Grow(1)
+	})
+}

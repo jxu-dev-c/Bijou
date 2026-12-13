@@ -843,7 +843,7 @@ func (a *app) tvOpenRemoteAt(lib tvbox.RemoteLibrary, e tvbox.RemoteEntry, resum
 func (a *app) tvPushPlayer(pg *tvPage, tp *tvPlayer) {
 	t := a.tv
 	t.configCardGen++
-	t.siteMenuOpen = false
+	a.dropPage(pageTVSites)
 	if top := t.top(); top != nil && top.kind != tvPageSearch {
 		if t.player != nil {
 			a.tvCheckpoint(true)

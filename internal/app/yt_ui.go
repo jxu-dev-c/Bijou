@@ -95,11 +95,11 @@ func (a *app) ytDock(c *ui.Context, y *ytApp, winH float32) {
 		}
 	}
 	a.renderSideNav(c, "yt-dock", winH, len(items)+2, 1, func(look dockLook) {
-		if dockRow(c, "yt-dock:hist", iconHistory, "历史", a.hubUI.open, pal.accent, look, "") {
+		if dockRow(c, "yt-dock:hist", iconHistory, "历史", false, pal.accent, look, "") {
 			a.openHubHistory()
 		}
-		if dockRow(c, "yt-dock:downloads", iconDownload, "下载列表", y.downloadsOpen, pal.accent, look, "") {
-			y.downloadsOpen = true
+		if dockRow(c, "yt-dock:downloads", iconDownload, "下载列表", false, pal.accent, look, "") {
+			a.pushPage(pageYTDownloads)
 		}
 		ui.Box(c.Key("yt-div-hist")).Height(1).Margin(2, 10).Background(pal.hairline)
 		drawRoots(look)
@@ -294,7 +294,7 @@ func (a *app) ytExploreView(c *ui.Context, y *ytApp) {
 	winW, _ := a.roomSize(c)
 	inset := biliPageInset(winW)
 	ui.Row(c.Key("yt-explore-bar")).Height(48).Padding(4, inset+barGutter, 4, inset).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.ScrollHorizontal(c.Key("yt-explore-pills")).Grow(1).Height(38).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.ScrollHorizontal(c.Key("yt-explore-pills")).TrackScroll(&y.exploreTabs).Grow(1).Height(38).Gap(8).AlignItems(ui.Center).Children(func() {
 			for i, ch := range yt.ExploreChannels {
 				if a.biliPill(c, fmt.Sprintf("ytexp:%d", i), ch.Name, y.exploreIdx == i) {
 					y.exploreIdx = i

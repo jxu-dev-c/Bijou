@@ -489,7 +489,7 @@ func TestTikTokAccountCard(t *testing.T) {
 // the lists, each fetched as its tab first shows and a page more as it
 // scrolls to its end. An account in them is a press away from its videos,
 // and its button follows or unfollows it.
-func TestRelationsDialog(t *testing.T) {
+func TestRelationsPage(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("APPDATA", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -507,7 +507,7 @@ func TestRelationsDialog(t *testing.T) {
 		case r.URL.Path == "/api/user/list/" && q.Get("scene") == "67" && q.Get("minCursor") == "0":
 			followers.Add(1)
 			var us []string
-			for i := range 15 {
+			for i := range 24 { // more than one viewport plus the list's prefetch rows
 				us = append(us, fmt.Sprintf(`{"user":{"id":"%d","uniqueId":"f%d","nickname":"Fan%d","secUid":"MS4w_f%d","signature":"hello"}}`, 100+i, i, i, i))
 			}
 			fmt.Fprintf(w, `{"statusCode":0,"hasMore":true,"maxCursor":2,"minCursor":1,"userList":[%s]}`, strings.Join(us, ","))
@@ -526,7 +526,7 @@ func TestRelationsDialog(t *testing.T) {
 	c.SetBaseURLForTest(srv.URL)
 
 	feed := &page{title: "For You", done: true}
-	a := withRoots(&app{pages: []*page{feed}, signedIn: true, posted: make(chan func(), 64), me: dy.User{ID: "MS4w_me", Name: "Me", Handle: "ikun", Following: 1, Followers: 16}})
+	a := withRoots(&app{pages: []*page{feed}, signedIn: true, posted: make(chan func(), 64), me: dy.User{ID: "MS4w_me", Name: "Me", Handle: "ikun", Following: 1, Followers: 25}})
 	a.tt, a.mode, a.ttFeed = c, modeTikTok, feed
 	a.mine = map[string]*page{"作品": {title: "作品", grid: true, done: true}, "喜欢": {title: "喜欢"}, "收藏": {title: "收藏"}}
 	var opened string
@@ -556,13 +556,14 @@ func TestRelationsDialog(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	tt.Frame()
-	if !a.relations.open || tt.HasText("@ikun") || followers.Load() != 1 || following.Load() != 0 {
-		t.Fatalf("open=%v cardShown=%v followers=%d following=%d", a.relations.open, tt.HasText("@ikun"), followers.Load(), following.Load())
+	if !a.onPage(pageRelations) || tt.HasText("@ikun") || followers.Load() != 1 || following.Load() != 0 {
+		t.Fatalf("open=%v cardShown=%v followers=%d following=%d", a.onPage(pageRelations), tt.HasText("@ikun"), followers.Load(), following.Load())
 	}
 
+	shot(t, tt, "relations.png")
 	// Scrolled to its end: the next page.
 	box, _ := tt.Find("Fan0")
-	tt.Scroll(box.X, box.Y+100, 0, 600)
+	tt.Scroll(box.X, box.Y+100, 0, 1200)
 	pump(func() bool { return tt.HasText("Carol") })
 
 	// 关注: fetched as its tab shows; each account's button unfollows it.
@@ -586,13 +587,13 @@ func TestRelationsDialog(t *testing.T) {
 		t.Fatalf("follow sent %v", sent)
 	}
 
-	// An account pressed: its videos, the dialog gone.
+	// An account pressed: its videos, the list gone.
 	if err := tt.Click("Dave"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if opened != "Dave|MS4w_dave" || a.relations.open {
-		t.Fatalf("opened %q, dialog open %v", opened, a.relations.open)
+	if opened != "Dave|MS4w_dave" || a.onPage(pageRelations) {
+		t.Fatalf("opened %q, list open %v", opened, a.onPage(pageRelations))
 	}
 
 	// 我的's own header opens it too.
@@ -604,7 +605,7 @@ func TestRelationsDialog(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.relations.open || a.relations.tab != relFollowing {
+	if !a.onPage(pageRelations) || a.relations.tab != relFollowing {
 		t.Fatalf("我的's 关注 did not open its list: %+v", a.relations)
 	}
 }

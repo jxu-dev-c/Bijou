@@ -2670,7 +2670,13 @@ func TestEdgeModeDock(t *testing.T) {
 	}
 
 	for name, keep := range map[string]func(bool){
-		"设置":   func(on bool) { a.settingsOpen = on },
+		"设置": func(on bool) {
+			if on {
+				a.pushPage(pageSettings)
+			} else {
+				a.dropPage(pageSettings)
+			}
+		},
 		"浮窗关闭": func(on bool) { a.dockOff = on },
 	} {
 		keep(true)

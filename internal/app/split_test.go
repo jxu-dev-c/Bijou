@@ -466,7 +466,7 @@ func TestSplitOpenFromIdleHongguoPicksAnotherMode(t *testing.T) {
 
 // #339: the side's picture sits above the window's web views, so a dialog of
 // the main pane's mode, 红果's login say, hides it while open.
-func TestSplitSideHidesUnderMainPaneDialogs(t *testing.T) {
+func TestSplitSideHidesWhileLoginPageOpen(t *testing.T) {
 	t.Parallel()
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})
 	a.splitOpen()
@@ -479,7 +479,14 @@ func TestSplitSideHidesUnderMainPaneDialogs(t *testing.T) {
 	if a.splitVideo.off {
 		t.Fatal("the side's picture is hidden with no dialog over it")
 	}
-	a.hg.auth.loginOpen = true
+	a.pushPage(pageHGAccount)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "红果账号"); !ok || a.splitVideo.off {
+		t.Fatal("opening an account summary should keep the side video visible")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	a.pushPage(pageHGLogin)
 	tt.Frame()
 	if !a.splitVideo.off {
 		t.Fatal("红果's login over the main pane left the side's picture showing")

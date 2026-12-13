@@ -268,7 +268,7 @@ func TestFanqieSettingsRoundTripAndZeroCache(t *testing.T) {
 	}
 }
 
-func TestFanqieSettingsDialogOpensChannelsTab(t *testing.T) {
+func TestFanqieSettingsOpensChannelsTab(t *testing.T) {
 	a, tt := newFQTestApp(t, nil)
 	a.switchMode(modeFanqie)
 	tt.Frame()
@@ -276,8 +276,8 @@ func TestFanqieSettingsDialogOpensChannelsTab(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.settingsOpen || a.settingsPage != settingsChannels {
-		t.Fatalf("expected settings to open on settingsChannels, got open=%v page=%v", a.settingsOpen, a.settingsPage)
+	if !a.onPage(pageSettings) || a.settingsPage != settingsChannels {
+		t.Fatalf("expected settings to open on settingsChannels, got open=%v page=%v", a.onPage(pageSettings), a.settingsPage)
 	}
 	// Scroll to reveal the 番茄小说 settings card.
 	tvClickScrolled(t, a, tt, "记录阅读历史开关")
@@ -695,7 +695,7 @@ func TestFanqieMallCategoryLoadsDefaultAndPreservesTabs(t *testing.T) {
 	}
 
 	// Switch main category + filter: gender tabs (全部/男生/女生) must remain intact.
-	a.fqSelectMallCategory("1140")
+	click(t, tt, "东方仙侠")
 	waitFQ(t, a, tt, func() bool { return !a.fq.mallCat.list.loading && tt.HasText("仙侠连载书") }, "switch main category")
 	a.fqSelectMallCategoryFilter("book_status", "0", false)
 	waitFQ(t, a, tt, func() bool { return !a.fq.mallCat.list.loading && tt.HasText("仙侠完结书") }, "apply book_status filter")
@@ -708,7 +708,7 @@ func TestFanqieMallCategoryLoadsDefaultAndPreservesTabs(t *testing.T) {
 	waitFQ(t, a, tt, func() bool { return !a.fq.mallCat.list.loading && a.fq.mallCat.catID == "747" }, "back to 747")
 	a.fqSelectMallCategoryFilter("book_status", "0", false)
 	waitFQ(t, a, tt, func() bool { return !a.fq.mallCat.list.loading }, "filter on 747")
-	a.fqSelectMallCategoryTab("1")
+	click(t, tt, "男生")
 	waitFQ(t, a, tt, func() bool { return !a.fq.mallCat.list.loading && tt.HasText("奇幻男频书") }, "switch to male tab")
 	if a.fq.mallCat.catID != "1141" || len(a.fq.mallCat.filters) != 0 || len(a.fq.mallCat.tabs) != 3 {
 		t.Fatalf("unexpected male tab state: catID=%q filters=%v tabs=%v", a.fq.mallCat.catID, a.fq.mallCat.filters, a.fq.mallCat.tabs)

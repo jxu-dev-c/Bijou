@@ -113,6 +113,7 @@ var fqRoots = []struct {
 // the dock and the window's top bar.
 func (a *app) fqView(c *ui.Context) {
 	f := a.ensureFQ()
+	a.fqEnsureSidecarTokenLoaded(false)
 	a.fqEnsureActiveLoaded()
 
 	beside := a.fqBeside()
@@ -507,11 +508,14 @@ func (a *app) fqMallCategoryView(c *ui.Context, f *fqApp, inset float32) {
 	var filters []fq.FilterGroup
 	if cat.page != nil {
 		filters = cat.page.Filters
+		if len(cat.filterScroll) != len(filters) {
+			cat.filterScroll = make([]ui.ScrollState, len(filters))
+		}
 	}
 	if len(cat.tabs) > 0 || len(cat.categories) > 0 || len(filters) > 0 {
 		ui.Column(c.Key("fq-cat-filters")).Padding(2, inset+barGutter, 6, inset).Gap(5).Children(func() {
 			if len(cat.tabs) > 0 {
-				ui.ScrollHorizontal(c.Key("fq-cat-tabs")).FillWidth().Height(32).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.ScrollHorizontal(c.Key("fq-cat-tabs")).TrackScroll(&cat.tabScroll).FillWidth().Height(32).Gap(6).AlignItems(ui.Center).Children(func() {
 					for _, opt := range cat.tabs {
 						if fqFilterChip(c, "fq-ct:"+opt.Value, opt.Name, cat.activeTab == opt.Value, true).Clicked() {
 							a.fqSelectMallCategoryTab(opt.Value)
@@ -520,7 +524,7 @@ func (a *app) fqMallCategoryView(c *ui.Context, f *fqApp, inset float32) {
 				})
 			}
 			if len(cat.categories) > 0 {
-				ui.ScrollHorizontal(c.Key("fq-cat-main:" + cat.activeTab)).FillWidth().Height(32).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.ScrollHorizontal(c.Key("fq-cat-main:" + cat.activeTab)).TrackScroll(&cat.catScroll).FillWidth().Height(32).Gap(6).AlignItems(ui.Center).Children(func() {
 					for _, opt := range cat.categories {
 						if fqFilterChip(c, "fq-cm:"+opt.Value, opt.Name, cat.catID == opt.Value, true).Clicked() {
 							a.fqSelectMallCategory(opt.Value)
@@ -533,7 +537,7 @@ func (a *app) fqMallCategoryView(c *ui.Context, f *fqApp, inset float32) {
 					continue
 				}
 				sel := cat.filters[grp.Key]
-				ui.ScrollHorizontal(c.Key(fmt.Sprintf("fq-cf:%d:%s", gi, grp.Key))).FillWidth().Height(30).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.ScrollHorizontal(c.Key(fmt.Sprintf("fq-cf:%d:%s", gi, grp.Key))).TrackScroll(&cat.filterScroll[gi]).FillWidth().Height(30).Gap(6).AlignItems(ui.Center).Children(func() {
 					for oi, opt := range grp.Options {
 						on := sel == opt.Value || (sel == "" && oi == 0)
 						if fqFilterChip(c, "fq-cfo:"+grp.Key+":"+opt.Value, opt.Name, on, true).Clicked() {
@@ -557,7 +561,7 @@ func (a *app) fqRankView(c *ui.Context, f *fqApp) {
 	rk := f.rank
 
 	ui.Row(c.Key("fq-rank-bar")).Padding(10, inset+barGutter, 8, inset).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.ScrollHorizontal(c.Key("fq-rank-chips")).Grow(1).MinWidth(0).Height(34).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.ScrollHorizontal(c.Key("fq-rank-chips")).TrackScroll(&rk.rankTabs).Grow(1).MinWidth(0).Height(34).Gap(6).AlignItems(ui.Center).Children(func() {
 			for i, bd := range rk.boards {
 				name := fqFirstNonEmpty(bd.Name, fmt.Sprintf("榜单 %d", i+1))
 				on := rk.activeBoard == i && rk.activeCatID == ""
@@ -791,7 +795,7 @@ func (a *app) fqSearchView(c *ui.Context, f *fqApp, st *fqSearchState) {
 	customs := f.enabledCustomSources()
 
 	ui.Row(c.Key("fq-search-bar-row")).Padding(10, inset+barGutter, 8, inset).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.ScrollHorizontal(c.Key("fq-search-sources")).Grow(1).MinWidth(0).Height(32).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.ScrollHorizontal(c.Key("fq-search-sources")).TrackScroll(&st.sourceTabs).Grow(1).MinWidth(0).Height(32).Gap(6).AlignItems(ui.Center).Children(func() {
 			if fqFilterChip(c, "fq-ss:all", "全部", st.sourceFilter == "", false).Clicked() {
 				a.fqSetSearchSource(st, "")
 			}

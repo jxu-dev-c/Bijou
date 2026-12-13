@@ -96,7 +96,7 @@ func TestHGHandoffOpensTheEpisodeInMpv(t *testing.T) {
 	if a.ext.args != rtx.args || a.current().ExtPlayerArgs != rtx.args {
 		t.Fatalf("启动参数 %q, kept %q; want %q", a.ext.args, a.current().ExtPlayerArgs, rtx.args)
 	}
-	a.settingsOpen = false
+	a.dropPage(pageSettings)
 	tt.Move(400, 400)
 	tt.Frame()
 

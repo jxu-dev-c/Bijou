@@ -66,7 +66,7 @@ func TestSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.settingsOpen || !tt.HasText("播完自动连播") || !tt.HasText("跳过直播间") || !tt.HasText("音量均衡") {
+	if !a.onPage(pageSettings) || !tt.HasText("播完自动连播") || !tt.HasText("跳过直播间") || !tt.HasText("音量均衡") {
 		t.Fatalf("dialog: %q", tt.Texts())
 	}
 	// Each page shows alone, chosen at the side.
@@ -288,8 +288,8 @@ func TestKeyBindingSettings(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.keyRec != nil || !a.settingsOpen || a.bound(actSpeedUp).name != "]" {
-		t.Fatalf("Esc at 交换: recording %v, 设置 open %v", a.keyRec, a.settingsOpen)
+	if a.keyRec != nil || !a.onPage(pageSettings) || a.bound(actSpeedUp).name != "]" {
+		t.Fatalf("Esc at 交换: recording %v, 设置 open %v", a.keyRec, a.onPage(pageSettings))
 	}
 	tvClickScrolled(t, a, tt, "修改加速的快捷键")
 	tt.Frame()
@@ -307,8 +307,8 @@ func TestKeyBindingSettings(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.keyRec != nil || !a.settingsOpen || a.bound(actSpeedDown).name != "[" {
-		t.Fatalf("Esc: recording %v, 设置 open %v", a.keyRec, a.settingsOpen)
+	if a.keyRec != nil || !a.onPage(pageSettings) || a.bound(actSpeedDown).name != "[" {
+		t.Fatalf("Esc: recording %v, 设置 open %v", a.keyRec, a.onPage(pageSettings))
 	}
 
 	flushTestSettings(t, a)
@@ -438,7 +438,7 @@ func TestLoginEntries(t *testing.T) {
 		t.Fatalf("logged out dock: %q", tt.Texts())
 	}
 	openAccount := func() {
-		a.settingsOpen = true
+		a.pushPage(pageSettings)
 		tt.Frame()
 		if err := tt.Click("频道与账号"); err != nil {
 			t.Fatal(err)
@@ -449,7 +449,8 @@ func TestLoginEntries(t *testing.T) {
 	if !tt.HasText("没登录") || !tt.HasText("扫码登录") {
 		t.Fatalf("logged out settings: %q", tt.Texts())
 	}
-	a.signedIn, a.me, a.settingsOpen = true, dy.User{Name: "小明"}, false
+	a.signedIn, a.me = true, dy.User{Name: "小明"}
+	a.dropPage(pageSettings)
 	tt.Frame()
 	if tt.HasText("登录") {
 		t.Fatalf("logged in dock: %q", tt.Texts())
@@ -465,7 +466,8 @@ func TestLoginEntries(t *testing.T) {
 func TestLoginPanel(t *testing.T) {
 	t.Parallel()
 	a := withRoots(&app{pages: []*page{stub("推荐", 1)}, c: &dy.Client{}})
-	a.loginOpen, a.login = true, login{status: "已扫码，请在手机上确认登录"}
+	a.pushPage(pageLogin)
+	a.login = login{status: "已扫码，请在手机上确认登录"}
 	tt := newTester(a)
 	tt.Frame()
 	if !tt.HasText("扫码登录抖音") || !tt.HasText("已扫码，请在手机上确认登录") {
@@ -475,7 +477,7 @@ func TestLoginPanel(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.loginOpen || tt.HasText("扫码登录抖音") {
+	if a.hasPage(pageLogin) || tt.HasText("扫码登录抖音") {
 		t.Fatal("以后再说 left it open")
 	}
 }
@@ -486,7 +488,7 @@ func TestSettingsSelectPopupBackgroundOpaque(t *testing.T) {
 	t.Parallel()
 	for _, theme := range []string{"dark", "light"} {
 		t.Run(theme, func(t *testing.T) {
-			a := withRoots(&app{pages: []*page{stub("推荐", 1)}, settingsOpen: true})
+			a := withRoots(&app{pages: []*page{stub("推荐", 1)}, secondary: []secondaryPage{pageSettings}})
 			a.orbit.theme = theme
 			tt := newTester(a)
 			tt.Frame()
@@ -560,7 +562,7 @@ func TestDockLabelsSetting(t *testing.T) {
 	if err := tt.Click("侧栏显示文字开关"); err != nil {
 		t.Fatalf("settings missing 侧栏显示文字: %v; %q", err, tt.Texts())
 	}
-	a.settingsOpen = false
+	a.dropPage(pageSettings)
 	tt.Move(600, 400)
 	tt.Frame()
 	if n := names(); n != 2 {
@@ -614,5 +616,33 @@ func TestLaunchPageSetting(t *testing.T) {
 	next.loadSettings(file)
 	if next.launchRoot() != next.picks {
 		t.Fatalf("精选 chosen: the next launch opens on %q", next.launchRoot().title)
+	}
+}
+
+func TestSettingsKeepScrollAndHomeWhenManagingAnotherChannel(t *testing.T) {
+	a, tt, _ := newTVTestApp(t, newFakeTVService())
+	a.cur().grid = true
+	a.openBijouHome()
+	tt.SetSize(1100, 760)
+	tt.Frame()
+	click(t, tt, "设置")
+	click(t, tt, "频道与账号")
+	tvClickScrolled(t, a, tt, "管理片源")
+	tt.Frame()
+	if !tt.HasText("片源管理") || tt.HasText("平台账号") || a.mode != modeDouyin {
+		t.Fatalf("opening MyTV from settings switched channels or left settings visible: %v, %q", a.mode, tt.Texts())
+	}
+	scroll := a.settingsScroll[settingsChannels].Y
+	if scroll <= 0 {
+		t.Fatal("expected 管理片源 below the fold")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !tt.HasText("平台账号") || a.settingsScroll[settingsChannels].Y != scroll {
+		t.Fatalf("expected the same settings tab at %v, got %v and %q", scroll, a.settingsScroll[settingsChannels].Y, tt.Texts())
+	}
+	click(t, tt, "返回")
+	if !a.bijouHomeOpen || !tt.HasText("按频道浏览") || tt.HasText("平台账号") {
+		t.Fatalf("expected 继续观看, got %q", tt.Texts())
 	}
 }

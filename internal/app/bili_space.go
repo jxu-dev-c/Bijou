@@ -42,6 +42,7 @@ type biliDynamicState struct {
 	ups                   []bili.DynamicUp
 	upsLoaded, upsLoading bool
 	upsGen                int
+	upsScroll             ui.ScrollState
 }
 
 // biliDynUpsW is the width of 动态's UP panel; the window must be
@@ -69,6 +70,7 @@ func (d *biliDynamicState) reset() {
 	d.resetFeed()
 	d.upsGen++
 	d.ups = nil
+	d.upsScroll = ui.ScrollState{}
 	d.upsLoaded = false
 	d.upsLoading = false
 }
@@ -132,6 +134,7 @@ type biliMineState struct {
 	foldersErr     string
 	foldersGen     int
 	activeFolderID int64
+	foldersScroll  ui.ScrollState
 	favLists       map[int64]*biliVideoList
 
 	watchLater        []bili.Video
@@ -166,6 +169,7 @@ func (m *biliMineState) resetAll() {
 	m.foldersErr = ""
 	m.foldersGen++
 	m.activeFolderID = 0
+	m.foldersScroll = ui.ScrollState{}
 	m.favLists = map[int64]*biliVideoList{}
 	m.watchLater = nil
 	m.watchLaterLoaded = false
@@ -362,7 +366,7 @@ func (a *app) biliDynamicUps(c *ui.Context, b *biliApp, d *biliDynamicState, ins
 	}
 	ui.Column(c.Key("bili-dyn-ups")).Width(biliDynUpsW).Shrink(0).Margin(0, 0, 16, inset).Radius(8).Clip().
 		Background(pal.raised).Border(1, pal.cardBorder).Children(func() {
-		ui.Scroll(c.Key("bili-dyn-ups-scroll")).Grow(1).MinHeight(0).FillWidth().Padding(6).Gap(2).Children(func() {
+		ui.Scroll(c.Key("bili-dyn-ups-scroll")).TrackScroll(&d.upsScroll).Grow(1).MinHeight(0).FillWidth().Padding(6).Gap(2).Children(func() {
 			item(0, "全部动态", false, func() {
 				ui.Box(c).Size(28, 28).Shrink(0).Radius(14).Center().Background(pal.accent.Alpha(0.14)).Children(func() {
 					ui.Icon(c, iconFollow).Size(iconMD, iconMD).TextColor(pal.accent)
@@ -810,7 +814,7 @@ func (a *app) biliMineFavoritesBody(c *ui.Context, b *biliApp, m *biliMineState)
 		return
 	}
 	if len(m.folders) > 0 {
-		ui.ScrollHorizontal(c.Key("bili-fav-folders-bar")).Height(40+barGutter).Padding(8, inset+barGutter, barGutter, inset).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.ScrollHorizontal(c.Key("bili-fav-folders-bar")).TrackScroll(&m.foldersScroll).Height(40+barGutter).Padding(8, inset+barGutter, barGutter, inset).Gap(8).AlignItems(ui.Center).Children(func() {
 			for _, f := range m.folders {
 				lbl := fmt.Sprintf("%s (%d)", f.Title, f.Count)
 				if a.biliPill(c, fmt.Sprintf("bfavf:%d", f.ID), lbl, m.activeFolderID == f.ID) {

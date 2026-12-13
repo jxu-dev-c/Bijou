@@ -140,7 +140,7 @@ func (a *app) watchToolbar(c *ui.Context, title string, back func(), open *bool)
 			*open = true
 		}
 		if iconButton(c.Key("watch-settings"), iconSettings, iconLG, pal.muted, "设置").Tooltip(tl("设置")).Clicked() {
-			a.settingsOpen = true
+			a.pushPage(pageSettings)
 		}
 	})
 	return leftPage
@@ -150,25 +150,25 @@ func (a *app) watchToolbar(c *ui.Context, title string, back func(), open *bool)
 func (a *app) watchAccount(c *ui.Context) {
 	var name string
 	var signedIn bool
-	var account *bool
+	var account secondaryPage
 	var login func()
 	switch {
 	case a.mode == modeBili && a.bili != nil:
 		b := a.bili
-		name, signedIn, account, login = b.account.Name, b.signedIn, &b.accountOpen, a.biliOpenLogin
+		name, signedIn, account, login = b.account.Name, b.signedIn, pageBiliAccount, a.biliOpenLogin
 	case a.mode == modeYouTube && a.yt != nil:
 		y := a.yt
-		name, signedIn, account, login = y.account.Name, y.signedIn, &y.accountOpen, a.ytOpenLogin
+		name, signedIn, account, login = y.account.Name, y.signedIn, pageYTAccount, a.ytOpenLogin
 	case a.mode == modeRenren && a.rr != nil:
 		r := a.rr
-		name, signedIn, account, login = r.account.Nickname, r.signedIn, &r.accountOpen, a.rrOpenLogin
+		name, signedIn, account, login = r.account.Nickname, r.signedIn, pageRRAccount, a.rrOpenLogin
 	default:
 		return
 	}
 	label := onOff(signedIn, tvFirst(name, "已登录"), "登录")
 	if iconButton(c.Key("watch-account"), iconUser, iconLG, pal.muted, label).Tooltip(tl(label)).Clicked() {
 		if signedIn {
-			*account = !*account
+			a.pushPage(account)
 		} else {
 			login()
 		}
