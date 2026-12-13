@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func TestPickFormatsCodecConstraints(t *testing.T) {
 	}
 
 	// Default H.264-only (Windows & M1/M2 macOS): picks 1080p AVC + non-DRC AAC 140.
-	v, a := PickFormats(fmts, 0, true, false)
+	v, a := PickFormats(fmts, 0, true, false, "")
 	if v == nil || v.Itag != 137 {
 		t.Fatalf("expected avc1 1080p itag=137, got %+v", v)
 	}
@@ -55,9 +56,91 @@ func TestPickFormatsCodecConstraints(t *testing.T) {
 	}
 
 	// M3+ macOS with allowAV1=true: allows 4K AV1.
-	v4k, _ := PickFormats(fmts, 2160, false, true)
+	v4k, _ := PickFormats(fmts, 2160, false, true, "")
 	if v4k == nil || v4k.Itag != 401 {
 		t.Fatalf("expected av01 2160p itag=401, got %+v", v4k)
+	}
+}
+
+// A dubbed video has a set of audio formats for each language. The
+// original plays unless the viewer picks a dub, however the dubs' bitrates
+// rank (#16).
+func TestPickFormatsAudioTrack(t *testing.T) {
+	var streaming map[string]any
+	if err := json.Unmarshal([]byte(`{"adaptiveFormats":[
+		{"itag":137,"mimeType":"video/mp4; codecs=\"avc1.640028\"","height":1080,"width":1920,"bitrate":4000000},
+		{"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":131000,"audioChannels":2,"xtags":"CgcKAmxhEgFh","audioTrack":{"displayName":"Arabic","id":"ar.3","audioIsDefault":false}},
+		{"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":129000,"audioChannels":2,"audioTrack":{"displayName":"English (United States) original","id":"en-US.4","audioIsDefault":true}},
+		{"itag":139,"mimeType":"audio/mp4; codecs=\"mp4a.40.5\"","bitrate":49000,"audioChannels":2,"audioTrack":{"displayName":"English (United States) original","id":"en-US.4","audioIsDefault":true}},
+		{"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":130000,"audioChannels":2,"audioTrack":{"displayName":"Spanish (Latin America)","id":"es-419.3","audioIsDefault":false}}
+	]}`), &streaming); err != nil {
+		t.Fatal(err)
+	}
+	fmts := parseFormats(streaming)
+
+	tracks := AudioTracks(fmts)
+	want := []AudioTrack{
+		{ID: "ar.3", Name: "Arabic"},
+		{ID: "en-US.4", Name: "English (United States) original", Default: true},
+		{ID: "es-419.3", Name: "Spanish (Latin America)"},
+	}
+	if !slices.Equal(tracks, want) {
+		t.Fatalf("AudioTracks = %+v, want %+v", tracks, want)
+	}
+
+	for _, tc := range []struct {
+		name, track, want string
+	}{
+		{"no choice plays the original, not the highest bitrate dub", "", "en-US.4"},
+		{"a chosen dub", "es-419.3", "es-419.3"},
+		{"a track the video lacks", "fr-FR.3", "en-US.4"},
+	} {
+		_, a := PickFormats(fmts, 0, true, false, tc.track)
+		if a == nil || a.AudioTrackID != tc.want || a.Itag != 140 {
+			t.Errorf("%s: picked %+v, want itag 140 of %s", tc.name, a, tc.want)
+		}
+	}
+
+	for _, tc := range []struct {
+		name      string
+		tracks    []AudioTrack
+		want, lng string
+		pick      string
+	}{
+		{"the viewer's language wins over the original", want, "es", "en", "es-419.3"},
+		{"an exact ID", want, "ar.3", "", "ar.3"},
+		{"without a choice, the original", want, "", "ar", "en-US.4"},
+		{"without a default, the viewer's language", []AudioTrack{{ID: "de.3"}, {ID: "en.3"}}, "", "en", "en.3"},
+		{"without either, the first", []AudioTrack{{ID: "de.3"}, {ID: "fr.3"}}, "", "en", "de.3"},
+		{"one sound only", nil, "es", "en", ""},
+	} {
+		if got := PickAudioTrack(tc.tracks, tc.want, tc.lng); got != tc.pick {
+			t.Errorf("%s: PickAudioTrack = %q, want %q", tc.name, got, tc.pick)
+		}
+	}
+
+	single := []Format{{Itag: 140, MimeType: "audio/mp4", Codecs: "mp4a.40.2", IsAudio: true, AudioTrackID: "en.4", AudioDefault: true}}
+	if AudioTracks(single) != nil {
+		t.Fatal("a video with one sound offers no track to choose")
+	}
+}
+
+// hl follows Config.Lang, read at each request, with zh-CN when unset.
+func TestClientLanguage(t *testing.T) {
+	lang := ""
+	c := New(Config{Lang: func() string { return lang }})
+	if got := c.webContext()["client"].(map[string]any)["hl"]; got != "zh-CN" {
+		t.Fatalf("hl without a language = %v, want zh-CN", got)
+	}
+	lang = "en"
+	if got := c.webContext()["client"].(map[string]any)["hl"]; got != "en" {
+		t.Fatalf("hl after switching to English = %v, want en", got)
+	}
+	if got := c.tvContext()["client"].(map[string]any)["hl"]; got != "en" {
+		t.Fatalf("TV hl = %v, want en", got)
+	}
+	if got := acceptLanguage("en"); !strings.HasPrefix(got, "en") {
+		t.Fatalf("Accept-Language for en = %q", got)
 	}
 }
 

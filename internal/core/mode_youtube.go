@@ -417,7 +417,7 @@ func (m *ytMode) Play(ctx context.Context, scope *PlayScope, req PlayRequest) (P
 		return PlaySession{}, ErrUnsupported("没拿到 YouTube 的播放流（可能是受 DRM 保护或受限的视频）")
 	}
 	wantH, _ := strconv.Atoi(strings.TrimSuffix(strings.ToLower(req.Quality), "p"))
-	vf, af := yt.PickFormats(ws.Formats, wantH, m.preferH264, m.allowAV1 && wantH > 1080)
+	vf, af := yt.PickFormats(ws.Formats, wantH, m.preferH264, m.allowAV1 && wantH > 1080, "")
 	if vf == nil {
 		return PlaySession{}, ErrUnsupported("这个视频没有电视能硬解的画质")
 	}

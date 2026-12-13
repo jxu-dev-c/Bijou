@@ -85,6 +85,7 @@ type settings struct {
 	UIScale        float32       `json:"uiScale,omitempty"`        // 界面大小, one of uiScales; 0 for 100%
 	YTQuality      int           `json:"ytQuality,omitempty"`      // MyYouTube's 固定画质, a height of ytQualities; 0 for 自动 (#128)
 	YTTheater      bool          `json:"ytTheater,omitempty"`      // MyYouTube opens videos in 剧场 (#130)
+	YTAudioLang    string        `json:"ytAudioLang,omitempty"`    // MyYouTube plays dubbed videos in this language, "" in the original (#16)
 	AISub          *aisub.Config `json:"aiSub,omitempty"`          // AI 实时字幕用户自填接口配置
 	AISubAuto      bool          `json:"aiSubAuto,omitempty"`      // 无自带字幕时自动启用 AI 字幕
 	Lang           string        `json:"lang,omitempty"`           // 界面语言: "" for Chinese, "en" for English (#228)
@@ -215,6 +216,7 @@ func (s settings) equal(other settings) bool {
 		s.UIScale == other.UIScale &&
 		s.YTQuality == other.YTQuality &&
 		s.YTTheater == other.YTTheater &&
+		s.YTAudioLang == other.YTAudioLang &&
 		eqAISub(s.AISub, other.AISub) &&
 		s.AISubAuto == other.AISubAuto &&
 		s.Lang == other.Lang &&
@@ -339,6 +341,7 @@ func (a *app) loadSettings(file string) {
 		a.ytQuality = s.YTQuality
 	}
 	a.ytTheater = s.YTTheater
+	a.ytAudioLang = s.YTAudioLang
 	if s.AISub != nil {
 		a.aiSub.cfg = s.AISub.Normalized()
 	} else {
@@ -480,6 +483,7 @@ func (a *app) current() settings {
 		UIScale:        onOff(a.uiScale == 1, 0, a.uiScale),
 		YTQuality:      a.ytQuality,
 		YTTheater:      a.ytTheater,
+		YTAudioLang:    a.ytAudioLang,
 		AISub:          aiSubCfg,
 		AISubAuto:      a.aiSub.autoEnable,
 		Lang:           uiLang(),

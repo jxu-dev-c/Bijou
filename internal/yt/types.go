@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,6 +30,10 @@ type Config struct {
 	// page ("" without one). Watch asks for it only when YouTube wants a
 	// sign-in, as its bot check of a flagged proxy exit or an age check.
 	WebCookies func() string
+	// Lang is the language YouTube answers in, its hl: "en", or "zh-CN" for
+	// nil or "". YouTube names caption and audio tracks, counts and dates in
+	// it. It is asked at each request, so it follows the app's language.
+	Lang func() string
 }
 
 // TopicChannel defines a built-in YouTube topic channel that works reliably
@@ -88,12 +93,18 @@ type Format struct {
 	Bitrate       int
 	QualityLabel  string
 	AudioChannels int
-	AudioTrackID  string
-	IsHDR         bool
-	IsDRC         bool
-	IsVideo       bool
-	IsAudio       bool
-	URL           string
+	// A video dubbed into other languages has a sound track for each, its
+	// audio formats each telling which: the ID ("en.4"), the name YouTube
+	// gives it in Lang, and whether it is the one YouTube plays by default,
+	// the original. A video with one sound leaves them empty.
+	AudioTrackID   string
+	AudioTrackName string
+	AudioDefault   bool
+	IsHDR          bool
+	IsDRC          bool
+	IsVideo        bool
+	IsAudio        bool
+	URL            string
 }
 
 // Res is the format's resolution as a quality picker names it (1080 for
@@ -409,10 +420,89 @@ func AvailableHeights(formats []Format, allowAV1 bool) []int {
 	return out
 }
 
+// AudioTrack is one language a dubbed video's sound comes in.
+type AudioTrack struct {
+	ID      string // as "en.4" or "es-419.3"
+	Name    string // as YouTube names it in Config.Lang
+	Default bool   // the track YouTube plays unless asked: the original
+}
+
+// Lang is the language the track is in, as "en" or "es-419".
+func (t AudioTrack) Lang() string {
+	lang, _, _ := strings.Cut(t.ID, ".")
+	return lang
+}
+
+// AudioTracks lists the sound tracks of formats in the order YouTube gives
+// them, or none when the video has one sound only.
+func AudioTracks(formats []Format) []AudioTrack {
+	var out []AudioTrack
+	seen := map[string]bool{}
+	for _, f := range formats {
+		if !isCompatibleAudio(f) || f.AudioTrackID == "" || seen[f.AudioTrackID] {
+			continue
+		}
+		seen[f.AudioTrackID] = true
+		name := f.AudioTrackName
+		if name == "" {
+			name = f.AudioTrackID
+		}
+		out = append(out, AudioTrack{ID: f.AudioTrackID, Name: name, Default: f.AudioDefault})
+	}
+	if len(out) < 2 {
+		return nil
+	}
+	return out
+}
+
+// PickAudioTrack is the ID of the track to play among tracks: the one want
+// names, by ID or language, when the video has it; then YouTube's default,
+// the original; then the first in lang; then the first. It is "" without
+// tracks to choose from.
+func PickAudioTrack(tracks []AudioTrack, want, lang string) string {
+	if len(tracks) == 0 {
+		return ""
+	}
+	if want != "" {
+		for _, t := range tracks {
+			if t.ID == want {
+				return t.ID
+			}
+		}
+		for _, t := range tracks {
+			if sameLang(t.Lang(), want) {
+				return t.ID
+			}
+		}
+	}
+	for _, t := range tracks {
+		if t.Default {
+			return t.ID
+		}
+	}
+	for _, t := range tracks {
+		if lang != "" && sameLang(t.Lang(), lang) {
+			return t.ID
+		}
+	}
+	return tracks[0].ID
+}
+
+// sameLang is whether a and b name the same language, region aside: "en-US"
+// and "en" do, "zh-Hant" and "zh" too.
+func sameLang(a, b string) bool {
+	a, _, _ = strings.Cut(strings.ToLower(a), "-")
+	b, _, _ = strings.Cut(strings.ToLower(b), "-")
+	return a != "" && a == b
+}
+
 // PickFormats selects the best compatible video and audio SABR formats.
 // wantHeight == 0 selects the highest compatible resolution (preferring 1080p
-// AVC when preferH264 is true or AV1 is unavailable).
-func PickFormats(formats []Format, wantHeight int, preferH264, allowAV1 bool) (video *Format, audio *Format) {
+// AVC when preferH264 is true or AV1 is unavailable). A dubbed video's sound
+// comes from audioTrack, an AudioTrack ID, or with "" from what
+// PickAudioTrack gives without a choice: the original, not whichever dub
+// has the highest bitrate.
+func PickFormats(formats []Format, wantHeight int, preferH264, allowAV1 bool, audioTrack string) (video *Format, audio *Format) {
 	var vids []Format
 	for _, f := range formats {
 		if isCompatibleVideo(f, allowAV1) {
@@ -454,9 +544,13 @@ func PickFormats(formats []Format, wantHeight int, preferH264, allowAV1 bool) (v
 		video = &cp
 	}
 
+	track := audioTrack
+	if tracks := AudioTracks(formats); !slices.ContainsFunc(tracks, func(t AudioTrack) bool { return t.ID == track }) {
+		track = PickAudioTrack(tracks, "", "")
+	}
 	var auds []Format
 	for _, f := range formats {
-		if isCompatibleAudio(f) {
+		if isCompatibleAudio(f) && (track == "" || f.AudioTrackID == track) {
 			auds = append(auds, f)
 		}
 	}

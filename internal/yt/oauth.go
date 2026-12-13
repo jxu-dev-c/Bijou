@@ -394,7 +394,7 @@ func (c *Client) tvContext() map[string]any {
 	cl := map[string]any{
 		"clientName":    "TVHTML5",
 		"clientVersion": ver,
-		"hl":            "zh-CN",
+		"hl":            c.hl(),
 		"gl":            "US",
 	}
 	if vis != "" {

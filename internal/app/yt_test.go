@@ -847,7 +847,7 @@ func TestYTLiveIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch: %v", err)
 	}
-	vFmt, aFmt := yt.PickFormats(ws.Formats, 0, true, false)
+	vFmt, aFmt := yt.PickFormats(ws.Formats, 0, true, false, "")
 	if ws.ServerABRURL == "" || len(ws.UstreamerConfig) == 0 || vFmt == nil || aFmt == nil {
 		t.Fatalf("Watch missing SABR fields: url=%v cfg=%d v=%+v a=%+v", ws.ServerABRURL != "", len(ws.UstreamerConfig), vFmt, aFmt)
 	}
