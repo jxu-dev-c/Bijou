@@ -387,3 +387,42 @@ func TestLiveDASHPlaysEveryPictureAt3x(t *testing.T) {
 		t.Fatalf("at 3×: %.1f pictures a second, the clock at %.2f×; want about 90 and 3×", pictures, clock)
 	}
 }
+
+// StallState names AVPlayer's state for the line the B站 player logs when
+// a video stands still while it should play (#14).
+func TestLiveStallState(t *testing.T) {
+	t.Parallel()
+	path, err := filepath.Abs("../../testdata/silent.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := OpenNative(t.Context(), "file://"+path, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := l.WaitReady(); err != nil {
+		t.Fatal(err)
+	}
+	until := func(prefix string) string {
+		t.Helper()
+		var s string
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			if _, err := l.Frame(); err != nil && err != io.EOF {
+				t.Fatal(err)
+			}
+			if s = l.StallState(); len(s) >= len(prefix) && s[:len(prefix)] == prefix {
+				return s
+			}
+		}
+		t.Fatalf("StallState never began %q: %q", prefix, s)
+		return ""
+	}
+	l.Play()
+	t.Log(until("playing rate=1 item=1"))
+	l.Pause()
+	t.Log(until("paused rate=0"))
+	l.Close()
+	if s := l.StallState(); s != "closed" {
+		t.Fatalf("closed: %q", s)
+	}
+}

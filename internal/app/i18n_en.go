@@ -302,6 +302,8 @@ var enText = map[string]string{
 	"没有更多了":      "No more",
 	"第%s话":       "Episode %s",
 	// bili_player.go
+	"播放卡住了，自动重试没有恢复": "Playback is stuck and retrying on its own did not help",
+	"换清晰度": "Change quality",
 	"清晰度：%s":     "Quality: %s",
 	"★ %s分":      "★ %s",
 	"弹幕 %d":      "Danmaku %d",
