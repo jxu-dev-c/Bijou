@@ -1,0 +1,298 @@
+package agentapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"douyin/internal/hub"
+)
+
+var updateGolden = flag.Bool("update-golden", false, "rewrite testdata/agent_v1.json from the Go wire types")
+
+// sockDir is short: a socket's path may not pass 104 bytes on macOS, which
+// t.TempDir's often does.
+var sockDir string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "bj")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	sockDir = dir
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+var sockN atomic.Int64
+
+func sockPath(t *testing.T) string {
+	t.Helper()
+	return filepath.Join(sockDir, fmt.Sprintf("%d.sock", sockN.Add(1)))
+}
+
+func TestParseTarget(t *testing.T) {
+	for in, want := range map[string]Target{
+		"":                      {Slot: SlotFocus},
+		"focus":                 {Slot: SlotFocus},
+		"main":                  {Slot: SlotMain},
+		"SIDE":                  {Slot: SlotSide},
+		"pip":                   {Slot: SlotPIP},
+		"bili:BV1xx411c7mD":     {Source: hub.Bili, ID: "BV1xx411c7mD"},
+		"bili:BV1xx411c7mD?p=2": {Source: hub.Bili, ID: "BV1xx411c7mD", Part: 2},
+		"bili:av170001":         {Source: hub.Bili, ID: "av170001"},
+		"youtube:dQw4w9WgXcQ":   {Source: hub.YouTube, ID: "dQw4w9WgXcQ"},
+		"https://www.bilibili.com/video/BV1xx411c7mD?p=3&t=12": {Source: hub.Bili, ID: "BV1xx411c7mD", Part: 3},
+		"https://youtu.be/dQw4w9WgXcQ?t=754":                   {Source: hub.YouTube, ID: "dQw4w9WgXcQ"},
+		"https://www.youtube.com/watch?v=dQw4w9WgXcQ":          {Source: hub.YouTube, ID: "dQw4w9WgXcQ"},
+		"【干货】 https://b23.tv/abc123 快来看":                       {Source: hub.Bili, URL: "https://b23.tv/abc123"},
+		"BV1xx411c7mD": {Source: hub.Bili, ID: "BV1xx411c7mD"},
+	} {
+		got, err := ParseTarget(in)
+		if err != nil || got != want {
+			t.Errorf("ParseTarget(%q) = %+v, %v; want %+v", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"流浪地球", "bili:BV1", "bili:BV1xx411c7mD?p=0", "bili:BV1xx411c7mD?p=x", "youtube:short", "youtube:dQw4w9WgXcQ?t=1",
+		"https://www.bilibili.com/video/BV1xx411c7mD?p=-1"} {
+		if got, err := ParseTarget(in); Code(err) != CodeBadRequest {
+			t.Errorf("ParseTarget(%q) = %+v, %v; want bad_request", in, got, err)
+		}
+	}
+}
+
+func TestParseTime(t *testing.T) {
+	for in, want := range map[string]Time{
+		"754":        {Sec: 754},
+		"754.5":      {Sec: 754.5},
+		"0":          {Sec: 0},
+		"12:34":      {Sec: 754},
+		"75:00":      {Sec: 4500},
+		"1:02:03":    {Sec: 3723},
+		"1:02:03.25": {Sec: 3723.25},
+		"now":        {Now: true},
+		"NOW":        {Now: true},
+		"+30s":       {Now: true, Sec: 30},
+		"-10s":       {Now: true, Sec: -10},
+		"+1m30s":     {Now: true, Sec: 90},
+		"+90":        {Now: true, Sec: 90},
+		"-1:30":      {Now: true, Sec: -90},
+		" 12:34 ":    {Sec: 754},
+	} {
+		got, err := ParseTime(in)
+		if err != nil || got != want {
+			t.Errorf("ParseTime(%q) = %+v, %v; want %+v", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "abc", "12:60", "1:60:00", "1:2:3:4", "1.5:00", "12:", ":12", "+", "+-5s", "1e3", "0x1p3", "Inf", "NaN", "-", "+abc"} {
+		if got, err := ParseTime(in); Code(err) != CodeBadRequest {
+			t.Errorf("ParseTime(%q) = %+v, %v; want bad_request", in, got, err)
+		}
+	}
+	if got := (Time{Now: true, Sec: -10}).Resolve(754); got != 744 {
+		t.Errorf("-10s at 754 = %v", got)
+	}
+	if got := (Time{Sec: 30}).Resolve(754); got != 30 {
+		t.Errorf("30 at 754 = %v", got)
+	}
+}
+
+func TestItemOf(t *testing.T) {
+	at := time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC)
+	got := ItemOf(hub.Item{Source: hub.Bili, ID: "ss1", Episode: 3, Ref: 99, Title: "t", Author: "a",
+		Duration: 90 * time.Second, Progress: 1500 * time.Millisecond, WatchedAt: at, Cover: "c", UID: "u"})
+	want := Item{Source: hub.Bili, ID: "ss1", Episode: 3, Ref: 99, Title: "t", Author: "a", Dur: 90, Pos: 1.5, At: &at}
+	if got.At == nil || !got.At.Equal(at) {
+		t.Fatalf("at = %v", got.At)
+	}
+	got.At = want.At
+	if got != want {
+		t.Fatalf("ItemOf = %+v, want %+v", got, want)
+	}
+	if ItemOf(hub.Item{Source: hub.YouTube, ID: "x"}).At != nil {
+		t.Fatal("an item never watched has a time")
+	}
+}
+
+type fakeProvider struct {
+	mu sync.Mutex
+	st Status
+}
+
+func (p *fakeProvider) Status() Status {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.st
+}
+
+func (p *fakeProvider) setRead(on bool) {
+	p.mu.Lock()
+	p.st.AgentRead = on
+	p.mu.Unlock()
+}
+
+func TestServer(t *testing.T) {
+	t.Parallel()
+	path := sockPath(t)
+	p := &fakeProvider{st: Status{Version: "0.3.0", DataDir: "/d", Modes: ModeStates(nil)}}
+	srv, err := Listen(path, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	if runtime.GOOS != "windows" {
+		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Fatalf("socket mode: %v, %v", fi, err)
+		}
+	}
+	cl, err := Dial(path, 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	// status answers with reading off: it is how the user sees it is off.
+	var st Status
+	if err := cl.Get(ctx, RouteStatus, nil, &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.Schema != StatusSchema || !st.Running || st.Socket != path || st.Version != "0.3.0" || st.AgentRead {
+		t.Fatalf("status = %+v", st)
+	}
+	err = cl.Get(ctx, "/agent/v1/now", nil, &struct{}{})
+	if e, ok := err.(*Error); !ok || e.Code != CodeAgentDisabled || e.Action != ActionSettings || e.Status != 403 {
+		t.Fatalf("with reading off: %#v", err)
+	}
+	p.setRead(true)
+	if err := cl.Get(ctx, "/agent/v1/now", nil, &struct{}{}); Code(err) != CodeNotFound {
+		t.Fatalf("an unknown route with reading on: %v", err)
+	}
+}
+
+// A socket file an app that crashed left is removed; one another app still
+// answers on is not; Close removes it.
+func TestListenStaleSocket(t *testing.T) {
+	t.Parallel()
+	path := sockPath(t)
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, ok := ln.(*net.UnixListener); ok {
+		l.SetUnlinkOnClose(false) // as a crash leaves it
+	}
+	if _, err := Listen(path, &fakeProvider{}); err == nil {
+		t.Fatal("served over an app that still answers")
+	}
+	ln.Close()
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("no stale socket to test with: %v", err)
+	}
+	if _, err := Dial(path, time.Second); Code(err) != CodeAppNotRunning {
+		t.Fatalf("a stale socket dials as %v", err)
+	}
+	srv, err := Listen(path, &fakeProvider{})
+	if err != nil {
+		t.Fatalf("over a stale socket: %v", err)
+	}
+	if _, err := Dial(path, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("socket left after Close: %v", err)
+	}
+	if _, err := Dial(path, time.Second); Code(err) != CodeAppNotRunning {
+		t.Fatalf("after Close: %v", err)
+	}
+}
+
+func TestOfflineStatus(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	p := Paths{Data: dir, Settings: filepath.Join(dir, "settings.json"), Socket: filepath.Join(dir, "agent.sock")}
+	enabled := func(st Status) (out []hub.Source) {
+		for _, m := range st.Modes {
+			if m.Enabled {
+				out = append(out, m.Source)
+			}
+		}
+		return out
+	}
+
+	st := OfflineStatus(p) // a first launch's
+	if st.Running || st.AgentRead || st.AgentControl || st.Schema != StatusSchema || len(enabled(st)) != len(Modes)-2 {
+		t.Fatalf("no settings.json: %+v", st)
+	}
+	os.WriteFile(p.Settings, []byte(`{"agentRead":true,"hiddenModes":["bilibili","youtube"],"aiSub":{"apiKey":"sk-x"}}`), 0o644)
+	st = OfflineStatus(p)
+	if !st.AgentRead || st.AgentControl || len(enabled(st)) != len(Modes)-2 || st.Modes[3].Enabled || st.Modes[4].Enabled {
+		t.Fatalf("settings.json with reading on: %+v", st)
+	}
+	os.WriteFile(p.Settings, []byte(`{"agentRead":tr`), 0o644)
+	if st = OfflineStatus(p); st.AgentRead || len(enabled(st)) != len(Modes) {
+		t.Fatalf("a damaged settings.json: %+v", st)
+	}
+}
+
+func goldenFixtures() map[string]any {
+	return map[string]any{
+		"status": Status{
+			Schema: StatusSchema, Running: true, Version: "0.3.0", AgentRead: true,
+			DataDir:  "/home/me/.config/Douyin",
+			CacheDir: "/home/me/.cache/Douyin",
+			LogFile:  "/home/me/.config/Douyin/logs/app.log",
+			Socket:   "/home/me/.config/Douyin/agent.sock",
+			Modes:    ModeStates(FreshHidden),
+		},
+		"statusNotRunning": OfflineStatus(Paths{
+			Data: "/home/me/.config/Douyin", Cache: "/home/me/.cache/Douyin",
+			Settings: "/nonexistent/settings.json", Log: "/home/me/.config/Douyin/logs/app.log",
+			Socket: "/home/me/.config/Douyin/agent.sock",
+		}),
+		"errorAgentDisabled": map[string]*Error{"error": NewError(CodeAgentDisabled, "Bijou 没有允许本机 Agent 读取：在设置 → 通用 → 本机 Agent 里打开")},
+		"errorAppNotRunning": map[string]*Error{"error": notRunning()},
+		"target":             Target{Source: hub.Bili, ID: "BV1xx411c7mD", Part: 2},
+		"targetSlot":         Target{Slot: SlotFocus},
+		"time":               Time{Now: true, Sec: -10},
+		"item": ItemOf(hub.Item{Source: hub.YouTube, ID: "dQw4w9WgXcQ", Title: "标题", Author: "频道",
+			Duration: 1832 * time.Second, Progress: 754200 * time.Millisecond, WatchedAt: time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC)}),
+	}
+}
+
+// The wire shapes bijou and agents read are pinned in testdata, as
+// internal/core's contract is: a change to one shows in review.
+func TestWireGolden(t *testing.T) {
+	got, err := json.MarshalIndent(goldenFixtures(), "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = append(got, '\n')
+	path := filepath.Join("testdata", "agent_v1.json")
+	if *updateGolden {
+		if err := os.WriteFile(path, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s (run `go test ./internal/agentapi -run TestWireGolden -update-golden`): %v", path, err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("%s is out of sync with the wire types; if the change is meant, bump the schema's version where it breaks agents, update docs/agent-cli.md and run `go test ./internal/agentapi -run TestWireGolden -update-golden`\n%s", path, got)
+	}
+}

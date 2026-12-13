@@ -1,0 +1,193 @@
+// Package agentapi is the bijou CLI's way into the running app (#19, #20):
+// HTTP/1.1 with JSON bodies over a Unix domain socket beside settings.json,
+// under /agent/v1/. It holds the server, the client and the schema they
+// share, and nothing of the UI, so cmd/bijou builds without mygo or cgo.
+package agentapi
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"douyin/internal/hub"
+)
+
+// Schemas name each answer's shape and version, in its schema field.
+const StatusSchema = "bijou.status/v1"
+
+// Error codes, which every route and the CLI share (docs/agent-cli.md).
+const (
+	CodeAppNotRunning = "app_not_running"
+	CodeAgentDisabled = "agent_disabled"
+	CodeUnsupported   = "unsupported"
+	CodeNeedsLogin    = "needs_login"
+	CodeRestricted    = "restricted"
+	CodeNoTranscript  = "no_transcript"
+	CodeNotFound      = "not_found"
+	CodeBadRequest    = "bad_request"
+	CodeInternal      = "internal" // anything else that failed
+)
+
+// Actions an error asks of the user, as internal/core's do of the TV.
+const (
+	ActionNone     = "none"
+	ActionLaunch   = "launch"   // open Bijou
+	ActionSettings = "settings" // turn the agent's switch on in Bijou's settings
+	ActionLogin    = "login"    // sign in to the mode
+)
+
+// Error is what a request that fails answers, as {"error": {...}}: the
+// code, message and action of internal/core's errors, and its HTTP status.
+type Error struct {
+	Status  int    `json:"-"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Action  string `json:"action"`
+}
+
+func (e *Error) Error() string { return e.Message }
+
+// NewError is an error of code, with the status and action that code has.
+func NewError(code, message string) *Error {
+	e := &Error{Code: code, Message: message, Action: ActionNone, Status: http.StatusInternalServerError}
+	switch code {
+	case CodeBadRequest:
+		e.Status = http.StatusBadRequest
+	case CodeNotFound, CodeNoTranscript:
+		e.Status = http.StatusNotFound
+	case CodeUnsupported:
+		e.Status = http.StatusNotImplemented
+	case CodeNeedsLogin:
+		e.Status, e.Action = http.StatusUnauthorized, ActionLogin
+	case CodeRestricted:
+		e.Status = http.StatusForbidden
+	case CodeAgentDisabled:
+		e.Status, e.Action = http.StatusForbidden, ActionSettings
+	case CodeAppNotRunning:
+		e.Status, e.Action = http.StatusServiceUnavailable, ActionLaunch
+	}
+	return e
+}
+
+// Code is err's error code: CodeInternal for an error that is not an *Error.
+func Code(err error) string {
+	if e, ok := errors.AsType[*Error](err); ok {
+		return e.Code
+	}
+	return CodeInternal
+}
+
+// Status is what bijou status answers: whether the app runs, where it
+// keeps its data, the agent's two switches and the modes it lists.
+type Status struct {
+	Schema       string      `json:"schema"`
+	Running      bool        `json:"running"`
+	Version      string      `json:"version,omitempty"` // the app's, known while it runs
+	AgentRead    bool        `json:"agentRead"`
+	AgentControl bool        `json:"agentControl"`
+	DataDir      string      `json:"dataDir"`
+	CacheDir     string      `json:"cacheDir"`
+	LogFile      string      `json:"logFile"`
+	Socket       string      `json:"socket"`
+	Modes        []ModeState `json:"modes"`
+}
+
+// ModeState tells whether a mode is in the app's lists (not hiddenModes).
+type ModeState struct {
+	Source  hub.Source `json:"source"`
+	Enabled bool       `json:"enabled"`
+}
+
+// Modes are the app's modes in its own order: the source Target and Item
+// name each by, and the name settings.json keeps it by (appMode.String).
+var Modes = []struct {
+	Source  hub.Source
+	Setting string
+}{
+	{hub.Douyin, "douyin"},
+	{hub.Hongguo, "hongguo"},
+	{hub.TikTok, "tiktok"},
+	{hub.Bili, "bilibili"},
+	{hub.YouTube, "youtube"},
+	{hub.Renren, "renren"},
+	{hub.TVBox, "tvbox"},
+	{hub.Fanqie, "fanqie"},
+}
+
+// FreshHidden are the modes a first launch, with no settings.json, leaves
+// out of the lists.
+var FreshHidden = []string{"tiktok", "fanqie"}
+
+// ModeStates are Modes with each one hidden left out of the lists.
+func ModeStates(hidden []string) []ModeState {
+	out := make([]ModeState, len(Modes))
+	for i, m := range Modes {
+		out[i] = ModeState{Source: m.Source, Enabled: true}
+		for _, h := range hidden {
+			h = strings.ToLower(strings.TrimSpace(h))
+			if h == m.Setting || h == string(m.Source) {
+				out[i].Enabled = false
+			}
+		}
+	}
+	return out
+}
+
+// Paths are where the app keeps what bijou reads.
+type Paths struct {
+	Data     string // beside the settings: Douyin under the config folder
+	Cache    string
+	Settings string
+	Log      string
+	Socket   string
+}
+
+// DefaultPaths are the app's paths for this user.
+func DefaultPaths() (Paths, error) {
+	config, err := os.UserConfigDir()
+	if err != nil {
+		return Paths{}, err
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return Paths{}, err
+	}
+	data := filepath.Join(config, "Douyin")
+	return Paths{
+		Data:     data,
+		Cache:    filepath.Join(cache, "Douyin"),
+		Settings: filepath.Join(data, "settings.json"),
+		Log:      filepath.Join(data, "logs", "app.log"),
+		Socket:   filepath.Join(data, "agent.sock"),
+	}, nil
+}
+
+// OfflineStatus is the status of an app that does not run, read from its
+// settings.json as the app reads it: no file is a first launch's, and a
+// damaged one leaves the defaults, both switches off.
+func OfflineStatus(p Paths) Status {
+	var s struct {
+		AgentRead    bool     `json:"agentRead"`
+		AgentControl bool     `json:"agentControl"`
+		HiddenModes  []string `json:"hiddenModes"`
+	}
+	if b, err := os.ReadFile(p.Settings); err == nil {
+		_ = json.Unmarshal(b, &s)
+	} else if errors.Is(err, fs.ErrNotExist) {
+		s.HiddenModes = FreshHidden
+	}
+	return Status{
+		Schema:       StatusSchema,
+		AgentRead:    s.AgentRead,
+		AgentControl: s.AgentControl,
+		DataDir:      p.Data,
+		CacheDir:     p.Cache,
+		LogFile:      p.Log,
+		Socket:       p.Socket,
+		Modes:        ModeStates(s.HiddenModes),
+	}
+}

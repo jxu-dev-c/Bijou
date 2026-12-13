@@ -5,9 +5,9 @@ import (
 	_ "embed"
 	"encoding/json"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
+
+	"douyin/internal/sharelink"
 )
 
 // The phone's web remote: the TV shows remoteWebUrl as a QR code, and the
@@ -108,66 +108,11 @@ type openTarget struct {
 	URL    string `json:"url,omitempty"`
 }
 
-var (
-	reBV      = regexp.MustCompile(`\b(BV[0-9A-Za-z]{10})\b`)
-	reURL     = regexp.MustCompile(`https?://[^\s<>"'，。]+`)
-	reYTID    = regexp.MustCompile(`^[0-9A-Za-z_-]{11}$`)
-	reDigits  = regexp.MustCompile(`^\d{8,}$`)
-	reAVID    = regexp.MustCompile(`(?i)\bav(\d+)\b`)
-	reDYVideo = regexp.MustCompile(`/(?:video|note)/(\d+)`)
-)
-
 // parseOpen reads what a phone shared: a BV or av number, or a link to a
-// video on one of the modes' sites (a share text with words around it is
-// fine). Short links (b23.tv, v.douyin.com, vm.tiktok.com) go as url, for
-// the mode to resolve.
+// video on one of the modes' sites (see sharelink.Parse).
 func parseOpen(text string) (openTarget, bool) {
-	text = strings.TrimSpace(text)
-	if m := reBV.FindStringSubmatch(text); m != nil {
-		return openTarget{Source: ModeBili, ID: m[1]}, true
-	}
-	raw := reURL.FindString(text)
-	if raw == "" {
-		if m := reAVID.FindStringSubmatch(text); m != nil {
-			return openTarget{Source: ModeBili, ID: "av" + m[1]}, true
-		}
-		return openTarget{}, false
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return openTarget{}, false
-	}
-	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
-	host = strings.TrimPrefix(host, "m.")
-	segs := strings.Split(strings.Trim(u.Path, "/"), "/")
-	switch {
-	case host == "youtu.be" && reYTID.MatchString(segs[0]):
-		return openTarget{Source: ModeYouTube, ID: segs[0]}, true
-	case host == "youtube.com" || host == "music.youtube.com":
-		if v := u.Query().Get("v"); reYTID.MatchString(v) {
-			return openTarget{Source: ModeYouTube, ID: v}, true
-		}
-		if len(segs) == 2 && (segs[0] == "shorts" || segs[0] == "live") && reYTID.MatchString(segs[1]) {
-			return openTarget{Source: ModeYouTube, ID: segs[1]}, true
-		}
-	case host == "b23.tv" || host == "bilibili.com" || strings.HasSuffix(host, ".bilibili.com"):
-		return openTarget{Source: ModeBili, URL: raw}, true
-	case host == "douyin.com" || strings.HasSuffix(host, ".douyin.com") || host == "iesdouyin.com" || strings.HasSuffix(host, ".iesdouyin.com"):
-		if m := reDYVideo.FindStringSubmatch(u.Path); m != nil {
-			return openTarget{Source: ModeDouyin, ID: m[1], URL: raw}, true
-		}
-		if id := u.Query().Get("modal_id"); reDigits.MatchString(id) {
-			return openTarget{Source: ModeDouyin, ID: id, URL: raw}, true
-		}
-		return openTarget{Source: ModeDouyin, URL: raw}, true
-	case host == "tiktok.com" || strings.HasSuffix(host, ".tiktok.com"):
-		if m := reDYVideo.FindStringSubmatch(u.Path); m != nil {
-			return openTarget{Source: ModeTikTok, ID: m[1], URL: raw}, true
-		}
-		return openTarget{Source: ModeTikTok, URL: raw}, true
-	}
-	// Any other link: a stream or page MyTV may play.
-	return openTarget{Source: ModeTVBox, URL: raw}, true
+	l, ok := sharelink.Parse(text)
+	return openTarget{Source: Mode(l.Source), ID: l.ID, URL: l.URL}, ok
 }
 
 func (c *Core) remoteSource(r *http.Request) (any, error) {
