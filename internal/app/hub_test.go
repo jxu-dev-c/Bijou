@@ -213,6 +213,7 @@ func TestSearchRecordsAndShowsRecent(t *testing.T) {
 
 func TestHubSearchReachesModesNeverEntered(t *testing.T) {
 	a := newHubApp(t)
+	a.modes.hide(modeTikTok, false)
 	a.newBiliService = func(bili.Config) bili.Service {
 		return &stubBiliService{searchFn: func(context.Context, string, int) ([]bili.Video, bool, error) {
 			return []bili.Video{{BVID: "BV1cat", Title: "B站的猫"}}, false, nil
@@ -283,10 +284,13 @@ func TestHubSearchSourcePicker(t *testing.T) {
 	click("在全部来源中搜索")
 	tt.Type("猫")
 	click("搜索来源")
-	for _, src := range hub.Sources() {
-		if !tt.HasText(sourceLabel(hubSourceMode(src))) {
-			t.Errorf("missing source %v", src)
+	for _, m := range a.modes.shown() {
+		if !tt.HasText(sourceLabel(m)) {
+			t.Errorf("missing source %v", m)
 		}
+	}
+	if tt.HasText("TikTok") || tt.HasText("番茄小说") {
+		t.Fatal("fresh install should omit hidden sources")
 	}
 	click("选择哔哩哔哩")
 	check(1, 0, true, false)
@@ -299,6 +303,28 @@ func TestHubSearchSourcePicker(t *testing.T) {
 	click("结果来源")
 	click("选择全局")
 	check(2, 2, true, true)
+	click("关闭")
+	// Hiding a source must also exclude a client that is already initialized.
+	click("设置")
+	click("频道与账号")
+	tvClickScrolled(t, a, tt, "显示 "+modeTitle(modeYouTube))
+	tt.Frame()
+	click("关闭设置")
+	click("搜索来源")
+	if _, ok := tt.Access("选择YouTube"); ok {
+		t.Fatal("hidden YouTube still offered")
+	}
+	click("选择哔哩哔哩")
+	check(3, 2, true, false)
+	click("结果来源")
+	if _, ok := tt.Access("选择YouTube"); ok {
+		t.Fatal("results menu still offers hidden YouTube")
+	}
+	click("选择全局")
+	check(4, 2, true, false)
+	if a.fq != nil {
+		t.Fatal("global search initialized hidden Fanqie")
+	}
 }
 
 func TestHubSearchPickSourceBeforeTyping(t *testing.T) {
@@ -329,6 +355,11 @@ func TestHubSearchPickSourceBeforeTyping(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("没有结果") || a.hg != nil || a.rr != nil || a.tv != nil || a.fq != nil || a.bili != nil {
 		t.Fatalf("expected only the YouTube section: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if picker, ok := tt.Access("搜索来源"); !ok || picker.Value != "全局" {
+		t.Fatalf("closing results kept the old filter: %+v", picker)
 	}
 }
 

@@ -387,6 +387,7 @@ func TestHubSearchIncludesFanqieResultsAndOpenNative(t *testing.T) {
 	defer srv.Close()
 
 	a := newHubApp(t)
+	a.modes.hide(modeFanqie, false)
 	dir := filepath.Join(t.TempDir(), "fq")
 	a.newFQService = func(cfg fq.Config) (*fq.Service, error) {
 		cfg.Dir = dir

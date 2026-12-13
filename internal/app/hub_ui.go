@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -363,7 +364,11 @@ func (a *app) hubSourceSelect(c *ui.Context, label, query string, compact bool) 
 		panel.Width(184).Margin(6, 0, 0, 0).Padding(5).Radius(12).
 			Background(pal.popover).Border(1, pal.popoverBd).Shadow(0, 14, 34, -6, pal.cardShadow)
 		ui.Scroll(c).MaxHeight(320).Children(func() {
-			for _, src := range append([]hub.Source{""}, hub.Sources()...) {
+			sources := []hub.Source{""}
+			for _, m := range a.modes.shown() {
+				sources = append(sources, modeHubSource(m))
+			}
+			for _, src := range sources {
 				title := hubSearchName(src)
 				item := sel.Item(src).Label(tl("选择" + title)).Height(34).PaddingX(9).Gap(8).AlignItems(ui.Center).Radius(7)
 				if item.Highlighted() {
@@ -402,10 +407,13 @@ func (a *app) openHubSearch(q string) {
 		a.searchHubSource(src)
 		return
 	}
-	for _, src := range hub.Sources() {
-		a.hubEnsure(src)
+	for _, m := range a.modes.shown() {
+		a.hubEnsure(modeHubSource(m))
 	}
-	a.runHubSearch(a.hubProviders())
+	// A hidden channel may still have a client from an earlier visit.
+	a.runHubSearch(slices.DeleteFunc(a.hubProviders(), func(p hub.Provider) bool {
+		return a.modes.hidden[hubSourceMode(p.Source())]
+	}))
 }
 
 // runHubSearch asks ps for the panel's query; each section shows as its
@@ -685,6 +693,9 @@ func (a *app) hubOverlay(c *ui.Context) {
 			}
 		})
 	})
+	if !a.hubUI.open && a.hubUI.mode == hubPanelSearch {
+		a.hubUI.searchSource = ""
+	}
 }
 
 // hubClearControl is 清空 in the panel's head, which asks once: it clears

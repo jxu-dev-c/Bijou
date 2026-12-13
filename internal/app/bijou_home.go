@@ -152,6 +152,9 @@ func (a *app) bijouHomeTopBar(c *ui.Context) {
 		}
 
 		left, fieldW := a.searchField(c)
+		if src := a.hubUI.searchSource; src != "" && a.modes.hidden[hubSourceMode(src)] {
+			a.hubUI.searchSource = ""
+		}
 		focused := c.Focused(a.bijouHomeSearch)
 		field := ui.Row(c.Key("bijou-home-search-field")).Absolute().Top(12).Left(left).Width(fieldW).Height(32).
 			Radius(8).Padding(0, 4, 0, 11).Gap(7).AlignItems(ui.Center).

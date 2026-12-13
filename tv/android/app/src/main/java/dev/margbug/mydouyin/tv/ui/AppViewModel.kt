@@ -145,6 +145,8 @@ data class SearchUi(
     fun backspace() = copy(text = text.dropLast(1), picking = null)
     fun withText(value: String) = copy(text = value, picking = null)
 
+    fun reopen() = SearchUi(text = text, layout = layout)
+
     fun submit(query: String = text, source: Mode? = this.source): SearchUi {
         val q = query.trim()
         return copy(
@@ -156,7 +158,10 @@ data class SearchUi(
         )
     }
 
-    fun submit(event: CoreEvent.RemoteSearch) = submit(event.query, Mode.fromId(event.mode))
+    fun submit(event: CoreEvent.RemoteSearch, modes: List<ModeInfo>): SearchUi {
+        val requested = Mode.fromId(event.mode)
+        return submit(event.query, modes.firstOrNull { it.id == requested }?.id)
+    }
 
     /** Switching layouts keeps what was typed: both type the same characters. */
     fun toggleLayout() = copy(layout = if (layout == KeyboardLayout.T9) KeyboardLayout.LETTERS else KeyboardLayout.T9, picking = null)
@@ -421,8 +426,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (event) {
             is CoreEvent.RemoteSearch -> {
                 leaveOverlays()
-                runSearch(search.submit(event))
                 showPage(Page.SEARCH)
+                runSearch(search.submit(event, modes))
                 _focus.tryEmit(Effect.FocusContent)
             }
             is CoreEvent.RemoteOpen -> {
@@ -523,7 +528,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (m != mode) {
             searchJob?.cancel()
             suggestJob?.cancel()
-            search = search.copy(suggest = SuggestResponse(), submission = null)
+            search = search.reopen()
         }
         if (m != mode || channels !is Load.Ready) {
             mode = m
@@ -570,7 +575,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (update == UpdateUi.Idle) checkUpdate()
             }
             Page.COMPANION -> viewModelScope.launch { refreshCompanion() }
-            Page.SEARCH -> if (search.suggest.hot.isEmpty()) loadSuggest()
+            Page.SEARCH -> {
+                searchJob?.cancel()
+                search = search.reopen()
+                loadSuggest()
+            }
             Page.FEED -> Unit
         }
     }

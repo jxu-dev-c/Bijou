@@ -164,7 +164,7 @@ private fun SearchSourceMenu(vm: AppViewModel) {
                         .verticalScroll(rememberScrollState()).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    for (mode in listOf(null) + Mode.entries) {
+                    for (mode in listOf(null) + vm.modes.map { it.id }) {
                         val active = mode == source
                         PillButton(
                             label(mode),

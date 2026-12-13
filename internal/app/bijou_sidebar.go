@@ -68,6 +68,7 @@ func (a *app) contentBarLeft() float32 {
 func (a *app) openBijouHome() {
 	a.hubCheckpointActive()
 	a.hubUI.open = false
+	a.hubUI.searchSource = ""
 	a.bijouHomeOpen = true
 }
 
@@ -82,6 +83,7 @@ func (a *app) openActiveDownloads() {
 
 // openBijouSearch opens the cross-source search experience from the sidebar.
 func (a *app) openBijouSearch() {
+	a.hubUI.searchSource = ""
 	a.bijouHomeOpen = true
 	a.bijouHomeFocusSearch = true
 }
