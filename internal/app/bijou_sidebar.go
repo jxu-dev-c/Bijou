@@ -74,6 +74,58 @@ func (a *app) openBijouSearch() {
 	a.bijouHomeFocusSearch = true
 }
 
+// navigationTitle names the visible page without loading inactive channels.
+// The two shared destinations take precedence over the source beneath them.
+func (a *app) navigationTitle() string {
+	switch {
+	case a.bijouHomeOpen:
+		return "继续观看"
+	case a.videoRoot():
+		return "长视频"
+	case a.isShortVideo() && len(a.pages) > 0:
+		return a.cur().title
+	case a.mode == modeHongguo && a.hg != nil:
+		if p := a.hg.top(); p != nil {
+			return p.title
+		}
+		return a.hg.root.title()
+	case a.mode == modeBili && a.bili != nil:
+		if p := a.bili.top(); p != nil {
+			return p.title
+		}
+		return a.bili.root.title()
+	case a.mode == modeYouTube && a.yt != nil:
+		if p := a.yt.top(); p != nil {
+			return p.title
+		}
+		return a.yt.root.title()
+	case a.mode == modeRenren && a.rr != nil:
+		if p := a.rr.top(); p != nil {
+			return p.title
+		}
+		return a.rr.root.title()
+	case a.mode == modeTVBox && a.tv != nil:
+		if p := a.tv.top(); p != nil {
+			return p.title
+		}
+		for _, item := range tvRoots {
+			if item.root == a.tv.root {
+				return item.label
+			}
+		}
+	case a.mode == modeFanqie && a.fq != nil:
+		if p := a.fq.top(); p != nil {
+			return p.title
+		}
+		for _, item := range fqRoots {
+			if item.root == a.fq.root {
+				return item.label
+			}
+		}
+	}
+	return sourceLabel(a.mode)
+}
+
 // sidebarToggleButton renders the macOS sidebar toggle icon button (⌃⌘S).
 func (a *app) sidebarToggleButton(c *ui.Context, key string) {
 	label := onOff(a.sidebarExpanded(), "隐藏侧栏", "显示侧栏")
@@ -132,10 +184,11 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 				}
 			})
 
-			// Bijou brand mark row
-			ui.Row(c.Key("sb-brand")).Padding(2, 14, 10, 14).Gap(9).AlignItems(ui.Center).DragWindow().Children(func() {
+			ui.Row(c.Key("sb-page")).Padding(2, 14, 10, 14).Gap(9).AlignItems(ui.Center).DragWindow().Children(func() {
 				ui.Image(c, logo).Size(22, 22)
-				ui.Text(c, tl(brandName)).FontSize(15).FontWeight(700).TextColor(pal.strong).SingleLine().Grow(1)
+				title := a.navigationTitle()
+				ui.Text(c, tl(title)).FontSize(15).FontWeight(700).TextColor(pal.strong).
+					SingleLine().Grow(1).Shrink(1).MinWidth(0).Tooltip(tl(title))
 				if runtime.GOOS != "darwin" {
 					a.sidebarToggleButton(c, "sb-collapse")
 				}

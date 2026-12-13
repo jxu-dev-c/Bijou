@@ -131,7 +131,7 @@ func TestFanqieModeRegistrationAndShortcut(t *testing.T) {
 	if !a.mainVideo.off {
 		t.Fatal("expected mainVideo.off == true in modeFanqie")
 	}
-	for _, want := range []string{"MyFanqie", "我的书架", "书架还是空的", "逛逛书城"} {
+	for _, want := range []string{"番茄小说 · 书架", "我的书架", "书架还是空的", "逛逛书城"} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q in empty Fanqie shelf: %q", want, tt.Texts())
 		}

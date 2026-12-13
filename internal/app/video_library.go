@@ -218,10 +218,18 @@ func mixVideos(groups [][]hub.Item) []hub.Item {
 	}
 }
 
-func (a *app) videoSearch(c *ui.Context, center, width float32) {
+const videoSearchMinW = 155
+
+func videoSearchWidth(room float32) float32 {
+	if room < videoSearchMinW {
+		return 0
+	}
+	return min(420, room)
+}
+
+func (a *app) videoSearch(c *ui.Context, center, w float32) {
 	v := &a.videos
-	w := min(float32(420), width)
-	if w < 155 {
+	if w == 0 {
 		return
 	}
 	focused := c.Focused(v.search)
@@ -332,9 +340,9 @@ func (a *app) videoLibraryView(c *ui.Context) {
 				if iconButton(c.Key("videos-menu"), iconSidebar, 18, pal.text, "切换模式").Clicked() {
 					a.brandMenuOpen = !a.brandMenuOpen
 				}
+				ui.Text(c, tl("长视频")).FontSize(18).FontWeight(700).TextColor(pal.strong)
 			}
-			ui.Text(c, tl("长视频")).FontSize(18).FontWeight(700).TextColor(pal.strong)
-			a.videoSearch(c, left+room/2, room-2*(110+windowTitleBarRight(c)))
+			a.videoSearch(c, left+room/2, videoSearchWidth(room-2*(110+windowTitleBarRight(c))))
 			ui.Spacer(c)
 			if !a.modes.hidden[modeTVBox] && iconButton(c.Key("videos-sources"), iconLayers, 16, pal.muted, "片源").Tooltip(tl("片源")).Clicked() {
 				a.openVideos(modeTVBox)
@@ -568,7 +576,8 @@ type videoCreator struct {
 func (a *app) videoCreatorView(c *ui.Context, v videoCreator) {
 	w, _ := a.roomSize(c)
 	ui.Column(c.Key("video-creator")).Fill().Children(func() {
-		if a.watchToolbar(c, v.back, nil) {
+		title := tvJoin(tl(onOff(a.mode == modeYouTube, "频道主页", "作者主页")), v.name)
+		if a.watchToolbar(c, title, v.back, nil) {
 			return
 		}
 		ui.Row(c).Padding(18, 24, 24, 20).Gap(16).AlignItems(ui.Center).Children(func() {
