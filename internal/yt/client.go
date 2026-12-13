@@ -136,6 +136,24 @@ func (c *Client) CurrentAccount() Account {
 	return c.session.Account
 }
 
+// hl is the language YouTube answers in, as Config.Lang gives it.
+func (c *Client) hl() string {
+	if c.cfg.Lang != nil {
+		if hl := c.cfg.Lang(); hl != "" {
+			return hl
+		}
+	}
+	return "zh-CN"
+}
+
+// acceptLanguage is the Accept-Language a page of YouTube is asked for in hl.
+func acceptLanguage(hl string) string {
+	if hl == "en" {
+		return "en-US,en;q=0.9"
+	}
+	return "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7"
+}
+
 func (c *Client) webContext() map[string]any {
 	c.mu.RLock()
 	ver := c.clientVersion
@@ -144,7 +162,7 @@ func (c *Client) webContext() map[string]any {
 	cl := map[string]any{
 		"clientName":    "WEB",
 		"clientVersion": ver,
-		"hl":            "zh-CN",
+		"hl":            c.hl(),
 		"gl":            "US",
 	}
 	if vis != "" {
@@ -397,7 +415,7 @@ func (c *Client) Suggest(ctx context.Context, query string) ([]string, error) {
 	if q == "" {
 		return nil, nil
 	}
-	u := c.suggestURL + "/complete/search?client=youtube&ds=yt&hl=zh-CN&gl=US&ie=utf-8&oe=utf-8&q=" + url.QueryEscape(q)
+	u := c.suggestURL + "/complete/search?client=youtube&ds=yt&hl=" + c.hl() + "&gl=US&ie=utf-8&oe=utf-8&q=" + url.QueryEscape(q)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, err
@@ -447,7 +465,7 @@ func (c *Client) fetchPageAs(ctx context.Context, path, cookie string) (string, 
 		return "", err
 	}
 	req.Header.Set("User-Agent", DefaultUA)
-	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
+	req.Header.Set("Accept-Language", acceptLanguage(c.hl()))
 	if cookie != "" {
 		req.Header.Set("Cookie", cookie)
 	} else {
@@ -514,7 +532,7 @@ func (c *Client) FastWatchReady() bool {
 // HomeSigning reads the home page's signing material, to get playback
 // signing ready before any video is opened.
 func (c *Client) HomeSigning(ctx context.Context) (PageSigning, error) {
-	htmlStr, err := c.fetchPage(ctx, "/?hl=zh-CN")
+	htmlStr, err := c.fetchPage(ctx, "/?hl="+c.hl())
 	if err != nil {
 		return PageSigning{}, err
 	}
@@ -754,7 +772,7 @@ func (c *Client) Watch(ctx context.Context, videoID string) (*WatchSession, erro
 		}
 	}
 
-	wp, err := c.loadWatchPage(ctx, "/watch?v="+id+"&hl=zh-CN")
+	wp, err := c.loadWatchPage(ctx, "/watch?v="+id+"&hl="+c.hl())
 	if err != nil {
 		return nil, err
 	}

@@ -98,7 +98,7 @@ func (a *app) ensureSubtitle(s *slot) {
 
 	// If raw cues are already loaded, check whether we still need Chinese translation.
 	if s.subLoadedURL == track.URL {
-		if !a.subTranslateOff && !isChineseSubtitleLang(track.Lang) && len(s.subRawCues) > 0 && len(s.subTransCues) == 0 && !s.subTranslating && !s.subTransFailed {
+		if a.subTranslate && !isChineseSubtitleLang(track.Lang) && len(s.subRawCues) > 0 && len(s.subTransCues) == 0 && !s.subTranslating && !s.subTransFailed {
 			a.translateSubtitleCues(s, track.URL, s.subRawCues)
 		}
 		return
@@ -116,7 +116,7 @@ func (a *app) ensureSubtitle(s *slot) {
 	s.subLoading = true
 	targetURL := track.URL
 	trackLang := track.Lang
-	wantTrans := !a.subTranslateOff && !isChineseSubtitleLang(trackLang)
+	wantTrans := a.subTranslate && !isChineseSubtitleLang(trackLang)
 	go func() {
 		cues, err := fetch(targetURL)
 		a.post(func() {
@@ -128,7 +128,7 @@ func (a *app) ensureSubtitle(s *slot) {
 			s.subRawCues = cues
 			s.subTransCues = nil
 			s.subTransFailed = false
-			if wantTrans && len(cues) > 0 && !a.subTranslateOff {
+			if wantTrans && len(cues) > 0 && a.subTranslate {
 				a.translateSubtitleCues(s, targetURL, cues)
 			}
 		})
@@ -190,7 +190,7 @@ func (a *app) activeSubtitleCues(s *slot) []tiktok.SubtitleCue {
 	if s == nil {
 		return nil
 	}
-	if !a.subTranslateOff && len(s.subTransCues) > 0 {
+	if a.subTranslate && len(s.subTransCues) > 0 {
 		return s.subTransCues
 	}
 	return s.subRawCues
@@ -355,7 +355,7 @@ func (a *app) subtitleMenu(c *ui.Context, s *slot) {
 		label, active = "AI 字幕", true
 	case hasTikTokSubs && a.subtitlesOff:
 		label = "字幕关"
-	case hasTikTokSubs && !a.subTranslateOff:
+	case hasTikTokSubs && a.subTranslate:
 		label, active = "中文字幕", true
 	case hasTikTokSubs:
 		active = true
@@ -376,12 +376,12 @@ func (a *app) subtitleMenu(c *ui.Context, s *slot) {
 			}
 		}
 		if hasTikTokSubs {
-			if choice(c, "自动译为中文", !a.aiSub.on && !a.subtitlesOff && !a.subTranslateOff).Clicked() {
+			if choice(c, "自动译为中文", !a.aiSub.on && !a.subtitlesOff && a.subTranslate).Clicked() {
 				a.subtitleOpen = false
 				a.setAISubEnabled(false, key)
 				a.subtitlesOff = false
-				a.subTranslateOff = !a.subTranslateOff
-				if !a.subTranslateOff {
+				a.subTranslate = !a.subTranslate
+				if a.subTranslate {
 					s.subTransFailed = false
 					a.ensureSubtitle(s)
 				}

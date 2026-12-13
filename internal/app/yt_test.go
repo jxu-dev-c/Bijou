@@ -571,6 +571,7 @@ func TestYTDirectVideoURLOpensSABRPlayerWithSubtitlesAndChapters(t *testing.T) {
 		posted:       make(chan func(), 128),
 		settingsFile: filepath.Join(dir, "settings.json"),
 		volume:       1,
+		subTranslate: true,
 		newYTService: func(yt.Config) yt.Service { return svc },
 		prepareYTSABR: func(_ context.Context, _ yt.Service, ws *yt.WatchSession) (string, []byte, error) {
 			return strings.Replace(ws.ServerABRURL, "rawN", "solvedN", 1), []byte("po-token-bytes"), nil
@@ -847,7 +848,7 @@ func TestYTLiveIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch: %v", err)
 	}
-	vFmt, aFmt := yt.PickFormats(ws.Formats, 0, true, false)
+	vFmt, aFmt := yt.PickFormats(ws.Formats, 0, true, false, "")
 	if ws.ServerABRURL == "" || len(ws.UstreamerConfig) == 0 || vFmt == nil || aFmt == nil {
 		t.Fatalf("Watch missing SABR fields: url=%v cfg=%d v=%+v a=%+v", ws.ServerABRURL != "", len(ws.UstreamerConfig), vFmt, aFmt)
 	}

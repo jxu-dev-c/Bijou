@@ -412,6 +412,7 @@ type app struct {
 	liveQuality string  // the live room definition chosen, "" or "智能" for live default
 	ytQuality   int     // MyYouTube's 固定画质: the height each video starts at, 0 for 自动 (#128)
 	ytTheater   bool    // MyYouTube opens videos in 剧场, as its 剧场 button last left it (#130)
+	ytAudioLang string  // the language MyYouTube plays dubbed videos in, as a track last picked; "" for the original (#16)
 	volume      float64 // 0 to 1
 	muted       bool
 	clear       bool    // 清屏: the video alone, without its text, rail or bullet comments
@@ -606,7 +607,7 @@ type app struct {
 	ttSnap               *platformSnapshot
 	subtitlesOff         bool
 	subSize              float32 // 字幕大小, a scale of subSizes; 0 for 标准
-	subTranslateOff      bool
+	subTranslate         bool    // 外语字幕自动译为中文; off unless enabled in player or settings
 	subtitleLang         string
 	subtitleOpen         bool
 	aiSub                aiSubState
