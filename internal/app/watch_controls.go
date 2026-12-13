@@ -11,8 +11,11 @@ import (
 const (
 	watchTarget      = 36
 	watchTrackHeight = 28
+	watchGlassBorder = 0.5
+	watchGlassPad    = 1.5
+	watchGlassHeight = watchTarget + 2*(watchGlassPad+watchGlassBorder)
 	// Keep subtitles and the hover region aligned with the full control strip.
-	watchBarInset = watchTarget + 2 + watchTrackHeight + 12 + 4
+	watchBarInset = watchGlassHeight + watchTrackHeight + 12 + 4
 )
 
 // watchStage keeps the native video cutout and the clipped overlays on the
@@ -116,8 +119,8 @@ func pausedPlayIcon(c *ui.Context) {
 }
 
 func watchGlass(c *ui.Context) ui.Element {
-	return ui.Row(c).Height(watchTarget+2).PaddingX(2).Radius((watchTarget+2)/2).Gap(2).AlignItems(ui.Center).
-		Background(watchControlBackground(c)).Border(0.5, ui.RGBA(255, 255, 255, 0.14))
+	return ui.Row(c).Height(watchGlassHeight).Padding(watchGlassPad).Radius(watchGlassHeight/2).Gap(2).AlignItems(ui.Center).
+		Background(watchControlBackground(c)).Border(watchGlassBorder, ui.RGBA(255, 255, 255, 0.14))
 }
 
 func watchIcon(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Element {

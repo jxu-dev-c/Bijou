@@ -450,6 +450,35 @@ func TestBiliDanmakuInputFocusHasNoHighlight(t *testing.T) {
 	}
 }
 
+// The end buttons must be concentric with the rounded ends of the control strip.
+func TestWatchGlassPadding(t *testing.T) {
+	a := &app{}
+	var open bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Center().Children(func() {
+			watchGlass(c).Label("controls").Children(func() {
+				a.watchSpeed(c, watchHUD{source: modeBili, speed: &open})
+				watchIcon(c.Key("full"), iconExpand, "全屏", false)
+			})
+		})
+	}, 320, 100)
+	for _, speed := range []float64{1, 1.25, 0.5} {
+		a.speeds[modeBili] = speed
+		tt.Frame()
+		glass, ok := tt.Find("controls")
+		first, firstOK := tt.Find("倍速")
+		last, lastOK := tt.Find("全屏")
+		if !ok || !firstOK || !lastOK {
+			t.Fatal("missing player controls")
+		}
+		left, right := first.X-glass.X, glass.X+glass.W-(last.X+last.W)
+		top, bottom := first.Y-glass.Y, glass.Y+glass.H-(first.Y+first.H)
+		if left <= 0 || max(left, right, top, bottom)-min(left, right, top, bottom) > 0.01 {
+			t.Errorf("%g× padding: left %g right %g top %g bottom %g", speed, left, right, top, bottom)
+		}
+	}
+}
+
 // Measure visible ink, not the font's line box. At 2x one pixel is half a point.
 func TestWatchSpeedHover(t *testing.T) {
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})
