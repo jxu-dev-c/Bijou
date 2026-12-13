@@ -48,9 +48,9 @@ func TestVideosLibraryAndBack(t *testing.T) {
 	if mixed := a.videoFeed(false).items; !a.videoRoot() || tt.HasText("Vertical") || len(mixed) != 5 {
 		t.Fatalf("mixed library: %v", tt.Texts())
 	}
-	for _, name := range []string{"哔哩哔哩", "YouTube", "人人视频", "MyTV"} {
-		if !tt.HasText(name) {
-			t.Errorf("missing video card badge %q", name)
+	for card, source := range map[string]string{"B1": "哔哩哔哩", "Y1": "YouTube", "R1": "人人视频", "T1": "MyTV"} {
+		if got, _ := tt.AccessByRole(ui.RoleButton, card); got.Description != source {
+			t.Errorf("card %s describes %q, want source %q", card, got.Description, source)
 		}
 	}
 	var last ui.Rect
@@ -229,7 +229,8 @@ func TestVideoCreatorAndBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitUntil(t, a, tt, "creator videos", func() bool { return tt.HasText("Behind the scenes") })
-	if _, ok := tt.Access("搜索长视频"); !ok || !tt.HasText("YouTube") || !tt.HasText("频道主页 · Studio") || tt.HasText(brandName) {
+	card, _ := tt.AccessByRole(ui.RoleButton, "Behind the scenes")
+	if _, ok := tt.Access("搜索长视频"); !ok || card.Description != "YouTube" || !tt.HasText("频道主页 · Studio") || tt.HasText(brandName) {
 		t.Fatalf("missing shared toolbar or badge: %q", tt.Texts())
 	}
 	if err := tt.Click("返回"); err != nil {
@@ -474,5 +475,45 @@ func TestSidebarShowsAgainAfterHiding(t *testing.T) {
 				t.Fatal("the shortcut did not show the sidebar")
 			}
 		})
+	}
+}
+
+// #17: a card's source shows as the logo alone in the cover's corner. The
+// card still names the source to assistive technology, a MyTV card names its
+// site under the title, and a click on the logo opens the card.
+func TestVideoCardSourceShowsOnlyTheLogo(t *testing.T) {
+	a, tt := allModesApp(t)
+	a.pages[0].grid = true
+	tt.SetSize(1440, 900)
+	b := a.ensureBili().homeList(0)
+	b.loaded, b.hasMore = true, false
+	b.items = []bili.Video{{BVID: "BV1", Title: "B1", Duration: time.Minute}}
+	tv := a.ensureTV()
+	tv.loaded = &tvbox.LoadedConfig{Sites: tvTestSites}
+	tv.homeItems = []tvbox.Vod{{SiteKey: "alist", ID: "tv1", Title: "T1", Year: "2023"}}
+	if err := tt.Click("长视频"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	for _, c := range []struct{ card, source string }{{"B1", "哔哩哔哩"}, {"T1", "Alist T4"}} {
+		card, ok := tt.AccessByRole(ui.RoleButton, c.card)
+		if !ok || card.Description != c.source {
+			t.Errorf("card %s describes %q, want %q", c.card, card.Description, c.source)
+		}
+	}
+	for _, s := range tt.Texts() {
+		if s == "哔哩哔哩" || s == "Alist T4" {
+			t.Errorf("source name %q drawn on a card", s)
+		}
+	}
+	if !tt.HasText("Alist T4 · 2023") {
+		t.Errorf("MyTV card lost its site: %v", tt.Texts())
+	}
+	card, _ := tt.AccessByRole(ui.RoleButton, "B1")
+	tt.ClickAt(card.Bounds.X+10+badgeSM/2, card.Bounds.Y+10+badgeSM/2)
+	tt.Frame()
+	if !a.biliPlaying() || a.bili.player.video.BVID != "BV1" {
+		t.Fatal("a click on the logo did not open the card")
 	}
 }

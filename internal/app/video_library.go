@@ -477,16 +477,19 @@ func (a *app) videoGrid(c *ui.Context, batch videoBatch, list *ui.ListState, wid
 	}).Grow(1)
 }
 
-func videoCardSource(c *ui.Context, m appMode, site string) {
-	name := sourceLabel(m)
+// videoCardSourceName names a card's source: the platform, or MyTV's site.
+func videoCardSourceName(m appMode, site string) string {
 	if m == modeTVBox {
-		name = tvFirst(site, "MyTV")
+		return tvFirst(site, "MyTV")
 	}
-	ui.Row(c.Key("video-card-source")).Absolute().Top(16).Left(16).Height(26).PaddingX(9).Gap(6).Radius(13).
-		Background(ui.RGBA(16, 16, 20, 0.68)).Border(0.5, ui.RGBA(255, 255, 255, 0.16)).AlignItems(ui.Center).PassThrough().ZIndex(15).Children(func() {
-		brandBadge(c, modeLogo(m), badgeSM)
-		ui.Text(c, tl(name)).FontSize(12).FontWeight(600).TextColor(white).SingleLine().MaxWidth(180)
-	})
+	return sourceLabel(m)
+}
+
+// videoCardSource is the logo alone in the cover's corner; the card tells
+// assistive technology the source's name, and the logo shows it on hover.
+func videoCardSource(c *ui.Context, m appMode, name string) {
+	brandBadge(c.Key("video-card-source"), modeLogo(m), badgeSM).Absolute().Top(10).Left(10).ZIndex(15).
+		Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.35)).Tooltip(tl(name))
 }
 
 func (a *app) videoCard(c *ui.Context, it hub.Item) {
@@ -502,14 +505,16 @@ func (a *app) videoCard(c *ui.Context, it hub.Item) {
 		if key, _, ok := tvHubDecodeID(it.ID); ok {
 			if s, ok := a.tv.site(key); ok {
 				site = s.Name
-				it.Author = strings.TrimPrefix(it.Author, site+" · ")
-				if it.Author == site {
-					it.Author = ""
+				// The badge shows only MyTV's logo: the site leads the line under the title.
+				if it.Author != site && !strings.HasPrefix(it.Author, site+" · ") {
+					it.Author = tvJoin(site, it.Author)
 				}
 			}
 		}
 	}
 	btn := ui.ButtonBase(c.Key("video:" + it.Key())).Column().Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch).Gap(8).Label(rawStr(title))
+	source := videoCardSourceName(m, site)
+	btn.Description(tl(source))
 	btn.Children(func() {
 		ui.Box(c).AspectRatio(16.0/9.0).Radius(13).Clip().Background(pal.well).AnimatePose(bijouCardPose(c, btn.Hovered(), btn.Pressed()), ui.Snappy).Children(func() {
 			bmp := a.hubCover(it.Source, it.Cover, coverEdge)
@@ -524,7 +529,7 @@ func (a *app) videoCard(c *ui.Context, it hub.Item) {
 			} else if bmp != nil {
 				ui.Image(c, bmp).Fill().Fit(ui.Cover)
 			}
-			videoCardSource(c, m, site)
+			videoCardSource(c, m, source)
 			if it.Duration > 0 || it.Live {
 				ui.Box(c).Absolute().Right(9).Bottom(9).Padding(3, 6).Radius(5).Background(ui.RGBA(0, 0, 0, 0.72)).Children(func() {
 					ui.Text(c, tl(onOff(it.Live, "直播", formatClock(it.Duration)))).FontSize(11.5).FontWeight(600).TextColor(white)
