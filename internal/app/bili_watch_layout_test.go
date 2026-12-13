@@ -466,12 +466,15 @@ func TestWatchSpeedHover(t *testing.T) {
 		}
 		tt.Move(r.X+r.W/2, r.Y+r.H/2)
 		tt.Frame()
-		tt.Advance(150 * time.Millisecond)
-		tt.Frame()
+		img := tt.Image()
+		// Sample above the label, inside the hover fill but outside the glyphs.
+		x, y := int(2*r.X+r.W), int(2*r.Y)+8
+		if img.RGBAAt(x, y).R <= img.RGBAAt(int(2*r.X)+2, y).R {
+			t.Errorf("%g× has no rounded highlight", speed)
+		}
 		if speed != 1 {
 			continue
 		}
-		img := tt.Image()
 		x0, y0, size := int(2*r.X), int(2*r.Y), int(2*r.H)
 		left, right, top, bottom := size, size, size, size
 		for y := range size {

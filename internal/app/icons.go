@@ -74,6 +74,7 @@ var (
 	// Transport and player.
 	iconPlay          = fillIcon(`<polygon points="6 3 20 12 6 21 6 3"/>`)
 	iconPause         = fillIcon(`<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>`)
+	iconNormalSpeed   = strokeIcon(`<path d="M3.5 7l4-3.5v17M13 10l7.5 7.5m0-7.5-7.5 7.5"/>`)
 	iconBack          = strokeIcon(`<path d="m15 18-6-6 6-6"/>`)
 	iconNext          = strokeIcon(`<path d="m9 18 6-6-6-6"/>`)
 	iconChevronDown   = strokeIcon(`<path d="m6 9 6 6 6-6"/>`)

@@ -247,11 +247,21 @@ func (m *watchSettings) draw(c *ui.Context, closeMenus, quality, subtitles func(
 
 func (a *app) watchSpeed(c *ui.Context, h watchHUD) {
 	sp := a.speedOf(h.source)
-	btn := ui.ButtonBase(c.Key("watch-speed")).MinWidth(watchTarget).Height(watchTarget).PaddingX(6).Radius(watchTarget / 2).Center().Label(tl("倍速")).Tooltip(tl("倍速"))
+	label := fmt.Sprintf("%g×", sp)
+	btn := ui.ButtonBase(c.Key("watch-speed")).MinWidth(watchTarget).Height(watchTarget).PaddingX(9).
+		Radius(watchTarget / 2).Center().Label(tl("倍速")).Value(label).Tooltip(tl("倍速"))
 	if btn.Hovered() || *h.speed {
 		btn.Background(vid.press)
 	}
-	btn.Children(func() { ui.Text(c, fmt.Sprintf("%g×", sp)).FontSize(14).FontWeight(600).TextColor(white).SingleLine() })
+	btn.Children(func() {
+		if sp == 1 {
+			// A square 1× mark keeps all four insets equal on every system font.
+			ui.Icon(c, iconNormalSpeed).Size(iconLG, iconLG).TextColor(white)
+			return
+		}
+		// Center the digits optically and align the multiplication sign to their height.
+		ui.Text(c, tl(label)).FontSize(14).FontWeight(600).FontFeatures("case").TextColor(white).SingleLine().Translate(0.25, -0.5)
+	})
 	if btn.Clicked() {
 		open := !*h.speed
 		h.closeMenus()

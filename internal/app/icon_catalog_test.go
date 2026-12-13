@@ -10,6 +10,7 @@ var iconCatalog = []struct {
 }{
 	{"iconPlay", iconPlay},
 	{"iconPause", iconPause},
+	{"iconNormalSpeed", iconNormalSpeed},
 	{"iconBack", iconBack},
 	{"iconNext", iconNext},
 	{"iconChevronDown", iconChevronDown},
