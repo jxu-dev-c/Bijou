@@ -15,28 +15,17 @@ import (
 var (
 	biliMentionColor      = ui.Hex("#4aa3df")
 	biliMentionLightColor = ui.Hex("#20648e")
-	biliVIPLightColor     = ui.Hex("#b22557")
 )
 
-// biliLevelColors are the colors of Bilibili's LV0 to LV6 badges.
-var biliLevelColors = [...]ui.Color{
-	ui.Hex("#9499a0"), ui.Hex("#9499a0"), ui.Hex("#7bcd9b"), ui.Hex("#6ec3e0"),
-	ui.Hex("#feb87f"), ui.Hex("#ff8c3f"), ui.Hex("#f04c49"),
-}
-
 func (a *app) biliCommentItem(c *ui.Context, b *biliApp, bp *biliPlayer, f *biliCommentFeed, cm bili.Comment) {
-	ui.Column(c.Key(fmt.Sprintf("bcm:%d", cm.RPID))).Padding(14, cmPadX, 0, cmPadX).Children(func() {
-		ui.Row(c).Gap(cmGap).AlignItems(ui.Start).Children(func() {
-			a.biliCommenterAvatar(c, b, cm, cmAvatar)
-			ui.Column(c).Gap(6).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				a.biliCommenterLine(c, bp, cm, cmText-2)
-				a.biliCommentText(c, b, f, cm, cmText)
-				a.biliCommentPictures(c, b, cm)
-				a.biliCommentMeta(c, bp, f, cm, cm.RPID)
-				a.biliCommentReplies(c, b, bp, f, cm)
-			})
-		})
-		ui.Box(c).Height(1).Background(pal.hairline).Margin(14, 0, 0, cmAvatar+cmGap)
+	watchComment(c, fmt.Sprintf("bcm:%d", cm.RPID), func() {
+		a.biliCommenterAvatar(c, b, cm, cmAvatar)
+	}, func() {
+		a.biliCommenterLine(c, bp, cm, cmText-2)
+		a.biliCommentText(c, b, f, cm, cmText)
+		a.biliCommentPictures(c, b, cm)
+		a.biliCommentMeta(c, bp, f, cm, cm.RPID)
+		a.biliCommentReplies(c, b, bp, f, cm)
 	})
 }
 
@@ -68,25 +57,22 @@ func (a *app) biliCommenterAvatar(c *ui.Context, b *biliApp, cm bili.Comment, si
 func (a *app) biliCommenterLine(c *ui.Context, bp *biliPlayer, cm bili.Comment, size float32) {
 	ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 		a.biliCommenterName(c, fmt.Sprintf("bcm-name:%d", cm.RPID), cm.Author, cm.MID, cm.VIP, size)
-		if cm.Level > 0 && cm.Level < len(biliLevelColors) {
-			biliTag(c, fmt.Sprintf("LV%d", cm.Level), white, biliLevelColors[cm.Level])
-		}
 		if bp != nil && cm.MID > 0 && cm.MID == bp.video.Owner.MID {
-			biliTag(c, "UP", white, biliAccent)
+			biliTag(c, "作者", white, pal.accent)
 		}
 		if cm.ReplyTo != "" {
 			ui.Text(c, "▸").FontSize(size - 1).TextColor(pal.faint)
 			a.biliCommenterName(c, fmt.Sprintf("bcm-to:%d", cm.RPID), cm.ReplyTo, cm.ReplyToMID, false, size)
 		}
 		if cm.Pinned {
-			biliTag(c, "置顶", biliAccent, biliAccent.Alpha(0.14))
+			biliTag(c, "置顶", pal.accent, pal.accent.Alpha(0.14))
 		}
 	})
 }
 
-func (a *app) biliCommenterName(c *ui.Context, key, name string, mid int64, vip bool, size float32) {
+func (a *app) biliCommenterName(c *ui.Context, key, name string, mid int64, _ bool, size float32) {
 	name = biliFirstNonEmpty(name, "B站用户")
-	color := onOff(vip, onOff(pal.dark, biliAccent, biliVIPLightColor), pal.muted)
+	color := pal.muted
 	if mid <= 0 {
 		ui.Text(c, tl(name)).FontSize(size).FontWeight(600).TextColor(color).SingleLine().Shrink(1).MinWidth(0)
 		return
@@ -94,7 +80,7 @@ func (a *app) biliCommenterName(c *ui.Context, key, name string, mid int64, vip 
 	btn := ui.ButtonBase(c.Key(key)).Radius(4).FocusRing(false).Cursor(ui.CursorPointer).Shrink(1).MinWidth(0).
 		Label(tl("查看 " + name + " 的主页"))
 	btn.Children(func() {
-		ink := onOff(vip, hoverLinkInk(color, btn.Hovered()), onOff(btn.Hovered(), pal.strong, color))
+		ink := onOff(btn.Hovered(), pal.strong, color)
 		ui.Text(c, tl(name)).FontSize(size).FontWeight(600).TextColor(ink).SingleLine()
 	})
 	if btn.Clicked() {

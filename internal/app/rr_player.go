@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,15 +21,13 @@ import (
 )
 
 const (
-	rrPlayerDrawerDefaultMinW = 1060
-	rrPlayerEpisodeGroupSize  = 30
-	rrPlayerLocalSaveEvery    = 5 * time.Second
-	rrPlayerCloudSaveEvery    = 15 * time.Second
-	rrPlayerCommentRows       = 20
+	rrPlayerEpisodeGroupSize = 30
+	rrPlayerLocalSaveEvery   = 5 * time.Second
+	rrPlayerCloudSaveEvery   = 15 * time.Second
+	rrPlayerCommentRows      = 20
 
 	rrPlayerTabEpisodes  = 0
 	rrPlayerTabComments  = 1
-	rrPlayerTabDanmaku   = 2
 	rrPlayerTabRecommend = 3
 )
 
@@ -706,7 +703,7 @@ func (a *app) rrOpenDramaAt(d rr.Drama, epSID string, epNo int, resume time.Dura
 		wantEpSID: strings.TrimSpace(epSID),
 		wantEpNo:  epNo,
 		resume:    max(0, resume),
-		drawerTab: rrPlayerTabEpisodes,
+		drawerTab: rrPlayerTabComments,
 		comments:  newRRCommentFeed(d.ID),
 	}
 	pg := &rrPage{
@@ -1552,101 +1549,31 @@ func (a *app) rrPlayerView(c *ui.Context, r *rrApp, pg *rrPage) {
 		return
 	}
 
-	winW, winH := a.roomSize(c)
-	if !rp.drawerInit {
-		rp.drawerOpen = rp.drawerFull.start(a.theater, winW >= rrPlayerDrawerDefaultMinW)
-		rp.drawerInit = true
+	d := rp.drama
+	v := watchPage{
+		key: d.ID, title: rrFirstNonEmpty(d.Title, d.ID), description: rrFirstNonEmpty(rp.detail.Intro, d.Brief),
+		meta:    tvJoin(d.Year, d.Area, d.DramaTypeLabel(), d.PlotType),
+		creator: d.EnName, byline: rrFirstNonEmpty(d.StatusText, d.SerialStatus),
+		open: &rp.drawerOpen, initialized: &rp.drawerInit, full: &rp.drawerFull, expanded: &rp.descOpen, scroll: &rp.footScroll,
+		stage: func() { a.rrStage(c, r, rp) }, back: a.rrPop,
+		panel: func(width float32) { a.rrDrawer(c, r, rp, width) },
+		actions: func() {
+			if watchAction(c, "watch-save", iconWatchSave, "追剧收藏", onOff(rp.detail.Favorite, "已收藏", "收藏"), rp.detail.Favorite, rp.favBusy).Clicked() {
+				a.rrToggleFavorite(rp)
+			}
+		},
 	}
-	rp.drawerFull.follow(a.theater, &rp.drawerOpen)
-
-	below := a.commentsBelow && rp.drawerOpen // 互动面板位置 下方: the panel under the video (#325)
-	if a.theater && below {
-		a.theaterBelow(c, "rr-theater-below", func() { a.rrStage(c, r, rp, false) }, func() { a.rrDrawer(c, r, rp, winW-32) })
-		return
+	if rp.playingTrailer {
+		v.creator = rrFirstNonEmpty(rp.trailerTitle, "预告片")
+	} else if ep, ok := rp.currentEpisode(); ok {
+		v.creator = rrPlayerEpisodeLabel(ep, rp.epIdx)
 	}
-	if a.theater {
-		ui.Row(c.Key("rr-player-row")).Grow(1).AlignItems(ui.Stretch).Children(func() {
-			a.rrStage(c, r, rp, false)
-			if rp.drawerOpen {
-				a.theaterSide(c, "rr-theater-drawer", sideW(winW), func() { a.rrDrawer(c, r, rp, sideW(winW)) })
-			}
-		})
-		return
+	if rp.detail.AuthorityRestricted > 1 {
+		v.notice = func() { a.rrRestrictedBanner(c, rp) }
+	} else if rp.pb.FiveMinutePreview && !r.signedIn {
+		v.notice = func() { a.rrPreviewBadge(c, "rr-preview") }
 	}
-
-	inset := rrPageInset(winW)
-	watchMain := func() {
-		ui.Column(c.Key("rr-watch-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-			a.rrWatchHeader(c, r, rp)
-			if rp.detail.AuthorityRestricted > 1 {
-				a.rrRestrictedBanner(c, rp)
-			}
-			a.rrStage(c, r, rp, true)
-			a.rrDanmakuFooterBar(c, r, rp)
-			a.rrWatchToolbarAndDesc(c, rp, winH)
-		})
-	}
-	if below {
-		ui.Column(c.Key("rr-player-below")).Grow(1).MinHeight(0).Padding(6, inset, 16, inset).Children(func() {
-			a.belowSplit(c, "rr-below", 360, watchMain, func() { a.rrDrawer(c, r, rp, winW-2*inset) })
-		})
-		return
-	}
-	ui.Row(c.Key("rr-player-row")).Grow(1).MinHeight(0).Padding(6, inset, 16, inset).Gap(18).AlignItems(ui.Stretch).Children(func() {
-		watchMain()
-		if rp.drawerOpen {
-			a.rrDrawer(c, r, rp, sideW(winW))
-		}
-	})
-}
-
-func (a *app) rrWatchHeader(c *ui.Context, r *rrApp, rp *rrPlayer) {
-	ui.Column(c.Key("rr-watch-head")).Padding(0, 2, 10, 2).Gap(5).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tl(rrFirstNonEmpty(rp.drama.Title, rp.drama.ID))).FontSize(18.5).FontWeight(700).
-				TextColor(pal.strong).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-			if rp.playingTrailer {
-				ui.Row(c).Height(22).PaddingX(8).Radius(6).AlignItems(ui.Center).Background(ui.Hex("#f59e0b").Alpha(0.18)).Children(func() {
-					ui.Text(c, tl(rrFirstNonEmpty(rp.trailerTitle, "预告片"))).FontSize(11.5).FontWeight(600).
-						TextColor(ui.Hex("#f59e0b")).SingleLine().MaxWidth(220)
-				})
-			} else if ep, ok := rp.currentEpisode(); ok {
-				ui.Row(c).Height(22).PaddingX(8).Radius(6).AlignItems(ui.Center).Background(pal.accent.Alpha(0.14)).Children(func() {
-					ui.Text(c, tl(rrPlayerEpisodeLabel(ep, rp.epIdx))).FontSize(11.5).FontWeight(600).
-						TextColor(pal.accent).SingleLine().MaxWidth(240)
-				})
-			}
-		})
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			if rp.drama.Score != "" && rp.drama.Score != "0" && rp.drama.Score != "0.0" {
-				ui.Text(c, tl("★ "+rp.drama.Score+"分")).FontSize(12).FontWeight(600).TextColor(ui.Hex("#ff9f43")).SingleLine()
-			}
-			if lbl := rp.drama.DramaTypeLabel(); lbl != "" {
-				ui.Row(c).Height(19).PaddingX(7).Radius(4).AlignItems(ui.Center).Background(pal.pillBg).Children(func() {
-					ui.Text(c, tl(lbl)).FontSize(11).TextColor(pal.muted).SingleLine()
-				})
-			}
-			var metaParts []string
-			if rp.drama.Year != "" {
-				metaParts = append(metaParts, rp.drama.Year)
-			}
-			if rp.drama.Area != "" {
-				metaParts = append(metaParts, rp.drama.Area)
-			}
-			if st := rrFirstNonEmpty(rp.drama.StatusText, rp.drama.SerialStatus); st != "" {
-				metaParts = append(metaParts, st)
-			}
-			if rp.drama.PlotType != "" {
-				metaParts = append(metaParts, rp.drama.PlotType)
-			}
-			if len(metaParts) > 0 {
-				ui.Text(c, tl(strings.Join(metaParts, " · "))).FontSize(12).TextColor(pal.faint).SingleLine().Shrink(1).MinWidth(0)
-			}
-			if rp.drama.EnName != "" && !strings.EqualFold(rp.drama.EnName, rp.drama.Title) {
-				ui.Text(c, tl(rp.drama.EnName)).FontSize(11.5).TextColor(pal.faint).SingleLine().MaxWidth(220)
-			}
-		})
-	})
+	a.watchView(c, v)
 }
 
 func (a *app) rrRestrictedBanner(c *ui.Context, rp *rrPlayer) {
@@ -1671,162 +1598,17 @@ func (a *app) rrPreviewBadge(c *ui.Context, key string) {
 	}
 }
 
-func (a *app) rrDanmakuFooterBar(c *ui.Context, r *rrApp, rp *rrPlayer) {
-	ui.Row(c.Key("rr-dm-footer")).Height(44).Padding(0, 12, 0, 14).Gap(10).AlignItems(ui.Center).
-		Radius(0, 0, 8, 8).Background(pal.raised).Border(1, pal.cardBorder).Children(func() {
-		dmStat := fmt.Sprintf("已装填 %d 条弹幕", len(rp.danmaku))
-		if rp.dmLoading {
-			dmStat = "正在装填弹幕…"
-		} else if rp.dmChoiceOnly {
-			dmStat = fmt.Sprintf("精选弹幕 %d 条", len(rp.danmaku))
-		}
-		ui.Text(c, tl(dmStat)).FontSize(12).TextColor(pal.muted).SingleLine().Shrink(0)
-
-		ui.Box(c).Width(1).Height(16).Background(pal.hairline)
-
-		on := !a.dmOff
-		dmToggle := ui.ButtonBase(c.Key("rr-bar-dm-toggle")).Height(26).PaddingX(8).Radius(6).Center().FocusRing(false).Label(tl("弹幕开关"))
-		if on {
-			dmToggle.Background(pal.accent.Alpha(0.14)).Border(1, pal.accent.Alpha(0.35))
-		} else {
-			dmToggle.Background(onOff(dmToggle.Hovered(), pal.hover, pal.pillBg)).Border(1, pal.hairline)
-		}
-		dmToggle.Children(func() {
-			ui.Text(c, tl(onOff(on, "弹 开", "弹 关"))).FontSize(11.5).FontWeight(600).
-				TextColor(onOff(on, pal.accent, pal.muted)).SingleLine()
-		})
-		if dmToggle.Clicked() {
-			a.dmOff = !a.dmOff
-			if !a.dmOff && !rp.dmLoaded && !rp.dmLoading {
-				if sid := rp.currentEpisodeSID(); sid != "" {
-					a.rrLoadDanmaku(rp, sid)
-				}
-			}
-		}
-
-		// All / Curated (全部/精选) danmaku toggle.
-		ui.Row(c.Key("rr-bar-dm-mode")).Height(26).Padding(2).Gap(2).Radius(6).
-			Background(pal.pillBg).Border(1, pal.hairline).AlignItems(ui.Center).Children(func() {
-			for _, m := range []struct {
-				choice bool
-				key    string
-				label  string
-			}{
-				{false, "rr-dm-all", "全部弹幕"},
-				{true, "rr-dm-choice", "精选弹幕"},
-			} {
-				active := rp.dmChoiceOnly == m.choice
-				btn := ui.ButtonBase(c.Key(m.key)).Height(22).PaddingX(8).Radius(4).Center().FocusRing(false).Label(tl(m.label))
-				if active {
-					btn.Background(pal.accent.Alpha(0.18))
-				} else if btn.Hovered() {
-					btn.Background(pal.hover)
-				}
-				btn.Children(func() {
-					ui.Text(c, tl(m.label)).FontSize(11).FontWeight(onOff(active, 600, 400)).
-						TextColor(onOff(active, pal.accent, pal.muted)).SingleLine()
-				})
-				if btn.Clicked() {
-					a.rrSetDanmakuChoice(rp, m.choice)
-				}
-			}
-		})
-
-		ui.Spacer(c)
-
-		if rp.pb.FiveMinutePreview && !r.signedIn {
-			a.rrPreviewBadge(c, "rr-foot-preview")
-		} else if rp.playingTrailer {
-			ui.Text(c, tl("预告片预览")).FontSize(11.5).TextColor(pal.faint).SingleLine()
-		}
-	})
-}
-
-func (a *app) rrWatchToolbarAndDesc(c *ui.Context, rp *rrPlayer, winH float32) {
-	shrink := onOff[float32](a.commentsBelow && rp.drawerOpen, 1, 0) // over the panel, it gives the video room and scrolls (#325)
-	ui.Scroll(c.Key("rr-watch-foot:"+rp.drama.ID)).MaxHeight(watchFootMaxHeight(winH, rp.descOpen)).Shrink(shrink).MinHeight(0).FillWidth().
-		AlignItems(ui.Stretch).Padding(14, 2, 0, 2).Gap(12).TrackScroll(&rp.footScroll).Children(func() {
-		intro := strings.TrimSpace(rrFirstNonEmpty(rp.detail.Intro, rp.drama.Brief))
-		var text func(int) ui.Element
-		if intro != "" {
-			text = func(lines int) ui.Element {
-				return ui.Text(c, tl(intro)).FontSize(13).LineHeight(1.5).TextColor(pal.muted).MaxLines(lines).Selectable()
-			}
-		}
-		var more func()
-		if rp.drama.Director != "" || rp.drama.Actors != "" || len(rp.drama.Tags) > 0 {
-			more = func() {
-				if rp.drama.Director != "" {
-					ui.Text(c, tl("导演："+rp.drama.Director)).FontSize(12).TextColor(pal.faint).Selectable()
-				}
-				if rp.drama.Actors != "" {
-					ui.Text(c, tl("主演："+rp.drama.Actors)).FontSize(12).TextColor(pal.faint).Selectable()
-				}
-				if len(rp.drama.Tags) > 0 {
-					ui.Row(c).Gap(6).Margin(2, 0, 0, 0).Children(func() {
-						for i, tag := range rp.drama.Tags[:min(8, len(rp.drama.Tags))] {
-							ui.Row(c.Key(fmt.Sprintf("rr-tag:%d", i))).Height(20).PaddingX(7).Radius(4).
-								AlignItems(ui.Center).Background(pal.pillBg).Children(func() {
-								ui.Text(c, tl(tag)).FontSize(11).TextColor(pal.muted).SingleLine()
-							})
-						}
-					})
-				}
-			}
-		}
-		if text != nil || more != nil {
-			watchDesc(c, "rr-desc", &rp.descOpen, &rp.footScroll, text, more)
-		}
-
-		ui.Row(c.Key("rr-watch-actions")).Gap(8).AlignItems(ui.Center).Children(func() {
-			favWord := onOff(rp.detail.Favorite, "已追剧", "追剧收藏")
-			if watchStat(c, "rr-act-fav", iconStar, "追剧收藏", favWord, rp.detail.Favorite, rp.favBusy).Clicked() {
-				a.rrToggleFavorite(rp)
-			}
-			if rp.detail.LikeCount > 0 {
-				ui.Row(c).Gap(5).PaddingX(8).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconHeart).Size(16, 16).TextColor(pal.faint)
-					ui.Text(c, tl(biliCount(int64(rp.detail.LikeCount)))).FontSize(13).TextColor(pal.muted).SingleLine()
-				})
-			}
-			if len(rp.detail.Seasons) > 1 {
-				if watchQuiet(c, "rr-act-seasons", iconLayers, fmt.Sprintf("共 %d 季", len(rp.detail.Seasons))).Clicked() {
-					rp.drawerOpen = true
-					rp.drawerTab = rrPlayerTabEpisodes
-				}
-			}
-			ui.Spacer(c)
-			if !rp.drawerOpen && openSideButton(c, "rr-open-sidebar") {
-				rp.drawerOpen = true
-			}
-		})
-	})
-}
-
 // --- 16:9 Stage, Danmaku Overlay, HUD Controls ---
 
-func (a *app) rrStage(c *ui.Context, r *rrApp, rp *rrPlayer, attachFooter bool) {
-	radius := float32(8)
-	if a.theater && !rp.drawerOpen {
-		radius = 0
-	}
-	box := ui.Box(c.Key("rr-stage")).Grow(1).MinHeight(240).Clip().Background(ui.RGB(0, 0, 0))
-	if attachFooter && !a.theater {
-		box.Radius(8, 8, 0, 0)
-	} else {
-		box.Radius(radius)
-	}
-	if nativePlayer(rp.pl.vp) {
-		box.Background(ui.Color{})
-	}
-
+func (a *app) rrStage(c *ui.Context, r *rrApp, rp *rrPlayer) {
+	box, radius := a.watchStage(c, "rr-stage", rp.pl.vp, rp.drawerOpen)
 	box.Children(func() {
 		picture := ui.Box(c.Key("rr-picture")).Absolute().Top(0).Left(0).Right(0).Bottom(0).HandleInput(a.videoInput(a.rrTogglePlay))
 
 		bounds := box.Bounds()
 		now := c.Now()
 		px, py, over := box.PointerPosition()
-		overBar := over && bounds.H > 0 && (py >= bounds.H-72 || a.overVideoRotation(px, py, bounds, rotationVODBottom))
+		overBar := over && bounds.H > 0 && py >= bounds.H-78
 		overOverlay := over && !a.clear && rp.hud.overlayHovered
 		pinned := rp.paused || rp.dragging || rp.loading || rp.errMsg != "" ||
 			rp.qualityOpen || rp.speedOpen || rp.volumeOpen || rp.subtitleOpen || rp.dmSettingsOpen || overBar || overOverlay
@@ -1851,18 +1633,13 @@ func (a *app) rrStage(c *ui.Context, r *rrApp, rp *rrPlayer, attachFooter bool) 
 					}
 				})
 			}
-			if rp.paused && rp.pl.vp != nil && rp.errMsg == "" {
-				ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
-					ui.Icon(c, iconPlay).Size(60, 60).TextColor(white).Opacity(0.85)
-				})
-			}
 		})
 
 		at := rp.at()
 		dur := rp.duration()
 		a.rrTick(rp, at, dur)
 
-		if !a.clear && !rp.playingTrailer {
+		if !a.clear && !rp.playingTrailer && a.watchBullets {
 			top, height := biliPictureBand(rp.pl.vp, bounds)
 			ui.Box(c.Key("rr-danmaku-band")).Absolute().Top(top).Left(0).Right(0).Height(height).PassThrough().Children(func() {
 				a.danmakuLayer(c, "rr-danmaku-layer", !rp.paused, func(w, h float32, late time.Duration, pt dmPointer) ([]dmFlying, time.Duration) {
@@ -1882,71 +1659,21 @@ func (a *app) rrStage(c *ui.Context, r *rrApp, rp *rrPlayer, attachFooter bool) 
 		subBottom := onOff(wantControls, float32(78), 28)
 		a.syncAndDrawAISubtitle(c, "rr", rp.aiSubSource(), at, rp.paused, false, subBottom, bounds.H)
 
-		if a.theater && !a.fullScreen() {
-			ui.Box(c.Key("rr-theater-drag")).Absolute().Top(0).Left(0).Right(0).Height(theaterDragH).DragWindow()
+		title := rrFirstNonEmpty(rp.drama.Title, rp.drama.ID)
+		if rp.playingTrailer {
+			title = tvJoin(title, "预告片")
+		} else if ep, ok := rp.currentEpisode(); ok {
+			title = tvJoin(title, rrPlayerEpisodeLabel(ep, rp.epIdx))
 		}
-		overlayHovered := false
-		if !a.clear && (a.theater || a.fullScreen()) {
-			overlayHovered = a.rrStageTopOverlay(c, r, rp, alpha, wantControls)
-		}
+		overlayHovered := a.watchTheaterTop(c, title, alpha, wantControls)
 		rp.hud.overlayHovered = overlayHovered
 		if overOverlay && !overlayHovered {
 			c.After(controlsHideAfter)
 		}
 
-		a.rrControls(c, r, rp, at, dur, bounds.W, alpha, wantControls)
+		a.rrControls(c, r, rp, dur, bounds.W, alpha, wantControls)
+		a.watchMiniProgress(c, rp.pl.vp, rp.at, dur, rp.paused, alpha)
 	})
-}
-
-func (a *app) rrStageTopOverlay(c *ui.Context, r *rrApp, rp *rrPlayer, alpha float32, active bool) bool {
-	if alpha <= 0.01 && !active {
-		return false
-	}
-	padL, padR := a.windowButtonsInset(c, 16)
-	row := ui.Row(c.Key("rr-stage-top")).Absolute().Top(0).Left(0).Right(0).Padding(14, padR, 28, padL).Gap(10).
-		AlignItems(ui.Center).Opacity(alpha).
-		Gradient(ui.RGBA(0, 0, 0, 0.56), ui.RGBA(0, 0, 0, 0), 180)
-	if !active {
-		row.PassThrough()
-	} else if a.theater && !a.fullScreen() {
-		row.DragWindow()
-	}
-	hovered := false
-	row.Children(func() {
-		if a.theater {
-			back := iconButton(c.Key("rr-theater-back"), iconBack, 18, white, "退出网页全屏")
-			if back.Hovered() {
-				hovered = true
-			}
-			if back.Clicked() {
-				a.setFullScreen(false)
-			}
-		}
-		ui.Text(c, tl(rrFirstNonEmpty(rp.drama.Title, rp.drama.ID))).FontSize(15).FontWeight(700).TextColor(white).SingleLine().Shrink(1).MinWidth(0)
-		if rp.playingTrailer {
-			ui.Row(c).Height(24).PaddingX(9).Radius(12).AlignItems(ui.Center).Background(ui.Hex("#f59e0b").Alpha(0.28)).Children(func() {
-				ui.Text(c, tl("预告片")).FontSize(12).FontWeight(600).TextColor(white).SingleLine()
-			})
-		} else if ep, ok := rp.currentEpisode(); ok {
-			ui.Row(c).Height(24).PaddingX(9).Radius(12).AlignItems(ui.Center).Background(ui.RGBA(255, 255, 255, 0.16)).Children(func() {
-				ui.Text(c, tl(rrPlayerEpisodeLabel(ep, rp.epIdx))).FontSize(12).FontWeight(600).TextColor(white).SingleLine().MaxWidth(240)
-			})
-		}
-		ui.Spacer(c)
-		if rp.pb.FiveMinutePreview && !r.signedIn {
-			btn := ui.ButtonBase(c.Key("rr-stage-preview")).Height(26).PaddingX(10).Radius(13).Center().FocusRing(false).Label(tl("登录看完整版"))
-			if btn.Hovered() {
-				hovered = true
-			}
-			btn.Background(onOff(btn.Hovered(), pal.accent, pal.accent.Alpha(0.85))).Children(func() {
-				ui.Text(c, tl("未登录试看5分钟 · 登录看完整版")).FontSize(11.5).FontWeight(600).TextColor(white).SingleLine()
-			})
-			if btn.Clicked() {
-				a.rrOpenLogin()
-			}
-		}
-	})
-	return hovered
 }
 
 func (a *app) rrStageStatusOverlay(c *ui.Context, rp *rrPlayer) {
@@ -1985,205 +1712,30 @@ func (a *app) rrStageStatusOverlay(c *ui.Context, rp *rrPlayer) {
 	}
 }
 
-const (
-	rrPlayerBarDrawer = iota
-	rrPlayerBarNav
-	rrPlayerBarSplit // 分屏 (#166)
-	rrPlayerBarExt   // 外部播放 (#201)
-	rrPlayerBarDanmaku
-	rrPlayerBarQuality
-	rrPlayerBarSpeed
-	rrPlayerBarSubtitle
-	rrPlayerBarDanmakuSet
-	rrPlayerBarClear
-)
-
-const rrPlayerBarBase = 20 + 32 + 110 + 33 + 32 + 32 + 5*4 + 8
-
-func (a *app) rrControls(c *ui.Context, r *rrApp, rp *rrPlayer, at, dur time.Duration, w, alpha float32, active bool) {
+func (a *app) rrControls(c *ui.Context, r *rrApp, rp *rrPlayer, dur time.Duration, w, alpha float32, active bool) {
 	if alpha <= 0.01 && !active {
 		return
 	}
-	hasMulti := len(rp.detail.Episodes) > 1 && !rp.playingTrailer
-	hasQuality := len(rp.pb.Qualities) > 0 || rp.pb.Quality != ""
-	winW, _ := a.roomSize(c)
-	fit := a.fitFor(c, rp.pl.vp, w, rrPlayerBarBase, a.drawerPanel(&rp.drawerOpen, sideW(winW)))
-	show := fitBar(w-fit.width(), rrPlayerBarBase, []float32{
-		rrPlayerBarDrawer:     61,
-		rrPlayerBarNav:        onOff(hasMulti, float32(70), 0),
-		rrPlayerBarDanmaku:    onOff(!rp.playingTrailer, float32(36), 0),
-		rrPlayerBarQuality:    onOff(hasQuality && !rp.playingTrailer, float32(82), 0),
-		rrPlayerBarSplit:      36,
-		rrPlayerBarExt:        36,
-		rrPlayerBarSpeed:      49,
-		rrPlayerBarSubtitle:   49,
-		rrPlayerBarDanmakuSet: onOff(!rp.playingTrailer, float32(34), 0),
-		rrPlayerBarClear:      73,
-	})
-	col := ui.Column(c.Key("rr-controls")).Absolute().Left(0).Right(0).Bottom(0).
-		Opacity(alpha).Translate(0, (1-alpha)*8).
-		Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.65), 180)
-	if !active {
-		col.PassThrough()
+	h := watchHUD{
+		source: modeRenren, width: w, alpha: alpha, active: active, paused: rp.paused,
+		panel: &rp.drawerOpen, volume: &rp.volumeOpen, speed: &rp.speedOpen,
+		toggle:     a.rrTogglePlay,
+		closeMenus: func() { rp.speedOpen, rp.qualityOpen, rp.subtitleOpen, rp.volumeOpen = false, false, false, false },
 	}
-	col.Children(func() {
-		a.rrProgress(c, rp, at, dur)
-		ui.Row(c).Height(44).PaddingX(10).Gap(4).AlignItems(ui.Center).Children(func() {
-			icon, label := iconPause, "暂停"
-			if rp.paused {
-				icon, label = iconPlay, "播放"
-			}
-			if iconButton(c.Key("rr-toggle"), icon, 16, white, label).Clicked() {
-				a.rrTogglePlay()
-			}
-			if hasMulti && show[rrPlayerBarNav] {
-				curIdx, total := rp.epIdx, len(rp.detail.Episodes)
-				prev := iconButton(c.Key("rr-prev-ep"), iconBack, 15, onOff(curIdx > 0, white, vid.faint), "上一集")
-				if curIdx <= 0 {
-					prev.Disabled(true)
-				} else if prev.Clicked() {
-					a.rrStepEpisode(-1)
-				}
-				next := iconButton(c.Key("rr-next-ep"), iconNext, 15, onOff(curIdx+1 < total, white, vid.faint), "下一集")
-				if curIdx+1 >= total {
-					next.Disabled(true)
-				} else if next.Clicked() {
-					a.rrStepEpisode(1)
-				}
-			}
-
-			shown := at
-			if rp.dragging {
-				shown = time.Duration(float64(dur) * float64(rp.dragAt))
-			}
-			ui.Text(c, tl(biliClock(shown)+" / "+biliClock(dur))).FontSize(12).FontWeight(500).
-				TextColor(ui.RGBA(255, 255, 255, 0.85)).Margin(0, 6, 0, 4).SingleLine()
-
-			if !rp.playingTrailer && show[rrPlayerBarDanmaku] && chip(c.Key("rr-dm"), "弹", !a.dmOff).Label(tl(onOff(a.dmOff, "开启弹幕", "关闭弹幕"))).Clicked() {
-				a.dmOff = !a.dmOff
-				a.rrEnsureDanmaku(rp)
-			}
-			if !rp.playingTrailer && show[rrPlayerBarDanmakuSet] {
-				a.danmakuSettingsButton(c, "rr-dm-set", &rp.dmSettingsOpen, func() {
-					rp.qualityOpen, rp.speedOpen, rp.volumeOpen, rp.subtitleOpen = false, false, false, false
-				})
-			}
-
-			ui.Box(c).Grow(1)
-
-			if show[rrPlayerBarClear] && toggleChip(c.Key("rr-clear"), "清屏", a.clear).Clicked() {
-				a.setClear(!a.clear)
-			}
-			if show[rrPlayerBarSubtitle] {
-				a.rrSubtitleMenu(c, rp)
-			}
-			if hasQuality && !rp.playingTrailer && show[rrPlayerBarQuality] {
-				a.rrQualityMenu(c, r, rp)
-			}
-			if show[rrPlayerBarSpeed] {
-				a.rrSpeedMenu(c, rp)
-			}
-			a.rrVolumeButton(c, rp)
-			a.fitButton(c, "rr-fit", fit)
-
-			if show[rrPlayerBarExt] {
-				a.extPlayerButton(c, "rr-ext", a.rrHandoff)
-			}
-			if show[rrPlayerBarSplit] {
-				a.splitButton(c)
-			}
-			if iconButton(c.Key("rr-theater"), onOff(a.theater && !a.fullScreen(), iconUnfill, iconFillWindow), 16, white, onOff(a.theater && !a.fullScreen(), "退出网页全屏", "网页全屏")).Clicked() {
-				a.toggleTheater()
-			}
-			full := a.fullScreen()
-			if iconButton(c.Key("rr-full"), onOff(full, iconShrink, iconExpand), 16, white, onOff(full, "退出全屏", "全屏")).Clicked() {
-				a.toggleFullScreen()
-			}
-			if show[rrPlayerBarDrawer] && chip(c.Key("rr-drawer-toggle"), onOff(rp.drawerOpen, "收起栏", "展开栏"), rp.drawerOpen).Label(tl("切换侧栏")).Clicked() {
-				rp.drawerOpen = !rp.drawerOpen
-			}
-		})
-		a.rotateVideoButton(c, rotationVODBottom)
-	})
-}
-
-func (a *app) rrProgress(c *ui.Context, rp *rrPlayer, at, dur time.Duration) {
-	bar := ui.Box(c.Key("rr-progress")).Height(18).Margin(0, 12).Cursor(ui.CursorPointer).Label(tl("进度"))
-	w := bar.Bounds().W
-	frac := func(x float32) float32 {
-		if w <= 0 {
-			return 0
-		}
-		return max(0, min(1, x/w))
+	h.vp, h.handoff = rp.pl.vp, a.rrHandoff
+	if n := len(rp.detail.Episodes); n > 1 && !rp.playingTrailer {
+		h.prev, h.next, h.step = rp.epIdx > 0, rp.epIdx+1 < n, a.rrStepEpisode
 	}
-	bar.HandleInput(func(ev ui.InputEvent) bool {
-		switch {
-		case ev.Kind == ui.InputPointerDown && ev.Button == 0 && dur > 0 && rp.pl.vp != nil:
-			rp.dragging, rp.dragAt = true, frac(ev.X)
-			return true
-		case ev.Kind == ui.InputPointerMove && rp.dragging:
-			rp.dragAt = frac(ev.X)
-			return true
-		case ev.Kind == ui.InputPointerUp && rp.dragging:
-			rp.dragging = false
-			if !ev.Canceled {
-				a.rrSeek(rp, time.Duration(float64(dur)*float64(frac(ev.X))))
-			}
-			return true
-		}
-		return false
-	})
-
-	f := float32(0)
-	if dur > 0 {
-		f = min(1, float32(at)/float32(dur))
+	h.timeline = watchTimeline{
+		duration: dur, at: rp.at, ready: rp.pl.vp != nil, playing: !rp.paused,
+		dragging: &rp.dragging, dragAt: &rp.dragAt,
+		seek: func(target time.Duration) { a.rrSeek(rp, target) },
 	}
-	if rp.dragging {
-		f = rp.dragAt
+	h.subtitle = func() { a.rrSubtitleMenu(c, rp) }
+	if !rp.playingTrailer && len(rp.qualityOptions()) > 0 {
+		h.quality = func() { a.rrQualityMenu(c, r, rp) }
 	}
-	px, _, over := bar.PointerPosition()
-	hot := over || rp.dragging
-	pointer := frac(px)
-	if rp.dragging {
-		pointer = rp.dragAt
-	}
-	accent := pal.accent
-	bar.Draw(func(p *ui.Painter, rect ui.Rect) {
-		f := f
-		if rp.pl.vp != nil && !rp.dragging && dur > 0 {
-			f = min(1, float32(rp.at())/float32(dur))
-			if !rp.paused {
-				p.AnimationFrameRate(progressFPS)
-			}
-		}
-		h := float32(3)
-		if hot {
-			h = 5
-		}
-		y := rect.Y + rect.H/2 - h/2
-		p.Fill(ui.Rect{X: rect.X - 1, Y: y - 1, W: rect.W + 2, H: h + 2}, ui.RGBA(0, 0, 0, 0.25), h/2+1)
-		p.Fill(ui.Rect{X: rect.X, Y: y, W: rect.W, H: h}, ui.RGBA(255, 255, 255, 0.3), h/2)
-		if hot && !rp.dragging && pointer > f {
-			p.Fill(ui.Rect{X: rect.X, Y: y, W: rect.W * pointer, H: h}, ui.RGBA(255, 255, 255, 0.5), h/2)
-		}
-		p.Fill(ui.Rect{X: rect.X, Y: y, W: rect.W * f, H: h}, accent, h/2)
-		if hot {
-			const k = 13
-			p.Fill(ui.Rect{X: rect.X + rect.W*f - k/2, Y: y + h/2 - k/2, W: k, H: k}, white, k/2)
-		}
-	})
-	if hot && dur > 0 && w > 0 {
-		bar.Children(func() {
-			hoverAt := time.Duration(float64(dur) * float64(pointer))
-			tipText := biliClock(hoverAt)
-			const tipW = float32(60)
-			x := max(0, min(w-tipW, w*pointer-tipW/2))
-			ui.Box(c.Key("rr-tip")).Absolute().Bottom(20).Left(x).Width(tipW).Height(24).PaddingX(8).Radius(6).Center().
-				Background(ui.RGBA(0, 0, 0, 0.78)).PassThrough().Children(func() {
-				ui.Text(c, tl(tipText)).FontSize(11.5).FontWeight(600).TextColor(white).SingleLine()
-			})
-		})
-	}
+	a.watchControls(c, h)
 }
 
 func (rp *rrPlayer) aiSubKey() string {
@@ -2208,7 +1760,7 @@ func (rp *rrPlayer) aiSubSource() aisub.StreamSource {
 
 func (a *app) rrSubtitleMenu(c *ui.Context, rp *rrPlayer) {
 	label := onOff(a.aiSub.on, "AI 字幕", "字幕")
-	btn := chip(c.Key("rr-subtitle"), label, a.aiSub.on)
+	btn := watchIcon(c.Key("rr-subtitle"), iconWatchCaptions, "字幕", a.aiSub.on)
 	btn.Label(tl("字幕：" + label))
 	if btn.Clicked() {
 		rp.subtitleOpen = !rp.subtitleOpen
@@ -2224,6 +1776,7 @@ func (a *app) rrSubtitleMenu(c *ui.Context, rp *rrPlayer) {
 		}
 		a.aiSubMenuItems(c, "rr-sub", key, func() { rp.subtitleOpen = false }, nil)
 		a.subtitleSizeRow(c, "rr-sub-size")
+		a.watchBulletChoice(c)
 	})
 }
 
@@ -2279,7 +1832,7 @@ func rrQualityText(r *rrApp, opt rr.QualityOption) string {
 
 func (a *app) rrQualityMenu(c *ui.Context, r *rrApp, rp *rrPlayer) {
 	label := rrPlayerActiveQualityLabel(rp.pb)
-	btn := chip(c.Key("rr-quality"), label, rp.pb.Quality != "")
+	btn := watchIcon(c.Key("rr-quality"), iconSettings, "清晰度", rp.qualityOpen)
 	btn.Label(tl("清晰度：" + label))
 	if btn.Clicked() {
 		rp.qualityOpen = !rp.qualityOpen
@@ -2298,170 +1851,26 @@ func (a *app) rrQualityMenu(c *ui.Context, r *rrApp, rp *rrPlayer) {
 	})
 }
 
-func (a *app) rrSpeedMenu(c *ui.Context, rp *rrPlayer) {
-	sp := a.speedOf(modeRenren)
-	label := "倍速"
-	if math.Abs(sp-1) > 0.01 {
-		label = strconv.FormatFloat(sp, 'f', -1, 64) + "x"
-	}
-	btn := chip(c.Key("rr-speed"), label, math.Abs(sp-1) > 0.01)
-	btn.Label(tl("倍速：" + label))
-	if btn.Clicked() {
-		rp.speedOpen = !rp.speedOpen
-		if rp.speedOpen {
-			rp.qualityOpen, rp.volumeOpen, rp.subtitleOpen, rp.dmSettingsOpen = false, false, false, false
-		}
-	}
-	barMenu(c, "rr-speed-menu", btn, &rp.speedOpen, 84, func() {
-		for _, s := range rrPlayerSpeeds {
-			name := strconv.FormatFloat(s, 'f', -1, 64) + "x"
-			if choice(c, name, math.Abs(s-sp) < 0.01).Clicked() {
-				rp.speedOpen = false
-				a.setSpeed(modeRenren, s)
-			}
-		}
-	})
-}
-
-func (a *app) rrVolumeButton(c *ui.Context, rp *rrPlayer) {
-	icon := iconVolume
-	if a.muted || a.volume == 0 {
-		icon = iconMuted
-	}
-	btn := iconButton(c.Key("rr-volume"), icon, 17, white, "音量")
-	if btn.Clicked() {
-		rp.volumeOpen = !rp.volumeOpen
-		if rp.volumeOpen {
-			rp.qualityOpen, rp.speedOpen, rp.subtitleOpen, rp.dmSettingsOpen = false, false, false, false
-		}
-	}
-	barMenu(c, "rr-volume-menu", btn, &rp.volumeOpen, 48, func() {
-		ui.Text(c, tl(fmt.Sprint(int(math.Round(a.loudness()*100))))).FontSize(12).TextColor(vid.text).AlignSelf(ui.Center).Margin(4, 0)
-		const knob, track = 14, 4
-		v := a.volume
-		if a.muted {
-			v = 0
-		}
-		sl := ui.SliderBase(c.Key("rr-volume-slider"), &v, 0, 1).Vertical().Size(knob+12, 110).PaddingY(knob / 2).Step(0.01).
-			AlignSelf(ui.Center).FocusRing(false).Label(tl("音量大小"))
-		if sl.Changed() {
-			a.setVolume(v, false)
-		}
-		accent := pal.accent
-		sl.Draw(func(p *ui.Painter, rect ui.Rect) {
-			top, foot := rect.Y+knob/2, rect.Y+rect.H-knob/2
-			x := rect.X + (rect.W-track)/2
-			y := foot - (foot-top)*float32(v)
-			p.Fill(ui.Rect{X: x, Y: top - track/2, W: track, H: foot - top + track}, ui.RGBA(255, 255, 255, 0.2), track/2)
-			p.Fill(ui.Rect{X: x, Y: y, W: track, H: foot - y + track/2}, accent, track/2)
-			p.Fill(ui.Rect{X: rect.X + (rect.W-knob)/2, Y: y - knob/2, W: knob, H: knob}, white, knob/2)
-		})
-		m := iconButton(c.Key("rr-mute"), onOff(a.muted, iconMuted, iconVolume), 15, vid.text, onOff(a.muted, "取消静音", "静音")).AlignSelf(ui.Center)
-		if m.Clicked() {
-			if a.volume == 0 {
-				a.volume = 0.5
-			}
-			a.setVolume(a.volume, !a.muted)
-		}
-	})
-}
-
-// --- Right Drawer (4 Tabs: 选集 / 评论 / 弹幕 / 推荐) ---
-
 func (a *app) rrDrawer(c *ui.Context, r *rrApp, rp *rrPlayer, width float32) {
 	rp.drawerW = width
-	a.panelWidth(ui.Column(c.Key("rr-drawer")), width).MinHeight(0).Radius(12).Clip().
-		Background(pal.raised).Border(1, pal.cardBorder).Children(func() {
-		// Drama summary header card.
-		ui.Row(c.Key("rr-drawer-head")).Padding(12, 12, 12, 16).Gap(10).AlignItems(ui.Center).Children(func() {
-			if rp.drama.CoverURL != "" {
-				ui.Box(c).Size(44, 58).Radius(6).Clip().Background(pal.well).Shrink(0).Children(func() {
-					if r != nil && r.img != nil {
-						if bmp := r.img.getSized(rp.drama.CoverURL, thumbEdge); bmp != nil {
-							ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover)
-						}
-					}
-				})
-			}
-			ui.Column(c).Gap(3).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				ui.Text(c, tl(rrFirstNonEmpty(rp.drama.Title, rp.drama.ID))).FontSize(14).FontWeight(700).TextColor(pal.strong).SingleLine()
-				var meta []string
-				if rp.drama.Score != "" && rp.drama.Score != "0" && rp.drama.Score != "0.0" {
-					meta = append(meta, "★ "+rp.drama.Score)
-				}
-				if st := rrFirstNonEmpty(rp.drama.StatusText, rp.drama.SerialStatus, rp.drama.Area); st != "" {
-					meta = append(meta, st)
-				}
-				if len(meta) > 0 {
-					ui.Text(c, tl(strings.Join(meta, " · "))).FontSize(12).TextColor(pal.muted).SingleLine()
-				}
-			})
-			if iconButton(c.Key("rr-drawer-close"), iconClose, 14, pal.muted, "收起侧栏").Clicked() {
-				rp.drawerOpen = false
-			}
-		})
-
-		ui.Box(c).FillWidth().Height(1).Background(pal.hairline)
-
-		ui.Column(c.Key("rr-drawer-main")).Grow(1).MinHeight(0).Children(func() {
-			epLbl := "选集"
-			if len(rp.detail.Episodes) > 0 {
-				epLbl = fmt.Sprintf("选集 %d", len(rp.detail.Episodes))
-			}
-			cmLbl := "评论"
-			if rp.comments != nil && rp.comments.total > 0 {
-				cmLbl = "评论 " + biliCount(int64(rp.comments.total))
-			}
-			dmLbl := "弹幕"
-			if len(rp.danmaku) > 0 {
-				dmLbl = "弹幕 " + biliCount(int64(len(rp.danmaku)))
-			}
-			tabs := []struct {
-				idx   int
-				key   string
-				label string
-			}{
-				{rrPlayerTabEpisodes, "ep", epLbl},
-				{rrPlayerTabComments, "cm", cmLbl},
-				{rrPlayerTabDanmaku, "dm", dmLbl},
-				{rrPlayerTabRecommend, "rec", "推荐"},
-			}
-			ui.Row(c.Key("rr-drawer-tabs")).Height(42).PaddingX(14).Gap(16).AlignItems(ui.Center).Children(func() {
-				for _, tb := range tabs {
-					if a.rrUnderlineTab(c, "rr-dtab:"+tb.key, tb.label, rp.drawerTab == tb.idx) {
-						rp.drawerTab = tb.idx
-						switch tb.idx {
-						case rrPlayerTabComments:
-							if rp.comments != nil && !rp.comments.loaded && !rp.comments.loading {
-								a.rrLoadComments(rp.comments, false)
-							}
-						case rrPlayerTabDanmaku:
-							if !rp.dmLoaded && !rp.dmLoading {
-								if sid := rp.currentEpisodeSID(); sid != "" {
-									a.rrLoadDanmaku(rp, sid)
-								}
-							}
-						case rrPlayerTabRecommend:
-							if !rp.recLoaded && !rp.recLoading {
-								a.rrLoadRecommend(rp)
-							}
-						}
-					}
-				}
-			})
-			ui.Box(c).FillWidth().Height(1).Background(pal.hairline)
-
-			switch rp.drawerTab {
-			case rrPlayerTabEpisodes:
-				a.rrEpisodesDrawerBody(c, rp)
-			case rrPlayerTabDanmaku:
-				a.rrDanmakuDrawerBody(c, rp)
-			case rrPlayerTabRecommend:
-				a.rrRecommendDrawerBody(c, r, rp)
-			default:
-				a.rrCommentsDrawerBody(c, r, rp)
-			}
-		})
+	count := ""
+	if rp.comments != nil && rp.comments.total > 0 {
+		count = biliCount(int64(rp.comments.total))
+	}
+	tabs := []watchTab{watchCommentsTab(rrPlayerTabComments, count)}
+	if len(rp.detail.Episodes) > 1 || len(rp.detail.Seasons) > 1 {
+		tabs = append(tabs, watchTab{rrPlayerTabEpisodes, "选集"})
+	}
+	tabs = append(tabs, watchTab{rrPlayerTabRecommend, "相关推荐"})
+	a.watchPanel(c, width, &rp.drawerOpen, &rp.drawerTab, tabs, func() {
+		switch rp.drawerTab {
+		case rrPlayerTabEpisodes:
+			a.rrEpisodesDrawerBody(c, rp)
+		case rrPlayerTabRecommend:
+			a.rrRecommendDrawerBody(c, r, rp)
+		default:
+			a.rrCommentsDrawerBody(c, r, rp)
+		}
 	})
 }
 
@@ -2686,29 +2095,6 @@ func (a *app) rrCommentsDrawerBody(c *ui.Context, r *rrApp, rp *rrPlayer) {
 	if f == nil {
 		return
 	}
-	ui.Row(c.Key("rr-cm-sort")).Height(36).PaddingX(16).Gap(14).AlignItems(ui.Center).Children(func() {
-		for _, s := range []struct {
-			mode       string
-			key, label string
-		}{{"likeCount", "rrcm-hot", "热门"}, {"createTime", "rrcm-new", "最新"}} {
-			on := f.sort == s.mode
-			btn := ui.ButtonBase(c.Key(s.key)).Height(28).Center().FocusRing(false).Label(tl(s.label))
-			tc := pal.faint
-			if on {
-				tc = pal.strong
-			} else if btn.Hovered() {
-				tc = pal.text
-			}
-			btn.Children(func() {
-				ui.Text(c, tl(s.label)).FontSize(13.5).FontWeight(onOff(on, 600, 500)).TextColor(tc).SingleLine()
-			})
-			if btn.Clicked() && !on {
-				f.sort = s.mode
-				a.rrLoadComments(f, true)
-			}
-		}
-	})
-
 	if f.err != "" && len(f.items) == 0 {
 		ui.Column(c.Key("rr-cm-err")).Grow(1).Padding(12, 14).Children(func() {
 			a.rrErrorBanner(c, "comments", f.err, func() {
@@ -2755,18 +2141,14 @@ func (a *app) rrCommentsDrawerBody(c *ui.Context, r *rrApp, rp *rrPlayer) {
 
 func (a *app) rrCommentItem(c *ui.Context, r *rrApp, f *rrCommentFeed, cm rr.Comment, idx int) {
 	cmKey := rrFirstNonEmpty(cm.ID, fmt.Sprintf("%d", idx))
-	ui.Column(c.Key("rrcm:"+cmKey)).Padding(14, cmPadX, 0, cmPadX).Children(func() {
-		ui.Row(c).Gap(cmGap).AlignItems(ui.Start).Children(func() {
-			a.rrAvatar(c, r, cm.Avatar, rrFirstNonEmpty(cm.Author, "人人网友"), cmAvatar)
-			ui.Column(c).Gap(6).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				ui.Text(c, tl(rrFirstNonEmpty(cm.Author, "人人网友"))).FontSize(cmText - 2).FontWeight(600).
-					TextColor(pal.muted).SingleLine()
-				a.rrCommentBodyText(c, f, cmKey, cm.Content, cmText)
-				a.rrCommentMetaRow(c, cm)
-				a.rrCommentReplies(c, r, f, cm)
-			})
-		})
-		ui.Box(c).Height(1).Background(pal.hairline).Margin(14, 0, 0, cmAvatar+cmGap)
+	watchComment(c, "rrcm:"+cmKey, func() {
+		a.rrAvatar(c, r, cm.Avatar, rrFirstNonEmpty(cm.Author, "人人网友"), cmAvatar)
+	}, func() {
+		ui.Text(c, tl(rrFirstNonEmpty(cm.Author, "人人网友"))).FontSize(cmText - 2).FontWeight(600).
+			TextColor(pal.muted).SingleLine()
+		a.rrCommentBodyText(c, f, cmKey, cm.Content, cmText)
+		a.rrCommentMetaRow(c, cm)
+		a.rrCommentReplies(c, r, f, cm)
 	})
 }
 
@@ -2858,98 +2240,6 @@ func (a *app) rrCommentReplies(c *ui.Context, r *rrApp, f *rrCommentFeed, cm rr.
 			}
 		})
 	})
-}
-
-func (a *app) rrDanmakuDrawerBody(c *ui.Context, rp *rrPlayer) {
-	// Header: loaded count + All / Curated (全部/精选) switcher.
-	ui.Row(c.Key("rr-dm-head")).Height(40).PaddingX(14).Gap(8).AlignItems(ui.Center).Children(func() {
-		lbl := fmt.Sprintf("共 %d 条弹幕", len(rp.danmaku))
-		if rp.dmLoading {
-			lbl = "正在加载弹幕…"
-		}
-		ui.Text(c, tl(lbl)).FontSize(12).FontWeight(600).TextColor(pal.faint).Grow(1).SingleLine()
-
-		ui.Row(c.Key("rr-dm-seg")).Height(26).Padding(2).Gap(2).Radius(6).
-			Background(pal.pillBg).Border(1, pal.hairline).AlignItems(ui.Center).Children(func() {
-			for _, m := range []struct {
-				choice bool
-				key    string
-				label  string
-			}{
-				{false, "rr-dmtab-all", "全部"},
-				{true, "rr-dmtab-choice", "精选"},
-			} {
-				active := rp.dmChoiceOnly == m.choice
-				btn := ui.ButtonBase(c.Key(m.key)).Height(22).PaddingX(8).Radius(4).Center().FocusRing(false).Label(tl(m.label))
-				if active {
-					btn.Background(pal.accent.Alpha(0.18))
-				} else if btn.Hovered() {
-					btn.Background(pal.hover)
-				}
-				btn.Children(func() {
-					ui.Text(c, tl(m.label)).FontSize(11.5).FontWeight(onOff(active, 600, 400)).
-						TextColor(onOff(active, pal.accent, pal.muted)).SingleLine()
-				})
-				if btn.Clicked() {
-					a.rrSetDanmakuChoice(rp, m.choice)
-				}
-			}
-		})
-	})
-	ui.Box(c).FillWidth().Height(1).Background(pal.hairline)
-
-	if rp.dmErr != "" && len(rp.danmaku) == 0 {
-		ui.Column(c.Key("rr-dm-err")).Grow(1).Padding(14).Children(func() {
-			a.rrErrorBanner(c, "danmaku", rp.dmErr, func() {
-				if sid := rp.currentEpisodeSID(); sid != "" {
-					a.rrLoadDanmaku(rp, sid)
-				}
-			})
-		})
-		return
-	}
-
-	if len(rp.danmaku) == 0 {
-		ui.Column(c.Key("rr-dm-empty")).Grow(1).Center().Padding(20).Children(func() {
-			msg := onOff(rp.dmChoiceOnly, "本集暂无精选弹幕", "本集暂无弹幕")
-			if rp.dmLoading {
-				msg = "正在加载弹幕…"
-			}
-			ui.Text(c, tl(msg)).FontSize(12.5).TextColor(pal.faint)
-		})
-		return
-	}
-
-	at := rp.currentPos()
-	rp.dmList.KeepOffset = true
-	rp.dmList.Key = func(row int) any {
-		d := rp.danmaku[row]
-		if d.ID != "" {
-			return d.ID
-		}
-		return fmt.Sprintf("%d:%d", row, d.At.Milliseconds())
-	}
-	ui.List(c.Key("rr-dm-list"), &rp.dmList, len(rp.danmaku), func(row int) {
-		d := rp.danmaku[row]
-		near := at > 0 && d.At >= at-2*time.Second && d.At <= at+3*time.Second
-		itemBtn := ui.ButtonBase(c.Key(fmt.Sprintf("rrdm:%d", row))).Row().Padding(6, 12).Gap(10).
-			AlignItems(ui.Start).FocusRing(false).Label(fmt.Sprintf("%s %s", biliClock(d.At), d.Text))
-		switch {
-		case itemBtn.Hovered():
-			itemBtn.Background(pal.hover)
-		case near:
-			itemBtn.Background(pal.accent.Alpha(0.08))
-		}
-		itemBtn.Children(func() {
-			ui.Text(c, tl(biliClock(d.At))).FontSize(11).FontWeight(500).
-				TextColor(onOff(near, pal.accent, pal.faint)).Width(42).SingleLine()
-			ui.Text(c, tl(d.Text)).FontSize(12).TextColor(onOff(near, pal.strong, pal.text)).
-				MaxLines(2).Grow(1).Shrink(1).MinWidth(0)
-		})
-		if itemBtn.Clicked() {
-			a.rrSeek(rp, d.At)
-		}
-	}).Grow(1).Padding(4, 8, 8, 8)
 }
 
 func (a *app) rrRecommendDrawerBody(c *ui.Context, r *rrApp, rp *rrPlayer) {

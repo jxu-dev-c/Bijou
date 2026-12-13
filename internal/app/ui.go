@@ -125,7 +125,7 @@ func (a *app) view(c *ui.Context) {
 	t.Selection = pal.accent.Alpha(0.35)
 	t.Font = appFont
 	c.SetTheme(&t)
-	defer a.sweepModeImages(a.hubUI.open)
+	defer a.sweepModeImages(a.hubUI.open || a.videoRoot())
 	defer a.fqSweepImages()
 	defer a.img.sweep()
 	defer a.photos.sweep()
@@ -146,15 +146,15 @@ func (a *app) view(c *ui.Context) {
 	fqInputFocused := (a.mode == modeFanqie || a.fqBeside()) && a.fq != nil && a.fq.inputFocused(c)
 	collectFolderInput := a.collectFolders != nil && a.collectFolders.open && a.collectFolders.newOpen
 	modalOpen := a.settingsOpen || a.upd.dialogOpen || a.loginOpen || a.group.open || a.relations.open || a.picViewer.open || giftOpen || a.hgModalOpen() || a.biliModalOpen() || a.ytModalOpen() || a.rrModalOpen() || a.tvModalOpen() || a.fqModalOpen() || a.hubUI.open || a.dl.open || a.lv.modalOpen() && a.isShortVideo()
-	textFocused := liveInputFocused || commentInputFocused || settingsInputFocused || hgSearchFocused || biliSearchFocused || biliPlayerInputFocused || ytSearchFocused || rrInputFocused || tvInputFocused || fqInputFocused || c.Focused(a.searchBox) || c.Focused(a.bijouHomeSearch) || c.Focused(a.shareBox) || c.Focused(a.dmBox) || collectFolderInput || c.Focused(a.lv.catBox) || c.Focused(a.split.picker.searchBox)
+	textFocused := liveInputFocused || commentInputFocused || settingsInputFocused || hgSearchFocused || biliSearchFocused || biliPlayerInputFocused || ytSearchFocused || rrInputFocused || tvInputFocused || fqInputFocused || c.Focused(a.searchBox) || c.Focused(a.bijouHomeSearch) || c.Focused(a.videos.search) || c.Focused(a.shareBox) || c.Focused(a.dmBox) || collectFolderInput || c.Focused(a.lv.catBox) || c.Focused(a.split.picker.searchBox)
 	if !modalOpen && !textFocused {
 		c.OnShortcut(ui.Cmd, ui.Key1, func() { a.switchMode(modeDouyin) })
 		c.OnShortcut(ui.Cmd, ui.Key2, func() { a.switchMode(modeHongguo) })
 		c.OnShortcut(ui.Cmd, ui.Key3, func() { a.switchMode(modeTikTok) })
-		c.OnShortcut(ui.Cmd, ui.Key4, func() { a.switchMode(modeBili) })
-		c.OnShortcut(ui.Cmd, ui.Key5, func() { a.switchMode(modeYouTube) })
-		c.OnShortcut(ui.Cmd, ui.Key6, func() { a.switchMode(modeRenren) })
-		c.OnShortcut(ui.Cmd, ui.Key7, func() { a.switchMode(modeTVBox) })
+		c.OnShortcut(ui.Cmd, ui.Key4, func() { a.openChannel(modeBili) })
+		c.OnShortcut(ui.Cmd, ui.Key5, func() { a.openChannel(modeYouTube) })
+		c.OnShortcut(ui.Cmd, ui.Key6, func() { a.openChannel(modeRenren) })
+		c.OnShortcut(ui.Cmd, ui.Key7, func() { a.openChannel(modeTVBox) })
 		c.OnShortcut(ui.Cmd, ui.Key8, func() { a.switchMode(modeFanqie) })
 		for _, k := range a.bound(actCycleMode).combos {
 			c.OnShortcut(k.mods, k.key, func() {
@@ -231,6 +231,10 @@ func (a *app) view(c *ui.Context) {
 	content := func() {
 		if a.bijouHomeOpen && !a.split.on && !a.theater {
 			a.bijouHomeView(c)
+			return
+		}
+		if a.videoRoot() {
+			a.videoLibraryView(c)
 			return
 		}
 		if a.mode == modeHongguo {
@@ -449,7 +453,7 @@ func (a *app) view(c *ui.Context) {
 	px, _, over := root.PointerPosition()
 	// The left edge brings back the page's dock while it is away (#331),
 	// which 网页全屏 does not draw: the mode dock waits.
-	a.edgeDock(c, px, over, a.showsPlayer() && !modalOpen && !a.brandMenuOpen && (a.theater || !a.dockAway()))
+	a.edgeDock(c, px, over, a.showsPlayer() && !a.longVideoPlaying() && !modalOpen && !a.brandMenuOpen && (a.theater || !a.dockAway()))
 	a.modeDropZone(c)
 	if a.dragTrack.settle() {
 		c.Invalidate()

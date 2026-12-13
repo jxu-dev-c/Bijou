@@ -228,7 +228,7 @@ func TestLongVideoReplayResetsDanmakuLanes(t *testing.T) {
 	for _, name := range []string{"Bilibili", "Hongguo", "Renren"} {
 		t.Run(name, func(t *testing.T) {
 			vp := &delayedSeekPlayer{fakeHGVideoPlayer: fakeHGVideoPlayer{dur: end}}
-			a := withRoots(&app{pages: []*page{stub("feed", 1)}, dmMergeOff: true})
+			a := withRoots(&app{pages: []*page{stub("feed", 1)}, dmMergeOff: true, watchBullets: true})
 			var dm *dmField
 			var replay func()
 			var stage func(*ui.Context)
@@ -240,7 +240,7 @@ func TestLongVideoReplayResetsDanmakuLanes(t *testing.T) {
 				}
 				a.mode, a.bili = modeBili, &biliApp{player: bp}
 				dm, replay = &bp.dm, a.biliTogglePlay
-				stage = func(c *ui.Context) { a.biliStage(c, a.bili, bp, false) }
+				stage = func(c *ui.Context) { a.biliStage(c, a.bili, bp) }
 			case "Hongguo":
 				hp := &hgPlayer{episodes: []hg.Episode{{ID: "ep1"}}, pl: players{vp: vp}, finished: true, paused: true}
 				for _, d := range comments {
@@ -256,7 +256,7 @@ func TestLongVideoReplayResetsDanmakuLanes(t *testing.T) {
 				}
 				a.mode, a.rr = modeRenren, &rrApp{player: rp}
 				dm, replay = &rp.dm, a.rrTogglePlay
-				stage = func(c *ui.Context) { a.rrStage(c, a.rr, rp, false) }
+				stage = func(c *ui.Context) { a.rrStage(c, a.rr, rp) }
 			}
 
 			now := time.Now()

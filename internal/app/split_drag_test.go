@@ -112,7 +112,7 @@ func TestSplitDragModeOpensSplit(t *testing.T) {
 	}
 	a.brandMenuOpen = true
 	tt.Frame()
-	dragOver(t, tt, "切换到 MyBili", 950, 400)
+	dragOver(t, tt, "长视频", 950, 400)
 	if !tt.HasText("拖到这里开启分屏 · MyBili") {
 		t.Fatalf("no drop zone on the right: %q", tt.Texts())
 	}
@@ -129,7 +129,7 @@ func TestSplitDragModeOpensSplit(t *testing.T) {
 	a.splitClose()
 	a.brandMenuOpen = true
 	tt.Frame()
-	dragOver(t, tt, "切换到 MyBili", 950, 400)
+	dragOver(t, tt, "长视频", 950, 400)
 	tt.Key(0, ui.KeyEscape)
 	dropAt(tt, 950, 400)
 	if a.split.on {

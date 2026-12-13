@@ -1,0 +1,273 @@
+package app
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"douyin/internal/bili"
+	"douyin/internal/hub"
+	"douyin/internal/rr"
+	"douyin/internal/tvbox"
+	"douyin/internal/yt"
+	"github.com/egoist/mygo/ui"
+)
+
+func TestVideosLibraryAndBack(t *testing.T) {
+	a, tt := allModesApp(t)
+	a.pages[0].grid = true
+	tt.SetSize(1440, 900)
+	tt.Frame()
+	tt.Frame()
+	for _, m := range []appMode{modeBili, modeYouTube, modeRenren, modeTVBox} {
+		if _, found := tt.Access("切换到 " + modeTitle(m)); found {
+			t.Fatalf("extra sidebar destination for %v", m)
+		}
+	}
+	b := a.ensureBili().homeList(0)
+	b.loaded, b.hasMore = true, false
+	b.items = []bili.Video{{BVID: "BV1", Title: "B1", Duration: time.Minute}, {BVID: "BV2", Title: "B2"}}
+	y := a.ensureYT().home
+	y.loaded, y.hasMore = true, false
+	y.items = []yt.Video{{ID: "short", Title: "Vertical", IsShort: true}, {ID: "yt1", Title: "Y1", Author: "Touring"}}
+	r := a.ensureRR()
+	r.chanLoaded = true
+	r.channels = []rr.Channel{{ID: "rec"}}
+	f := r.homeFeed("rec")
+	f.loaded, f.hasMore = true, false
+	f.sections = []rr.Section{{Items: []rr.Drama{{ID: "series", Title: "R1"}}}, {Items: []rr.Drama{{ID: "series", Title: "R1"}}}}
+	tv := a.ensureTV()
+	tv.homeItems = []tvbox.Vod{{SiteKey: "nas", ID: "tv1", Title: "T1"}}
+	if err := tt.Click("长视频"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	shot(t, tt, "video-library.png")
+	if mixed := a.videoFeed(false).items; !a.videoRoot() || tt.HasText("Vertical") || len(mixed) != 5 {
+		t.Fatalf("mixed library: %v", tt.Texts())
+	}
+	var last ui.Rect
+	for _, name := range []string{"B1", "Y1", "R1", "T1", "B2"} {
+		card, ok := tt.Access(name)
+		if !ok || card.Bounds.W < 200 || card.Bounds.H < 110 || card.Bounds.Y < last.Y || (card.Bounds.Y == last.Y && card.Bounds.X <= last.X) {
+			t.Fatalf("%s bounds %+v after %+v, texts %v", name, card.Bounds, last, tt.Texts())
+		}
+		last = card.Bounds
+	}
+	if err := tt.Click("B1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.biliPlaying() || a.videoRoot() || a.bili.player.video.BVID != "BV1" {
+		t.Fatalf("opening card: %v", tt.Texts())
+	}
+	if err := tt.Click("返回"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.videoRoot() || !tt.HasText("Y1") {
+		t.Fatalf("back lost library: %v", tt.Texts())
+	}
+	a.modes.hide(modeBili, true)
+	tt.Frame()
+	if tt.HasText("B1") || !tt.HasText("Y1") {
+		t.Fatalf("hidden channel in video grid: %v", tt.Texts())
+	}
+}
+
+func TestVideoLibraryLiveSubscription(t *testing.T) {
+	svc := newFakeTVService()
+	svc.cfg.Sites = nil
+	a, tt, opened := newTVTestApp(t, svc)
+	for _, m := range []appMode{modeBili, modeYouTube, modeRenren} {
+		a.modes.hide(m, true)
+	}
+	a.openVideos(modeTVBox)
+	a.tvAddSubscription("IPTV", "http://live/iptv.m3u")
+	waitTV(t, a, tt, "playlist", func() bool { return a.tv.liveLoaded })
+	tt.Frame()
+	if !a.videoRoot() || !tt.HasText("长视频") || !tt.HasText("CCTV-1") {
+		t.Fatalf("import left the library: %v", tt.Texts())
+	}
+	if err := tt.Click("浙江卫视"); err != nil {
+		t.Fatal(err)
+	}
+	waitTV(t, a, tt, "live channel", func() bool { return a.tvLivePlaying() && a.tv.player.pl.vp != nil })
+	if url, vod, _, _ := opened.last(); url != "http://good/zj.m3u8" || vod || a.tv.liveGroupIdx != 1 || !tt.HasText("直播频道") {
+		t.Fatalf("wrong channel or panel: %s, vod=%v, %v", url, vod, tt.Texts())
+	}
+	if err := tt.Click("返回"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.videoRoot() || !tt.HasText("CCTV-1") {
+		t.Fatalf("back lost channels: %v", tt.Texts())
+	}
+}
+
+func TestVideoSearchEnabledSources(t *testing.T) {
+	a, tt := allModesApp(t)
+	a.modes.hide(modeRenren, true)
+	a.modes.hide(modeTVBox, true)
+	a.ensureBili().svc.(*stubBiliService).searchFn = func(_ context.Context, q string, _ int) ([]bili.Video, bool, error) {
+		return []bili.Video{{BVID: "BV1", Title: q + " first"}}, false, nil
+	}
+	a.ensureYT().svc.(*stubYTService).searchFn = func(_ context.Context, q, _ string) (yt.FeedPage, error) {
+		return yt.FeedPage{Items: []yt.Video{{ID: "short", Title: "Vertical", IsShort: true}, {ID: "yt1", Title: q + " second"}}}, nil
+	}
+	a.openVideos(modeBili)
+	tt.Frame()
+	if err := tt.Click("搜索长视频"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("Harbour")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	waitUntil(t, a, tt, "mixed search", func() bool { return len(a.hubUI.pending) == 0 })
+	tt.Frame()
+	shot(t, tt, "video-search.png")
+	if len(a.hubUI.sections) != 2 || tt.HasText("Vertical") || !tt.HasText("Harbour first") || !tt.HasText("Harbour second") || a.rr != nil || a.tv != nil || a.hg != nil || !a.hubUI.videosOnly {
+		t.Fatalf("search opened unrelated sources or omitted results: %+v, %v", a.hubUI.sections, tt.Texts())
+	}
+}
+
+func TestHubVideoShelfUsesSharedCards(t *testing.T) {
+	a, tt := allModesApp(t)
+	a.ensureBili()
+	a.ensureYT()
+	a.hubUI = hubUIState{open: true, mode: hubPanelSearch, query: "sea", sections: []hub.Section{
+		{Source: hub.Bili, Items: []hub.Item{{Source: hub.Bili, ID: "B1", Title: "Shore"}}},
+		{Source: hub.YouTube, Items: []hub.Item{{Source: hub.YouTube, ID: "Y1", Title: "Reef"}}},
+	}}
+	tt.Frame()
+	tt.Frame()
+	shot(t, tt, "global-video-results.png")
+	for _, name := range []string{"Shore", "Reef"} {
+		card, ok := tt.Access(name)
+		if !ok || card.Bounds.H < 100 || card.Bounds.W < 200 {
+			t.Fatalf("card %v: %+v, %v", name, card.Bounds, tt.Texts())
+		}
+	}
+	if err := tt.Click("全部视频"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.hubUI.videosOnly || a.hubUI.query != "sea" {
+		t.Fatalf("did not open the full video search for sea")
+	}
+}
+
+func TestVideoCreatorAndBack(t *testing.T) {
+	a, tt := allModesApp(t)
+	a.openHubLog()
+	a.prepareYTSABR = func(context.Context, yt.Service, *yt.WatchSession) (string, []byte, error) {
+		return "", nil, context.Canceled
+	}
+	y := a.ensureYT()
+	svc := y.svc.(*stubYTService)
+	svc.watchFn = func(context.Context, string) (*yt.WatchSession, error) { return nil, context.Canceled }
+	svc.channelFn = func(context.Context, string, string) (yt.ChannelInfo, error) {
+		return yt.ChannelInfo{Name: "Studio", Videos: []yt.Video{{ID: "clip", Title: "Behind the scenes"}}}, nil
+	}
+	a.switchMode(modeYouTube)
+	v := yt.Video{ID: "feature", Title: "Feature", Author: "Studio", ChannelID: "channel"}
+	a.hub.Record(hub.Item{Source: hub.YouTube, ID: v.ID, Duration: time.Hour, Progress: time.Minute})
+	y.stack = []*ytPage{{kind: ytPagePlayer, video: v}}
+	y.player = &ytPlayer{paused: true, video: v, detail: yt.VideoDetail{Video: v}, comments: newYTCommentFeed()}
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("频道主页"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, a, tt, "creator videos", func() bool { return tt.HasText("Behind the scenes") })
+	if _, ok := tt.Access("搜索长视频"); !ok || !tt.HasText("YouTube") {
+		t.Fatalf("missing shared toolbar or badge: %q", tt.Texts())
+	}
+	if err := tt.Click("返回"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if y.player == nil || y.player.video.ID != v.ID || y.player.resume != time.Minute || !tt.HasText("Feature") {
+		t.Fatalf("back did not restore video and position: %q", tt.Texts())
+	}
+}
+
+func TestVideoLibraryLoadMore(t *testing.T) {
+	a, tt := allModesApp(t)
+	a.modes.hide(modeRenren, true)
+	a.modes.hide(modeTVBox, true)
+	b := a.ensureBili()
+	b.svc.(*stubBiliService).recommendFn = func(_ context.Context, page int) ([]bili.Video, error) {
+		if page == 1 {
+			return []bili.Video{{BVID: "BV1", Title: "One"}}, nil
+		}
+		return []bili.Video{{BVID: "BV2", Title: "Two"}}, nil
+	}
+	y := a.ensureYT()
+	y.svc.(*stubYTService).homeFn = func(_ context.Context, cont string) (yt.FeedPage, error) {
+		if cont == "" {
+			return yt.FeedPage{Items: []yt.Video{{ID: "1", Title: "First"}}, HasMore: true, Continuation: "next"}, nil
+		}
+		return yt.FeedPage{Items: []yt.Video{{ID: "2", Title: "Second"}}}, nil
+	}
+	a.openVideos(modeBili)
+	tt.Frame()
+	waitUntil(t, a, tt, "initial pages", func() bool { return tt.HasText("One") && tt.HasText("First") })
+	if err := tt.Click("加载更多"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, a, tt, "both cursors advanced", func() bool { return tt.HasText("Two") && tt.HasText("Second") })
+	if !tt.HasText("One") || !tt.HasText("First") {
+		t.Fatalf("lost previous videos: %q", tt.Texts())
+	}
+}
+
+func TestSharedWatchGeometry(t *testing.T) {
+	for _, m := range []appMode{modeBili, modeYouTube, modeRenren, modeTVBox} {
+		t.Run(m.String(), func(t *testing.T) {
+			const title = "A film in winter"
+			a := &app{mode: m}
+			var view func(*ui.Context)
+			label, tab := sourceLabel(m), "评论"
+			switch m {
+			case modeBili:
+				a.bili = &biliApp{player: &biliPlayer{paused: true, video: bili.Video{BVID: "BV1", Title: title}, comments: newBiliCommentFeed(0), drawerTab: biliDrawerTabComments}}
+				view = func(c *ui.Context) { a.biliPlayerView(c, a.bili, nil) }
+			case modeYouTube:
+				a.yt = &ytApp{player: &ytPlayer{paused: true, video: yt.Video{ID: "id", Title: title}, comments: newYTCommentFeed(), drawerTab: ytDrawerTabComments}}
+				view = func(c *ui.Context) { a.ytPlayerView(c, a.yt, nil) }
+			case modeRenren:
+				a.rr = &rrApp{player: &rrPlayer{paused: true, drama: rr.Drama{ID: "id", Title: title}, comments: newRRCommentFeed("id"), drawerTab: rrPlayerTabComments}}
+				view = func(c *ui.Context) { a.rrPlayerView(c, a.rr, nil) }
+			case modeTVBox:
+				label, tab = "Cinema", "选集"
+				a.tv = &tvApp{player: &tvPlayer{paused: true, site: tvbox.Site{Name: label}, vod: tvbox.Vod{ID: "id", Title: title}}}
+				view = func(c *ui.Context) { a.tvPlayerView(c, a.tv) }
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				testViewMu.Lock()
+				defer testViewMu.Unlock()
+				ui.Column(c).Fill().Children(func() { view(c) })
+			}, 1440, 900)
+			for _, size := range [][2]int{{1440, 900}, {960, 620}} {
+				tt.SetSize(size[0], size[1])
+				for range 3 {
+					tt.Frame()
+				}
+				bar, ok := tt.Find("进度")
+				text, hasTitle := tt.Find(title)
+				panel, hasPanel := tt.Access(tab)
+				if !ok || !hasTitle || countText(tt, title) != 1 || !hasPanel || !tt.HasText(label) || text.Y < bar.Y+bar.H || panel.Bounds.X < bar.X+bar.W || text.Y+text.H > float32(size[1]) {
+					t.Fatalf("%v: stage %+v, title %+v, side tab %+v, texts %v", size, bar, text, panel.Bounds, tt.Texts())
+				}
+				for _, control := range []string{"音量", "播放", "倍速", "剧场", "全屏", "收起侧栏"} {
+					if _, ok := tt.Access(control); !ok {
+						t.Errorf("missing shared control %s", control)
+					}
+				}
+			}
+		})
+	}
+}

@@ -216,10 +216,11 @@ type hubUIState struct {
 	clearAsk bool
 	clearFor hub.Source
 
-	query     string
-	sections  []hub.Section       // one per source searched, in hub.Sources order
-	pending   map[hub.Source]bool // sources whose answer has not come yet
-	searchGen int
+	videosOnly bool
+	query      string
+	sections   []hub.Section       // one per source searched, in hub.Sources order
+	pending    map[hub.Source]bool // sources whose answer has not come yet
+	searchGen  int
 }
 
 // hubCheckpointActive flushes the active mode's current playback progress into
@@ -332,6 +333,7 @@ func (a *app) openHubSearch(q string) {
 	if q == "" {
 		return
 	}
+	a.hubUI.videosOnly = false
 	a.hubUI.open, a.hubUI.mode, a.hubUI.query = true, hubPanelSearch, q
 	if a.hub != nil {
 		a.hub.RecordSearch(q, a.currentHubSource())
@@ -348,6 +350,10 @@ func (a *app) openHubSearch(q string) {
 // source answers. A retry runs again the one source that failed.
 func (a *app) runHubSearch(ps []hub.Provider) {
 	gen, q := a.hubUI.searchGen, a.hubUI.query
+	limit := hubSearchPerSource
+	if a.hubUI.videosOnly {
+		limit = 0 // the mixed grid can show the full returned page
+	}
 	for _, p := range ps {
 		src := p.Source()
 		a.hubUI.pending[src] = true
@@ -356,7 +362,7 @@ func (a *app) runHubSearch(ps []hub.Provider) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		hub.SearchAll(ctx, ps, q, hubSearchPerSource, func(sec hub.Section) {
+		hub.SearchAll(ctx, ps, q, limit, func(sec hub.Section) {
 			a.post(func() {
 				if gen != a.hubUI.searchGen {
 					return
@@ -491,6 +497,9 @@ func (a *app) hubOpenItem(it hub.Item) {
 		a.openVideoByID(it.ID, a.c.Video)
 	}
 	a.hubResume(it)
+	if longVideoMode(a.mode) && !a.split.on {
+		a.videos.active = true
+	}
 }
 
 // hubResume opens a long-video entry in its own mode's player, at the position
@@ -569,6 +578,9 @@ func (a *app) hubOverlay(c *ui.Context) {
 	title := "观看历史"
 	if a.hubUI.mode == hubPanelSearch {
 		title = "在全部来源中搜索「" + a.hubUI.query + "」"
+		if a.hubUI.videosOnly {
+			title = a.hubUI.query
+		}
 	}
 	ui.DialogBase(c.Key("hub"), &a.hubUI.open, func(back, panel ui.Element) {
 		back.Background(ui.RGBA(0, 0, 0, 0.5))
@@ -602,7 +614,11 @@ func (a *app) hubOverlay(c *ui.Context) {
 				a.hubHistoryBody(c, panelW, cols)
 				return
 			}
-			a.hubSearchBody(c, panelW, cols)
+			if a.hubUI.videosOnly {
+				a.videoSearchBody(c, panelW)
+			} else {
+				a.hubSearchBody(c, panelW, cols)
+			}
 		})
 	})
 }
@@ -868,8 +884,17 @@ func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 	colW := hubColW(panelW, cols)
 	noWhen := func(hub.Item) string { return "" }
 	ui.Scroll(c.Key("hub-search")).Grow(1).Padding(0, 0, 14, 0).Children(func() {
-		found := false
+		found, videosShown := false, false
 		for _, sec := range a.hubUI.sections {
+			if longVideoMode(hubSourceMode(sec.Source)) {
+				if !videosShown {
+					videosShown = true
+					if a.hubVideoShelf(c) {
+						found = true
+					}
+				}
+				continue
+			}
 			pending := a.hubUI.pending[sec.Source]
 			found = found || len(sec.Items) > 0
 			ui.Row(c.Key("hub-sec:"+string(sec.Source))).Height(40).Padding(8, 22, 0, 22).Gap(8).AlignItems(ui.Center).Children(func() {

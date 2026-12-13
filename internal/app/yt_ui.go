@@ -19,10 +19,12 @@ func (a *app) ytView(c *ui.Context) {
 	_, winH := a.roomSize(c)
 	ui.Box(c.Key("yt-root")).Fill().Children(func() {
 		a.mainVideo.background(c, pal.bg)
-		if a.theater && a.ytPlaying() {
-			ui.Row(c.Key("yt-theater-row")).Fill().AlignItems(ui.Stretch).Children(func() {
-				a.ytPlayerView(c, y, y.top())
-			})
+		if a.ytPlaying() {
+			a.ytPlayerView(c, y, y.top())
+			return
+		}
+		if top := y.top(); top != nil && top.kind == ytPageChannel {
+			a.ytChannelView(c, y, top)
 			return
 		}
 		a.ytDock(c, y, winH)
@@ -34,10 +36,6 @@ func (a *app) ytView(c *ui.Context) {
 					switch top.kind {
 					case ytPageSearch:
 						a.ytSearchView(c, y, top)
-					case ytPagePlayer:
-						a.ytPlayerView(c, y, top)
-					case ytPageChannel:
-						a.ytChannelView(c, y, top)
 					}
 					return
 				}
@@ -422,60 +420,21 @@ func (a *app) ytChannelView(c *ui.Context, y *ytApp, p *ytPage) {
 	if st == nil {
 		return
 	}
-	winW, _ := a.roomSize(c)
-	inset := biliPageInset(winW)
-
-	ui.Column(c.Key("yt-ch-head")).Padding(8, inset+barGutter, 10, inset).Gap(12).Children(func() {
-		if st.info.Banner != "" && y.img != nil {
-			if bmp := y.img.getSized(st.info.Banner, 1200); bmp != nil {
-				ui.Box(c).FillWidth().Height(110).Radius(12).Clip().Background(pal.well).Children(func() {
-					ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover)
-				})
-			}
-		}
-		ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
-			a.ytAvatar(c, y, st.info.Avatar, st.info.Name, 58)
-			ui.Column(c).Gap(3).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				ui.Text(c, tl(ytFirstNonEmpty(st.info.Name, st.info.ID))).FontSize(18).FontWeight(700).TextColor(pal.strong).SingleLine()
-				meta := []string{}
-				if st.info.Handle != "" {
-					meta = append(meta, st.info.Handle)
-				}
-				if st.info.SubCountText != "" {
-					meta = append(meta, st.info.SubCountText)
-				}
-				if len(meta) > 0 {
-					ui.Text(c, tl(strings.Join(meta, " · "))).FontSize(12.5).TextColor(pal.muted).SingleLine()
-				}
-				if st.info.Description != "" {
-					ui.Text(c, tl(st.info.Description)).FontSize(12).TextColor(pal.faint).MaxLines(2)
-				}
-			})
-			subLbl := onOff(st.info.Subscribed, "已订阅", "订阅")
-			subBtn := ui.ButtonBase(c.Key("yt-ch-sub")).Height(34).PaddingX(16).Radius(17).Center().FocusRing(false).Label(tl(subLbl))
-			if st.info.Subscribed {
-				subBtn.Background(pal.pillBg).Border(1, pal.pillBorder)
-			} else {
-				subBtn.Background(onOff(subBtn.Hovered(), pal.accent.Alpha(0.88), pal.accent))
-			}
-			subBtn.Children(func() {
-				ui.Text(c, tl(subLbl)).FontSize(13).FontWeight(600).TextColor(onOff(st.info.Subscribed, pal.text, white))
-			})
-			if subBtn.Clicked() {
+	info, l := st.info, st.videos
+	v := videoCreator{
+		name: ytFirstNonEmpty(info.Name, info.ID), meta: tvJoin(info.Handle, info.SubCountText), description: info.Description,
+		back: a.ytPop, list: &l.list,
+		avatar: func() { a.ytAvatar(c, y, info.Avatar, info.Name, 62) },
+		follow: func() {
+			if followPill(c, "creator-follow", onOff(info.Subscribed, "已订阅", "+ 订阅"), info.Subscribed, st.subBusy) {
 				a.ytToggleChannelSubscribe(st)
 			}
-			a.ytRefreshBtn(c, "yt-ch-refresh", st.loading, func() {
-				a.ytLoadChannel(st, true)
-			})
-		})
-	})
-	ui.Box(c).FillWidth().Height(1).Background(pal.hairline)
-
-	a.ytVideoGrid(c, y, "ch:"+st.info.ID, st.videos, "该频道暂无公开视频", func() {
-		a.ytLoadChannel(st, false)
-	}, func() {
-		a.ytLoadChannel(st, len(st.videos.items) == 0)
-	})
+		},
+	}
+	v.batch.items = videoYTItems(l.items)
+	v.batch.feedStatus(st.loading || l.loading, l.loaded, l.hasMore, l.err, func() { a.ytLoadChannel(st, false) })
+	v.batch.retry = func() { a.ytLoadChannel(st, true) }
+	a.videoCreatorView(c, v)
 }
 
 func (a *app) ytVideoGrid(c *ui.Context, y *ytApp, key string, l *ytVideoList, emptyText string, onMore, onRetry func()) {

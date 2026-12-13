@@ -423,6 +423,7 @@ type app struct {
 
 	// Bijou Apple TV macOS shell state
 	sidebarCollapsed     bool
+	videos               videoLibrary
 	bijouHomeOpen        bool
 	bijouHomeFocusSearch bool
 	bijouHomeQuery       string
@@ -630,6 +631,7 @@ type app struct {
 	newBiliService       func(bili.Config) bili.Service // test hook for lazy Bilibili service creation
 	openBiliStream       func(ctx context.Context, rawURL string, opts media.StreamOptions, native bool) (players, error)
 	biliGridDensity      string                     // "", "medium", or "compact" (MyBili wide feed grid density)
+	watchBullets         bool                       // timed comments are opt-in on the long-form picture
 	biliWatchLayout      string                     // "" (classic wide) or "immersive" (full-height player + integrated sidebar)
 	newYTService         func(yt.Config) yt.Service // test hook for lazy YouTube service creation
 	openYTStream         func(ctx context.Context, rawURL string, opts media.StreamOptions, native bool) (players, error)
@@ -4366,6 +4368,7 @@ func Run() error {
 	a.ytWeb.a = a
 	c.SetWeb(&a.web)
 	a.loadSettings(settingsFile())
+	a.videos.active = longVideoMode(a.mode)
 	a.loadDyDownloads()
 	a.loadLocalVideos()
 	a.pages = []*page{a.launchRoot()}

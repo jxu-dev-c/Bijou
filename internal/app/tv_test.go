@@ -2168,7 +2168,7 @@ func TestTVSkipIntroOutro(t *testing.T) {
 	a.tvOpenVod(tvbox.Vod{SiteKey: "alist", ID: "v1", Title: "漫长的季节"})
 	waitTV(t, a, tt, "playing", func() bool { return a.tv.player != nil && a.tv.player.pl.vp != nil })
 	_, _, _, fp := opened.last()
-	for _, label := range []string{"切换侧栏", "片头片尾", "片头 90s", "片尾 120s"} {
+	for _, label := range []string{"详情", "片头片尾", "片头 90s", "片尾 120s"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatalf("click %q: %v", label, err)
 		}
@@ -2311,6 +2311,10 @@ func TestTVCastSession(t *testing.T) {
 	waitTV(t, a, tt, "playing", func() bool { return a.tv.player != nil && a.tv.player.pl.vp != nil })
 	tp := a.tv.player
 	_, _, _, fp := opened.last()
+	if err := tt.Click("详情"); err != nil {
+		t.Fatal(err)
+	}
+	tvFrames(a, tt, 2)
 	if err := tt.Click("投屏"); err != nil {
 		t.Fatal(err)
 	}

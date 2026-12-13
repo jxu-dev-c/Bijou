@@ -148,8 +148,26 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 
 				// Channels section
 				sidebarSectionLabel(c, "来源", true)
-				shown := a.modes.shown()
+				shown := a.navigationModes()
 				for _, m := range shown {
+					if longVideoMode(m) && !a.split.on {
+						btn := sidebarNavButton(c, "sb-videos", iconPlayNow, "长视频", longVideoMode(a.mode) && !a.bijouHomeOpen, pal.accent).Drag(modeDrag{mode: m})
+						btn.ContextMenu(func(menu *ui.Menu) {
+							for _, source := range a.modes.shown() {
+								if longVideoMode(source) && sideable(source) && menu.Item(tl("在副栏打开")+" · "+tl(sourceLabel(source))).Chosen() {
+									a.bijouHomeOpen = false
+									a.splitOpenMode(source)
+								}
+							}
+						})
+						if btn.Clicked() {
+							a.openVideos(m)
+						}
+						if !a.videos.active && longVideoMode(a.mode) && channelRoots != nil && !a.bijouHomeOpen {
+							ui.Column(c.Key("sb-video-roots")).Padding(2, 0, 6, 16).Gap(1).Children(func() { channelRoots(dockLook{sidebar: true}) })
+						}
+						continue
+					}
 					a.sidebarChannelRow(c, m, len(shown) > 1, channelRoots)
 				}
 			})
@@ -202,6 +220,10 @@ func sidebarSectionLabel(c *ui.Context, title string, topSpace bool) {
 }
 
 func sidebarNavRow(c *ui.Context, key string, icon *ui.SVG, label string, active bool, accent ui.Color) bool {
+	return sidebarNavButton(c, key, icon, label, active, accent).Clicked()
+}
+
+func sidebarNavButton(c *ui.Context, key string, icon *ui.SVG, label string, active bool, accent ui.Color) ui.Element {
 	b := ui.ButtonBase(c.Key(key)).Row().Height(32).PaddingX(8).Gap(9).Radius(8).
 		AlignItems(ui.Center).FocusRing(false).Label(tl(label))
 	bg := ui.Transparent
@@ -217,7 +239,7 @@ func sidebarNavRow(c *ui.Context, key string, icon *ui.SVG, label string, active
 		ui.Text(c, tl(label)).FontSize(bijouTypeSidebarItem).FontWeight(onOff(active, 600, 500)).
 			TextColor(onOff(active, pal.strong, pal.text)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 	})
-	return b.Clicked()
+	return b
 }
 
 func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelRoots func(dockLook)) {
@@ -248,7 +270,7 @@ func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelR
 				a.modes.hide(m, true)
 				if a.mode == m {
 					if shown := a.modes.shown(); len(shown) > 0 {
-						a.switchMode(shown[0])
+						a.openChannel(shown[0])
 					}
 				}
 				a.saveSettings()

@@ -296,7 +296,7 @@ func (a *app) bijouWelcomeHero(c *ui.Context, winH float32) {
 			if bijouCapsuleButton(c, "welcome-explore", iconPlay, "探索频道", true).Clicked() {
 				a.bijouHomeOpen = false
 				if shown := a.modes.shown(); len(shown) > 0 {
-					a.switchMode(shown[0])
+					a.openChannel(shown[0])
 				}
 			}
 		})
@@ -376,15 +376,19 @@ func (a *app) bijouShelfCard(c *ui.Context, key string, it hub.Item, showProgres
 }
 
 func (a *app) bijouChannelsShelf(c *ui.Context) {
-	shown := a.modes.shown()
+	shown := a.navigationModes()
 	ui.Column(c.Key("shelf-channels")).Gap(14).Children(func() {
 		bijouShelfHeader(c, "shelf-channels-head", "按频道浏览", "", nil)
 		ui.ScrollHorizontal(c.Key("shelf-channels-row")).Padding(4, 4, 14, 2).Gap(14).Children(func() {
 			for _, m := range shown {
-				m := m
+				name, sub, badge := sourceLabel(m), modeAbout[m].sub, modeLogo(m)
+				videos := longVideoMode(m) && !a.split.on
+				if videos {
+					name, sub, badge = "长视频", "影片与剧集", logo
+				}
 				b := ui.ButtonBase(c.Key("ch-tile:"+m.String())).Row().Width(210).Height(74).
 					Padding(12, 14).Gap(12).Radius(12).AlignItems(ui.Center).FocusRing(false).
-					Label(tl(sourceLabel(m))).Drag(modeDrag{mode: m})
+					Label(tl(name)).Drag(modeDrag{mode: m})
 				hovered := b.Hovered()
 				b.Background(onOff(hovered, pal.popover, pal.raised)).
 					Border(1, onOff(hovered, pal.cardHoverBd, pal.hairline)).
@@ -393,15 +397,15 @@ func (a *app) bijouChannelsShelf(c *ui.Context) {
 					b.Shadow(0, 10, 24, -8, pal.cardShadow)
 				}
 				b.Children(func() {
-					ui.Image(c, modeLogo(m)).Size(38, 38)
+					ui.Image(c, badge).Size(38, 38)
 					ui.Column(c).Gap(3).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-						ui.Text(c, tl(sourceLabel(m))).FontSize(14).FontWeight(600).TextColor(pal.strong).SingleLine()
-						ui.Text(c, tl(modeAbout[m].sub)).FontSize(11).TextColor(pal.muted).SingleLine()
+						ui.Text(c, tl(name)).FontSize(14).FontWeight(600).TextColor(pal.strong).SingleLine()
+						ui.Text(c, tl(sub)).FontSize(11).TextColor(pal.muted).SingleLine()
 					})
 				})
 				if b.Clicked() {
 					a.bijouHomeOpen = false
-					a.switchMode(m)
+					a.openChannel(m)
 				}
 			}
 		})

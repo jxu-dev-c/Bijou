@@ -128,10 +128,8 @@ func (a *app) biliGridDensityBar(c *ui.Context, scope string) {
 	})
 }
 
-// biliView renders MyBili with the app's floating glass left Dock + clean top
-// bar, paired with authentic bilibili.com Web content layouts inside the main
-// canvas (2-row channel grid homepage, classic two-column watch page, and
-// live.bilibili.com live room).
+// Watch and creator pages have a common toolbar. Other routes keep their
+// service navigation, including the live room.
 func (a *app) biliView(c *ui.Context) {
 	b := a.ensureBili()
 	a.biliEnsureActiveLoaded()
@@ -139,36 +137,27 @@ func (a *app) biliView(c *ui.Context) {
 	_, winH := a.roomSize(c)
 	ui.Box(c.Key("bili-root")).Fill().Children(func() {
 		a.mainVideo.background(c, pal.bg)
-		if a.theater && (a.biliPlaying() || a.biliLivePlaying()) {
-			ui.Row(c.Key("bili-theater-row")).Fill().AlignItems(ui.Stretch).Children(func() {
-				if a.biliLivePlaying() {
-					a.biliLivePlayerView(c, b, b.top())
-				} else {
-					a.biliPlayerView(c, b, b.top())
-				}
-			})
+		if a.biliPlaying() {
+			a.biliPlayerView(c, b, b.top())
 			return
 		}
-		hideDock := !a.theater && a.biliPlaying() && a.biliImmersiveWatch() && !a.commentsBelow
-		if !hideDock {
-			a.biliDock(c, b, winH)
+		if top := b.top(); top != nil && top.kind == biliPageSpace {
+			a.biliSpaceView(c, b, top)
+			return
 		}
+		if a.theater && a.biliLivePlaying() {
+			ui.Row(c.Key("bili-theater-row")).Fill().AlignItems(ui.Stretch).Children(func() { a.biliLivePlayerView(c, b, b.top()) })
+			return
+		}
+		a.biliDock(c, b, winH)
 		a.topRight(c)
 		ui.Column(c.Key("bili-shell")).Fill().Children(func() {
 			a.biliTopBar(c, b)
-			bodyPad := a.pageLeft()
-			if hideDock {
-				bodyPad = 0
-			}
-			ui.Column(c.Key("bili-main-body")).Grow(1).MinHeight(0).PaddingStart(bodyPad).Children(func() {
+			ui.Column(c.Key("bili-main-body")).Grow(1).MinHeight(0).PaddingStart(a.pageLeft()).Children(func() {
 				if top := b.top(); top != nil {
 					switch top.kind {
 					case biliPageSearch:
 						a.biliSearchView(c, b, top)
-					case biliPagePlayer:
-						a.biliPlayerView(c, b, top)
-					case biliPageSpace:
-						a.biliSpaceView(c, b, top)
 					case biliPageLive:
 						a.biliLivePlayerView(c, b, top)
 					}
@@ -240,16 +229,7 @@ func (a *app) biliTopBar(c *ui.Context, b *biliApp) {
 				if iconButton(c.Key("bili-back"), iconBack, 18, pal.muted, "返回").Clicked() {
 					a.biliPop()
 				}
-				if top.kind == biliPagePlayer {
-					if !a.commentsBelow {
-						a.biliWatchLayoutToggle(c)
-					}
-					// The title stays up here in 沉浸, the side panel open on any tab (#295).
-					if a.biliImmersiveWatch() && !a.commentsBelow && b.player != nil {
-						ui.Text(c, tl(biliFirstNonEmpty(b.player.video.Title, b.player.video.BVID))).FontSize(14).FontWeight(600).
-							TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(260)
-					}
-				} else { // non-player sub-pages show their title in the top bar
+				if top.title != "" {
 					ui.Text(c, tl(top.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(240)
 				}
 			} else {

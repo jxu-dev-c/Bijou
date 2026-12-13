@@ -57,7 +57,7 @@ func TestBijouSidebarBreakpointAndToggleShortcut(t *testing.T) {
 	if got := a.pageLeft(); got != bijouSidebarPageLeft {
 		t.Fatalf("pageLeft at 1440 = %v, want %v", got, bijouSidebarPageLeft)
 	}
-	for _, want := range []string{"Bijou", "资料库", "继续观看", "来源", "红果短剧", "哔哩哔哩"} {
+	for _, want := range []string{"Bijou", "资料库", "继续观看", "来源", "红果短剧", "长视频"} {
 		if !tt.HasText(want) {
 			t.Errorf("expanded sidebar missing %q; texts=%q", want, tt.Texts())
 		}
@@ -120,11 +120,11 @@ func TestBijouSidebarSplitOpenOpensRequestedChannel(t *testing.T) {
 	tt.Frame()
 
 	// Choosing "在副栏打开" on YouTube must open YouTube (not defaultSplitSide Hongguo).
-	if err := tt.RightClick("切换到 MyYouTube"); err != nil {
-		t.Fatalf("right-click MyYouTube: %v", err)
+	if err := tt.RightClick("长视频"); err != nil {
+		t.Fatalf("right-click Videos: %v", err)
 	}
 	tt.Frame()
-	if err := tt.ChooseMenuItem("在副栏打开"); err != nil {
+	if err := tt.ChooseMenuItem("在副栏打开 · YouTube"); err != nil {
 		t.Fatalf("choose 在副栏打开: %v", err)
 	}
 	tt.Frame()
