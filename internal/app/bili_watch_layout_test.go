@@ -449,3 +449,41 @@ func TestBiliDanmakuInputFocusHasNoHighlight(t *testing.T) {
 		t.Fatalf("focus changed the field from %v to %v", before, after)
 	}
 }
+
+// Measure visible ink, not the font's line box. At 2x one pixel is half a point.
+func TestWatchSpeedHover(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	waitUntil(t, a, tt, "playing", func() bool { return a.bili.player.pl.vp != nil })
+	tt.SetSize(1240, 760)
+	tt.SetScale(2)
+	tt.Move(400, 300)
+	for _, speed := range []float64{1, 1.25, 0.5} {
+		a.speeds[modeBili] = speed
+		tt.Frame()
+		r, ok := tt.Find("倍速")
+		if !ok || r.H != watchTarget || (speed == 1 && r.W != r.H) || (speed != 1 && r.W <= r.H) {
+			t.Fatalf("%g× button at %+v", speed, r)
+		}
+		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.Frame()
+		tt.Advance(150 * time.Millisecond)
+		tt.Frame()
+		if speed != 1 {
+			continue
+		}
+		img := tt.Image()
+		x0, y0, size := int(2*r.X), int(2*r.Y), int(2*r.H)
+		left, right, top, bottom := size, size, size, size
+		for y := range size {
+			for x := range size {
+				if img.RGBAAt(x0+x, y0+y).R >= 140 {
+					left, right = min(left, x), min(right, size-1-x)
+					top, bottom = min(top, y), min(bottom, size-1-y)
+				}
+			}
+		}
+		if left == size || max(left, right, top, bottom)-min(left, right, top, bottom) > 1 {
+			t.Fatalf("1× insets at 2x: left %d right %d top %d bottom %d", left, right, top, bottom)
+		}
+	}
+}
