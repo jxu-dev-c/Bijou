@@ -2170,7 +2170,7 @@ func (a *app) hgControls(c *ui.Context, hp *hgPlayer, at, dur time.Duration, w, 
 			if show[hgBarSplit] {
 				a.splitButton(c)
 			}
-			if iconButton(c.Key("hg-theater"), onOff(a.theater && !a.fullScreen(), iconUnfill, iconFillWindow), iconLG, white, onOff(a.theater && !a.fullScreen(), "退出网页全屏", "网页全屏")).Clicked() {
+			if iconButton(c.Key("hg-theater"), onOff(a.theater && !a.fullScreen(), iconTheaterExit, iconTheater), iconLG, white, onOff(a.theater && !a.fullScreen(), "退出网页全屏", "网页全屏")).Clicked() {
 				a.toggleTheater()
 			}
 			full := a.fullScreen()

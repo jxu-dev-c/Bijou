@@ -2078,7 +2078,7 @@ func (a *app) controls(c *ui.Context, s *slot, at time.Duration, w, alpha float3
 			}
 			a.volumeButton(c)
 			a.fitButton(c, "fit", fit)
-			if iconButton(c.Key("theater"), onOff(a.theater && !a.fullScreen(), iconUnfill, iconFillWindow), iconLG, white, onOff(a.theater && !a.fullScreen(), "退出网页全屏", "网页全屏")).Clicked() {
+			if iconButton(c.Key("theater"), onOff(a.theater && !a.fullScreen(), iconTheaterExit, iconTheater), iconLG, white, onOff(a.theater && !a.fullScreen(), "退出网页全屏", "网页全屏")).Clicked() {
 				a.toggleTheater()
 			}
 			full := a.fullScreen()

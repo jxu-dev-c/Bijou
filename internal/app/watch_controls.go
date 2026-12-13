@@ -182,7 +182,7 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 						*h.panel = !*h.panel
 					}
 				}
-				if watchIcon(c.Key("watch-theater"), onOff(a.theater, iconUnfill, iconFillWindow), onOff(a.theater, "退出剧场", "剧场"), false).Clicked() {
+				if watchIcon(c.Key("watch-theater"), onOff(a.theater, iconTheaterExit, iconTheater), onOff(a.theater, "退出剧场", "剧场"), false).Clicked() {
 					a.toggleTheater()
 				}
 				if watchIcon(c.Key("watch-full"), onOff(a.fullScreen(), iconShrink, iconExpand), onOff(a.fullScreen(), "退出全屏", "全屏"), false).Clicked() {

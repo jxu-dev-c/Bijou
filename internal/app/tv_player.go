@@ -2215,7 +2215,7 @@ func (a *app) tvCastStop(tp *tvPlayer) {
 func (a *app) tvCastMenu(c *ui.Context, tp *tvPlayer) {
 	t := a.tv
 	label := onOff(tp.cast != nil, "投屏中", "投屏")
-	btn := watchAction(c, "tv-cast", iconFillWindow, label, label, tp.cast != nil, false)
+	btn := watchAction(c, "tv-cast", iconCast, label, label, tp.cast != nil, false)
 	if btn.Clicked() {
 		open := !tp.castOpen
 		a.tvCloseMenus(tp)

@@ -658,7 +658,7 @@ func (a *app) biliDanmakuControls(c *ui.Context, bp *biliPlayer, width float32, 
 		in.Background(ui.RGBA(255, 255, 255, 0.1)).Radius(8)
 	}
 	ready := !bp.dmSending && bp.currentCID() > 0 && strings.TrimSpace(bp.dmDraft) != ""
-	send := watchIcon(c.Key("bili-dm-send"), iconChat, "发送弹幕", ready).Disabled(!ready)
+	send := watchIcon(c.Key("bili-dm-send"), iconSend, "发送弹幕", ready).Disabled(!ready)
 	if in.Shortcut(0, ui.KeyEscape) {
 		play.Focus()
 	} else if ready && (in.Submitted() || send.Clicked()) {

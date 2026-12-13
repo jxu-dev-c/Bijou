@@ -955,7 +955,7 @@ func (a *app) topRight(c *ui.Context) {
 			}
 			if a.isShortVideo() {
 				if !a.isTikTok() {
-					if iconButton(c.Key("dm"), iconChat, iconMD, onOff(a.dms != nil, pal.strong, pal.muted), onOff(a.dms != nil, "收起私信", "私信")).Clicked() {
+					if iconButton(c.Key("dm"), iconSend, iconMD, onOff(a.dms != nil, pal.strong, pal.muted), onOff(a.dms != nil, "收起私信", "私信")).Clicked() {
 						if a.dms != nil {
 							a.dms = nil
 						} else {
