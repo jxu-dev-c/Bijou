@@ -340,9 +340,6 @@ func (a *app) videoLibraryView(c *ui.Context) {
 				if a.sidebarHidden() {
 					a.sidebarToggleButton(c, "tb-sidebar-show")
 				}
-				if iconButton(c.Key("videos-menu"), iconGrid, iconLG, pal.text, "切换模式").Clicked() {
-					a.brandMenuOpen = !a.brandMenuOpen
-				}
 				ui.Text(c, tl("长视频")).FontSize(18).FontWeight(700).TextColor(pal.strong)
 			}
 			a.videoSearch(c, left+room/2, videoSearchWidth(room-2*(110+windowTitleBarRight(c))))
