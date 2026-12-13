@@ -367,6 +367,7 @@ func (a *app) view(c *ui.Context) {
 		if (a.mode == modeFanqie || a.fqBeside()) && a.fq != nil && c.Focused(a.fq.searchBox) {
 			a.fqSearchList(c)
 		}
+		a.scopedSuggestions(c)
 		a.brandMenu(c, a.brandMenuLeft())
 		px, _, over := root.PointerPosition()
 		// The left edge brings back the page's dock while it is away (#331),
@@ -412,9 +413,9 @@ func (a *app) view(c *ui.Context) {
 // login, the update and the OS make them, which no number kept here knows.
 const (
 	topGap      = 12  // the least between the field and either side
-	searchMinW  = 200 // the field's least, which a long title gives way to
+	searchMinW  = 260 // room for the source, editable text and the search button
 	searchMaxW  = 460
-	searchIconW = 250 // narrower, its 搜索 button an icon alone
+	searchIconW = 300 // narrower, its 搜索 button an icon alone
 )
 
 // searchField is where the search field sits in the window: its left edge
@@ -433,7 +434,7 @@ func (a *app) searchField(c *ui.Context) (left, width float32) {
 	}
 	l, r = l+topGap, r-topGap
 	mid := pageL + (w-pageL)/2
-	if width = min(searchMaxW, 2*min(mid-l, r-mid)); width >= 220 {
+	if width = min(searchMaxW, 2*min(mid-l, r-mid)); width >= searchMinW {
 		return mid - width/2, width
 	}
 	width = max(0, min(searchMaxW, r-l))
@@ -492,6 +493,9 @@ func searchButton(c *ui.Context, key string, fieldW float32) ui.Element {
 // something is; a press searches for one. A press, not a click: the field
 // loses the focus as it is pressed, which takes the list away before a release.
 func (a *app) searchList(c *ui.Context) {
+	if !a.channelSuggestions() {
+		return
+	}
 	q := strings.TrimSpace(a.query)
 	var words []string
 	switch {
@@ -513,7 +517,7 @@ func (a *app) searchList(c *ui.Context) {
 		if q == "" {
 			a.hubRecentRows(c, func(w string) {
 				a.query = w
-				a.search(w)
+				a.submitChannelSearch(w)
 			})
 		}
 		if q == "" && len(words) > 0 {
@@ -524,7 +528,7 @@ func (a *app) searchList(c *ui.Context) {
 			row.HandleInput(func(ev ui.InputEvent) bool {
 				if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 					a.query = w
-					a.search(w)
+					a.submitChannelSearch(w)
 					return true
 				}
 				return false
@@ -896,16 +900,10 @@ func (a *app) topBar(c *ui.Context, p *page) {
 			if !a.isTikTok() && p.isLiveOnly() {
 				hint = "搜索直播间"
 			}
-			in := ui.TextInputBase(c.Key("search"), &a.query).Bind(&a.searchBox).Grow(1).
-				Placeholder(tl(hint)).FontSize(13.5).Label(tl("搜索"))
-			if in.Submitted() {
-				a.search(a.query)
-			} else if in.Changed() {
-				a.suggest()
-			}
+			a.channelSearchInput(c, "search", &a.searchBox, fieldW, hint, "搜索", 13.5)
 			ui.Box(c).Width(1).Height(16).Background(pal.hairline)
 			if searchButton(c, "go", fieldW).Clicked() {
-				a.search(a.query)
+				a.submitChannelSearch(a.query)
 			}
 		})
 	})

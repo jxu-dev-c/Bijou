@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"strings"
 
 	"douyin/internal/bili"
@@ -13,10 +12,9 @@ import (
 // videoLibrary is presentation state only. Each source owns its feed, login,
 // pagination and player, including while another source is being watched.
 type videoLibrary struct {
-	active  bool
-	search  ui.Handle
-	list    ui.ListState
-	results ui.ListState
+	active bool
+	search ui.Handle
+	list   ui.ListState
 }
 
 func longVideoMode(m appMode) bool {
@@ -239,12 +237,21 @@ func (a *app) videoSearch(c *ui.Context, center, w float32) {
 func (a *app) videoSearchField(row ui.Element, c *ui.Context, w float32) {
 	v := &a.videos
 	focused := c.Focused(v.search)
-	row.Width(w).Height(34).Gap(8).PaddingX(12).Radius(17).AlignItems(ui.Center).
+	row.Width(w).Height(34).Gap(6).Padding(0, 12, 0, 5).Radius(17).AlignItems(ui.Center).
 		Background(onOff(focused, pal.searchFocus, pal.searchTint)).Border(1, onOff(focused, pal.focusBorder, pal.searchBorder)).Children(func() {
-		ui.Icon(c, iconSearch).Size(iconMD, iconMD).TextColor(pal.muted)
-		in := ui.TextInputBase(c.Key("video-query"), &a.query).Bind(&v.search).Grow(1).MinWidth(0).Label(tl("搜索长视频")).Placeholder(tl("搜索长视频")).FontSize(13)
-		if in.Submitted() {
-			a.searchVideos(strings.TrimSpace(a.query))
+		a.searchSourceMenu(c, w, hubVideos, a.query)
+		src := a.hubUI.picker.selected
+		ui.Box(c).Size(1, 16).Background(pal.hairline)
+		hint := onOff(src == hubVideos, "搜索长视频", "搜索…")
+		in := ui.TextInputBase(c.Key("video-query"), &a.query).Bind(&v.search).Grow(1).Shrink(1).MinWidth(0).Label(tl("搜索长视频")).Placeholder(tl(hint)).FontSize(13)
+		if in.Submitted() && !in.Composing() {
+			if src == hubVideos {
+				a.searchVideos(strings.TrimSpace(a.query))
+			} else {
+				a.openScopedSearch(a.query, src)
+			}
+		} else {
+			a.searchHints(v.search, in.Changed())
 		}
 		if a.query != "" && iconButton(c.Key("video-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 			a.query = ""
@@ -274,16 +281,6 @@ func videoYTItems(videos []yt.Video) []hub.Item {
 	return ytHubItems(long)
 }
 
-type videoYTSearch struct{ ytHubProvider }
-
-func (p videoYTSearch) Search(ctx context.Context, q string) ([]hub.Item, error) {
-	page, err := p.y.svc.Search(ctx, q, "")
-	if err != nil {
-		return nil, err
-	}
-	return videoYTItems(page.Items), nil
-}
-
 func (a *app) searchVideos(q string) {
 	if q == "" {
 		return
@@ -300,6 +297,10 @@ func (a *app) searchVideos(q string) {
 		a.ytSearch(q)
 		return
 	}
+	a.openScopedSearch(q, hubVideos)
+}
+
+func (a *app) videoSearchProviders() []hub.Provider {
 	for _, m := range a.modes.shown() {
 		if longVideoMode(m) {
 			a.hubEnsure(modeHubSource(m))
@@ -309,22 +310,10 @@ func (a *app) searchVideos(q string) {
 	for _, p := range a.hubProviders() {
 		m := hubSourceMode(p.Source())
 		if longVideoMode(m) && !a.modes.hidden[m] {
-			if y, ok := p.(ytHubProvider); ok {
-				p = videoYTSearch{y}
-			}
 			providers = append(providers, p)
 		}
 	}
-	a.pushPage(pageHub)
-	a.hubUI.mode, a.hubUI.query = hubPanelSearch, q
-	a.hubUI.videosOnly = true
-	a.hubUI.searchGen++
-	a.hubUI.sections, a.hubUI.pending = nil, map[hub.Source]bool{}
-	a.videos.results = ui.ListState{}
-	if a.hub != nil {
-		a.hub.RecordSearch(q, a.currentHubSource())
-	}
-	a.runHubSearch(providers)
+	return providers
 }
 
 func (a *app) videoLibraryView(c *ui.Context) {
@@ -367,12 +356,12 @@ func (a *app) videoLibraryView(c *ui.Context) {
 	})
 }
 
-func (a *app) videoMatches() videoBatch {
+func (a *app) videoMatches(r *hubSearchResults) videoBatch {
 	var groups [][]hub.Item
 	failed, loading := false, false
-	for _, s := range a.hubUI.sections {
+	for _, s := range r.sections {
 		if m := hubSourceMode(s.Source); longVideoMode(m) && !a.modes.hidden[m] {
-			loading = loading || a.hubUI.pending[s.Source]
+			loading = loading || r.pending[s.Source]
 			groups = append(groups, s.Items)
 			failed = failed || s.Err != ""
 		}
@@ -381,13 +370,19 @@ func (a *app) videoMatches() videoBatch {
 }
 
 func (a *app) videoSearchBody(c *ui.Context, width float32) {
-	a.videoGrid(c, a.videoMatches(), &a.videos.results, width)
+	r := a.hubUI.hubSearchResults
+	sec := r.sections[0] // Only single-source results use the full grid.
+	batch := videoBatch{items: sec.Items, loading: r.pending[sec.Source], failed: sec.Err != ""}
+	if sec.Next != nil && !batch.loading {
+		batch.more = append(batch.more, func() { a.loadHubPage(sec) })
+	}
+	a.videoGrid(c, batch, &r.videoList, width)
 }
 
 // The global search keeps the short-video and reader sections. The video
-// providers share one horizontal shelf, with a single route to the full grid.
-func (a *app) hubVideoShelf(c *ui.Context) bool {
-	batch := a.videoMatches()
+// providers share one horizontal shelf that opens their per-source previews.
+func (a *app) hubVideoShelf(c *ui.Context, r *hubSearchResults) bool {
+	batch := a.videoMatches(r)
 	if len(batch.items) == 0 && !batch.loading && !batch.failed {
 		return false
 	}
@@ -398,13 +393,22 @@ func (a *app) hubVideoShelf(c *ui.Context) bool {
 				ui.Text(c, tl("搜索中…")).FontSize(12).TextColor(pal.muted)
 			}
 			ui.Spacer(c)
-			label := onOff(batch.failed && len(batch.items) == 0, "重试", "全部视频")
+			retry := batch.failed && len(batch.items) == 0
+			label := onOff(retry, "重试", "全部视频")
 			if hubTextButton(c, "hub-video-more", label, label) {
-				a.searchVideos(a.hubUI.query)
+				if retry {
+					for _, sec := range r.sections {
+						if sec.Err != "" && longVideoMode(hubSourceMode(sec.Source)) {
+							a.searchHubSource(sec.Source)
+						}
+					}
+				} else {
+					a.expandHubSearch(hubVideos)
+				}
 			}
 		})
 		if len(batch.items) > 0 {
-			ui.ScrollHorizontal(c.Key("hub-video-row")).TrackScroll(&a.hubUI.videoScroll).Gap(14).Padding(0, 0, 10, 0).Children(func() {
+			ui.ScrollHorizontal(c.Key("hub-video-row")).TrackScroll(&r.videoScroll).Gap(14).Padding(0, 0, 10, 0).Children(func() {
 				for _, it := range batch.items {
 					ui.Row(c.Key(it.Key())).Width(235).AlignItems(ui.Start).Children(func() { a.videoCard(c, it) })
 				}
@@ -416,12 +420,12 @@ func (a *app) hubVideoShelf(c *ui.Context) bool {
 
 func (a *app) videoGrid(c *ui.Context, batch videoBatch, list *ui.ListState, width float32) {
 	items, loading, failed := batch.items, batch.loading, batch.failed
-	results := list == &a.videos.results
+	results := a.hubUI.hubSearchResults != nil && list == &a.hubUI.videoList
 	if len(items) == 0 {
 		ui.Column(c.Key("video-empty")).Grow(1).Gap(14).Center().Children(func() {
 			text := "暂无推荐视频"
 			if results {
-				text = "没有找到相关内容"
+				text = "没有结果"
 			}
 			if loading {
 				text = "正在载入…"
@@ -433,7 +437,7 @@ func (a *app) videoGrid(c *ui.Context, batch videoBatch, list *ui.ListState, wid
 				if batch.retry != nil {
 					batch.retry()
 				} else if results {
-					a.searchVideos(a.hubUI.query)
+					a.openScopedSearch(a.hubUI.query, a.hubUI.searchSource)
 				} else {
 					a.videoFeed(true)
 				}
@@ -453,7 +457,7 @@ func (a *app) videoGrid(c *ui.Context, batch videoBatch, list *ui.ListState, wid
 			ui.Box(c).Height(64).Center().Children(func() {
 				if loading {
 					ui.Text(c, tl("正在载入…")).FontSize(13).TextColor(pal.muted)
-				} else if bijouCapsuleButton(c, "video-more", iconChevronDown, "加载更多", false).Clicked() {
+				} else if bijouCapsuleButton(c, "video-more", iconChevronDown, onOff(results && failed, "重试", "加载更多"), false).Clicked() {
 					for _, load := range batch.more {
 						load()
 					}

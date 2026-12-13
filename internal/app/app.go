@@ -193,6 +193,7 @@ const (
 // shows covers until one is clicked, then plays as the feed does, until
 // Escape brings the covers back.
 type page struct {
+	fromSearch   *hubSearchResults
 	title        string
 	next         dy.Pager[dy.Video]
 	list         []*slot
@@ -3138,6 +3139,7 @@ func (a *app) back() {
 	if len(a.pages) == 1 {
 		return
 	}
+	from := a.cur().fromSearch
 	for _, s := range a.cur().list {
 		a.release(s)
 	}
@@ -3146,6 +3148,7 @@ func (a *app) back() {
 	a.sheet = nil
 	a.paused = a.cur().paused
 	a.fill()
+	a.restoreSearch(from)
 }
 
 func (a *app) prepare(s *slot) {
@@ -3994,11 +3997,11 @@ func (a *app) search(q string) {
 // suggest asks Douyin what it suggests for the search box's text once the
 // typing rests a moment.
 func (a *app) suggest() {
-	if a.isTikTok() || a.c == nil {
+	if a.c == nil {
 		return
 	}
 	a.sugSeq++
-	seq, q := a.sugSeq, strings.TrimSpace(a.query)
+	seq, q := a.sugSeq, strings.TrimSpace(*a.searchText())
 	if q == "" || q == a.sugFor {
 		return
 	}

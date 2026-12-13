@@ -110,12 +110,13 @@ type ytChannelState struct {
 }
 
 type ytPage struct {
-	kind    ytPageKind
-	title   string
-	query   string
-	results *ytVideoList
-	video   yt.Video
-	channel *ytChannelState
+	fromSearch *hubSearchResults
+	kind       ytPageKind
+	title      string
+	query      string
+	results    *ytVideoList
+	video      yt.Video
+	channel    *ytChannelState
 }
 
 type ytApp struct {
@@ -256,6 +257,7 @@ func (a *app) ytPop() {
 		a.ytStopPlayer()
 	}
 	y.stack = y.stack[:len(y.stack)-1]
+	a.restoreSearch(top.fromSearch)
 }
 
 func (a *app) ytEnsureActiveLoaded() {
@@ -472,7 +474,7 @@ func (a *app) ytSuggest() {
 	if y == nil || y.svc == nil {
 		return
 	}
-	q := strings.TrimSpace(a.query)
+	q := strings.TrimSpace(*a.searchText())
 	y.sugSeq++
 	if q == "" {
 		y.sugs, y.sugFor = nil, ""
@@ -493,7 +495,7 @@ func (a *app) ytSuggest() {
 			return
 		}
 		a.post(func() {
-			if a.yt != y || y.sugSeq != seq || strings.TrimSpace(a.query) != q {
+			if a.yt != y || y.sugSeq != seq || strings.TrimSpace(*a.searchText()) != q {
 				return
 			}
 			y.sugs = sugs

@@ -158,13 +158,7 @@ func (a *app) hgTopBar(c *ui.Context, h *hgApp) {
 			field.Border(1, pal.searchBorder)
 		}
 		field.Children(func() {
-			in := ui.TextInputBase(c.Key("hg-search"), &a.query).Bind(&h.searchBox).Grow(1).
-				Placeholder(tl("搜索短剧、漫剧、演员…")).FontSize(13.5).Label(tl("搜索"))
-			if in.Submitted() {
-				a.hgSearch(a.query)
-			} else if in.Changed() {
-				a.hgSuggest()
-			}
+			a.channelSearchInput(c, "hg-search", &h.searchBox, fieldW, "搜索短剧、漫剧、演员…", "搜索", 13.5)
 			if a.query != "" {
 				if iconButton(c.Key("hg-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 					a.query = ""
@@ -173,7 +167,7 @@ func (a *app) hgTopBar(c *ui.Context, h *hgApp) {
 			}
 			ui.Box(c).Width(1).Height(16).Background(pal.hairline)
 			if searchButton(c, "hg-go", fieldW).Clicked() {
-				a.hgSearch(a.query)
+				a.submitChannelSearch(a.query)
 			}
 		})
 	})
@@ -182,6 +176,9 @@ func (a *app) hgTopBar(c *ui.Context, h *hgApp) {
 // hgSearchList renders the focused search dropdown: Suggest results while
 // typing, or Hongguo HotSearch ("猜你想搜" chips + 短剧热搜榜 rows) when empty.
 func (a *app) hgSearchList(c *ui.Context) {
+	if !a.channelSuggestions() {
+		return
+	}
 	h := a.hg
 	if h == nil {
 		return
@@ -204,7 +201,7 @@ func (a *app) hgSearchList(c *ui.Context) {
 				row.HandleInput(func(ev ui.InputEvent) bool {
 					if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 						a.query = w
-						a.hgSearch(w)
+						a.submitChannelSearch(w)
 						return true
 					}
 					return false
@@ -238,7 +235,7 @@ func (a *app) hgSearchList(c *ui.Context) {
 		Background(pal.popover).Border(1, pal.popoverBd).Shadow(0, 10, 30, -6, pal.cardShadow).ZIndex(60).Children(func() {
 		a.hubRecentRows(c, func(w string) {
 			a.query = w
-			a.hgSearch(w)
+			a.submitChannelSearch(w)
 		})
 		if len(h.hot.Guesses) > 0 {
 			ui.Text(c, tl("猜你想搜")).FontSize(12).FontWeight(600).TextColor(pal.faint).Margin(0, 8, 2, 8)
@@ -252,7 +249,7 @@ func (a *app) hgSearchList(c *ui.Context) {
 					chip.HandleInput(func(ev ui.InputEvent) bool {
 						if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 							a.query = g
-							a.hgSearch(g)
+							a.submitChannelSearch(g)
 							return true
 						}
 						return false
@@ -276,7 +273,7 @@ func (a *app) hgSearchList(c *ui.Context) {
 				row.HandleInput(func(ev ui.InputEvent) bool {
 					if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 						a.query = it.Word
-						a.hgSearch(it.Word)
+						a.submitChannelSearch(it.Word)
 						return true
 					}
 					return false

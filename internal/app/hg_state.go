@@ -154,8 +154,9 @@ func (s *hgSearchState) active() *hgSeriesList {
 
 // hgPage represents a pushed MyHongguo sub-page on top of the active root.
 type hgPage struct {
-	kind  hgPageKind
-	title string
+	fromSearch *hubSearchResults
+	kind       hgPageKind
+	title      string
 
 	search *hgSearchState // hgPageSearch
 
@@ -460,6 +461,7 @@ func (a *app) hgPop() {
 			a.hgFeedEnsure()
 		}
 	}
+	a.restoreSearch(last.fromSearch)
 }
 
 func (a *app) hgSelectRoot(r hgRootKind) {
@@ -747,7 +749,7 @@ func (a *app) hgSuggest() {
 		return
 	}
 	h.sugSeq++
-	seq, q := h.sugSeq, strings.TrimSpace(a.query)
+	seq, q := h.sugSeq, strings.TrimSpace(*a.searchText())
 	if q == "" {
 		h.sugs, h.sugFor = nil, ""
 		return

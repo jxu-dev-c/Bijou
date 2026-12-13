@@ -1302,15 +1302,7 @@ func (a *app) orbitCenterHub(c *ui.Context, w, h float32) {
 			field.Shadow(0, 14, 38, -6, pal.searchShadow)
 		}
 		field.Children(func() {
-			ui.Icon(c, iconSearch).Size(iconMD, iconMD).TextColor(onOff(focused, pal.text, pal.muted))
-			in := ui.TextInputBase(c.Key("orbit-search"), &a.query).Bind(&a.searchBox).Grow(1).
-				Placeholder(tl("搜索…")).FontSize(15).Label(tl("搜索"))
-			if in.Submitted() {
-				a.orbit.hotOpen = false
-				a.search(a.query)
-			} else if in.Changed() {
-				a.suggest()
-			}
+			a.channelSearchInput(c, "orbit-search", &a.searchBox, hw, "搜索…", "搜索", 15)
 			if a.query != "" {
 				if iconButton(c.Key("orbit-clear"), iconClose, iconSM, pal.muted, "清空搜索").Clicked() {
 					a.query = ""
@@ -1330,7 +1322,7 @@ func (a *app) orbitCenterHub(c *ui.Context, w, h float32) {
 			if iconButton(c.Key("orbit-hide"), eyeIcon, iconMD, onOff(a.orbit.hidden, pal.text, pal.faint), eyeLabel).Clicked() {
 				a.orbit.hidden = !a.orbit.hidden
 			}
-			if len(a.hot) > 0 {
+			if a.channelSuggestions() && len(a.hot) > 0 {
 				if iconButton(c.Key("orbit-hot-btn"), iconTrend, iconMD, onOff(a.orbit.hotOpen, pal.text, pal.faint), "热搜潜望").Clicked() {
 					a.orbit.hotOpen = !a.orbit.hotOpen
 				}
@@ -1371,7 +1363,9 @@ func (a *app) orbitCenterHub(c *ui.Context, w, h float32) {
 			}
 		}
 
-		a.orbitPopover(c, hw, q, focused)
+		if a.channelSuggestions() {
+			a.orbitPopover(c, hw, q, focused)
+		}
 	})
 }
 
@@ -1402,7 +1396,7 @@ func (a *app) orbitPopover(c *ui.Context, hw float32, q string, focused bool) {
 			a.hubRecentRows(c, func(w string) {
 				a.query = w
 				a.orbit.hotOpen = false
-				a.search(w)
+				a.submitChannelSearch(w)
 			})
 		}
 		if isHot {
@@ -1424,7 +1418,7 @@ func (a *app) orbitPopover(c *ui.Context, hw float32, q string, focused bool) {
 				if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 					a.query = word
 					a.orbit.hotOpen = false
-					a.search(word)
+					a.submitChannelSearch(word)
 					return true
 				}
 				return false

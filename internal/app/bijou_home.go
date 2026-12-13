@@ -152,9 +152,7 @@ func (a *app) bijouHomeTopBar(c *ui.Context) {
 		}
 
 		left, fieldW := a.searchField(c)
-		if src := a.hubUI.searchSource; src != "" && a.modes.hidden[hubSourceMode(src)] {
-			a.hubUI.searchSource = ""
-		}
+		src := *a.searchScope("")
 		focused := c.Focused(a.bijouHomeSearch)
 		field := ui.Row(c.Key("bijou-home-search-field")).Absolute().Top(12).Left(left).Width(fieldW).Height(32).
 			Radius(8).Padding(0, 4, 0, 11).Gap(7).AlignItems(ui.Center).
@@ -163,13 +161,15 @@ func (a *app) bijouHomeTopBar(c *ui.Context) {
 		field.Children(func() {
 			ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(onOff(focused, pal.text, pal.muted))
 			placeholder, label := "搜索全部来源…", "在全部来源中搜索"
-			if src := a.hubUI.searchSource; src != "" {
-				placeholder, label = "搜索…", "在 "+sourceLabel(hubSourceMode(src))+" 里搜索"
+			if src != "" {
+				placeholder, label = "搜索…", "在 "+hubSearchName(src)+" 里搜索"
 			}
 			in := ui.TextInputBase(c.Key("bijou-home-search-in"), &a.bijouHomeQuery).Bind(&a.bijouHomeSearch).
 				Grow(1).Shrink(1).MinWidth(0).Placeholder(tl(placeholder)).FontSize(13).Label(tl(label))
-			if in.Submitted() {
-				a.openHubSearch(a.bijouHomeQuery)
+			if in.Submitted() && !in.Composing() {
+				a.openScopedSearch(a.bijouHomeQuery, src)
+			} else {
+				a.searchHints(a.bijouHomeSearch, in.Changed())
 			}
 			if a.bijouHomeQuery != "" {
 				if iconButton(c.Key("bijou-home-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
@@ -177,7 +177,7 @@ func (a *app) bijouHomeTopBar(c *ui.Context) {
 				}
 			}
 			ui.Box(c).Size(1, 16).Background(pal.hairline)
-			a.hubSourceSelect(c, "搜索来源", a.bijouHomeQuery, fieldW < searchIconW)
+			a.searchSourceMenu(c, fieldW, "", a.bijouHomeQuery)
 		})
 	})
 }

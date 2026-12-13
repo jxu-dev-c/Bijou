@@ -159,6 +159,7 @@ func (l *biliUserList) appendUnique(items []bili.SearchUser) {
 
 // biliPage is one pushed sub-page in MyBili (search, video/PGC player, UP space, live room).
 type biliPage struct {
+	fromSearch  *hubSearchResults
 	kind        biliPageKind
 	title       string
 	query       string
@@ -646,7 +647,7 @@ func (a *app) biliSuggest() {
 	if b == nil || b.svc == nil {
 		return
 	}
-	q := strings.TrimSpace(a.query)
+	q := strings.TrimSpace(*a.searchText())
 	b.sugSeq++
 	if q == "" {
 		b.sugs, b.sugFor = nil, ""
@@ -1019,6 +1020,10 @@ func (a *app) biliPop() {
 		a.biliStopLive()
 	}
 	b.stack = b.stack[:len(b.stack)-1]
+	if top.fromSearch != nil {
+		a.restoreSearch(top.fromSearch)
+		return
+	}
 	a.biliEnsureActiveLoaded()
 }
 

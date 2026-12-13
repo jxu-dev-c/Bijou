@@ -479,15 +479,7 @@ func (a *app) hgOrbitCenterHub(c *ui.Context, h *hgApp, w, hWin float32) {
 			field.Shadow(0, 14, 38, -6, pal.searchShadow)
 		}
 		field.Children(func() {
-			ui.Icon(c, iconSearch).Size(iconMD, iconMD).TextColor(onOff(focused, pal.text, pal.muted))
-			in := ui.TextInputBase(c.Key("hg-orbit-search"), &a.query).Bind(&h.searchBox).Grow(1).
-				Placeholder(tl("搜索短剧、漫剧、演员…")).FontSize(15).Label(tl("搜索"))
-			if in.Submitted() {
-				h.orbit.hotOpen = false
-				a.hgSearch(a.query)
-			} else if in.Changed() {
-				a.hgSuggest()
-			}
+			a.channelSearchInput(c, "hg-orbit-search", &h.searchBox, hw, "搜索短剧、漫剧、演员…", "搜索", 15)
 			if a.query != "" {
 				if iconButton(c.Key("hg-orbit-clear"), iconClose, iconSM, pal.muted, "清空搜索").Clicked() {
 					a.query = ""
@@ -508,7 +500,7 @@ func (a *app) hgOrbitCenterHub(c *ui.Context, h *hgApp, w, hWin float32) {
 			if iconButton(c.Key("hg-orbit-hide"), eyeIcon, iconMD, onOff(h.orbit.hidden, pal.text, pal.faint), eyeLabel).Clicked() {
 				h.orbit.hidden = !h.orbit.hidden
 			}
-			if len(h.hot.Guesses) > 0 || len(h.hot.Boards) > 0 {
+			if a.channelSuggestions() && (len(h.hot.Guesses) > 0 || len(h.hot.Boards) > 0) {
 				if iconButton(c.Key("hg-orbit-hot-btn"), iconTrend, iconMD, onOff(h.orbit.hotOpen, pal.text, pal.faint), "短剧热搜").Clicked() {
 					h.orbit.hotOpen = !h.orbit.hotOpen
 				}
@@ -565,7 +557,9 @@ func (a *app) hgOrbitCenterHub(c *ui.Context, h *hgApp, w, hWin float32) {
 			}
 		}
 
-		a.hgOrbitPopover(c, h, hw, q, focused)
+		if a.channelSuggestions() {
+			a.hgOrbitPopover(c, h, hw, q, focused)
+		}
 	})
 }
 
@@ -621,7 +615,7 @@ func (a *app) hgOrbitPopover(c *ui.Context, h *hgApp, hw float32, q string, focu
 					if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 						a.query = word
 						h.orbit.hotOpen = false
-						a.hgSearch(word)
+						a.submitChannelSearch(word)
 						return true
 					}
 					return false
@@ -680,7 +674,7 @@ func (a *app) hgOrbitPopover(c *ui.Context, h *hgApp, hw float32, q string, focu
 						if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 							a.query = g
 							h.orbit.hotOpen = false
-							a.hgSearch(g)
+							a.submitChannelSearch(g)
 							return true
 						}
 						return false
@@ -702,7 +696,7 @@ func (a *app) hgOrbitPopover(c *ui.Context, h *hgApp, hw float32, q string, focu
 					if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 						a.query = it.Word
 						h.orbit.hotOpen = false
-						a.hgSearch(it.Word)
+						a.submitChannelSearch(it.Word)
 						return true
 					}
 					return false

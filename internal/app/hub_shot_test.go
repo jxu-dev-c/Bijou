@@ -83,7 +83,8 @@ func TestHubShot(t *testing.T) {
 
 	// The cross-source search, as it shows while B站 still answers and
 	// YouTube has failed.
-	a.hubUI.mode, a.hubUI.query = hubPanelSearch, "猫"
+	a.hubUI.mode = hubPanelSearch
+	a.hubUI.hubSearchResults = &hubSearchResults{query: "猫"}
 	a.hubUI.pending = map[hub.Source]bool{hub.Bili: true}
 	a.hubUI.sections = []hub.Section{
 		{Source: hub.Douyin, Items: []hub.Item{

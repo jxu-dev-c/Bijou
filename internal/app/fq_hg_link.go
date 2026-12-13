@@ -87,7 +87,7 @@ func (a *app) fqRecordHubSearch(query string) {
 // fqHubOpen opens a Fanqie entry from the hub timeline or search panel,
 // pushing the book detail page and jumping straight into the chapter reader
 // when local shelf progress or a numeric chapter ref is available.
-func (a *app) fqHubOpen(it hub.Item) {
+func (a *app) fqHubOpen(it hub.Item, from *hubSearchResults) {
 	sourceID, bookID := fqHubDecodeID(it.ID)
 	if bookID == "" {
 		return
@@ -100,6 +100,9 @@ func (a *app) fqHubOpen(it hub.Item) {
 		Author:   strings.TrimSpace(it.Author),
 		CoverURL: strings.TrimSpace(it.Cover),
 	})
+	if p := f.top(); from != nil && p != nil {
+		p.fromSearch = from
+	}
 	var itemID string
 	order := it.Episode
 	saved, hasSaved := f.shelfLookup(sourceID, bookID)
