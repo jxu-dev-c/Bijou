@@ -618,6 +618,7 @@ func (a *app) ytRefreshAccount() {
 			}
 			if err != nil {
 				if errors.Is(err, yt.ErrNeedLogin) {
+					y.prefetch.close()
 					y.signedIn = false
 					y.account = yt.Account{}
 				}
@@ -643,6 +644,7 @@ func (a *app) ytLogout() {
 				return
 			}
 			y.logoutBusy = false
+			y.prefetch.close()
 			y.signedIn = false
 			y.account = yt.Account{}
 			y.accountOpen = false

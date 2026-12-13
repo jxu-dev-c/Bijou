@@ -391,9 +391,6 @@ func (c *Client) tvContext() map[string]any {
 	ver := c.tvClientVersion
 	vis := c.visitorData
 	c.mu.RUnlock()
-	if ver == "" {
-		ver = defaultTVClientVersion
-	}
 	cl := map[string]any{
 		"clientName":    "TVHTML5",
 		"clientVersion": ver,

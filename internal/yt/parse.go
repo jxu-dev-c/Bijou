@@ -644,7 +644,7 @@ func parseFormats(streamingData map[string]any) []Format {
 	addList := func(raw []any) {
 		for _, item := range raw {
 			m := asMap(item)
-			if m == nil {
+			if m == nil || len(asSlice(m["drmFamilies"])) > 0 {
 				continue
 			}
 			mime := asString(m["mimeType"])

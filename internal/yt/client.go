@@ -67,12 +67,13 @@ type Client struct {
 // New creates a new YouTube InnerTube client.
 func New(cfg Config) *Client {
 	c := &Client{
-		cfg:           cfg,
-		baseURL:       strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/"),
-		suggestURL:    strings.TrimRight(strings.TrimSpace(cfg.SuggestURL), "/"),
-		clientVersion: defaultClientVersion,
-		transCache:    make(map[string]string),
-		owners:        make(map[string]owner),
+		cfg:             cfg,
+		baseURL:         strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/"),
+		suggestURL:      strings.TrimRight(strings.TrimSpace(cfg.SuggestURL), "/"),
+		clientVersion:   defaultClientVersion,
+		tvClientVersion: defaultTVClientVersion,
+		transCache:      make(map[string]string),
+		owners:          make(map[string]owner),
 	}
 	if c.baseURL == "" {
 		c.baseURL = defaultBaseURL
@@ -638,30 +639,80 @@ func audioConfigLoudness(ac map[string]any) media.LoudnessMeta {
 	return media.LoudnessMeta{}
 }
 
-func (c *Client) watchViaPlayer(ctx context.Context, id string, sts int, jsURL string) (*WatchSession, bool) {
-	playerResp, err := c.postInnerTube(ctx, "player", map[string]any{
-		"videoId": id,
-		"playbackContext": map[string]any{
+func playerRequest(id string, sts int) map[string]any {
+	body := map[string]any{"videoId": id}
+	if sts > 0 {
+		body["playbackContext"] = map[string]any{
 			"contentPlaybackContext": map[string]any{
 				"signatureTimestamp": sts,
 			},
-		},
+		}
+	}
+	return body
+}
+
+// Device login authorizes TVHTML5, not WEB. Ask for the stream as the
+// account so YouTube can apply its entitlements. The web player still
+// supplies the signature timestamp and the script for solving n.
+func (c *Client) accountPlayer(ctx context.Context, id string, sts int) *WatchSession {
+	tok, gen := c.oauthSession()
+	if !hasOAuthSession(tok) {
+		return nil
+	}
+	// Leave time for the public player when the TV endpoint is unavailable.
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	// A 401 retry belongs to this login even if another account signs in.
+	resp, err := c.postTVWithToken(ctx, "player", playerRequest(id, sts), func(ctx context.Context, refresh bool) (string, error) {
+		return c.accessTokenForSession(ctx, refresh, tok, gen)
 	})
-	if err != nil {
-		return nil, false
+	if err != nil || playability(resp) != "OK" {
+		return nil
 	}
 	c.mu.RLock()
-	cver, vis := c.clientVersion, c.visitorData
+	version, vis, current := c.tvClientVersion, c.visitorData, c.sessionGen
 	c.mu.RUnlock()
+	if gen != current {
+		return nil
+	}
 	sess := &WatchSession{
 		VideoID:        id,
-		ClientVersion:  cver,
+		ClientNameID:   7, // TVHTML5
+		ClientVersion:  version,
 		VisitorData:    vis,
-		PlayerJSURL:    jsURL,
-		DetailPending:  true,
-		AccountPending: c.hasOAuth(),
+		AccountPending: true,
 	}
-	populateWatchFromPlayer(sess, playerResp)
+	populateWatchFromPlayer(sess, resp)
+	if sess.IsLive && sess.HLSManifestURL != "" {
+		return sess
+	}
+	// Some TV responses only offer DRM or formats this player cannot open.
+	if sess.ServerABRURL == "" || len(sess.UstreamerConfig) == 0 || len(AvailableHeights(sess.Formats, c.cfg.AllowAV1)) == 0 {
+		return nil
+	}
+	return sess
+}
+
+func (c *Client) watchViaPlayer(ctx context.Context, id string, sts int, jsURL string) (*WatchSession, bool) {
+	sess := c.accountPlayer(ctx, id, sts)
+	if sess == nil {
+		playerResp, err := c.postInnerTube(ctx, "player", playerRequest(id, sts))
+		if err != nil {
+			return nil, false
+		}
+		c.mu.RLock()
+		sess = &WatchSession{
+			VideoID:        id,
+			ClientNameID:   1,
+			ClientVersion:  c.clientVersion,
+			VisitorData:    c.visitorData,
+			AccountPending: hasOAuthSession(c.session.OAuth),
+		}
+		c.mu.RUnlock()
+		populateWatchFromPlayer(sess, playerResp)
+	}
+	sess.PlayerJSURL = jsURL
+	sess.DetailPending = true
 	if sess.PlayabilityErr == "" && (sess.ServerABRURL != "" || sess.HLSManifestURL != "") {
 		sess.Detail.Chapters = parseChapters(nil, sess.Detail.FullDescription)
 		return sess, true
@@ -687,7 +738,7 @@ func (c *Client) watchViaPlayer(ctx context.Context, id string, sts int, jsURL s
 // Watch fetches playback metadata for videoID. When signatureTimestamp is
 // known from base.js, it calls /youtubei/v1/player directly (~15-60 KB JSON)
 // and leaves sidebar/account details to WatchDetail; otherwise it falls back
-// to /watch HTML. Neither path blocks playback on TV OAuth state.
+// to /watch HTML. Both paths prefer playback as the signed-in account.
 func (c *Client) Watch(ctx context.Context, videoID string) (*WatchSession, error) {
 	id := ExtractVideoID(videoID)
 	if id == "" {
@@ -715,22 +766,14 @@ func (c *Client) Watch(ctx context.Context, videoID string) (*WatchSession, erro
 		_ = json.Unmarshal(idRaw, &initData)
 	}
 
-	sess := &WatchSession{
-		VideoID:        id,
-		ClientVersion:  asString(ytCfg["INNERTUBE_CLIENT_VERSION"]),
-		VisitorData:    asString(ytCfg["VISITOR_DATA"]),
-		YTCfgRaw:       signing.YTCfgRaw,
-		BgChallenge:    signing.BgChallenge,
-		PlayerJSURL:    signing.PlayerJSURL,
-		AccountPending: c.hasOAuth(),
-	}
-	if sess.ClientVersion == "" {
-		sess.ClientVersion = defaultClientVersion
+	ver, vis := asString(ytCfg["INNERTUBE_CLIENT_VERSION"]), asString(ytCfg["VISITOR_DATA"])
+	if ver == "" {
+		ver = defaultClientVersion
 	} else {
 		c.mu.Lock()
-		c.clientVersion = sess.ClientVersion
-		if sess.VisitorData != "" {
-			c.visitorData = sess.VisitorData
+		c.clientVersion = ver
+		if vis != "" {
+			c.visitorData = vis
 		}
 		if signing.PlayerJSURL != "" {
 			c.playerJSURL = signing.PlayerJSURL
@@ -738,7 +781,25 @@ func (c *Client) Watch(ctx context.Context, videoID string) (*WatchSession, erro
 		c.mu.Unlock()
 	}
 
-	populateWatchFromPlayer(sess, playerResp)
+	// A cold start has no cached signature timestamp. Also retry a stale
+	// timestamp if the page supplies a new one.
+	var sess *WatchSession
+	if pageSTS := asInt(ytCfg["STS"]); sts == 0 || (pageSTS > 0 && pageSTS != sts) {
+		sess = c.accountPlayer(ctx, id, pageSTS)
+	}
+	if sess == nil {
+		sess = &WatchSession{
+			VideoID:        id,
+			ClientNameID:   1,
+			ClientVersion:  ver,
+			VisitorData:    vis,
+			AccountPending: c.hasOAuth(),
+		}
+		populateWatchFromPlayer(sess, playerResp)
+	}
+	sess.YTCfgRaw = signing.YTCfgRaw
+	sess.BgChallenge = signing.BgChallenge
+	sess.PlayerJSURL = signing.PlayerJSURL
 	if initData != nil {
 		parseWatchInitialData(initData, &sess.Detail)
 		sess.Detail.Chapters = parseChapters(initData, sess.Detail.FullDescription)

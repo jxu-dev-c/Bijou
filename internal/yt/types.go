@@ -165,6 +165,7 @@ type WatchSession struct {
 	HLSManifestURL  string
 	Formats         []Format
 	Subtitles       []SubtitleTrack
+	ClientNameID    int // SABR client matching the player response (1 WEB, 7 TVHTML5)
 	ClientVersion   string
 	PlayerJSURL     string
 	VisitorData     string
@@ -462,6 +463,10 @@ func PickFormats(formats []Format, wantHeight int, preferH264, allowAV1 bool) (v
 	if len(auds) > 0 {
 		sort.Slice(auds, func(i, j int) bool {
 			// Prefer non-DRC standard stereo original track with highest bitrate (itag 140/141).
+			// Selecting the higher-bitrate 5.1 track can yield sabr.no_audio_selected.
+			if (auds[i].AudioChannels > 2) != (auds[j].AudioChannels > 2) {
+				return auds[i].AudioChannels <= 2
+			}
 			if auds[i].IsDRC != auds[j].IsDRC {
 				return !auds[i].IsDRC
 			}

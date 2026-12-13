@@ -785,6 +785,18 @@ func TestSABRRedirectLoopRecoversViaReload(t *testing.T) {
 	}
 }
 
+func TestSABRReloadSwitchesPlayerIdentity(t *testing.T) {
+	p := &sabrPlan{src: SABRSource{ClientNameID: 7, ClientVersion: "7.tv"}}
+	p.applyReloadLocked(SABRReloadResult{StreamingURL: "https://example.org/fresh"})
+	if p.src.ClientNameID != 7 || p.src.ClientVersion != "7.tv" {
+		t.Fatal("URL-only reload lost the player identity")
+	}
+	p.applyReloadLocked(SABRReloadResult{ClientNameID: 1, ClientVersion: "2.web"})
+	if p.src.ClientNameID != 1 || p.src.ClientVersion != "2.web" {
+		t.Fatal("reload after logout retained the previous TV player identity")
+	}
+}
+
 func TestSABRNextFallbackURL(t *testing.T) {
 	t.Parallel()
 	in := "https://rr5---sn-ogul7nez.googlevideo.com/videoplayback?fvip=3&mn=sn-ogul7nez%2Csn-oj3pm5-53&rn=1"

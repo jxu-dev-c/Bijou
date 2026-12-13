@@ -66,6 +66,8 @@ type SABRReloadResult struct {
 	StreamingURL    string
 	UstreamerConfig []byte
 	PoToken         []byte
+	ClientNameID    int
+	ClientVersion   string
 }
 
 // SABRSource configures a YouTube SABR VOD stream bridged over the local
@@ -1132,10 +1134,8 @@ func (p *sabrPlan) executeSABRRequestLocked(ctx context.Context, playerTimeMs in
 			return parsed, nil
 		}
 		if parsed.backoffMs > 0 {
-			// Before a video starts YouTube holds it back as long as the ad it
-			// would have shown (4 to 24 s, measured 2026-11-30): waited out
-			// whole, that is one hop, not one every five seconds, which a long
-			// ad would run out of.
+			// A startup backoff can last 4 to 24 s. Wait it out in one hop
+			// so a long delay does not exhaust the retry budget.
 			wait := time.Duration(parsed.backoffMs) * time.Millisecond
 			trace = append(trace, fmt.Sprintf("backoff:%dms", parsed.backoffMs))
 			if p.src.OnBackoff != nil && wait >= 2*time.Second {
@@ -1170,6 +1170,9 @@ func (p *sabrPlan) executeSABRRequestLocked(ctx context.Context, playerTimeMs in
 }
 
 func (p *sabrPlan) applyReloadLocked(r SABRReloadResult) {
+	if r.ClientNameID > 0 {
+		p.src.ClientNameID, p.src.ClientVersion = r.ClientNameID, r.ClientVersion
+	}
 	if r.StreamingURL != "" {
 		p.sabrURL = r.StreamingURL
 		if u, err := url.Parse(r.StreamingURL); err == nil {

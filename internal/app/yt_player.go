@@ -308,11 +308,10 @@ type ytPlayer struct {
 	dragging bool
 	dragAt   float32
 
-	// adWait is how long YouTube holds the video back for the declined
-	// pre-roll ad, which the loading cover counts down from the frame
-	// adWaitFrom it first shows (#129).
-	adWait     time.Duration
-	adWaitFrom time.Time
+	// SABR tells us when to retry, without necessarily identifying why.
+	// Count down from the first frame showing the wait (#129).
+	startWait     time.Duration
+	startWaitFrom time.Time
 
 	hud          hgStageHUD
 	qualityOpen  bool
@@ -720,7 +719,7 @@ func (a *app) ytLoadPlayback(yp *ytPlayer, resume time.Duration, rejectedItag in
 	ctx, cancel := context.WithCancel(context.Background())
 	yp.cancel = cancel
 	yp.loading = true
-	yp.adWait, yp.adWaitFrom = 0, time.Time{}
+	yp.startWait, yp.startWaitFrom = 0, time.Time{}
 	yp.status = "正在获取视频信息…"
 	var retrySession *yt.WatchSession
 	if rejectedItag != 0 {
@@ -905,7 +904,7 @@ func (a *app) ytLoadPlayback(yp *ytPlayer, resume time.Duration, rejectedItag in
 								if a.yt != y || y.player != yp || yp.loadGen != gen {
 									return
 								}
-								yp.adWait, yp.adWaitFrom = wait, time.Time{}
+								yp.startWait, yp.startWaitFrom = wait, time.Time{}
 							})
 						})
 						opts := media.StreamOptions{
@@ -934,7 +933,7 @@ func (a *app) ytLoadPlayback(yp *ytPlayer, resume time.Duration, rejectedItag in
 				return
 			}
 			yp.loading = false
-			yp.adWait, yp.adWaitFrom = 0, time.Time{}
+			yp.startWait, yp.startWaitFrom = 0, time.Time{}
 			yp.cancel = nil
 			cancel()
 			if err != nil {
@@ -972,8 +971,7 @@ func (a *app) ytLoadPlayback(yp *ytPlayer, resume time.Duration, rejectedItag in
 
 // ytSABRSource is the SABR stream of ws in the formats picked, solved and
 // with its PO token as prep gives them: what plays it and what saves it
-// (ytDownload) sign, mint and reload alike. onBackoff hears YouTube hold it
-// back for the ad it would have shown.
+// (ytDownload) sign, mint and reload alike. onBackoff reports a server wait.
 func (a *app) ytSABRSource(svc yt.Service, ws *yt.WatchSession, vFmt, aFmt *yt.Format, solvedURL string, poToken []byte,
 	prep func(context.Context, yt.Service, *yt.WatchSession) (string, []byte, error), onBackoff func(time.Duration)) *media.SABRSource {
 	var jsMu sync.Mutex
@@ -983,7 +981,7 @@ func (a *app) ytSABRSource(svc yt.Service, ws *yt.WatchSession, vFmt, aFmt *yt.F
 		StreamingURL:    solvedURL,
 		UstreamerConfig: ws.UstreamerConfig,
 		PoToken:         poToken,
-		ClientNameID:    1,
+		ClientNameID:    ws.ClientNameID,
 		ClientVersion:   ws.ClientVersion,
 		Video:           ytFormatToSABR(*vFmt),
 		Duration:        time.Duration(ws.Detail.DurationSec) * time.Second,
@@ -1021,6 +1019,8 @@ func (a *app) ytSABRSource(svc yt.Service, ws *yt.WatchSession, vFmt, aFmt *yt.F
 				StreamingURL:    nu,
 				UstreamerConfig: nws.UstreamerConfig,
 				PoToken:         np,
+				ClientNameID:    nws.ClientNameID,
+				ClientVersion:   nws.ClientVersion,
 			}, nil
 		},
 	}
@@ -1533,20 +1533,20 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 		if yp.loading {
 			ui.Column(c.Key("yt-loading")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Gap(8).
 				Background(ui.RGBA(0, 0, 0, 0.45)).ZIndex(14).Children(func() {
-				if yp.adWait > 0 && yp.adWaitFrom.IsZero() {
-					yp.adWaitFrom = now
+				if yp.startWait > 0 && yp.startWaitFrom.IsZero() {
+					yp.startWaitFrom = now
 				}
-				left := yp.adWait - now.Sub(yp.adWaitFrom)
-				if yp.adWait <= 0 || left <= 0 {
+				left := yp.startWait - now.Sub(yp.startWaitFrom)
+				if yp.startWait <= 0 || left <= 0 {
 					ui.Text(c, tl(ytFirstNonEmpty(yp.status, "正在载入…"))).FontSize(13.5).FontWeight(500).TextColor(white)
 					return
 				}
 				secs := int(math.Ceil(left.Seconds()))
 				c.After(left - time.Duration(secs-1)*time.Second) // the next whole second
-				ui.Text(c, tl(fmt.Sprintf("前贴片广告已跳过，YouTube 要求再等 %d 秒才给正片", secs))).FontSize(13.5).FontWeight(500).TextColor(white)
+				ui.Text(c, tl(fmt.Sprintf("YouTube 暂未返回视频，%d 秒后重试", secs))).FontSize(13.5).FontWeight(500).TextColor(white)
 				const trackW = float32(220)
-				done := float32(yp.adWait-left) / float32(yp.adWait)
-				ui.Box(c.Key("yt-ad-wait")).Width(trackW).Height(4).Radius(2).Clip().Background(ui.RGBA(255, 255, 255, 0.22)).Children(func() {
+				done := float32(yp.startWait-left) / float32(yp.startWait)
+				ui.Box(c.Key("yt-start-wait")).Width(trackW).Height(4).Radius(2).Clip().Background(ui.RGBA(255, 255, 255, 0.22)).Children(func() {
 					ui.Box(c).Width(trackW * min(1, max(0, done))).Height(4).Radius(2).Background(pal.accent)
 				})
 			})

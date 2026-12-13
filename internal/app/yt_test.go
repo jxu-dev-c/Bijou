@@ -736,10 +736,14 @@ func TestYTProxyPropagationAndDeviceOAuthLogin(t *testing.T) {
 		defer openedMu.Unlock()
 		return strings.Contains(openedURL, "user_code=ABC-DEF-GHI") && a.yt.authBrowserOpened
 	})
+	a.yt.prefetch.putInFlight("guest-video")
 	close(allowSuccess)
 	waitYTPost(t, a, tt, func() bool {
 		return a.yt.signedIn && a.yt.account.Name == "YouTube Tester" && !a.yt.loginOpen
 	})
+	if a.yt.prefetch.hasFresh("guest-video", time.Now()) {
+		t.Fatal("sign-in kept a guest playback request")
+	}
 
 	// Open channel and subscribe.
 	a.ytOpenChannel("UCHnyfMqiRRG1u-2MsSQLbXA", "Veritasium", "")
@@ -753,8 +757,12 @@ func TestYTProxyPropagationAndDeviceOAuthLogin(t *testing.T) {
 	a.ytToggleChannelSubscribe(a.yt.top().channel)
 	waitYTPost(t, a, tt, func() bool { return a.yt.top().channel.info.Subscribed })
 
+	a.yt.prefetch.putInFlight("account-video")
 	a.ytLogout()
 	waitYTPost(t, a, tt, func() bool { return !a.yt.signedIn })
+	if a.yt.prefetch.hasFresh("account-video", time.Now()) {
+		t.Fatal("logout kept a signed-in playback request")
+	}
 }
 
 func TestYTPlayerSignerAndIIFEHelpers(t *testing.T) {
@@ -1211,6 +1219,8 @@ func TestYTWatchStartsStreamBeforeDetailArrives(t *testing.T) {
 				VideoID:         videoID,
 				DetailPending:   true,
 				AccountPending:  true,
+				ClientNameID:    7,
+				ClientVersion:   "7.tv",
 				ServerABRURL:    "https://rr1.googlevideo.com/videoplayback",
 				UstreamerConfig: []byte("cfg"),
 				Formats:         []yt.Format{{Itag: 137, MimeType: "video/mp4", Codecs: "avc1.640028", Height: 1080, Width: 1920, FPS: 30, IsVideo: true}},
@@ -1241,7 +1251,10 @@ func TestYTWatchStartsStreamBeforeDetailArrives(t *testing.T) {
 		prepareYTSABR: func(_ context.Context, _ yt.Service, ws *yt.WatchSession) (string, []byte, error) {
 			return ws.ServerABRURL, nil, nil
 		},
-		openYTStream: func(context.Context, string, media.StreamOptions, bool) (players, error) {
+		openYTStream: func(_ context.Context, _ string, opts media.StreamOptions, _ bool) (players, error) {
+			if opts.SABR.ClientNameID != 7 || opts.SABR.ClientVersion != "7.tv" {
+				t.Error("SABR lost the signed-in player identity")
+			}
 			return players{vp: &fakeHGVideoPlayer{dur: 120 * time.Second, volume: 1, speed: 1}}, nil
 		},
 	})
@@ -1433,8 +1446,7 @@ func TestYTHoverPrefetchDebouncesConsumesOnceAndPreconnects(t *testing.T) {
 
 // ytPlayerHarness is a MyYouTube app whose videos open on fake players: each
 // video offers formats[id] (1080p, 720p and 480p H.264 when unset), and
-// hold, when set, runs inside the stream's opening, as YouTube's pre-roll
-// wait does.
+// hold, when set, runs while opening the stream, as a SABR backoff does.
 func ytPlayerHarness(t *testing.T, settingsFile string, formats map[string][]yt.Format, hold func(media.StreamOptions)) (*app, *ui.Tester, *biliOpenedPlayers) {
 	t.Helper()
 	opened := &biliOpenedPlayers{}
@@ -1680,24 +1692,23 @@ func TestYTClearScreenKeepsBarOnHover(t *testing.T) {
 	}
 }
 
-// While YouTube holds a video back for its declined pre-roll ad, the cover
-// counts the wait down rather than standing still (#129).
-func TestYTPreRollWaitCountsDown(t *testing.T) {
+// A retry delay alone says nothing about whether an ad was skipped.
+func TestYTStartupBackoffCountsDown(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
 	a, tt, _ := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, func(opts media.StreamOptions) {
 		opts.SABR.OnBackoff(12 * time.Second)
 		<-release
 	})
-	a.ytOpenVideo(yt.Video{ID: "ad", Title: "with an ad"})
-	waitYTPost(t, a, tt, func() bool { return tt.HasText("前贴片广告已跳过，YouTube 要求再等 12 秒才给正片") })
+	a.ytOpenVideo(yt.Video{ID: "waiting", Title: "Waiting"})
+	waitYTPost(t, a, tt, func() bool { return tt.HasText("YouTube 暂未返回视频，12 秒后重试") })
 	tt.Advance(5 * time.Second)
-	if !tt.HasText("前贴片广告已跳过，YouTube 要求再等 7 秒才给正片") {
+	if !tt.HasText("YouTube 暂未返回视频，7 秒后重试") {
 		t.Fatalf("5 s on the countdown should read 7: %q", tt.Texts())
 	}
 	close(release)
 	waitYTPost(t, a, tt, func() bool { return a.yt.player.pl.vp != nil && !a.yt.player.loading })
-	if tt.HasText("前贴片广告已跳过，YouTube 要求再等 12 秒才给正片") {
+	if tt.HasText("YouTube 暂未返回视频，7 秒后重试") {
 		t.Fatal("the countdown should go once the video plays")
 	}
 }

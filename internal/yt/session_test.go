@@ -209,6 +209,29 @@ func TestSessionAccountAfterLogout(t *testing.T) {
 	}
 }
 
+func TestSessionPlayerAfterAccountSwitch(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusUnauthorized} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			c, tr := newSessionTestClient(t)
+			tr.login(t, c, "A")
+			done := make(chan *WatchSession, 1)
+			go func() { done <- c.accountPlayer(t.Context(), "M7lc1UVf-VE", 20795001) }()
+			player := tr.next(t, "/youtubei/v1/player")
+			tr.login(t, c, "B")
+			player.respond(status, `{"playabilityStatus":{"status":"OK"},"videoDetails":{"isLive":true},"streamingData":{"hlsManifestUrl":"https://example.org/A"}}`)
+			select {
+			case r := <-tr:
+				t.Fatalf("old player request retried %s for the new account", r.URL.Path)
+			case ws := <-done:
+				if ws != nil {
+					t.Fatal("selected the previous account's stream")
+				}
+			}
+			checkSession(t, c, "B")
+		})
+	}
+}
+
 func TestSessionDeviceLoginAfterLogout(t *testing.T) {
 	for _, stage := range []string{"token", "profile"} {
 		t.Run(stage, func(t *testing.T) {
