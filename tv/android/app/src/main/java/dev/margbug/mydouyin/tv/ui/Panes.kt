@@ -62,6 +62,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.margbug.mydouyin.tv.core.Aspect
@@ -109,27 +111,28 @@ fun SearchPane(vm: AppViewModel) {
             }
         }
         val candidates = s.candidates()
-        LazyColumn(
-            Modifier.width(200.dp).fillMaxHeight().focusRestorer(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp),
-        ) {
-            item { Text(if (s.text.isEmpty()) "热搜与最近" else "猜你想搜", style = MaterialTheme.typography.labelMedium, color = TvColors.textDim) }
-            items(candidates, key = { it }) { word ->
-                val recent = word in s.suggest.recent
-                PillButton(
-                    word,
-                    { vm.submitSearch(word) },
-                    Modifier.fillMaxWidth(),
-                    leading = if (recent) "↺" else if (word in s.suggest.hot) "🔥" else null,
-                )
+        Column(Modifier.width(200.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SearchSourceMenu(vm)
+            LazyColumn(
+                Modifier.fillMaxHeight().focusRestorer(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp),
+            ) {
+                item { Text(if (s.text.isEmpty()) "热搜与最近" else "猜你想搜", style = MaterialTheme.typography.labelMedium, color = TvColors.textDim) }
+                items(candidates, key = { it }) { word ->
+                    val recent = word in s.suggest.recent
+                    PillButton(
+                        word,
+                        { vm.submitSearch(word) },
+                        Modifier.fillMaxWidth(),
+                        leading = if (recent) "↺" else if (word in s.suggest.hot) "🔥" else null,
+                    )
+                }
+                if (s.suggest.recent.isNotEmpty()) item { PillButton("清空最近搜索", { vm.deleteRecent("") }) }
             }
-            if (s.suggest.recent.isNotEmpty()) item { PillButton("清空最近搜索", { vm.deleteRecent("") }) }
         }
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val submission = s.submission
-            val query = submission?.query ?: s.text.trim()
-            SearchScopeButton(query, submission, vm::submitSearch)
             if (submission == null) {
                 StatusMessage("挑一个词，或者用手机扫码输入")
             } else when (val r = submission.load) {
@@ -146,10 +149,35 @@ fun SearchPane(vm: AppViewModel) {
 }
 
 @Composable
-private fun SearchScopeButton(query: String, submission: SearchSubmission?, submit: (String, Boolean) -> Unit) {
-    if (query.isEmpty()) return
-    val all = submission != null && submission.query == query && submission.mode == null
-    PillButton(if (all) "仅搜索当前模式" else "在所有来源中搜索", { submit(query, !all) })
+private fun SearchSourceMenu(vm: AppViewModel) {
+    val source = vm.search.source
+    val keyboard = LocalSoftwareKeyboardController.current
+    var open by remember(source, vm.search.text) { mutableStateOf(false) }
+    fun label(mode: Mode?) = mode?.let { vm.modeInfo(it).label } ?: "全局"
+    Column {
+        PillButton("${label(source)} ▾", { keyboard?.hide(); open = true })
+        if (open) Box {
+            Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+                val selected = remember { FocusRequester() }
+                Column(
+                    Modifier.width(160.dp).background(TvColors.surfaceHigh, RoundedCornerShape(12.dp))
+                        .verticalScroll(rememberScrollState()).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (mode in listOf(null) + vm.modes.map { it.id }) {
+                        val active = mode == source
+                        PillButton(
+                            label(mode),
+                            { open = false; vm.selectSearchSource(mode) },
+                            Modifier.fillMaxWidth().let { if (active) it.focusRequester(selected) else it },
+                            selected = active,
+                        )
+                    }
+                }
+                if (LocalIsTv.current) LaunchedEffect(Unit) { runCatching { selected.requestFocus() } }
+            }
+        }
+    }
 }
 
 private fun LazyListScope.searchResultItems(vm: AppViewModel, submission: SearchSubmission, result: SearchResponse) {
@@ -264,10 +292,9 @@ private fun TouchSearchPane(vm: AppViewModel) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val accent = LocalAccent.current
-    fun submit(word: String, allSources: Boolean = false) {
+    fun submit(word: String) {
         if (word.isBlank()) return
-        if (word != state.text) vm.setSearchText(word)
-        vm.submitSearch(word, allSources)
+        vm.submitSearch(word)
         keyboard?.hide()
         focus.clearFocus()
     }
@@ -276,6 +303,7 @@ private fun TouchSearchPane(vm: AppViewModel) {
             Modifier.fillMaxWidth().background(TvColors.surface, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            SearchSourceMenu(vm)
             BasicTextField(
                 value = state.text,
                 onValueChange = vm::setSearchText,
@@ -306,8 +334,6 @@ private fun TouchSearchPane(vm: AppViewModel) {
                 item { SearchWords("猜你想搜", state.suggest.suggestions, ::submit) }
             }
             val submission = state.submission
-            val query = state.text.trim().ifEmpty { submission?.query.orEmpty() }
-            if (query.isNotEmpty()) item { SearchScopeButton(query, submission, ::submit) }
             if (submission != null) when (val result = submission.load) {
                 Load.Loading -> item { StatusMessage("正在搜索「${submission.query}」…") }
                 is Load.Failed -> item { ErrorPane(vm, result.error, retry = vm::retrySearch) }

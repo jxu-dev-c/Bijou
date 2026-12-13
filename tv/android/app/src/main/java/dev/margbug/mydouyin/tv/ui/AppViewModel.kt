@@ -133,6 +133,7 @@ data class SearchUi(
     val text: String = "",
     val layout: KeyboardLayout = KeyboardLayout.T9,
     val picking: String? = null,
+    val source: Mode? = null,
     val suggest: SuggestResponse = SuggestResponse(),
     val submission: SearchSubmission? = null,
 ) {
@@ -143,6 +144,24 @@ data class SearchUi(
     fun cancelPick() = copy(picking = null)
     fun backspace() = copy(text = text.dropLast(1), picking = null)
     fun withText(value: String) = copy(text = value, picking = null)
+
+    fun reopen() = SearchUi(text = text, layout = layout)
+
+    fun submit(query: String = text, source: Mode? = this.source): SearchUi {
+        val q = query.trim()
+        return copy(
+            text = q,
+            picking = null,
+            source = source,
+            suggest = if (source == this.source) suggest else SuggestResponse(),
+            submission = if (q.isEmpty()) null else SearchSubmission(q, source),
+        )
+    }
+
+    fun submit(event: CoreEvent.RemoteSearch, modes: List<ModeInfo>): SearchUi {
+        val requested = Mode.fromId(event.mode)
+        return submit(event.query, modes.firstOrNull { it.id == requested }?.id)
+    }
 
     /** Switching layouts keeps what was typed: both type the same characters. */
     fun toggleLayout() = copy(layout = if (layout == KeyboardLayout.T9) KeyboardLayout.LETTERS else KeyboardLayout.T9, picking = null)
@@ -407,9 +426,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (event) {
             is CoreEvent.RemoteSearch -> {
                 leaveOverlays()
-                setSearchText(event.query.trim())
                 showPage(Page.SEARCH)
-                submitSearch(event.query)
+                runSearch(search.submit(event, modes))
                 _focus.tryEmit(Effect.FocusContent)
             }
             is CoreEvent.RemoteOpen -> {
@@ -510,7 +528,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (m != mode) {
             searchJob?.cancel()
             suggestJob?.cancel()
-            search = search.copy(suggest = SuggestResponse(), submission = null)
+            search = search.reopen()
         }
         if (m != mode || channels !is Load.Ready) {
             mode = m
@@ -557,7 +575,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (update == UpdateUi.Idle) checkUpdate()
             }
             Page.COMPANION -> viewModelScope.launch { refreshCompanion() }
-            Page.SEARCH -> if (search.suggest.hot.isEmpty()) loadSuggest()
+            Page.SEARCH -> {
+                searchJob?.cancel()
+                search = search.reopen()
+                loadSuggest()
+            }
             Page.FEED -> Unit
         }
     }
@@ -931,9 +953,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleKeyboard() = edit(search.toggleLayout())
 
     private fun edit(next: SearchUi) {
-        val typed = next.text != search.text
+        val refresh = next.text != search.text || next.source != search.source
         search = next
-        if (typed) loadSuggest()
+        if (refresh) loadSuggest()
     }
 
     private var suggestJob: Job? = null
@@ -942,7 +964,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadSuggest() {
         val c = client ?: return
         val q = search.text
-        val currentMode = mode
+        val currentMode = search.source ?: mode
         suggestJob?.cancel()
         suggestJob = viewModelScope.launch {
             delay(250)
@@ -953,20 +975,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun submitSearch(query: String, allSources: Boolean = false) {
-        val q = query.trim()
-        if (q.isEmpty()) return
-        runSearch(SearchSubmission(q, if (allSources) null else mode))
+    fun submitSearch(query: String) {
+        if (query.isNotBlank()) runSearch(search.submit(query))
+    }
+
+    fun selectSearchSource(source: Mode?) {
+        if (source != search.source) runSearch(search.submit(source = source))
     }
 
     fun retrySearch() {
-        search.submission?.let { runSearch(it.copy(load = Load.Loading)) }
+        search.submission?.let { runSearch(search.copy(submission = it.copy(load = Load.Loading))) }
     }
 
-    private fun runSearch(submission: SearchSubmission) {
-        val c = client ?: return
+    private fun runSearch(next: SearchUi) {
         searchJob?.cancel()
-        search = search.copy(submission = submission)
+        edit(next)
+        val submission = next.submission ?: return
+        val c = client ?: return
         searchJob = viewModelScope.launch {
             val result = runCatching { c.search(submission.query, submission.mode) }
             ensureActive()

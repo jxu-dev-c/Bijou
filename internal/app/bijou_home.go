@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"strings"
 
 	"douyin/internal/hub"
 
@@ -153,24 +152,32 @@ func (a *app) bijouHomeTopBar(c *ui.Context) {
 		}
 
 		left, fieldW := a.searchField(c)
+		if src := a.hubUI.searchSource; src != "" && a.modes.hidden[hubSourceMode(src)] {
+			a.hubUI.searchSource = ""
+		}
 		focused := c.Focused(a.bijouHomeSearch)
 		field := ui.Row(c.Key("bijou-home-search-field")).Absolute().Top(12).Left(left).Width(fieldW).Height(32).
-			Radius(8).Padding(0, 8, 0, 11).Gap(7).AlignItems(ui.Center).
+			Radius(8).Padding(0, 4, 0, 11).Gap(7).AlignItems(ui.Center).
 			Background(onOff(focused, pal.searchFocus, pal.searchTint)).
 			Border(1, onOff(focused, pal.focusBorder, pal.searchBorder))
 		field.Children(func() {
 			ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(onOff(focused, pal.text, pal.muted))
+			placeholder, label := "搜索全部来源…", "在全部来源中搜索"
+			if src := a.hubUI.searchSource; src != "" {
+				placeholder, label = "搜索…", "在 "+sourceLabel(hubSourceMode(src))+" 里搜索"
+			}
 			in := ui.TextInputBase(c.Key("bijou-home-search-in"), &a.bijouHomeQuery).Bind(&a.bijouHomeSearch).
-				Grow(1).Placeholder(tl("搜索全部来源…")).FontSize(13).Label(tl("在全部来源中搜索"))
-			if in.Submitted() && strings.TrimSpace(a.bijouHomeQuery) != "" {
-				q := strings.TrimSpace(a.bijouHomeQuery)
-				a.openHubSearch(q)
+				Grow(1).Shrink(1).MinWidth(0).Placeholder(tl(placeholder)).FontSize(13).Label(tl(label))
+			if in.Submitted() {
+				a.openHubSearch(a.bijouHomeQuery)
 			}
 			if a.bijouHomeQuery != "" {
 				if iconButton(c.Key("bijou-home-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 					a.bijouHomeQuery = ""
 				}
 			}
+			ui.Box(c).Size(1, 16).Background(pal.hairline)
+			a.hubSourceSelect(c, "搜索来源", a.bijouHomeQuery, fieldW < searchIconW)
 		})
 	})
 }

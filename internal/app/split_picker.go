@@ -78,7 +78,7 @@ func (a *app) splitPickerSearch() {
 	p.gen++
 	gen := p.gen
 	p.searched, p.results, p.searching, p.searchErr = q, nil, true, ""
-	prov := a.splitProvider(src)
+	prov := a.hubProvider(src)
 	if prov == nil {
 		p.searching, p.searchErr = false, "这个模式还没准备好"
 		return
@@ -99,17 +99,6 @@ func (a *app) splitPickerSearch() {
 	}()
 }
 
-// splitProvider is src's hub provider, its mode set up first.
-func (a *app) splitProvider(src hub.Source) hub.Provider {
-	a.hubEnsure(src)
-	for _, prov := range a.hubProviders() {
-		if prov.Source() == src {
-			return prov
-		}
-	}
-	return nil
-}
-
 // splitRecent is what was watched in src, newest first: the local log at
 // once, the site's own history merged in as it comes, read again after a
 // minute.
@@ -124,7 +113,7 @@ func (a *app) splitRecent(src hub.Source) []hub.Item {
 		p.hist[src] = h
 	}
 	if !h.loading && time.Since(h.at) > time.Minute {
-		if prov := a.splitProvider(src); prov != nil {
+		if prov := a.hubProvider(src); prov != nil {
 			h.loading = true
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)

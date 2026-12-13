@@ -2388,6 +2388,7 @@ func (a *app) moreComments(sh *sheet) {
 func (a *app) escape() {
 	if a.hubUI.open {
 		a.hubUI.open = false
+		a.hubUI.searchSource = ""
 		return
 	}
 	if a.bijouHomeOpen {

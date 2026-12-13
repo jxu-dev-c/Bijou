@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -212,6 +213,7 @@ func TestSearchRecordsAndShowsRecent(t *testing.T) {
 
 func TestHubSearchReachesModesNeverEntered(t *testing.T) {
 	a := newHubApp(t)
+	a.modes.hide(modeTikTok, false)
 	a.newBiliService = func(bili.Config) bili.Service {
 		return &stubBiliService{searchFn: func(context.Context, string, int) ([]bili.Video, bool, error) {
 			return []bili.Video{{BVID: "BV1cat", Title: "B站的猫"}}, false, nil
@@ -241,6 +243,123 @@ func TestHubSearchReachesModesNeverEntered(t *testing.T) {
 	}
 	if !tt.HasText("红果") || !tt.HasText("TikTok") || !tt.HasText("人人视频") {
 		t.Fatalf("a source went missing: %q", tt.Texts())
+	}
+}
+
+func TestHubSearchSourcePicker(t *testing.T) {
+	a := newHubApp(t)
+	a.bijouHomeOpen = true
+	var biliCalls, ytCalls atomic.Int32
+	a.ensureBili().svc.(*stubBiliService).searchFn = func(_ context.Context, q string, _ int) ([]bili.Video, bool, error) {
+		biliCalls.Add(1)
+		return []bili.Video{{BVID: "BVcat", Title: "B站的" + q}}, false, nil
+	}
+	a.ensureYT().svc.(*stubYTService).searchFn = func(_ context.Context, q, _ string) (yt.FeedPage, error) {
+		ytCalls.Add(1)
+		return yt.FeedPage{Items: []yt.Video{{ID: "ytcat", Title: "YouTube 的" + q}}}, nil
+	}
+	tt := newTester(a)
+	tt.Frame()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("%s: %v, texts %q", label, err, tt.Texts())
+		}
+		tt.Frame()
+	}
+	check := func(b, y int32, showB, showY bool) {
+		t.Helper()
+		for len(a.hubUI.pending) > 0 {
+			drainPost(t, a)
+		}
+		tt.Frame()
+		if biliCalls.Load() != b || ytCalls.Load() != y ||
+			tt.HasText("B站的猫") != showB || tt.HasText("YouTube 的猫") != showY {
+			t.Fatalf("calls Bili=%d YouTube=%d, texts %q", biliCalls.Load(), ytCalls.Load(), tt.Texts())
+		}
+	}
+	if picker, ok := tt.Access("搜索来源"); !ok || picker.Value != "全局" {
+		t.Fatalf("initial source: %+v", picker)
+	}
+	click("在全部来源中搜索")
+	tt.Type("猫")
+	click("搜索来源")
+	for _, m := range a.modes.shown() {
+		if !tt.HasText(sourceLabel(m)) {
+			t.Errorf("missing source %v", m)
+		}
+	}
+	if tt.HasText("TikTok") || tt.HasText("番茄小说") {
+		t.Fatal("fresh install should omit hidden sources")
+	}
+	click("选择哔哩哔哩")
+	check(1, 0, true, false)
+	if got := a.hub.Searches(1); len(got) != 1 || got[0].Source != hub.Bili {
+		t.Fatalf("recent search: %+v", got)
+	}
+	click("结果来源")
+	click("选择YouTube")
+	check(1, 1, false, true)
+	click("结果来源")
+	click("选择全局")
+	check(2, 2, true, true)
+	click("关闭")
+	// Hiding a source must also exclude a client that is already initialized.
+	click("设置")
+	click("频道与账号")
+	tvClickScrolled(t, a, tt, "显示 "+modeTitle(modeYouTube))
+	tt.Frame()
+	click("关闭设置")
+	click("搜索来源")
+	if _, ok := tt.Access("选择YouTube"); ok {
+		t.Fatal("hidden YouTube still offered")
+	}
+	click("选择哔哩哔哩")
+	check(3, 2, true, false)
+	click("结果来源")
+	if _, ok := tt.Access("选择YouTube"); ok {
+		t.Fatal("results menu still offers hidden YouTube")
+	}
+	click("选择全局")
+	check(4, 2, true, false)
+	if a.fq != nil {
+		t.Fatal("global search initialized hidden Fanqie")
+	}
+}
+
+func TestHubSearchPickSourceBeforeTyping(t *testing.T) {
+	a := newHubApp(t)
+	a.bijouHomeOpen = true
+	tt := newTester(a)
+	tt.Frame()
+	if err := tt.Click("搜索来源"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("选择YouTube"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.hubUI.open || len(a.hub.Searches(1)) != 0 {
+		t.Fatal("selecting a source searched an empty query")
+	}
+	if err := tt.Click("在 YouTube 里搜索"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("猫")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	for len(a.hubUI.pending) > 0 {
+		drainPost(t, a)
+	}
+	tt.Frame()
+	if !tt.HasText("没有结果") || a.hg != nil || a.rr != nil || a.tv != nil || a.fq != nil || a.bili != nil {
+		t.Fatalf("expected only the YouTube section: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if picker, ok := tt.Access("搜索来源"); !ok || picker.Value != "全局" {
+		t.Fatalf("closing results kept the old filter: %+v", picker)
 	}
 }
 
