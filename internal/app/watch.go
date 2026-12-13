@@ -116,14 +116,9 @@ func (a *app) watchToolbar(c *ui.Context, title string, back func(), open *bool)
 	}
 	left := brandBarLeft()
 	w, _ := a.roomSize(c)
-	searchW := videoSearchWidth(w - 2*(max(right, left)+156))
-	if searchW > 0 {
-		// Give the name more room without losing search in a narrow split pane.
-		searchW = min(searchW, max(videoSearchMinW, w-2*(left+240)))
-	}
-	// The search sits right of center, clear of the buttons at the right
-	// (at most four), so the title on the left has room to read.
-	searchX := min(w*0.6-searchW/2, w-right-(4*watchBarButton+3*6)-16-searchW)
+	// The search docks against the buttons at the right (at most four) and
+	// leaves the title at least 240 points, else it gives way.
+	searchW := videoSearchWidth(w - left - right - 2*(watchBarButton+6) - 240 - 4*(watchBarButton+6) - 12)
 	ui.Row(c.Key("watch-toolbar")).Height(topBarHeight).Padding(0, right, 0, left).Gap(6).AlignItems(ui.Center).DragWindow().Children(func() {
 		if iconButton(c.Key("watch-back"), iconBack, iconLG, pal.strong, "返回").Tooltip(tl("返回")).Clicked() {
 			back()
@@ -131,14 +126,12 @@ func (a *app) watchToolbar(c *ui.Context, title string, back func(), open *bool)
 			return
 		}
 		a.playerHomeButton(c, pal.strong)
-		name := rawText(c, title).FontSize(15).FontWeight(700).TextColor(pal.strong).
+		rawText(c, title).FontSize(15).FontWeight(700).TextColor(pal.strong).
 			SingleLine().Shrink(1).MinWidth(0).Tooltip(rawStr(title))
-		if searchW > 0 {
-			// Two 35px buttons and their gaps precede the title.
-			name.MaxWidth(max(0, searchX-left-2*(35+6)-topGap))
-			a.videoSearch(c, searchX+searchW/2, searchW)
-		}
 		ui.Spacer(c)
+		if searchW > 0 {
+			a.videoSearchField(ui.Row(c.Key("video-search")).Shrink(0).Margin(0, 6, 0, 12), c, searchW)
+		}
 		if iconButton(c.Key("watch-history"), iconHistory, iconLG, pal.muted, "历史").Tooltip(tl("观看历史")).Clicked() {
 			a.openHubHistory()
 		}

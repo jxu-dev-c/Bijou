@@ -227,13 +227,19 @@ func videoSearchWidth(room float32) float32 {
 	return min(420, room)
 }
 
+// videoSearch centers the search field at center.
 func (a *app) videoSearch(c *ui.Context, center, w float32) {
-	v := &a.videos
 	if w == 0 {
 		return
 	}
+	a.videoSearchField(ui.Row(c.Key("video-search")).Absolute().Left(center-w/2).Top(11), c, w)
+}
+
+// videoSearchField draws the search field, w wide, into row.
+func (a *app) videoSearchField(row ui.Element, c *ui.Context, w float32) {
+	v := &a.videos
 	focused := c.Focused(v.search)
-	ui.Row(c.Key("video-search")).Absolute().Left(center-w/2).Top(11).Width(w).Height(34).Gap(8).PaddingX(12).Radius(17).AlignItems(ui.Center).
+	row.Width(w).Height(34).Gap(8).PaddingX(12).Radius(17).AlignItems(ui.Center).
 		Background(onOff(focused, pal.searchFocus, pal.searchTint)).Border(1, onOff(focused, pal.focusBorder, pal.searchBorder)).Children(func() {
 		ui.Icon(c, iconSearch).Size(iconMD, iconMD).TextColor(pal.muted)
 		in := ui.TextInputBase(c.Key("video-query"), &a.query).Bind(&v.search).Grow(1).MinWidth(0).Label(tl("搜索长视频")).Placeholder(tl("搜索长视频")).FontSize(13)
