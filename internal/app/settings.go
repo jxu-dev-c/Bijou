@@ -69,7 +69,7 @@ type settings struct {
 	ProxyURL       string        `json:"proxyUrl,omitempty"`       // TikTok's proxy, http(s):// or socks5://; "" finds the system's
 	TikTokRegion   string        `json:"tiktokRegion,omitempty"`   // e.g. "US", "JP", "GB"
 	Subtitles      *bool         `json:"subtitles,omitempty"`      // nil or true shows WebVTT subtitles on TikTok
-	SubTranslate   *bool         `json:"subTranslate,omitempty"`   // nil or true translates non-Chinese subtitles to Chinese
+	SubTranslate   *bool         `json:"subTranslate,omitempty"`   // true translates non-Chinese subtitles to Chinese; nil or false keeps them as they are
 	SubtitleSize   float32       `json:"subtitleSize,omitempty"`   // 字幕大小, a scale of subSizes; 0 for 标准
 	SeeThrough     float64       `json:"seeThrough,omitempty"`     // the pinned window's and 小窗's 透明度, 0 to maxSeeThrough
 	CloseToTray    bool          `json:"closeToTray,omitempty"`    // 关闭窗口时缩到托盘 rather than quit
@@ -85,6 +85,7 @@ type settings struct {
 	UIScale        float32       `json:"uiScale,omitempty"`        // 界面大小, one of uiScales; 0 for 100%
 	YTQuality      int           `json:"ytQuality,omitempty"`      // MyYouTube's 固定画质, a height of ytQualities; 0 for 自动 (#128)
 	YTTheater      bool          `json:"ytTheater,omitempty"`      // MyYouTube opens videos in 剧场 (#130)
+	YTAudioLang    string        `json:"ytAudioLang,omitempty"`    // MyYouTube plays dubbed videos in this language, "" in the original (#16)
 	AISub          *aisub.Config `json:"aiSub,omitempty"`          // AI 实时字幕用户自填接口配置
 	AISubAuto      bool          `json:"aiSubAuto,omitempty"`      // 无自带字幕时自动启用 AI 字幕
 	Lang           string        `json:"lang,omitempty"`           // 界面语言: "" for Chinese, "en" for English (#228)
@@ -201,7 +202,7 @@ func (s settings) equal(other settings) bool {
 		s.ProxyURL == other.ProxyURL &&
 		s.TikTokRegion == other.TikTokRegion &&
 		eqBoolPtr(s.Subtitles, other.Subtitles, true) &&
-		eqBoolPtr(s.SubTranslate, other.SubTranslate, true) &&
+		eqBoolPtr(s.SubTranslate, other.SubTranslate, false) &&
 		s.SubtitleSize == other.SubtitleSize &&
 		s.SeeThrough == other.SeeThrough &&
 		s.CloseToTray == other.CloseToTray &&
@@ -217,6 +218,7 @@ func (s settings) equal(other settings) bool {
 		s.UIScale == other.UIScale &&
 		s.YTQuality == other.YTQuality &&
 		s.YTTheater == other.YTTheater &&
+		s.YTAudioLang == other.YTAudioLang &&
 		eqAISub(s.AISub, other.AISub) &&
 		s.AISubAuto == other.AISubAuto &&
 		s.Lang == other.Lang &&
@@ -324,7 +326,7 @@ func (a *app) loadSettings(file string) {
 	a.speedStep = s.SpeedStep
 	a.setKeyBindings(resolveKeys(s.KeyBindings))
 	a.subtitlesOff = s.Subtitles != nil && !*s.Subtitles
-	a.subTranslateOff = s.SubTranslate != nil && !*s.SubTranslate
+	a.subTranslate = s.SubTranslate != nil && *s.SubTranslate
 	a.subSize = s.SubtitleSize
 	a.seeThrough = min(maxSeeThrough, max(0, s.SeeThrough))
 	a.closeToTray = s.CloseToTray
@@ -343,6 +345,7 @@ func (a *app) loadSettings(file string) {
 		a.ytQuality = s.YTQuality
 	}
 	a.ytTheater = s.YTTheater
+	a.ytAudioLang = s.YTAudioLang
 	if s.AISub != nil {
 		a.aiSub.cfg = s.AISub.Normalized()
 	} else {
@@ -401,9 +404,9 @@ func (a *app) current() settings {
 		f := false
 		subs = &f
 	}
-	if a.subTranslateOff {
-		f := false
-		subTr = &f
+	if a.subTranslate {
+		t := true
+		subTr = &t
 	}
 	if a.fqRecordHistoryOff {
 		f := false
@@ -485,6 +488,7 @@ func (a *app) current() settings {
 		UIScale:        onOff(a.uiScale == 1, 0, a.uiScale),
 		YTQuality:      a.ytQuality,
 		YTTheater:      a.ytTheater,
+		YTAudioLang:    a.ytAudioLang,
 		AISub:          aiSubCfg,
 		AISubAuto:      a.aiSub.autoEnable,
 		Lang:           uiLang(),
@@ -925,7 +929,7 @@ func (a *app) settingsBody(c *ui.Context) {
 
 		group("字幕与弹幕", func() {
 			subOn := !a.subtitlesOff
-			trOn := !a.subTranslateOff
+			trOn := a.subTranslate
 			row("显示外语字幕", "TikTok 与 YouTube 自动加载多语言字幕", func() {
 				if ui.Switch(c.Key("subtitles"), &subOn).Label(tl("显示字幕开关")).Changed() {
 					a.subtitlesOff = !subOn
@@ -936,7 +940,10 @@ func (a *app) settingsBody(c *ui.Context) {
 			})
 			row("外语字幕自动译为中文", "外语字幕自动翻译为中文显示", func() {
 				if ui.Switch(c.Key("subTranslate"), &trOn).Label(tl("字幕自动译为中文开关")).Changed() {
-					a.subTranslateOff = !trOn
+					a.subTranslate = trOn
+					if a.yt != nil && a.yt.player != nil {
+						a.ytRefreshSubtitleTranslation(a.yt.player)
+					}
 				}
 			})
 			merge := !a.dmMergeOff

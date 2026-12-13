@@ -287,8 +287,8 @@ func TestTikTokPhase3SubtitlesAndLive(t *testing.T) {
 
 	tt := newTester(a)
 	tt.Frame()
-	if !tt.HasText("你好世界") {
-		t.Fatalf("expected translated Chinese subtitle to render on stage, got: %q", tt.Texts())
+	if !tt.HasText("Hello world") || tt.HasText("你好世界") {
+		t.Fatalf("expected original subtitle by default, got: %q", tt.Texts())
 	}
 	if !tt.HasText("查看翻译") {
 		t.Fatalf("expected 查看翻译 button for non-Chinese caption, got: %q", tt.Texts())
@@ -312,11 +312,18 @@ func TestTikTokPhase3SubtitlesAndLive(t *testing.T) {
 		t.Fatalf("expected translated caption and 查看原文, got: %q", tt.Texts())
 	}
 
+	// Turning auto-translate on switches to translated Chinese subtitle.
+	a.subTranslate = true
+	tt.Frame()
+	if !tt.HasText("你好世界") {
+		t.Fatalf("expected translated Chinese subtitle when subTranslate=true, got: %q", tt.Texts())
+	}
+
 	// Turning auto-translate off falls back to original English subtitle.
-	a.subTranslateOff = true
+	a.subTranslate = false
 	tt.Frame()
 	if !tt.HasText("Hello world") {
-		t.Fatalf("expected original subtitle when subTranslateOff=true, got: %q", tt.Texts())
+		t.Fatalf("expected original subtitle when subTranslate=false, got: %q", tt.Texts())
 	}
 
 	// Turning subtitles off hides the caption overlay.
