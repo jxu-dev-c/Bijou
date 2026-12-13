@@ -450,7 +450,7 @@ func (m *ytMode) sabrSource(ws *yt.WatchSession, vf, af *yt.Format, solved strin
 	jsURL := ws.PlayerJSURL
 	src := &media.SABRSource{
 		VideoID: ws.VideoID, StreamingURL: solved, UstreamerConfig: ws.UstreamerConfig, PoToken: po,
-		ClientNameID: 1, ClientVersion: ws.ClientVersion, Video: ytSABRTrack(*vf),
+		ClientNameID: ws.ClientNameID, ClientVersion: ws.ClientVersion, Video: ytSABRTrack(*vf),
 		Duration: time.Duration(ws.Detail.DurationSec) * time.Second, Live: ws.IsLive,
 		OnMintPo: func(ctx context.Context) ([]byte, error) { return m.sign.mintPo(ctx, ws.VideoID) },
 		OnSolveN: func(ctx context.Context, origN string) (string, error) {
@@ -476,7 +476,10 @@ func (m *ytMode) sabrSource(ws *yt.WatchSession, vf, af *yt.Format, solved strin
 				jsURL = nws.PlayerJSURL
 				mu.Unlock()
 			}
-			return media.SABRReloadResult{StreamingURL: nu, UstreamerConfig: nws.UstreamerConfig, PoToken: np}, nil
+			return media.SABRReloadResult{
+				StreamingURL: nu, UstreamerConfig: nws.UstreamerConfig, PoToken: np,
+				ClientNameID: nws.ClientNameID, ClientVersion: nws.ClientVersion,
+			}, nil
 		},
 	}
 	if af != nil {

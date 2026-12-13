@@ -13,7 +13,7 @@ import (
 
 func TestExtractVideoID(t *testing.T) {
 	cases := map[string]string{
-		"M7lc1UVf-VE":                                 "M7lc1UVf-VE",
+		"M7lc1UVf-VE": "M7lc1UVf-VE",
 		"https://www.youtube.com/watch?v=LXb3EKWsInQ": "LXb3EKWsInQ",
 		"https://youtu.be/dQw4w9WgXcQ?t=42":           "dQw4w9WgXcQ",
 		"https://www.youtube.com/shorts/abcdefghijk":  "abcdefghijk",
@@ -36,7 +36,8 @@ func TestPickFormatsCodecConstraints(t *testing.T) {
 		{Itag: 137, MimeType: `video/mp4; codecs="avc1.640028"`, Codecs: "avc1.640028", Height: 1080, FPS: 30, Bitrate: 4_000_000, IsVideo: true},
 		{Itag: 136, MimeType: `video/mp4; codecs="avc1.4D401F"`, Codecs: "avc1.4D401F", Height: 720, FPS: 30, Bitrate: 2_000_000, IsVideo: true},
 		{Itag: 251, MimeType: `audio/webm; codecs="opus"`, Codecs: "opus", Bitrate: 160_000, IsAudio: true},
-		{Itag: 140, MimeType: `audio/mp4; codecs="mp4a.40.2"`, Codecs: "mp4a.40.2", Bitrate: 128_000, IsAudio: true},
+		{Itag: 258, MimeType: `audio/mp4; codecs="mp4a.40.2"`, Codecs: "mp4a.40.2", Bitrate: 384_000, AudioChannels: 6, IsAudio: true},
+		{Itag: 140, MimeType: `audio/mp4; codecs="mp4a.40.2"`, Codecs: "mp4a.40.2", Bitrate: 128_000, AudioChannels: 2, IsAudio: true},
 		{Itag: 140, MimeType: `audio/mp4; codecs="mp4a.40.2"`, Codecs: "mp4a.40.2", Bitrate: 130_000, IsDRC: true, IsAudio: true},
 	}
 
@@ -273,6 +274,9 @@ func TestWatchFastPlayerPathAndAsyncDetail(t *testing.T) {
 			playerHits++
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
+			if r.Header.Get("Authorization") != "Bearer tok" || getPath(body, "context", "client", "clientName") != "TVHTML5" {
+				t.Error("signed-in playback must use the device login on the TV player")
+			}
 			if sts := asInt(getPath(body, "playbackContext", "contentPlaybackContext", "signatureTimestamp")); sts != 20779 {
 				t.Errorf("signatureTimestamp = %d, want 20779", sts)
 			}
@@ -310,6 +314,9 @@ func TestWatchFastPlayerPathAndAsyncDetail(t *testing.T) {
 	if !ws.DetailPending || !ws.AccountPending || ws.PlayerJSURL != srv.URL+"/s/player/abc/base.js" {
 		t.Fatalf("unexpected fast WatchSession flags: detailPending=%v accountPending=%v js=%q", ws.DetailPending, ws.AccountPending, ws.PlayerJSURL)
 	}
+	if ws.ClientNameID != 7 || ws.ClientVersion != defaultTVClientVersion {
+		t.Fatalf("SABR client = %d %q, want the TV player", ws.ClientNameID, ws.ClientVersion)
+	}
 	if ws.Detail.Title != "Fast Video" || len(ws.Detail.Chapters) != 3 {
 		t.Fatalf("unexpected basic detail: title=%q chapters=%d", ws.Detail.Title, len(ws.Detail.Chapters))
 	}
@@ -323,6 +330,95 @@ func TestWatchFastPlayerPathAndAsyncDetail(t *testing.T) {
 	}
 	if det.CommentsToken != "tok-async" || len(det.Related) != 1 || !det.Liked || !det.Subscribed || det.SubCountText != "500K subscribers" {
 		t.Fatalf("unexpected WatchDetail: %+v", det)
+	}
+}
+
+func TestWatchColdStartUsesAccountStreamAndPageSigning(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/watch":
+			if r.Header.Get("Authorization") != "" {
+				t.Error("device credentials sent to the web page")
+			}
+			_, _ = w.Write([]byte(`<script>ytcfg.set({"INNERTUBE_CLIENT_VERSION":"2.web","STS":20795001,"PLAYER_JS_URL":"/s/player/base.js"});
+var ytInitialPlayerResponse = {"playabilityStatus":{"status":"OK"},"streamingData":{"serverAbrStreamingUrl":"https://example.org/guest"}};</script>`))
+		case "/youtubei/v1/player":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if getPath(body, "context", "client", "clientVersion") != "7.tv" ||
+				asInt(getPath(body, "playbackContext", "contentPlaybackContext", "signatureTimestamp")) != 20795001 {
+				t.Error("expected TV player and the watch page's signature timestamp")
+			}
+			if r.Header.Get("Authorization") == "Bearer expired" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			if r.Header.Get("Authorization") != "Bearer refreshed" {
+				t.Error("player did not use the refreshed device login")
+			}
+			_, _ = w.Write([]byte(`{"playabilityStatus":{"status":"OK"},
+"streamingData":{"serverAbrStreamingUrl":"https://example.org/account","adaptiveFormats":[{"itag":137,"height":1080,"mimeType":"video/mp4; codecs=\"avc1\""}]},
+"playerConfig":{"mediaCommonConfig":{"mediaUstreamerRequestConfig":{"videoPlaybackUstreamerConfig":"Y2Zn"}}}}`))
+		case tokenPath:
+			_, _ = w.Write([]byte(`{"access_token":"refreshed","expires_in":3600}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := New(Config{HTTPClient: srv.Client(), BaseURL: srv.URL})
+	c.tvClientVersion = "7.tv"
+	c.session.OAuth = &oauthToken{AccessToken: "expired", RefreshToken: "refresh"}
+	ws, err := c.Watch(t.Context(), "M7lc1UVf-VE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ws.ServerABRURL != "https://example.org/account" || ws.ClientNameID != 7 || ws.ClientVersion != "7.tv" ||
+		ws.PlayerJSURL != srv.URL+"/s/player/base.js" || ws.YTCfgRaw == "" || ws.DetailPending || !ws.AccountPending {
+		t.Fatalf("cold start session: %+v", ws)
+	}
+	if c.clientVersion != "2.web" || c.MediaHeaders()["Authorization"] != "" {
+		t.Fatal("TV player identity leaked into web or media requests")
+	}
+}
+
+func TestWatchUnusableAccountPlayerFallsBackToWeb(t *testing.T) {
+	for _, tc := range []struct{ name, reply string }{
+		{"refused", `{"playabilityStatus":{"status":"UNPLAYABLE"}}`},
+		{"missing config", `{"playabilityStatus":{"status":"OK"},"streamingData":{"serverAbrStreamingUrl":"https://example.org/incomplete"}}`},
+		{"DRM only", `{"playabilityStatus":{"status":"OK"},
+"streamingData":{"serverAbrStreamingUrl":"https://example.org/drm","adaptiveFormats":[{"itag":137,"height":1080,"mimeType":"video/mp4; codecs=\"avc1\"","drmFamilies":["WIDEVINE"]}]},
+"playerConfig":{"mediaCommonConfig":{"mediaUstreamerRequestConfig":{"videoPlaybackUstreamerConfig":"Y2Zn"}}}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var clients []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]any
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				client := asString(getPath(body, "context", "client", "clientName"))
+				clients = append(clients, client)
+				if client == "TVHTML5" {
+					_, _ = w.Write([]byte(tc.reply))
+					return
+				}
+				if r.Header.Get("Authorization") != "" {
+					t.Error("device token sent to WEB")
+				}
+				_, _ = w.Write([]byte(`{"playabilityStatus":{"status":"OK"},"streamingData":{"serverAbrStreamingUrl":"https://example.org/guest"}}`))
+			}))
+			defer srv.Close()
+			c := New(Config{HTTPClient: srv.Client(), BaseURL: srv.URL})
+			c.session.OAuth = &oauthToken{AccessToken: "tok"}
+			c.SetSigning("/base.js", 20795001)
+			ws, err := c.Watch(t.Context(), "M7lc1UVf-VE")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Join(clients, ",") != "TVHTML5,WEB" || ws.ClientNameID != 1 || ws.ServerABRURL != "https://example.org/guest" ||
+				!c.HasSession() || !c.FastWatchReady() {
+				t.Fatalf("clients = %v, fallback session = %+v", clients, ws)
+			}
+		})
 	}
 }
 

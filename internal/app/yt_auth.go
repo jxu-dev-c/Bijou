@@ -159,10 +159,8 @@ func (a *app) ytPollDeviceAuth(ctx context.Context, y *ytApp, gen int, deviceCod
 			continue
 		}
 
-		stop := false
 		a.post(func() {
 			if a.yt != y || y.authGen != gen || !y.loginOpen {
-				stop = true
 				return
 			}
 			y.authStatus = res.Status
@@ -175,8 +173,8 @@ func (a *app) ytPollDeviceAuth(ctx context.Context, y *ytApp, gen int, deviceCod
 				}
 			case yt.DeviceAuthExpired, yt.DeviceAuthDenied:
 				y.authMsg = res.Message
-				stop = true
 			case yt.DeviceAuthSuccess:
+				y.prefetch.close() // discard streams fetched as a visitor
 				y.signedIn = true
 				y.account = res.Account
 				a.ytCloseLogin()
@@ -187,10 +185,9 @@ func (a *app) ytPollDeviceAuth(ctx context.Context, y *ytApp, gen int, deviceCod
 				} else if y.root == ytRootMine {
 					a.ytLoadMine(y.mineTab, true)
 				}
-				stop = true
 			}
 		})
-		if stop || res.Status == yt.DeviceAuthSuccess || res.Status == yt.DeviceAuthExpired || res.Status == yt.DeviceAuthDenied {
+		if res.Status == yt.DeviceAuthSuccess || res.Status == yt.DeviceAuthExpired || res.Status == yt.DeviceAuthDenied {
 			return
 		}
 		if res.Status == yt.DeviceAuthSlowDown {
@@ -457,6 +454,7 @@ func (a *app) ytOpenVerify(yp *ytPlayer) {
 					return
 				}
 				a.ytCloseVerify()
+				y.prefetch.close()
 				a.toast = "已登录 YouTube，正在重新载入"
 				if y.player == yp {
 					a.ytLoadWatchAndPlay(yp, yp.resume)
