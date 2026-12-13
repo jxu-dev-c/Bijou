@@ -337,7 +337,10 @@ func (a *app) videoLibraryView(c *ui.Context) {
 		refresh := false
 		ui.Row(c.Key("video-toolbar")).Height(topBarHeight).Padding(0, 18+windowTitleBarRight(c), 0, left).AlignItems(ui.Center).Gap(6).DragWindow().Children(func() {
 			if !a.sidebarExpanded() {
-				if iconButton(c.Key("videos-menu"), iconSidebar, iconLG, pal.text, "切换模式").Clicked() {
+				if a.sidebarHidden() {
+					a.sidebarToggleButton(c, "tb-sidebar-show")
+				}
+				if iconButton(c.Key("videos-menu"), iconGrid, iconLG, pal.text, "切换模式").Clicked() {
 					a.brandMenuOpen = !a.brandMenuOpen
 				}
 				ui.Text(c, tl("长视频")).FontSize(18).FontWeight(700).TextColor(pal.strong)
