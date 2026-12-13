@@ -250,15 +250,25 @@ xattr -dr com.apple.quarantine /Applications/MyDouyin.app
 | Switch to MyTV mode | `Cmd+7` (macOS) / `Ctrl+7` (Windows) |
 | Toggle Always on Top (also works in web fullscreen) | `Cmd+Shift+T` (macOS) / `Ctrl+Shift+T` (Windows/Linux) |
 | Play or pause current video or episode | `Space` |
-| Previous or next video or episode | `Up` / `Down` or `W` / `S` |
-| Back or forward 5 seconds (hold `Right` or `D` for 2x speed) | `Left` / `Right` or `A` / `D` |
+| Browse Douyin or TikTok videos, or switch Hongguo episodes or dramas | `Up` / `Down` or `W` / `S` |
+| Raise or lower volume by 5% in long videos and live streams | `Up` / `Down` |
+| Previous or next episode on Renren and MyTV | `W` / `S` |
+| Back or forward 5 seconds (hold forward for 2x speed) | `Left` / `Right` or `A` / `D` (on Bilibili, `D` toggles danmaku) |
 | Like / comments / favorite / author page / follow / watch later (Douyin, TikTok) | `Z` / `X` / `C` / `F` / `G` / `L` |
-| Autoplay / danmaku / clean screen / fullscreen / theater mode | `K` / `B` / `J` / `H` / `Y` |
+| Autoplay / danmaku / clean screen / fullscreen / theater mode (Douyin, TikTok) | `K` / `B` / `J` / `H` / `Y` |
 | Volume up or down | `Shift` + `+` / `Shift` + `-` |
+| Mute or unmute / fullscreen on Bilibili and YouTube | `M` / `F` |
+| Bilibili danmaku / page fullscreen / previous or next episode / playback speed | `D` / `W` / `[` and `]` / `-` and `=` |
+| Bilibili like / open favorites / follow creator | `Q` / `E` / `G` |
+| YouTube play or pause / theater mode / captions / next recommendation | `K` / `T` / `C` / `Shift+N` |
+| YouTube back or forward 10 seconds / playback speed | `J` and `L` / `<` and `>` |
+| YouTube jump to 0%–90% / start or end / previous or next chapter | `0–9` / `Home` and `End` / `Option` or `Ctrl` + `Left` and `Right` |
 | List all shortcuts | `?` |
 | Close dialog, exit viewer or fullscreen, or go back | `Esc` |
 | Previous or next image in comment lightbox | `Left` / `Right` |
 | Zoom comment image in, out, or reset | `+` / `-` / `0` |
+
+During playback, Bilibili and YouTube shortcuts take priority over shared defaults. Your custom bindings in **Settings → Shortcuts** take precedence over both.
 
 ## Build from source
 

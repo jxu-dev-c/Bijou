@@ -147,6 +147,9 @@ func (a *app) view(c *ui.Context) {
 	collectFolderInput := a.collectFolders != nil && a.collectFolders.open && a.collectFolders.newOpen
 	modalOpen := a.settingsOpen || a.upd.dialogOpen || a.loginOpen || a.group.open || a.relations.open || a.picViewer.open || giftOpen || a.hgModalOpen() || a.biliModalOpen() || a.ytModalOpen() || a.rrModalOpen() || a.tvModalOpen() || a.fqModalOpen() || a.hubUI.open || a.dl.open || a.lv.modalOpen() && a.isShortVideo()
 	textFocused := liveInputFocused || commentInputFocused || settingsInputFocused || hgSearchFocused || biliSearchFocused || biliPlayerInputFocused || ytSearchFocused || rrInputFocused || tvInputFocused || fqInputFocused || c.Focused(a.searchBox) || c.Focused(a.bijouHomeSearch) || c.Focused(a.videos.search) || c.Focused(a.shareBox) || c.Focused(a.dmBox) || collectFolderInput || c.Focused(a.lv.catBox) || c.Focused(a.split.picker.searchBox)
+	showHome := a.bijouHomeOpen && !a.split.on && !a.theater
+	playerBlocked := modalOpen || textFocused || showHome
+	a.playerKeys(c, playerBlocked) // platform defaults precede window defaults (M and T)
 	if !modalOpen && !textFocused {
 		c.OnShortcut(ui.Cmd, ui.Key1, func() { a.switchMode(modeDouyin) })
 		c.OnShortcut(ui.Cmd, ui.Key2, func() { a.switchMode(modeHongguo) })
@@ -170,32 +173,8 @@ func (a *app) view(c *ui.Context) {
 				}
 			})
 		}
-		if a.hgPlaying() && a.hg.player != nil {
-			a.hgPickerKeys(c) // before ↑/↓, the seek keys and Escape, which it takes while 选集 picks
-		}
-	}
-	if a.isShortVideo() && !modalOpen && !textFocused {
-		onArrow(c, ui.KeyDown, true, func() { a.step(1) })
-		onArrow(c, ui.KeyUp, true, func() { a.step(-1) })
-	}
-	if a.hgPlaying() && !modalOpen && !textFocused {
-		onArrow(c, ui.KeyDown, true, func() { a.hgSwipe(1) })
-		onArrow(c, ui.KeyUp, true, func() { a.hgSwipe(-1) })
-	}
-	if a.biliPlaying() && !modalOpen && !textFocused {
-		onArrow(c, ui.KeyDown, true, func() { a.biliStepPart(1) })
-		onArrow(c, ui.KeyUp, true, func() { a.biliStepPart(-1) })
-	}
-	if a.rrPlaying() && !modalOpen && !textFocused {
-		onArrow(c, ui.KeyDown, true, func() { a.rrStepEpisode(1) })
-		onArrow(c, ui.KeyUp, true, func() { a.rrStepEpisode(-1) })
-	}
-	if a.tvPlaying() && !modalOpen && !textFocused {
-		onArrow(c, ui.KeyDown, true, func() { a.tvStepEpisode(1) })
-		onArrow(c, ui.KeyUp, true, func() { a.tvStepEpisode(-1) })
 	}
 	c.OnShortcut(0, ui.KeyEscape, a.escape)
-	a.playerKeys(c, modalOpen || textFocused)
 	// A mouse's back button goes back, after the player's keys: bound to an
 	// action there (#331), the first shortcut registered takes it.
 	c.OnShortcut(0, ui.KeyBack, a.escape)
@@ -217,8 +196,7 @@ func (a *app) view(c *ui.Context) {
 	c.OnWindowShortcut(ui.Cmd, ui.Key0, func() { a.stepZoom(0) })
 	root := ui.Box(c).Fill()
 	a.dragTrack.watch(root)
-	shortVideoBlocked := modalOpen || textFocused
-	if toggle := a.playPause(modalOpen || textFocused, shortVideoBlocked); toggle != nil {
+	if toggle := a.playPause(playerBlocked); toggle != nil {
 		// 播放/暂停 works wherever the focus is, as in MySpotify: on the box
 		// around everything it comes before a button the pointer focused,
 		// which would take Space as a click; on the window, as nothing has
@@ -229,7 +207,7 @@ func (a *app) view(c *ui.Context) {
 		}
 	}
 	content := func() {
-		if a.bijouHomeOpen && !a.split.on && !a.theater {
+		if showHome {
 			a.bijouHomeView(c)
 			return
 		}

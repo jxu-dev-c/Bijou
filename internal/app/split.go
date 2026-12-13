@@ -244,6 +244,9 @@ func (a *app) splitKey() {
 
 // splitKeyName is 分屏's shortcut as a label shows it, "" while it has none.
 func (a *app) splitKeyName() string {
+	if _, custom := a.keyOverrides[keyActions[actSplit].id]; !custom && a.ytPlaying() {
+		return "" // T toggles theater in the YouTube player
+	}
 	if k := a.bound(actSplit); len(k.combos) > 0 {
 		return k.name
 	}

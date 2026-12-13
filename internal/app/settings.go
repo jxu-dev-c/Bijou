@@ -929,6 +929,9 @@ func (a *app) settingsBody(c *ui.Context) {
 			row("显示外语字幕", "TikTok 与 YouTube 自动加载多语言字幕", func() {
 				if ui.Switch(c.Key("subtitles"), &subOn).Label(tl("显示字幕开关")).Changed() {
 					a.subtitlesOff = !subOn
+					if a.yt != nil && a.yt.player != nil {
+						a.yt.player.subHidden = !subOn
+					}
 				}
 			})
 			row("外语字幕自动译为中文", "外语字幕自动翻译为中文显示", func() {

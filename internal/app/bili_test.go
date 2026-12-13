@@ -1290,6 +1290,18 @@ func TestBiliSubtitlesChaptersAndInteractions(t *testing.T) {
 		return a.bili.player.following && a.bili.player.rel.Liked && a.bili.player.video.Stat.Like == 11
 	})
 
+	// Q and G undo the clicks and restore the same state on a second press.
+	for _, want := range []bool{false, true} {
+		for _, key := range []ui.Key{ui.KeyQ, ui.KeyG} {
+			tt.Key(0, key)
+			tt.Frame()
+		}
+		waitUntil(t, a, tt, "Q and G updated the video and uploader", func() bool {
+			bp := a.bili.player
+			return bp.following == want && bp.rel.Liked == want
+		})
+	}
+
 	// Post comment and like existing comment.
 	a.bili.player.cmDraft = "做得很棒"
 	a.biliPostComment(a.bili.player)
@@ -1437,6 +1449,13 @@ func TestBiliPhase3DynamicMineSpacePGCAndLive(t *testing.T) {
 	waitUntil(t, a, tt, "live stream + WS events arrived", func() bool {
 		return a.bili.live != nil && a.bili.live.pl.vp != nil && a.bili.live.wsOnline && tt.HasText("实时弹幕到达") && tt.HasText("给主播加鸡腿")
 	})
+	checkVolumeArrows(t, a, tt)
+	wasOff := a.dmOff
+	tt.Key(0, ui.KeyD)
+	tt.Frame()
+	if a.dmOff == wasOff {
+		t.Fatal("D did not toggle live danmaku")
+	}
 	a.bili.live.chatDraft = "主播666"
 	a.biliSendLiveChat(a.bili.live)
 	waitUntil(t, a, tt, "live chat sent", func() bool { return tt.HasText("主播666") })
@@ -1656,7 +1675,8 @@ func TestBiliDialogButtonsTakeClicks(t *testing.T) {
 		t.Fatal("the account card's close button did not close it")
 	}
 
-	a.biliOpenFavDialog(b.player)
+	tt.Key(0, ui.KeyE)
+	tt.Frame()
 	waitUntil(t, a, tt, "folders loaded", func() bool { return tt.HasText("默认收藏夹") })
 	if err := tt.Click("默认收藏夹"); err != nil {
 		t.Fatal(err)
@@ -2321,7 +2341,7 @@ func TestBiliHotSearchFailureWaitsForRetry(t *testing.T) {
 }
 
 // A Bilibili UGC season (BV 合集) with single-P episodes must auto-advance when
-// a video finishes, respond to prev/next episode stepping (W/S/↑/↓ and control
+// a video finishes, respond to prev/next episode stepping (brackets and control
 // bar buttons), cross multi-P boundaries cleanly, and align non-P1 / same-BVID
 // episode CIDs without looping (#283).
 func TestBiliUGCSeasonAutoNextAndStep(t *testing.T) {
@@ -2428,15 +2448,16 @@ func TestBiliUGCSeasonAutoNextAndStep(t *testing.T) {
 			t.Fatalf("step +1 at last episode switched to %s", a.bili.player.video.BVID)
 		}
 
-		// Stepping backward via ↑ shortcut returns to episode 1 (verifies W/S/↑/↓ wiring).
-		tt.Key(0, ui.KeyUp)
-		waitUntil(t, a, tt, "returned to ep1 via KeyUp", func() bool {
+		checkVolumeArrows(t, a, tt)
+		if a.bili.player.video.BVID != "BV1mo4y1y7x4" {
+			t.Fatal("volume arrows changed the episode")
+		}
+		tt.Key(0, ui.KeyBracketLeft)
+		waitUntil(t, a, tt, "returned to ep1 via [", func() bool {
 			return a.bili.player != nil && a.bili.player.video.BVID == "BV1pS4y1H7e9" && a.bili.player.detailLoaded
 		})
-
-		// Stepping forward via ↓ shortcut advances to episode 2.
-		tt.Key(0, ui.KeyDown)
-		waitUntil(t, a, tt, "advanced to ep2 via KeyDown", func() bool {
+		tt.Key(0, ui.KeyBracketRight)
+		waitUntil(t, a, tt, "advanced to ep2 via ]", func() bool {
 			return a.bili.player != nil && a.bili.player.video.BVID == "BV1mo4y1y7x4" && a.bili.player.detailLoaded
 		})
 

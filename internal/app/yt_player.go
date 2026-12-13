@@ -329,6 +329,7 @@ type ytPlayer struct {
 	// Subtitles (original + Chinese translation)
 	subtitles    []yt.SubtitleTrack
 	activeSubIdx int
+	subHidden    bool // C hides the selected track without discarding its cues
 	subCues      []yt.SubtitleCue
 	subBilingual bool
 	subLoading   bool
@@ -642,17 +643,33 @@ func (a *app) ytTogglePlay() {
 }
 
 func (a *app) ytSeekRelative(delta time.Duration) {
-	if a.yt == nil || a.yt.player == nil || a.yt.player.pl.vp == nil {
+	if a.yt != nil && a.yt.player != nil {
+		yp := a.yt.player
+		a.ytSeekTo(yp, yp.at()+delta)
+	}
+}
+
+func (a *app) ytSeekTo(yp *ytPlayer, target time.Duration) {
+	if yp.pl.vp == nil || yp.isLive() {
 		return
 	}
-	yp := a.yt.player
-	dur := yp.duration()
-	target := max(0, yp.at()+delta)
-	if dur > 0 && target > dur {
-		target = dur
+	if dur := yp.duration(); dur > 0 {
+		target = min(target, dur)
 	}
-	yp.jump(target)
+	yp.jump(max(0, target))
 	a.ytCheckpoint()
+}
+
+func (a *app) ytStepChapter(yp *ytPlayer, delta int) {
+	chapters := yp.detail.Chapters
+	sec := int(yp.at().Seconds())
+	current := 0
+	for current+1 < len(chapters) && chapters[current+1].StartSec <= sec {
+		current++
+	}
+	if next := current + delta; next >= 0 && next < len(chapters) {
+		a.ytSeekTo(yp, time.Duration(chapters[next].StartSec)*time.Second)
+	}
 }
 
 func (a *app) ytOpenVideo(v yt.Video) {
@@ -1144,6 +1161,20 @@ func pickYTSubtitleTrack(tracks []yt.SubtitleTrack) int {
 	return 0
 }
 
+func (a *app) ytToggleCaptions(yp *ytPlayer) {
+	on := a.aiSub.on || yp.activeSubIdx >= 0 && !yp.subHidden
+	if !on && len(yp.subtitles) == 0 {
+		a.indicate("暂无字幕", "")
+		return
+	}
+	a.setAISubEnabled(false, yp.aiSubKey())
+	yp.subHidden = on
+	if !on && yp.activeSubIdx < 0 {
+		a.ytSelectSubtitle(yp, pickYTSubtitleTrack(yp.subtitles))
+	}
+	a.indicate(onOff(on, "字幕已关闭", "字幕已开启"), "")
+}
+
 func (a *app) ytSelectSubtitle(yp *ytPlayer, idx int) {
 	y := a.yt
 	if y == nil || y.svc == nil || yp == nil {
@@ -1157,6 +1188,7 @@ func (a *app) ytSelectSubtitle(yp *ytPlayer, idx int) {
 		yp.subGen++
 		return
 	}
+	yp.subHidden = false
 	yp.activeSubIdx = idx
 	yp.subCues = nil
 	yp.subLoading = true
@@ -1502,7 +1534,7 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 		if alpha > 0.05 {
 			bottomOffset = watchBarInset
 		}
-		hasNative := !a.subtitlesOff && yp.activeSubIdx >= 0 && len(yp.subCues) > 0
+		hasNative := !yp.subHidden && yp.activeSubIdx >= 0 && len(yp.subCues) > 0
 		if !a.syncAndDrawAISubtitle(c, "yt", yp.aiSubSource(), at, yp.paused, hasNative, bottomOffset, bounds.H) {
 			if !a.clear && hasNative {
 				if cue, ok := ytActiveCue(yp.subCues, at); ok {
@@ -1593,7 +1625,7 @@ func (a *app) ytControlsBar(c *ui.Context, yp *ytPlayer, dur time.Duration, w, a
 	h.timeline = watchTimeline{
 		duration: dur, at: yp.at, ready: yp.pl.vp != nil, playing: !yp.paused,
 		dragging: &yp.dragging, dragAt: &yp.dragAt,
-		seek: func(target time.Duration) { yp.jump(target); a.ytCheckpoint() },
+		seek: func(target time.Duration) { a.ytSeekTo(yp, target) },
 	}
 	for _, ch := range yp.detail.Chapters {
 		h.timeline.chapters = append(h.timeline.chapters, time.Duration(ch.StartSec)*time.Second)
@@ -1653,7 +1685,8 @@ func (a *app) ytQualityMenu(c *ui.Context, yp *ytPlayer) {
 }
 
 func (a *app) ytSubtitleMenu(c *ui.Context, yp *ytPlayer) {
-	btn := watchIcon(c.Key("yt-subtitle"), iconWatchCaptions, "字幕", a.aiSub.on || yp.activeSubIdx >= 0 && !a.subtitlesOff)
+	enabled := a.aiSub.on || yp.activeSubIdx >= 0 && !yp.subHidden
+	btn := watchIcon(c.Key("yt-subtitle"), iconWatchCaptions, "字幕", enabled)
 	if btn.Clicked() {
 		yp.subtitleOpen = !yp.subtitleOpen
 		yp.speedOpen, yp.volumeOpen, yp.qualityOpen = false, false, false
@@ -1661,15 +1694,14 @@ func (a *app) ytSubtitleMenu(c *ui.Context, yp *ytPlayer) {
 	key := yp.aiSubKey()
 	barMenu(c, "yt-subtitle-menu", btn, &yp.subtitleOpen, 210, func() {
 		// Off option + bilingual toggle
-		offOn := !a.aiSub.on && yp.activeSubIdx < 0
 		offBtn := ui.ButtonBase(c.Key("ytsub:off")).Height(28).PaddingX(10).Radius(6).Justify(ui.Start).AlignItems(ui.Center).FocusRing(false).Label(tl("关闭字幕"))
-		if offOn {
+		if !enabled {
 			offBtn.Background(pal.accent.Alpha(0.25))
 		} else if offBtn.Hovered() {
 			offBtn.Background(ui.RGBA(255, 255, 255, 0.10))
 		}
 		offBtn.Children(func() {
-			ui.Text(c, tl("关闭字幕")).FontSize(12.5).TextColor(onOff(offOn, pal.accent, white))
+			ui.Text(c, tl("关闭字幕")).FontSize(12.5).TextColor(onOff(!enabled, pal.accent, white))
 		})
 		if offBtn.Clicked() {
 			a.setAISubEnabled(false, key)
@@ -1690,7 +1722,7 @@ func (a *app) ytSubtitleMenu(c *ui.Context, yp *ytPlayer) {
 
 			ui.Box(c).FillWidth().Height(1).Background(ui.RGBA(255, 255, 255, 0.12))
 			for i, tr := range yp.subtitles[:min(10, len(yp.subtitles))] {
-				on := !a.aiSub.on && yp.activeSubIdx == i
+				on := !a.aiSub.on && !yp.subHidden && yp.activeSubIdx == i
 				lbl := tr.Name
 				if tr.Auto {
 					lbl += " (自动)"
@@ -1810,8 +1842,7 @@ func (a *app) ytDrawerChapters(c *ui.Context, yp *ytPlayer, width float32) {
 			ui.Text(c, tl(formatClock(time.Duration(ch.StartSec)*time.Second))).FontSize(12).
 				TextColor(onOff(active, pal.accent, pal.faint)).SingleLine()
 		}).Clicked() {
-			yp.jump(time.Duration(ch.StartSec) * time.Second)
-			a.ytCheckpoint()
+			a.ytSeekTo(yp, time.Duration(ch.StartSec)*time.Second)
 		}
 	}).Grow(1).Padding(4, 8, 12, 8)
 }

@@ -1190,6 +1190,11 @@ func TestRREpisodeStepDanmakuCommentsAndCheckpoint(t *testing.T) {
 	})
 	rp := a.rr.player
 
+	checkVolumeArrows(t, a, tt)
+	if rp.epIdx != 0 {
+		t.Fatal("volume arrows changed the episode")
+	}
+
 	// Initial danmaku loaded with choiceOnly=false and sorted chronologically.
 	if rp.dmChoiceOnly || len(rp.danmaku) != 2 || rp.danmaku[0].At != 3*time.Second || rp.danmaku[1].At != 20*time.Second {
 		t.Fatalf("initial danmaku = choice:%v items:%+v", rp.dmChoiceOnly, rp.danmaku)

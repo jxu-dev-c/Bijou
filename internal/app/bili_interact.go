@@ -629,6 +629,15 @@ func (a *app) biliFavDialog(c *ui.Context) {
 
 // --- Danmaku & Comment Composers + Comment Like ---
 
+func (a *app) biliToggleDanmaku(bp *biliPlayer) {
+	a.biliBullets = !a.biliBullets
+	if !a.biliBullets {
+		a.clearDanmakuCanvases()
+	} else if !bp.dmLoaded && !bp.dmLoading {
+		a.biliLoadDanmaku(bp, bp.currentCID(), bp.duration())
+	}
+}
+
 func (a *app) biliDanmakuControls(c *ui.Context, bp *biliPlayer, width float32, play ui.Element) {
 	on := a.biliBullets
 	toggle := ui.ButtonBase(c.Key("bili-dm-toggle")).Height(watchTarget).MinWidth(watchTarget).PaddingX(8).Gap(6).Radius(watchTarget / 2).
@@ -645,13 +654,7 @@ func (a *app) biliDanmakuControls(c *ui.Context, bp *biliPlayer, width float32, 
 		}
 	})
 	if toggle.Clicked() {
-		a.biliBullets = !on
-		if a.biliBullets && !bp.dmLoaded && !bp.dmLoading {
-			a.biliLoadDanmaku(bp, bp.currentCID(), bp.duration())
-		}
-		if !a.biliBullets {
-			a.clearDanmakuCanvases()
-		}
+		a.biliToggleDanmaku(bp)
 	}
 	ui.Box(c).Width(1).Height(16).Background(ui.RGBA(255, 255, 255, 0.25))
 	in := ui.TextInputBase(c.Key("bili-dm-input"), &bp.dmDraft).Bind(&bp.dmInputBox).
