@@ -1,0 +1,64 @@
+$ bijou status --format text
+running       false
+agentRead     off
+agentControl  off
+modes         douyin, hongguo, bili, youtube, renren, tvbox
+hidden        tiktok, fanqie
+dataDir       Library/Application Support/Douyin
+cacheDir      Library/Caches/Douyin
+logFile       Library/Application Support/Douyin/logs/app.log
+socket        Library/Application Support/Douyin/agent.sock
+提示：Bijou 没有允许本机 Agent 读取。在 Bijou 的 设置 → 通用 → 本机 Agent 里打开。
+[exit 0]
+
+$ bijou status --format text
+running       true
+version       开发版
+agentRead     off
+agentControl  off
+modes         douyin, hongguo, bili, youtube, renren, tvbox
+hidden        tiktok, fanqie
+dataDir       Library/Application Support/Douyin
+cacheDir      Library/Caches/Douyin
+logFile       Library/Application Support/Douyin/logs/app.log
+socket        Library/Application Support/Douyin/agent.sock
+提示：Bijou 没有允许本机 Agent 读取。在 Bijou 的 设置 → 通用 → 本机 Agent 里打开。
+[exit 6]
+
+$ bijou status --format text
+running       true
+version       开发版
+agentRead     on
+agentControl  off
+modes         douyin, hongguo, bili, youtube, renren, tvbox
+hidden        tiktok, fanqie
+dataDir       Library/Application Support/Douyin
+cacheDir      Library/Caches/Douyin
+logFile       Library/Application Support/Douyin/logs/app.log
+socket        Library/Application Support/Douyin/agent.sock
+[exit 0]
+
+$ bijou status --json
+{"schema":"bijou.status/v1","running":true,"version":"开发版","agentRead":true,"agentControl":false,"dataDir":"Library/Application Support/Douyin","cacheDir":"Library/Caches/Douyin","logFile":"Library/Application Support/Douyin/logs/app.log","socket":"Library/Application Support/Douyin/agent.sock","modes":[{"source":"douyin","enabled":true},{"source":"hongguo","enabled":true},{"source":"tiktok","enabled":false},{"source":"bili","enabled":true},{"source":"youtube","enabled":true},{"source":"renren","enabled":true},{"source":"tvbox","enabled":true},{"source":"fanqie","enabled":false}]}
+[exit 0]
+
+$ stat -f "%Sp %N" "Library/Application Support/Douyin/agent.sock"
+srw------- Library/Application Support/Douyin/agent.sock
+[exit 0]
+
+$ ls "Library/Application Support/Douyin"
+settings.json
+[exit 0]
+
+$ bijou status --format text
+running       false
+agentRead     on
+agentControl  off
+modes         douyin, hongguo, bili, youtube, renren, tvbox
+hidden        tiktok, fanqie
+dataDir       Library/Application Support/Douyin
+cacheDir      Library/Caches/Douyin
+logFile       Library/Application Support/Douyin/logs/app.log
+socket        Library/Application Support/Douyin/agent.sock
+[exit 0]
+
