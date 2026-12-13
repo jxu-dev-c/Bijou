@@ -20,8 +20,21 @@ var (
 // sidebarExpanded reports whether the full 220px Apple TV macOS sidebar is
 // active for the current window size and playback state. Narrow windows (< 1180)
 // and active video playback / split / theater states automatically yield the
-// wide sidebar so the cinema stage takes priority.
+// wide sidebar so the cinema stage takes priority. Creator pages also use the
+// full window; their background must not leave a transparent sidebar strip.
 func (a *app) sidebarExpanded() bool {
+	if !a.bijouHomeOpen {
+		switch a.mode {
+		case modeBili:
+			if a.bili != nil && a.bili.top() != nil && a.bili.top().kind == biliPageSpace {
+				return false
+			}
+		case modeYouTube:
+			if a.yt != nil && a.yt.top() != nil && a.yt.top().kind == ytPageChannel {
+				return false
+			}
+		}
+	}
 	return a.winW >= bijouSidebarBreakpoint && !a.sidebarCollapsed && !a.showsPlayer() && !a.dockAway() && !a.split.on && !a.theater
 }
 

@@ -163,6 +163,48 @@ func TestHubVideoShelfUsesSharedCards(t *testing.T) {
 	}
 }
 
+func TestVideoCreatorSidebarVisibility(t *testing.T) {
+	for _, mode := range []appMode{modeBili, modeYouTube} {
+		t.Run(modeTitle(mode), func(t *testing.T) {
+			a, tt := allModesApp(t)
+			a.switchMode(mode)
+			tt.SetSize(1440, 900)
+			tt.Frame()
+			tt.Frame()
+			if !a.sidebarExpanded() || !tt.HasText("资料库") {
+				t.Fatal("browse page should show the expanded sidebar")
+			}
+			if mode == modeBili {
+				a.biliOpenSpace(42, "Creator", "")
+			} else {
+				a.ytOpenChannel("channel", "Creator", "")
+			}
+			tt.Frame()
+			tt.Frame()
+			if a.sidebarExpanded() || tt.HasText("资料库") {
+				t.Fatal("full-width creator page must not reserve a sidebar background")
+			}
+			// Up Next can cover a creator route still on the provider's stack.
+			a.openBijouHome()
+			tt.Frame()
+			tt.Frame()
+			if !a.sidebarExpanded() || !tt.HasText("资料库") {
+				t.Fatal("Up Next should restore the sidebar over a creator route")
+			}
+			a.bijouHomeOpen = false
+			tt.Frame()
+			if err := tt.Click("返回"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			tt.Frame()
+			if !a.sidebarExpanded() || !tt.HasText("资料库") || a.sidebarCollapsed {
+				t.Fatal("returning to browse should restore the sidebar preference")
+			}
+		})
+	}
+}
+
 func TestVideoCreatorAndBack(t *testing.T) {
 	a, tt := allModesApp(t)
 	a.openHubLog()
