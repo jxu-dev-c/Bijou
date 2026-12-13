@@ -313,7 +313,7 @@ func (a *app) bijouShelfCard(c *ui.Context, key string, it hub.Item, showProgres
 	}
 
 	b := ui.ButtonBase(c.Key(key)).Column().Width(cardW).Gap(8).AlignItems(ui.Stretch).
-		FocusRing(false).Label(rawStr(it.Title))
+		FocusRing(false).Label(rawStr(it.Title)).Description(tl(sourceLabel(mode)))
 	hovered := b.Hovered()
 	b.Children(func() {
 		thumb := ui.Box(c.Key(key+"-thumb")).Width(cardW).Height(thumbH).Radius(bijouCardRadius).Clip().
@@ -337,12 +337,9 @@ func (a *app) bijouShelfCard(c *ui.Context, key string, it hub.Item, showProgres
 					{Color: ui.RGBA(0, 0, 0, 0.72), At: 1},
 				},
 			})
-			// Channel corner pill
-			ui.Row(c).Absolute().Top(8).Left(8).Height(20).PaddingX(6).Gap(4).Radius(6).
-				AlignItems(ui.Center).Background(ui.RGBA(14, 14, 18, 0.72)).Children(func() {
-				brandBadge(c, modeLogo(mode), badgeXS)
-				ui.Text(c, tl(sourceLabel(mode))).FontSize(10.5).FontWeight(600).TextColor(white).SingleLine()
-			})
+			// The channel's logo alone in the corner; the card's description names it.
+			brandBadge(c, modeLogo(mode), badgeXS).Absolute().Top(6).Left(6).
+				Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.35)).Tooltip(tl(sourceLabel(mode)))
 			if showProgress {
 				bijouProgressHairline(c, hubItemProgressFrac(it))
 			}
