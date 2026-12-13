@@ -1777,8 +1777,9 @@ func TestBiliWatchPageActionsBeforeDescription(t *testing.T) {
 	bp.video.Desc = "这一期讲评论区"
 	tt.Frame()
 	tt.Frame()
-	if countText(tt, "评论区测试片") != 1 {
-		t.Fatalf("expected one title: %q", tt.Texts())
+	// Once in the bar and once under the video, never again below.
+	if countText(tt, "评论区测试片") != 2 {
+		t.Fatalf("expected the title in the bar and under the video: %q", tt.Texts())
 	}
 	desc, ok := tt.Access("简介")
 	later, ok2 := tt.Access("稍后再看")

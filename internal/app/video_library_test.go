@@ -237,7 +237,7 @@ func TestVideoCreatorAndBack(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
-	if y.player == nil || y.player.video.ID != v.ID || y.player.resume != time.Minute || !tt.HasText("Feature") {
+	if y.player == nil || y.player.video.ID != v.ID || y.player.resume != time.Minute || countText(tt, "Feature") != 2 {
 		t.Fatalf("back did not restore video and position: %q", tt.Texts())
 	}
 }
@@ -327,16 +327,25 @@ func TestSharedWatchGeometry(t *testing.T) {
 				}
 				back, hasBack := tt.Find("返回")
 				home, hasHome := tt.Find("首页")
+				heading, hasHeading := tt.Find(title) // the bar's, drawn first
 				search, hasSearch := tt.Find("搜索长视频")
-				// #15: the bar names nothing; the title is under the video alone.
-				if !hasBack || !hasHome || !hasSearch || tt.HasText(brandName) || tt.HasText("正在播放") ||
-					home.X < back.X+back.W || search.X < home.X+home.W {
-					t.Fatalf("%v: back %+v, Home %+v, search %+v, texts %v", size, back, home, search, tt.Texts())
+				// #15: the bar names the video with no 正在播放 before it, and
+				// the search sits right of center to leave the title room.
+				if !hasBack || !hasHome || !hasHeading || !hasSearch || tt.HasText(brandName) || tt.HasText("正在播放") ||
+					home.X < back.X+back.W || heading.X < home.X+home.W || heading.X+heading.W > search.X ||
+					heading.Y > 56 || search.X+search.W/2 <= float32(size[0])/2 {
+					t.Fatalf("%v: back %+v, Home %+v, heading %+v, search %+v, texts %v", size, back, home, heading, search, tt.Texts())
 				}
 				bar, ok := tt.Find("进度")
-				text, hasTitle := tt.Find(title)
+				var text ui.Rect // the title under the video
+				hasTitle := false
+				for _, n := range tt.AccessAll() {
+					if n.Name == title && n.Bounds.Y > bar.Y {
+						text, hasTitle = n.Bounds, true
+					}
+				}
 				panel, hasPanel := tt.Access(tab)
-				if !ok || !hasTitle || countText(tt, title) != 1 || !hasPanel || tt.HasText(label) || text.Y < bar.Y+bar.H || panel.Bounds.X < bar.X+bar.W || text.Y+text.H > float32(size[1]) {
+				if !ok || !hasTitle || countText(tt, title) != 2 || !hasPanel || tt.HasText(label) || text.Y < bar.Y+bar.H || panel.Bounds.X < bar.X+bar.W || text.Y+text.H > float32(size[1]) {
 					t.Fatalf("%v: stage %+v, title %+v, side tab %+v, texts %v", size, bar, text, panel.Bounds, tt.Texts())
 				}
 				if _, ok := tt.Access("收起侧栏"); !ok {

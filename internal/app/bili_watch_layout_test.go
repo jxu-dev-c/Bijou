@@ -28,7 +28,8 @@ func TestBiliLegacyLayoutUsesSharedWatchPage(t *testing.T) {
 			t.Fatalf("unexpected legacy control %s", label)
 		}
 	}
-	if a.bili.player.drawerTab != biliDrawerTabComments || countText(tt, "评论区测试片") != 1 {
+	// The title shows in the bar and under the video.
+	if a.bili.player.drawerTab != biliDrawerTabComments || countText(tt, "评论区测试片") != 2 {
 		t.Fatalf("watch page: %q", tt.Texts())
 	}
 	if err := tt.Click("稍后再看"); err != nil {
