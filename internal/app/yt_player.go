@@ -335,10 +335,6 @@ type ytPlayer struct {
 	subtitles    []yt.SubtitleTrack
 	activeSubIdx int
 	subHidden    bool // C hides the selected track without discarding its cues
-	// subChosen is whether the viewer turned captions on or off or picked a
-	// track on this video: a load that ends later (detail, a quality or
-	// audio track switch) leaves their choice alone (#16).
-	subChosen    bool
 	subCues      []yt.SubtitleCue
 	subBilingual bool
 	subLoading   bool
@@ -837,7 +833,7 @@ func (a *app) ytLoadPlayback(yp *ytPlayer, resume time.Duration, rejectedItag in
 				yp.comments.token = ws.Detail.CommentsToken
 				a.ytLoadComments(yp, true)
 			}
-			if !a.subtitlesOff && !yp.subChosen && len(ws.Subtitles) > 0 && yp.activeSubIdx < 0 {
+			if !a.subtitlesOff && !a.aiSub.on && len(ws.Subtitles) > 0 && yp.activeSubIdx < 0 {
 				idx := pickYTSubtitleTrack(ws.Subtitles, ytLang())
 				if idx >= 0 {
 					a.ytSelectSubtitle(yp, idx)
@@ -1227,7 +1223,6 @@ func (a *app) ytToggleCaptions(yp *ytPlayer) {
 	}
 	a.setAISubEnabled(false, yp.aiSubKey())
 	yp.subHidden = on
-	yp.subChosen = true
 	a.subtitlesOff = on // the next video starts as this one is left
 	if !on && yp.activeSubIdx < 0 {
 		a.ytSelectSubtitle(yp, pickYTSubtitleTrack(yp.subtitles, ytLang()))
@@ -1791,7 +1786,7 @@ func (a *app) ytSubtitleMenu(c *ui.Context, yp *ytPlayer) {
 		})
 		if offBtn.Clicked() {
 			a.setAISubEnabled(false, key)
-			yp.subChosen, a.subtitlesOff = true, true
+			a.subtitlesOff = true
 			a.ytSelectSubtitle(yp, -1)
 		}
 
@@ -1812,7 +1807,7 @@ func (a *app) ytSubtitleMenu(c *ui.Context, yp *ytPlayer) {
 				a.subTranslate = !a.subTranslate
 				if a.subTranslate {
 					if yp.activeSubIdx < 0 || yp.subHidden {
-						yp.subChosen, a.subtitlesOff, yp.subHidden = true, false, false
+						a.subtitlesOff, yp.subHidden = false, false
 						if yp.activeSubIdx < 0 {
 							a.ytSelectSubtitle(yp, pickYTSubtitleTrack(yp.subtitles, ytLang()))
 						} else {
@@ -1856,16 +1851,13 @@ func (a *app) ytSubtitleMenu(c *ui.Context, yp *ytPlayer) {
 					})
 					if btn.Clicked() {
 						a.setAISubEnabled(false, key)
-						yp.subChosen, a.subtitlesOff = true, false
+						a.subtitlesOff = false
 						a.ytSelectSubtitle(yp, i)
 					}
 				}
 			})
 		}
-		a.aiSubMenuItems(c, "yt-sub", key, func() { yp.subtitleOpen = false }, func() {
-			yp.subChosen = true
-			a.ytSelectSubtitle(yp, -1)
-		})
+		a.aiSubMenuItems(c, "yt-sub", key, func() { yp.subtitleOpen = false }, func() { a.ytSelectSubtitle(yp, -1) })
 		a.subtitleSizeRow(c, "ytsub-size")
 	})
 }

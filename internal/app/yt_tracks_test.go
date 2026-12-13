@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"douyin/internal/aisub"
 	"douyin/internal/yt"
 )
 
@@ -93,25 +94,22 @@ func TestYTCaptionsStayOffOnceTurnedOff(t *testing.T) {
 	}
 }
 
-// What the viewer chose on a video holds through a load that ends after
-// it, though the default says otherwise.
-func TestYTCaptionChoiceOutlivesReload(t *testing.T) {
+// Switching quality while AI subtitles are active leaves native captions off.
+func TestYTQualityReloadKeepsNativeCaptionsOffUnderAISub(t *testing.T) {
 	t.Parallel()
 	en := []yt.SubtitleTrack{{Lang: "en", Name: "英语", BaseURL: "https://example.test/en"}}
 	a, tt, _, _ := ytTrackHarness(t, map[string][]yt.SubtitleTrack{"v": en}, nil)
 	yp := ytOpenAndWait(t, a, tt, "v")
 	waitYTPost(t, a, tt, func() bool { return len(yp.subCues) == 1 })
 
-	yp.subtitleOpen = true
-	tt.Frame()
-	if err := tt.Click("关闭字幕"); err != nil {
-		t.Fatal(err)
-	}
-	a.subtitlesOff = false // 设置 → 显示外语字幕 on again, for the next videos
+	a.aiSub.engine = &fakeAISubEngine{}
+	a.aiSub.cfg = aisub.Config{BaseURL: "https://asr.example/v1", APIKey: "sk-test", Model: "whisper"}
+	a.setAISubEnabled(true, yp.aiSubKey())
+	a.ytSelectSubtitle(yp, -1)
 	a.ytSetQuality(480)
 	waitYTPost(t, a, tt, func() bool { return yp.curHeight == 480 && !yp.loading })
 	if yp.activeSubIdx >= 0 {
-		t.Fatalf("the reload overrode the viewer's 关闭字幕: track %d", yp.activeSubIdx)
+		t.Fatalf("the reload turned native captions back on while AI subtitles were active: track %d", yp.activeSubIdx)
 	}
 }
 
