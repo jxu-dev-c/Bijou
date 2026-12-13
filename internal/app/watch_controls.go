@@ -161,7 +161,7 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 					h.settings()
 				}
 				// Leave room for the panel and fit controls in a narrow theater.
-				if h.width >= 690 && h.handoff != nil && (!a.theater || h.width >= 780) {
+				if a.ext.showInVideos && h.width >= 690 && h.handoff != nil && (!a.theater || h.width >= 780) {
 					if player, ok := a.extPlayer(); ok {
 						label := "用 " + player.Name + " 打开"
 						if watchIcon(c.Key("watch-output"), iconSpark, label, false).Tooltip(tl(label + "（超分、插帧在 设置 → 通用）")).Clicked() {

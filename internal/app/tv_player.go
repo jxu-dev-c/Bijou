@@ -1132,7 +1132,7 @@ func (a *app) tvFinishStream(tp *tvPlayer, gen int, ctx context.Context, cancel 
 				return
 			}
 			reason := strings.TrimPrefix(err.Error(), media.ErrNeedsExternalPlayer.Error()+": ")
-			tp.errMsg = "内置播放器暂不支持此片源（" + reason + "），请点击「" + a.tvHandoffLabel() + "」使用外部播放器"
+			tp.errMsg = "内置播放器暂不支持此片源（" + reason + "），请尝试使用外部播放器"
 			return
 		}
 		if !tp.live && a.tvFallbackVOD(tp) {
@@ -1805,6 +1805,9 @@ func (a *app) tvSubtitleOverlay(c *ui.Context, tp *tvPlayer, at time.Duration, b
 
 // tvStageHint suggests an external player for streams that need one.
 func (a *app) tvStageHint(c *ui.Context, tp *tvPlayer) bool {
+	if !a.ext.showInVideos {
+		return false
+	}
 	hint := ""
 	if tp.res != nil && !tp.hintDismissed && tp.errMsg == "" && tp.ext != tvExtHanded {
 		hint = tp.res.NeedExternalHint
@@ -1902,7 +1905,7 @@ func (a *app) tvStageStatus(c *ui.Context, tp *tvPlayer) {
 				if codecInfo.CanInstallCodec {
 					a.hevcFixButtons(c, "tv", codecInfo, func() { a.tvRetry(tp) })
 				}
-				if tp.streamURL() != "" && tvPrimaryButton(c, "tv-err-ext", a.tvHandoffLabel(), 32) {
+				if a.ext.showInVideos && tp.streamURL() != "" && tvPrimaryButton(c, "tv-err-ext", a.tvHandoffLabel(), 32) {
 					a.tvHandoff(tp, false)
 				}
 				if ui.Button(c.Key("tv-err-retry"), tl("重试")).Clicked() {
@@ -1926,7 +1929,7 @@ func (a *app) tvStageStatus(c *ui.Context, tp *tvPlayer) {
 				if tvPrimaryButton(c, "tv-ext-builtin", "改用内置播放器", 32) {
 					a.tvUseBuiltIn(tp)
 				}
-				if ui.Button(c.Key("tv-ext-again"), tl("重新外部打开")).Clicked() {
+				if a.ext.showInVideos && ui.Button(c.Key("tv-ext-again"), tl("重新外部打开")).Clicked() {
 					a.tvHandoff(tp, true)
 				}
 			})

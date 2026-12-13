@@ -241,7 +241,7 @@ func TestBiliHandoffHandsTheDASHTracksFromWhereItPlays(t *testing.T) {
 	waitUntil(t, a, tt, "video playing", func() bool { return a.bili.player != nil && a.bili.player.pl.vp != nil && !a.bili.player.loading })
 	builtIn := opened.at(0)
 	builtIn.setPos(95 * time.Second)
-	extFits(t, tt, true)
+	enableExtAndCheckFit(t, a, tt, true)
 
 	first := h.click(t, a, tt, 1)
 	wantMpv(t, first.args, "95", "4K 测试片", "http://127.0.0.1:5000/s/tok0/stream.m3u8")
@@ -387,7 +387,7 @@ func TestBiliLiveHandoffJoinsAtTheHead(t *testing.T) {
 	a.switchMode(modeBili)
 	a.biliOpenLive(bili.LiveRoom{RoomID: 7, Title: "深夜电台", UName: "主播"})
 	waitUntil(t, a, tt, "live playing", func() bool { return a.bili.live != nil && a.bili.live.pl.vp != nil && !a.bili.live.loading })
-	extFits(t, tt, false)
+	enableExtAndCheckFit(t, a, tt, false)
 
 	got := h.click(t, a, tt, 1)
 	wantMpv(t, got.args, "", "深夜电台 - 主播", "http://127.0.0.1:5000/s/tok0/stream.m3u8")
@@ -444,7 +444,7 @@ func TestYTHandoffHandsTheStreamItPlays(t *testing.T) {
 			a.ytOpenVideo(yt.Video{ID: "M7lc1UVf-VE", Title: "Go 1.27 talk"})
 			waitUntil(t, a, tt, "video playing", func() bool { return a.yt.player.pl.vp != nil && !a.yt.player.loading })
 			opened.at(0).setPos(40 * time.Second)
-			extFits(t, tt, true)
+			enableExtAndCheckFit(t, a, tt, true)
 
 			got := h.click(t, a, tt, 1)
 			if live {
@@ -492,7 +492,7 @@ func TestRRHandoffHandsTheEpisodeWithItsHeaders(t *testing.T) {
 	a.rrOpenDrama(rr.Drama{ID: "58458", Title: "绝命毒师"})
 	waitUntil(t, a, tt, "episode playing", func() bool { return a.rr.player != nil && a.rr.player.pl.vp != nil && !a.rr.player.loading })
 	opened.at(0).setPos(125 * time.Second)
-	extFits(t, tt, true)
+	enableExtAndCheckFit(t, a, tt, true)
 
 	got := h.click(t, a, tt, 1)
 	wantMpv(t, got.args, "125", "绝命毒师 第1集", "http://127.0.0.1:5000/s/tok0/stream.m3u8")
@@ -539,10 +539,49 @@ func TestExtPlayerClearDropsTheProgramPickedByHand(t *testing.T) {
 	}
 }
 
-// The time belongs to the hover preview, clear of the handoff button.
-func extFits(t *testing.T, tt *ui.Tester, timed bool) {
+func TestVideoExtButtonIsOptIn(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "settings.json")
+	// An existing player selection must not opt a user in on upgrade.
+	if err := os.WriteFile(file, []byte(`{"extPlayer":"mpv","extPlayerArgs":"--fs"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := withRoots(&app{pages: []*page{stub("推荐", 1)}})
+	a.loadSettings(file)
+	if a.ext.showInVideos {
+		t.Fatal("existing settings enabled the external player shortcut")
+	}
+	tt := newTester(a)
+	a.openSettings(settingsGeneral)
+	tt.Frame()
+	for _, want := range []bool{true, false} {
+		if err := tt.Click("显示外部播放按钮开关"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := a.flushSettings(); err != nil {
+			t.Fatal(err)
+		}
+		next := withRoots(&app{pages: []*page{stub("推荐", 1)}})
+		next.loadSettings(file)
+		if next.ext.showInVideos != want || next.ext.id != "mpv" || next.ext.args != "--fs" {
+			t.Fatalf("after restart: show=%v, player=%q, args=%q", next.ext.showInVideos, next.ext.id, next.ext.args)
+		}
+	}
+}
+
+// The time belongs to the hover preview, clear of the optional handoff button.
+func enableExtAndCheckFit(t *testing.T, a *app, tt *ui.Tester, timed bool) {
 	t.Helper()
 	defer tt.SetSize(1100, 760)
+	tt.SetSize(1400, 760)
+	tt.Move(500, 400)
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Access("用 mpv 打开"); ok {
+		t.Fatal("external player shortcut visible by default")
+	}
+	a.ext.showInVideos = true
 	clock := func() ui.Rect {
 		for _, s := range tt.Texts() {
 			if strings.Contains(s, " / ") && strings.Count(s, ":") >= 2 {

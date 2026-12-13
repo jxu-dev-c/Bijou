@@ -819,7 +819,18 @@ func TestTVExternalPlayerHandoff(t *testing.T) {
 	if a.tvHandoffLabel() != "用 IINA 打开" {
 		t.Fatalf("label = %q", a.tvHandoffLabel())
 	}
-	a.tvHandoff(tp, false)
+	tt.SetSize(1440, 900)
+	tt.Move(500, 400)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Access("用 IINA 打开"); ok {
+		t.Fatal("MyTV shows the external player shortcut by default")
+	}
+	a.ext.showInVideos = true
+	tt.Frame()
+	if err := tt.Click("用 IINA 打开"); err != nil {
+		t.Fatal(err)
+	}
 	var got launch
 	select {
 	case got = <-launched:
