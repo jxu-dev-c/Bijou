@@ -184,13 +184,12 @@ type biliPlayer struct {
 	dragging bool
 	dragAt   float32
 
-	hud            hgStageHUD
-	settings       watchSettings
-	speedOpen      bool
-	volumeOpen     bool
-	dmComposerOpen bool
-	coinOpen       bool
-	shareOpen      bool // 分享's menu (#309)
+	hud        hgStageHUD
+	settings   watchSettings
+	speedOpen  bool
+	volumeOpen bool
+	coinOpen   bool
+	shareOpen  bool // 分享's menu (#309)
 
 	drawerOpen bool
 	drawerW    float32 // the side panel's width as last drawn, which sizes its covers
@@ -1647,7 +1646,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 		overBar := over && bounds.H > 0 && py >= bounds.H-watchBarInset
 		overOverlay := over && !a.clear && bp.hud.overlayHovered
 		pinned := bp.paused || bp.dragging || (bp.loading && !a.clear) || bp.errMsg != "" ||
-			bp.watchMenuOpen() || bp.favOpen || overBar || overOverlay ||
+			c.Focused(bp.dmInputBox) || bp.watchMenuOpen() || bp.favOpen || overBar || overOverlay ||
 			bp.sponsor.menuOpen || bp.sponsor.hovered
 		wantControls, hideIn := bp.hud.wantClear(bp.stageKey(), now, px, py, over, pinned, a.clear) // 清屏: the next part shows no bars (#330)
 		if hideIn > 0 {
@@ -1804,12 +1803,12 @@ func (a *app) biliStageStatusOverlay(c *ui.Context, bp *biliPlayer) {
 }
 
 func (bp *biliPlayer) watchMenuOpen() bool {
-	return bp.settings.open || bp.speedOpen || bp.volumeOpen || bp.dmComposerOpen || bp.coinOpen || bp.shareOpen
+	return bp.settings.open || bp.speedOpen || bp.volumeOpen || bp.coinOpen || bp.shareOpen
 }
 
 func (bp *biliPlayer) closeWatchMenus() {
 	bp.settings.open, bp.speedOpen, bp.volumeOpen = false, false, false
-	bp.dmComposerOpen, bp.coinOpen, bp.shareOpen = false, false, false
+	bp.coinOpen, bp.shareOpen = false, false
 }
 
 func (a *app) biliControls(c *ui.Context, bp *biliPlayer, dur time.Duration, w, alpha float32, active bool) {
@@ -1827,7 +1826,7 @@ func (a *app) biliControls(c *ui.Context, bp *biliPlayer, dur time.Duration, w, 
 		h.prev, h.next, h.step = prev, next, a.biliStepPart
 	}
 	h.timeline = a.biliTimeline(bp, dur)
-	h.danmaku = func() { a.biliDanmakuControls(c, bp, w) }
+	h.danmaku = func(play ui.Element) { a.biliDanmakuControls(c, bp, w, play) }
 	h.settings = func() {
 		bp.settings.draw(c, bp.closeWatchMenus, func() { a.biliQualityOptions(c, bp) }, func() { a.biliSubtitleOptions(c, bp) })
 	}

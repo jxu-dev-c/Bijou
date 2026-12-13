@@ -9,16 +9,16 @@ import (
 )
 
 const (
-	watchTarget      = 44
+	watchTarget      = 36
 	watchTrackHeight = 28
 	// Keep subtitles and the hover region aligned with the full control strip.
-	watchBarInset = watchTarget + 6 + watchTrackHeight + 12 + 4
+	watchBarInset = watchTarget + 2 + watchTrackHeight + 12 + 4
 )
 
 var iconWatchCaptions = strokeIcon(`<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M5 12h5m3 0h6M5 16h9m3 0h2"/>`)
 
 // watchStage keeps the native video cutout and the clipped overlays on the
-// same radius. Source identity belongs to the picture, never the window.
+// same radius.
 func (a *app) watchStage(c *ui.Context, key string, vp videoPlayer, open bool) (ui.Element, float32) {
 	radius := onOff(a.theater && !open, float32(0), 18)
 	box := ui.Box(c.Key(key)).Grow(1).MinHeight(0).Radius(radius).Clip().Background(ui.RGB(0, 0, 0))
@@ -32,18 +32,6 @@ func (a *app) watchStage(c *ui.Context, key string, vp videoPlayer, open bool) (
 		}
 	}
 	return box, radius
-}
-
-func watchSource(c *ui.Context, m appMode, site string, alpha float32) {
-	name := sourceLabel(m)
-	if m == modeTVBox {
-		name = tvFirst(site, "MyTV")
-	}
-	ui.Row(c.Key("watch-badge")).Opacity(alpha).Absolute().Top(16).Left(16).Height(26).PaddingX(9).Gap(6).Radius(13).
-		Background(ui.RGBA(16, 16, 20, 0.68)).Border(0.5, ui.RGBA(255, 255, 255, 0.16)).AlignItems(ui.Center).PassThrough().ZIndex(15).Children(func() {
-		ui.Image(c, modeLogo(m)).Size(15, 15)
-		ui.Text(c, tl(name)).FontSize(12).FontWeight(600).TextColor(white).SingleLine().MaxWidth(180)
-	})
 }
 
 // Theater has no window toolbar. Its top edge stays draggable after the
@@ -100,13 +88,12 @@ func (a *app) watchMiniProgress(c *ui.Context, vp videoPlayer, at func() time.Du
 
 type watchHUD struct {
 	source                                          appMode
-	site                                            string
 	paused, live                                    bool
 	width, alpha                                    float32
 	active                                          bool
 	panel, volume, speed                            *bool
 	toggle, subtitle, settings, closeMenus, handoff func()
-	danmaku                                         func()
+	danmaku                                         func(play ui.Element)
 	vp                                              videoPlayer
 	step                                            func(int)
 	prev, next                                      bool
@@ -118,12 +105,12 @@ func watchGlass(c *ui.Context) ui.Element {
 	if c.Preferences().ReduceTransparency {
 		bg = ui.RGB(36, 36, 39)
 	}
-	return ui.Row(c).Height(watchTarget+6).PaddingX(3).Radius((watchTarget+6)/2).Gap(2).AlignItems(ui.Center).
+	return ui.Row(c).Height(watchTarget+2).PaddingX(2).Radius((watchTarget+2)/2).Gap(2).AlignItems(ui.Center).
 		Background(bg).Border(0.5, ui.RGBA(255, 255, 255, 0.14))
 }
 
 func watchIcon(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Element {
-	b := iconButton(c, icon, 22, white, label).Size(watchTarget, watchTarget).FocusRing(true).Tooltip(tl(label))
+	b := iconButton(c, icon, 19, white, label).Size(watchTarget, watchTarget).FocusRing(true).Tooltip(tl(label))
 	if active {
 		b.Background(ui.RGBA(255, 255, 255, 0.2))
 	}
@@ -131,9 +118,6 @@ func watchIcon(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Elemen
 }
 
 func (a *app) watchControls(c *ui.Context, h watchHUD) {
-	if !a.theater && !a.clear {
-		watchSource(c, h.source, h.site, h.alpha)
-	}
 	col := ui.Column(c.Key("watch-controls")).Absolute().Left(0).Right(0).Bottom(0).Padding(22, 0, 12, 0).
 		Opacity(h.alpha).Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.54), 180).ZIndex(16)
 	if !h.active {
@@ -144,8 +128,10 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 			h.timeline.draw(c)
 		}
 		ui.Row(c).PaddingX(14).Gap(8).AlignItems(ui.Center).Children(func() {
+			var play ui.Element
 			watchGlass(c).Children(func() {
-				if watchIcon(c.Key("watch-play"), onOff(h.paused, iconPlay, iconPause), onOff(h.paused, "播放", "暂停"), false).Clicked() {
+				play = watchIcon(c.Key("watch-play"), onOff(h.paused, iconPlay, iconPause), onOff(h.paused, "播放", "暂停"), false)
+				if play.Clicked() {
 					h.toggle()
 				}
 				if h.step != nil && h.width >= 690 {
@@ -161,7 +147,7 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 			if h.live {
 				ui.Text(c, tl("直播")).FontSize(13).FontWeight(600).TextColor(white).SingleLine()
 			} else if h.danmaku != nil && h.width >= 410 {
-				watchGlass(c).Children(h.danmaku)
+				watchGlass(c).Width(300).Shrink(1).MinWidth(0).Children(func() { h.danmaku(play) })
 			}
 			ui.Spacer(c)
 			watchGlass(c).Children(func() {
@@ -254,7 +240,7 @@ func (a *app) watchSpeed(c *ui.Context, h watchHUD) {
 	if btn.Hovered() || *h.speed {
 		btn.Background(vid.press)
 	}
-	btn.Children(func() { ui.Text(c, fmt.Sprintf("%g×", sp)).FontSize(16).FontWeight(600).TextColor(white).SingleLine() })
+	btn.Children(func() { ui.Text(c, fmt.Sprintf("%g×", sp)).FontSize(14).FontWeight(600).TextColor(white).SingleLine() })
 	if btn.Clicked() {
 		open := !*h.speed
 		h.closeMenus()

@@ -23,7 +23,7 @@ func TestBiliLegacyLayoutUsesSharedWatchPage(t *testing.T) {
 	tt.SetSize(1920, 1080)
 	tt.Frame()
 	tt.Frame()
-	for _, label := range []string{"经典布局", "沉浸布局", "弹幕输入框", "投币", "一键三连", "清屏", "分屏", "旋转画面", "详情", "打开浏览器"} {
+	for _, label := range []string{"经典布局", "沉浸布局", "发弹幕", "投币", "一键三连", "清屏", "分屏", "旋转画面", "详情", "打开浏览器"} {
 		if _, ok := tt.Access(label); ok {
 			t.Fatalf("unexpected legacy control %s", label)
 		}
@@ -364,7 +364,7 @@ func TestBiliDanmakuComposerKeyboard(t *testing.T) {
 	tt.SetSize(960, 620)
 	tt.Frame()
 	tt.Frame()
-	for _, label := range []string{"弹幕开关", "发弹幕"} {
+	for _, label := range []string{"弹幕开关", "弹幕输入框"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
@@ -383,16 +383,42 @@ func TestBiliDanmakuComposerKeyboard(t *testing.T) {
 	draft := bp.dmDraft
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if !bp.paused || bp.dmComposerOpen || a.bili.player != bp || draft == "" || len(sent) > 0 {
+	if !bp.paused || a.bili.player != bp || draft == "" || bp.dmDraft != draft || len(sent) > 0 {
 		t.Fatalf("Esc/space affected playback or sent a draft: %q", draft)
 	}
-	if err := tt.Click("发弹幕"); err != nil {
+	if err := tt.Click("弹幕输入框"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	waitUntil(t, a, tt, "send with return", func() bool { return !bp.dmSending && bp.dmDraft == "" && len(sent) > 0 })
-	if got := <-sent; len(sent) != 0 || got != draft || bp.dmComposerOpen || !bp.paused {
-		t.Fatalf("Return sent %q (draft %q), %d duplicates, open=%v paused=%v", got, draft, len(sent), bp.dmComposerOpen, bp.paused)
+	if got := <-sent; len(sent) != 0 || got != draft || !bp.paused {
+		t.Fatalf("Return sent %q (draft %q), %d duplicates, paused=%v", got, draft, len(sent), bp.paused)
+	}
+}
+
+func TestBiliDanmakuInputPinsControls(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	waitUntil(t, a, tt, "playing", func() bool { return a.bili.player.pl.vp != nil })
+	if err := tt.Click("弹幕输入框"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("未发送")
+	tt.Move(12, 12)
+	idle := func() {
+		tt.Frame()
+		tt.Advance(controlsHideAfter + time.Second)
+		tt.Frame()
+		tt.Advance(250 * time.Millisecond)
+		tt.Frame()
+	}
+	idle()
+	if _, ok := tt.Access("弹幕输入框"); !ok {
+		t.Fatal("player controls disappeared during editing")
+	}
+	tt.Key(0, ui.KeyEscape)
+	idle()
+	if _, ok := tt.Access("弹幕输入框"); ok || !a.biliPlaying() || a.bili.player.dmDraft != "未发送" {
+		t.Fatal("Esc should release focus, allow the controls to hide and retain the draft")
 	}
 }

@@ -463,6 +463,18 @@ func (a *app) videoGrid(c *ui.Context, batch videoBatch, list *ui.ListState, wid
 	}).Grow(1)
 }
 
+func videoCardSource(c *ui.Context, m appMode, site string) {
+	name := sourceLabel(m)
+	if m == modeTVBox {
+		name = tvFirst(site, "MyTV")
+	}
+	ui.Row(c.Key("video-card-source")).Absolute().Top(16).Left(16).Height(26).PaddingX(9).Gap(6).Radius(13).
+		Background(ui.RGBA(16, 16, 20, 0.68)).Border(0.5, ui.RGBA(255, 255, 255, 0.16)).AlignItems(ui.Center).PassThrough().ZIndex(15).Children(func() {
+		ui.Image(c, modeLogo(m)).Size(15, 15)
+		ui.Text(c, tl(name)).FontSize(12).FontWeight(600).TextColor(white).SingleLine().MaxWidth(180)
+	})
+}
+
 func (a *app) videoCard(c *ui.Context, it hub.Item) {
 	m := hubSourceMode(it.Source)
 	if saved, ok := a.hub.Get(it.Source, it.ID); ok && saved.Unfinished() && !it.Live {
@@ -498,7 +510,7 @@ func (a *app) videoCard(c *ui.Context, it hub.Item) {
 			} else if bmp != nil {
 				ui.Image(c, bmp).Fill().Fit(ui.Cover)
 			}
-			watchSource(c, m, site, 1)
+			videoCardSource(c, m, site)
 			if it.Duration > 0 || it.Live {
 				ui.Box(c).Absolute().Right(9).Bottom(9).Padding(3, 6).Radius(5).Background(ui.RGBA(0, 0, 0, 0.72)).Children(func() {
 					ui.Text(c, tl(onOff(it.Live, "直播", formatClock(it.Duration)))).FontSize(11.5).FontWeight(600).TextColor(white)

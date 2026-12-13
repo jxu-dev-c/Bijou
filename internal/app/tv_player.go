@@ -1955,7 +1955,7 @@ func (a *app) tvControls(c *ui.Context, tp *tvPlayer, dur time.Duration, w, alph
 		toggle:     a.tvTogglePlay,
 		closeMenus: func() { a.tvCloseMenus(tp) },
 	}
-	h.site, h.live = tp.site.Name, tp.live
+	h.live = tp.live
 	h.vp, h.handoff = tp.pl.vp, func() { a.tvHandoff(tp, false) }
 	if n := len(tp.episodes()); n > 1 && !tp.live {
 		h.prev, h.next, h.step = tp.epIdx > 0, tp.epIdx+1 < n, a.tvStepEpisode

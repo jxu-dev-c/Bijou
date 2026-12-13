@@ -310,7 +310,7 @@ var enText = map[string]string{
 	"已装填 %d 条弹幕": "Loaded %d danmaku",
 	"正在装填弹幕…":    "Loading danmaku…",
 	"播放设置":       "Playback settings",
-	"发弹幕":        "Write",
+	"发弹幕…":       "Send danmaku…",
 	"弹幕开关":       "Danmaku toggle",
 	"弹 开":        "Danmaku on",
 	"弹 关":        "Danmaku off",

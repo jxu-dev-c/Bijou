@@ -629,19 +629,19 @@ func (a *app) biliFavDialog(c *ui.Context) {
 
 // --- Danmaku & Comment Composers + Comment Like ---
 
-func (a *app) biliDanmakuControls(c *ui.Context, bp *biliPlayer, width float32) {
+func (a *app) biliDanmakuControls(c *ui.Context, bp *biliPlayer, width float32, play ui.Element) {
 	on := a.biliBullets
-	toggle := ui.ButtonBase(c.Key("bili-dm-toggle")).Height(watchTarget).MinWidth(watchTarget).PaddingX(10).Gap(7).Radius(watchTarget / 2).
+	toggle := ui.ButtonBase(c.Key("bili-dm-toggle")).Height(watchTarget).MinWidth(watchTarget).PaddingX(8).Gap(6).Radius(watchTarget / 2).
 		AlignItems(ui.Center).Role(ui.RoleSwitch).Checked(on).Label(tl("弹幕开关")).Tooltip(tl(onOff(on, "关闭弹幕", "开启弹幕")))
 	if toggle.Hovered() {
 		toggle.Background(vid.press)
 	}
 	toggle.Children(func() {
-		ui.Box(c).Size(32, 19).Radius(10).Background(onOff(on, ui.Hex("#32c759"), ui.RGBA(255, 255, 255, 0.32))).Children(func() {
-			ui.Box(c).Absolute().Top(2).Left(onOff[float32](on, 15, 2)).Size(15, 15).Radius(8).Background(white)
+		ui.Box(c).Size(27, 16).Radius(8).Background(onOff(on, ui.Hex("#32c759"), ui.RGBA(255, 255, 255, 0.32))).Children(func() {
+			ui.Box(c).Absolute().Top(2).Left(onOff[float32](on, 13, 2)).Size(12, 12).Radius(6).Background(white)
 		})
 		if width >= 540 {
-			ui.Text(c, tl("弹幕")).FontSize(14).FontWeight(600).TextColor(white).SingleLine()
+			ui.Text(c, tl("弹幕")).FontSize(13).FontWeight(600).TextColor(white).SingleLine()
 		}
 	})
 	if toggle.Clicked() {
@@ -653,42 +653,22 @@ func (a *app) biliDanmakuControls(c *ui.Context, bp *biliPlayer, width float32) 
 			a.clearDanmakuCanvases()
 		}
 	}
-	ui.Box(c).Width(1).Height(18).Background(ui.RGBA(255, 255, 255, 0.25))
-	write := ui.ButtonBase(c.Key("bili-dm-write")).Height(watchTarget).MinWidth(watchTarget).Center().Gap(7).PaddingX(11).
-		Radius(watchTarget / 2).Label(tl("发弹幕")).Tooltip(tl("发送弹幕")).Disabled(bp.dmSending)
-	if write.Hovered() || bp.dmComposerOpen {
-		write.Background(vid.press)
+	ui.Box(c).Width(1).Height(16).Background(ui.RGBA(255, 255, 255, 0.25))
+	in := ui.TextInputBase(c.Key("bili-dm-input"), &bp.dmDraft).Bind(&bp.dmInputBox).
+		Grow(1).Basis(0).MinWidth(0).Height(watchTarget).PaddingX(8).FontSize(13.5).TextColor(white).
+		Placeholder(tl("发弹幕…")).PlaceholderColor(ui.RGBA(255, 255, 255, 0.75)).
+		Label(tl("弹幕输入框")).Disabled(bp.dmSending)
+	if in.Focused() {
+		in.Background(ui.RGBA(255, 255, 255, 0.1)).Radius(8)
 	}
-	write.Children(func() {
-		ui.Icon(c, iconChat).Size(19, 19).TextColor(white)
-		if width >= 830 {
-			ui.Text(c, tl("发弹幕")).FontSize(14).FontWeight(600).TextColor(white).SingleLine()
-		}
-	})
-	if write.Clicked() {
-		open := !bp.dmComposerOpen
-		bp.closeWatchMenus()
-		bp.dmComposerOpen = open
+	ready := !bp.dmSending && bp.currentCID() > 0 && strings.TrimSpace(bp.dmDraft) != ""
+	send := watchIcon(c.Key("bili-dm-send"), iconChat, "发送弹幕", ready).Disabled(!ready)
+	if in.Shortcut(0, ui.KeyEscape) {
+		play.Focus()
+	} else if ready && (in.Submitted() || send.Clicked()) {
+		play.Focus()
+		a.biliSendDanmaku(bp)
 	}
-	ui.PopoverBase(c.Key("bili-dm-composer"), write, &bp.dmComposerOpen, func(panel ui.Element) {
-		panel.AttachTo(write, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, watchTrackHeight+8, 0).Width(350).Padding(8).Radius(18).
-			Background(ui.Hex("#2c2c2e")).Border(0.5, ui.RGBA(255, 255, 255, 0.22)).Shadow(0, 12, 32, -6, ui.RGBA(0, 0, 0, 0.52)).
-			Row().Gap(8).AlignItems(ui.Center).Children(func() {
-			in := ui.TextInputBase(c.Key("bili-dm-input"), &bp.dmDraft).Bind(&bp.dmInputBox).AutoFocus().Label(tl("弹幕输入框")).
-				Grow(1).MinWidth(0).Height(watchTarget).PaddingX(12).Radius(11).FontSize(15).TextColor(white).
-				Background(ui.RGBA(255, 255, 255, 0.09)).Placeholder(tl("发一条友好的弹幕吧")).PlaceholderColor(vid.muted)
-			ready := strings.TrimSpace(bp.dmDraft) != "" && !bp.dmSending && bp.currentCID() > 0
-			send := ui.ButtonBase(c.Key("bili-dm-send")).Height(watchTarget).PaddingX(15).Center().Radius(11).
-				Label(tl("发送弹幕")).Disabled(!ready).Background(onOff(ready, white, vid.press))
-			send.Children(func() {
-				ui.Text(c, tl("发送")).FontSize(14).FontWeight(600).TextColor(onOff(ready, ui.Hex("#17171a"), vid.muted))
-			})
-			if ready && (in.Submitted() || send.Clicked()) {
-				bp.dmComposerOpen = false
-				a.biliSendDanmaku(bp)
-			}
-		})
-	})
 }
 
 func (a *app) biliSendDanmaku(bp *biliPlayer) {

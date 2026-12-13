@@ -47,6 +47,11 @@ func TestVideosLibraryAndBack(t *testing.T) {
 	if mixed := a.videoFeed(false).items; !a.videoRoot() || tt.HasText("Vertical") || len(mixed) != 5 {
 		t.Fatalf("mixed library: %v", tt.Texts())
 	}
+	for _, name := range []string{"哔哩哔哩", "YouTube", "人人视频", "MyTV"} {
+		if !tt.HasText(name) {
+			t.Errorf("missing video card badge %q", name)
+		}
+	}
 	var last ui.Rect
 	for _, name := range []string{"B1", "Y1", "R1", "T1", "B2"} {
 		card, ok := tt.Access(name)
@@ -259,7 +264,7 @@ func TestSharedWatchGeometry(t *testing.T) {
 				bar, ok := tt.Find("进度")
 				text, hasTitle := tt.Find(title)
 				panel, hasPanel := tt.Access(tab)
-				if !ok || !hasTitle || countText(tt, title) != 1 || !hasPanel || !tt.HasText(label) || text.Y < bar.Y+bar.H || panel.Bounds.X < bar.X+bar.W || text.Y+text.H > float32(size[1]) {
+				if !ok || !hasTitle || countText(tt, title) != 1 || !hasPanel || tt.HasText(label) || text.Y < bar.Y+bar.H || panel.Bounds.X < bar.X+bar.W || text.Y+text.H > float32(size[1]) {
 					t.Fatalf("%v: stage %+v, title %+v, side tab %+v, texts %v", size, bar, text, panel.Bounds, tt.Texts())
 				}
 				if _, ok := tt.Access("收起侧栏"); !ok {
@@ -267,7 +272,7 @@ func TestSharedWatchGeometry(t *testing.T) {
 				}
 				controls := []string{"播放", "音量"}
 				if m == modeBili {
-					controls = append(controls, "弹幕开关", "发弹幕")
+					controls = append(controls, "弹幕开关", "弹幕输入框", "发送弹幕")
 				}
 				if m == modeYouTube {
 					controls = append(controls, "字幕")
@@ -286,8 +291,8 @@ func TestSharedWatchGeometry(t *testing.T) {
 				for _, control := range controls {
 					button, ok := tt.Access(control)
 					b := button.Bounds
-					if !ok || b.H < 44 || b.W < 44 || b.X < right || b.X+b.W > panel.Bounds.X {
-						t.Errorf("%v: missing, small or overlapping %s: %+v after x=%v", size, control, b, right)
+					if !ok || b.H < 34 || b.H > 38 || b.W < 34 || b.X < right || b.X+b.W > panel.Bounds.X {
+						t.Errorf("%v: missing, incorrectly sized or overlapping %s: %+v after x=%v", size, control, b, right)
 					}
 					right = b.X + b.W
 				}

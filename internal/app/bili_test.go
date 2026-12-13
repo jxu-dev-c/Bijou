@@ -1299,7 +1299,7 @@ func TestBiliSubtitlesChaptersAndInteractions(t *testing.T) {
 	})
 
 	// Exercise the real composer through the UI, with a local write service.
-	if err := tt.Click("发弹幕"); err != nil {
+	if err := tt.Click("弹幕输入框"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
