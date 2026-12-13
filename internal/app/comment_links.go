@@ -66,14 +66,25 @@ func (a *app) openDouyinLink(raw string) bool {
 // or TikTok's Video) has read it: an id from a link or the history carries no
 // play address.
 func (a *app) openVideoByID(id string, fetch func(string) (dy.Video, error)) {
+	a.openSearchVideo(id, a.mode, fetch, nil)
+}
+
+func (a *app) openSearchVideo(id string, mode appMode, fetch func(string) (dy.Video, error), from *hubSearchResults) {
 	go func() {
 		v, err := fetch(id)
 		a.post(func() {
+			if from != nil && (!a.onPage(pageHub) || a.hubUI.hubSearchResults != from) {
+				return
+			}
 			if err != nil {
 				a.toast = "打不开这个视频：" + err.Error()
 				return
 			}
-			a.open(&page{title: "视频", done: true, list: []*slot{{v: v}}})
+			if from != nil {
+				a.dropPage(pageHub)
+				a.switchMode(mode)
+			}
+			a.open(&page{title: "视频", done: true, list: []*slot{{v: v}}, fromSearch: from})
 		})
 	}()
 }

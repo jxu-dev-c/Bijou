@@ -208,7 +208,7 @@ func (a *app) fqTopBar(c *ui.Context, f *fqApp) {
 		})
 
 		left, fieldW := a.searchField(c)
-		a.fqSearchField(c, f, ui.Row(c.Key("fq-search-field")).Absolute().Top(10).Left(left).Width(fieldW), fieldW >= searchIconW)
+		a.fqSearchField(c, f, ui.Row(c.Key("fq-search-field")).Absolute().Top(10).Left(left).Width(fieldW), fieldW)
 	})
 }
 
@@ -220,7 +220,7 @@ func (a *app) fqSideNav(c *ui.Context, f *fqApp) {
 		if f.top() != nil && iconButton(c.Key("fq-back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
 			a.fqPop()
 		}
-		a.fqSearchField(c, f, ui.Row(c.Key("fq-search-field")).Grow(1).MinWidth(0), false)
+		a.fqSearchField(c, f, ui.Row(c.Key("fq-search-field")).Grow(1).MinWidth(0), 0)
 	})
 	if f.top() != nil {
 		return
@@ -235,8 +235,8 @@ func (a *app) fqSideNav(c *ui.Context, f *fqApp) {
 }
 
 // fqSearchField styles field as MyFanqie's search box and fills it, with 搜索
-// beside its icon where label.
-func (a *app) fqSearchField(c *ui.Context, f *fqApp, field ui.Element, label bool) {
+// beside its icon when there is room.
+func (a *app) fqSearchField(c *ui.Context, f *fqApp, field ui.Element, width float32) {
 	q := a.fqQuery()
 	focused := c.Focused(f.searchBox)
 	field.Height(36).Radius(10).Padding(0, 4, 0, 14).Gap(6).AlignItems(ui.Center).
@@ -245,10 +245,14 @@ func (a *app) fqSearchField(c *ui.Context, f *fqApp, field ui.Element, label boo
 		Shadow(0, 6, 18, -8, pal.searchShadow)
 	f.searchFieldEl = field
 	field.Children(func() {
-		in := ui.TextInputBase(c.Key("fq-search"), q).Bind(&f.searchBox).Grow(1).MinWidth(0).
-			Placeholder(tl("搜索书名、作者、关键词…")).FontSize(13.5).Label(tl("搜索番茄小说"))
-		if in.Submitted() && !in.Composing() {
-			a.fqSearch(*q)
+		if a.fqBeside() {
+			in := ui.TextInputBase(c.Key("fq-search"), q).Bind(&f.searchBox).Grow(1).MinWidth(0).
+				Placeholder(tl("搜索书名、作者、关键词…")).FontSize(13.5).Label(tl("搜索番茄小说"))
+			if in.Submitted() && !in.Composing() {
+				a.fqSearch(*q)
+			}
+		} else {
+			a.channelSearchInput(c, "fq-search", &f.searchBox, width, "搜索书名、作者、关键词…", "搜索番茄小说", 13.5)
 		}
 		if *q != "" {
 			if iconButton(c.Key("fq-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
@@ -263,18 +267,29 @@ func (a *app) fqSearchField(c *ui.Context, f *fqApp, field ui.Element, label boo
 		}
 		goBtn.Children(func() {
 			ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text))
-			if label {
+			if width >= searchIconW {
 				ui.Text(c, tl("搜索")).FontSize(13).FontWeight(600).
 					TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text)).SingleLine()
 			}
 		})
 		if goBtn.Clicked() {
-			a.fqSearch(*q)
+			a.submitBookSearch(*q)
 		}
 	})
 }
 
+func (a *app) submitBookSearch(q string) {
+	if a.fqBeside() {
+		a.fqSearch(q)
+	} else {
+		a.submitChannelSearch(q)
+	}
+}
+
 func (a *app) fqSearchList(c *ui.Context) {
+	if !a.fqBeside() && !a.channelSuggestions() {
+		return
+	}
 	f := a.fq
 	if f == nil || a.hub == nil {
 		return
@@ -297,7 +312,7 @@ func (a *app) fqSearchList(c *ui.Context) {
 		if q == "" {
 			a.hubRecentRows(c, func(w string) {
 				*query = w
-				a.fqSearch(w)
+				a.submitBookSearch(w)
 			})
 		}
 		a.hubEverywhereRow(c, q)

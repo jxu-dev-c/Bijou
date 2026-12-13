@@ -629,10 +629,11 @@ func fqHasFilterOption(opts []fq.FilterOption, val string) bool {
 
 // fqPage is one pushed sub-page in MyFanqie.
 type fqPage struct {
-	kind   fqPageKind
-	title  string
-	search *fqSearchState
-	detail *fqDetailState
+	fromSearch *hubSearchResults
+	kind       fqPageKind
+	title      string
+	search     *fqSearchState
+	detail     *fqDetailState
 }
 
 // fqApp holds lazily initialized MyFanqie state.
@@ -881,11 +882,13 @@ func (a *app) fqPop() {
 	if f == nil || len(f.stack) == 0 {
 		return
 	}
-	if f.stack[len(f.stack)-1].kind == fqPageReader {
+	top := f.top()
+	if top.kind == fqPageReader {
 		a.fqReaderCheckpoint()
 	}
 	f.stack = f.stack[:len(f.stack)-1]
 	f.reloadLocal()
+	a.restoreSearch(top.fromSearch)
 }
 
 func (a *app) fqEscape() {

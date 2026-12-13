@@ -17,6 +17,8 @@ import (
 	"douyin/internal/fq"
 	"douyin/internal/hg"
 	"douyin/internal/hub"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestFQHubEncodeDecodeID(t *testing.T) {
@@ -368,7 +370,7 @@ func TestFQDetailAdaptationActionClicks(t *testing.T) {
 	}
 }
 
-func TestHubSearchIncludesFanqieResultsAndOpenNative(t *testing.T) {
+func TestHubSearchIncludesFanqieResultsAndBack(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/novel/channel/homepage/search/search/v1/" {
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -421,11 +423,22 @@ func TestHubSearchIncludesFanqieResultsAndOpenNative(t *testing.T) {
 		t.Fatalf("fanqie section = %+v", fqSec)
 	}
 
-	a.hubOpenNative(hub.Fanqie, "十日")
-	if a.onPage(pageHub) || a.mode != modeFanqie {
-		t.Fatalf("after hubOpenNative: open=%v mode=%v", a.onPage(pageHub), a.mode)
+	before := a.hubUI.hubSearchResults
+	if err := tt.Click("在番茄查看全部"); err != nil {
+		t.Fatal(err)
 	}
-	if top := a.fq.top(); top == nil || top.kind != fqPageSearch || top.search.query != "十日" {
-		t.Fatalf("fq top after hubOpenNative = %+v", top)
+	tt.Frame()
+	for len(a.hubUI.pending) > 0 {
+		drainPost(t, a)
 	}
+	tt.Frame()
+	if !a.onPage(pageHub) || a.mode != modeDouyin || a.hubUI.searchSource != hub.Fanqie || !tt.HasText("十日终焉") || tt.HasText("在番茄查看全部") {
+		t.Fatalf("expanded results left search: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !a.onPage(pageHub) || a.hubUI.hubSearchResults != before || !tt.HasText("在番茄查看全部") {
+		t.Fatalf("back lost grouped results: %q", tt.Texts())
+	}
+
 }

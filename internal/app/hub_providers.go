@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"douyin/internal/bili"
@@ -11,6 +12,7 @@ import (
 	"douyin/internal/fq"
 	"douyin/internal/hg"
 	"douyin/internal/hub"
+	"douyin/internal/rr"
 	"douyin/internal/yt"
 )
 
@@ -194,12 +196,20 @@ func hgHubItem(e hg.WatchEntry) hub.Item {
 }
 
 func (p hgHubProvider) Search(ctx context.Context, q string) ([]hub.Item, error) {
-	page, err := p.h.svc.Search(ctx, q, "", hg.SearchAll)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]hub.Item, 0, len(page.Items))
-	for _, s := range page.Items {
+	items, _, err := p.searchPages(q)(ctx)
+	return items, err
+}
+
+func (p hgHubProvider) searchPages(q string) hub.SearchPage {
+	return hubPages("", func(ctx context.Context, cursor string) ([]hub.Item, string, bool, error) {
+		page, err := p.h.svc.Search(ctx, q, cursor, hg.SearchAll)
+		return hgHubItems(page.Items), page.Cursor, page.HasMore && page.Cursor != "", err
+	})
+}
+
+func hgHubItems(series []hg.Series) []hub.Item {
+	out := make([]hub.Item, 0, len(series))
+	for _, s := range series {
 		if s.ID == "" {
 			continue
 		}
@@ -211,7 +221,7 @@ func (p hgHubProvider) Search(ctx context.Context, q string) ([]hub.Item, error)
 			Cover:  s.CoverURL,
 		})
 	}
-	return out, nil
+	return out
 }
 
 // biliHubProvider serves MyBili: its search, and its history when signed in.
@@ -276,33 +286,24 @@ func biliSeasonOf(id string) int64 {
 }
 
 func (p biliHubProvider) Search(ctx context.Context, q string) ([]hub.Item, error) {
-	vs, _, err := p.b.svc.Search(ctx, q, 1)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]hub.Item, 0, len(vs))
-	for _, v := range vs {
-		if v.BVID == "" {
-			continue
-		}
-		out = append(out, hub.Item{
-			Source:   hub.Bili,
-			ID:       v.BVID,
-			Title:    v.Title,
-			Author:   v.Owner.Name,
-			Cover:    v.Cover,
-			Duration: v.Duration,
-		})
-	}
-	return out, nil
+	items, _, err := p.searchPages(q)(ctx)
+	return items, err
+}
+
+func (p biliHubProvider) searchPages(q string) hub.SearchPage {
+	return hubPages(1, func(ctx context.Context, page int) ([]hub.Item, int, bool, error) {
+		vs, more, err := p.b.svc.Search(ctx, q, page)
+		return videoBiliItems(vs), page + 1, more, err
+	})
 }
 
 // ytHubProvider serves MyYouTube: its search, and its library history when
 // signed in. YouTube's feed carries no watch time, so its items stay undated
 // and keep the feed's order after the timed ones.
 type ytHubProvider struct {
-	a *app
-	y *ytApp
+	a        *app
+	y        *ytApp
+	longOnly bool
 }
 
 func (p ytHubProvider) Source() hub.Source { return hub.YouTube }
@@ -338,11 +339,16 @@ func ytHubItems(vs []yt.Video) []hub.Item {
 }
 
 func (p ytHubProvider) Search(ctx context.Context, q string) ([]hub.Item, error) {
-	page, err := p.y.svc.Search(ctx, q, "")
-	if err != nil {
-		return nil, err
-	}
-	return ytHubItems(page.Items), nil
+	items, _, err := p.searchPages(q)(ctx)
+	return items, err
+}
+
+func (p ytHubProvider) searchPages(q string) hub.SearchPage {
+	project := onOff(p.longOnly, videoYTItems, ytHubItems)
+	return hubPages("", func(ctx context.Context, cursor string) ([]hub.Item, string, bool, error) {
+		page, err := p.y.svc.Search(ctx, q, cursor)
+		return project(page.Items), page.Continuation, page.HasMore && page.Continuation != "", err
+	})
 }
 
 // rrHubProvider serves MyRenren: its search, and its server watch history when
@@ -385,11 +391,19 @@ func (p rrHubProvider) Recent(ctx context.Context) ([]hub.Item, error) {
 
 func (p rrHubProvider) Search(ctx context.Context, q string) ([]hub.Item, error) {
 	page, err := p.r.svc.Search(ctx, q, "", 12)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]hub.Item, 0, len(page.Items))
-	for _, d := range page.Items {
+	return rrHubItems(page.Items), err
+}
+
+func (p rrHubProvider) searchPages(q string) hub.SearchPage {
+	return hubPages("", func(ctx context.Context, cursor string) ([]hub.Item, string, bool, error) {
+		page, err := p.r.svc.Search(ctx, q, cursor, rrSearchPageSize)
+		return rrHubItems(page.Items), page.NextCursor, page.HasMore && page.NextCursor != "", err
+	})
+}
+
+func rrHubItems(dramas []rr.Drama) []hub.Item {
+	out := make([]hub.Item, 0, len(dramas))
+	for _, d := range dramas {
 		if d.ID == "" {
 			continue
 		}
@@ -402,7 +416,7 @@ func (p rrHubProvider) Search(ctx context.Context, q string) ([]hub.Item, error)
 			Cover:  d.CoverURL,
 		})
 	}
-	return out, nil
+	return out
 }
 
 func rrNonEmpty(vals ...string) []string {
@@ -434,8 +448,19 @@ func (p fqHubProvider) Search(ctx context.Context, q string) ([]hub.Item, error)
 	if err != nil {
 		return nil, err
 	}
+	return fqHubItems(res), nil
+}
+
+func (p fqHubProvider) searchPages(q string) hub.SearchPage {
+	return hubPages(1, func(ctx context.Context, page int) ([]hub.Item, int, bool, error) {
+		res, err := p.svc.SearchSource(ctx, fq.BuiltinSourceID, q, page)
+		return fqHubItems(res), page + 1, res != nil && res.HasMore, err
+	})
+}
+
+func fqHubItems(res *fq.SearchResult) []hub.Item {
 	if res == nil {
-		return nil, nil
+		return nil
 	}
 	out := make([]hub.Item, 0, len(res.Items))
 	for _, b := range res.Items {
@@ -451,5 +476,60 @@ func (p fqHubProvider) Search(ctx context.Context, q string) ([]hub.Item, error)
 			Cover:  b.CoverURL,
 		})
 	}
-	return out, nil
+	return out
+}
+
+// A single provider can paginate. TVBox searches its
+// configured sites in one batch, with the same site limit as its own page.
+func (a *app) fullSearch(p hub.Provider, q string) hub.SearchPage {
+	if paged, ok := p.(interface{ searchPages(string) hub.SearchPage }); ok {
+		return paged.searchPages(q)
+	}
+	if tv, ok := p.(tvHubProvider); ok {
+		tv.sites = a.tv.searchSites(tvSearchMaxSites)
+		p = tv
+	}
+	return func(ctx context.Context) ([]hub.Item, hub.SearchPage, error) {
+		items, err := p.Search(ctx, q)
+		return items, nil, err
+	}
+}
+
+// Each continuation captures its own cursor. A failed request can retry that
+// cursor without skipping a page or changing another search for the same word.
+func hubPages[C comparable](cursor C, fetch func(context.Context, C) ([]hub.Item, C, bool, error)) hub.SearchPage {
+	return func(ctx context.Context) ([]hub.Item, hub.SearchPage, error) {
+		items, next, more, err := fetch(ctx, cursor)
+		if err != nil || !more || next == cursor {
+			return items, nil, err
+		}
+		return items, hubPages(next, fetch), nil
+	}
+}
+
+func (p dyHubProvider) searchPages(q string) hub.SearchPage {
+	return shortSearchPages(hub.Douyin, p.a.c.Search(q))
+}
+
+func (p ttHubProvider) searchPages(q string) hub.SearchPage {
+	return shortSearchPages(hub.TikTok, p.a.tt.Search(q))
+}
+
+// These clients own a mutable cursor and ignore cancellation. A retry after
+// a timeout must wait for (and reuse) the outstanding page.
+func shortSearchPages(src hub.Source, pager dy.Pager[dy.Video]) hub.SearchPage {
+	var mu sync.Mutex
+	var items []dy.Video
+	return func(ctx context.Context) ([]hub.Item, hub.SearchPage, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if items == nil {
+			var err error
+			items, err = pager()
+			if err != nil || len(items) == 0 {
+				return nil, nil, err
+			}
+		}
+		return dyHubItems(items, src), shortSearchPages(src, pager), nil
+	}
 }

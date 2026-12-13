@@ -130,11 +130,30 @@ func TestVideoSearchEnabledSources(t *testing.T) {
 	tt.Type("Harbour")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	waitUntil(t, a, tt, "mixed search", func() bool { return len(a.hubUI.pending) == 0 })
+	waitUntil(t, a, tt, "grouped search", func() bool { return len(a.hubUI.pending) == 0 })
 	tt.Frame()
 	shot(t, tt, "video-search.png")
-	if len(a.hubUI.sections) != 2 || tt.HasText("Vertical") || !tt.HasText("Harbour first") || !tt.HasText("Harbour second") || a.rr != nil || a.tv != nil || a.hg != nil || !a.hubUI.videosOnly {
+	if len(a.hubUI.sections) != 2 || tt.HasText("Vertical") || !tt.HasText("Harbour first") || !tt.HasText("Harbour second") || a.rr != nil || a.tv != nil || a.hg != nil || a.hubUI.searchSource != hubVideos {
 		t.Fatalf("search opened unrelated sources or omitted results: %+v, %v", a.hubUI.sections, tt.Texts())
+	}
+	if !tt.HasText("在B站查看全部") || !tt.HasText("在YouTube查看全部") || tt.HasText("全部视频") {
+		t.Fatalf("missing source previews: %q", tt.Texts())
+	}
+	grouped := a.hubUI.hubSearchResults
+	click(t, tt, "在YouTube查看全部")
+	waitUntil(t, a, tt, "YouTube results", func() bool { return len(a.hubUI.pending) == 0 })
+	if tt.HasText("Vertical") || tt.HasText("Harbour first") || !tt.HasText("Harbour second") {
+		t.Fatalf("expanded YouTube results lost their scope: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.hubUI.hubSearchResults != grouped || !tt.HasText("在B站查看全部") {
+		t.Fatalf("Escape lost long-video groups: %q", tt.Texts())
+	}
+	click(t, tt, "返回")
+	tt.Frame()
+	if !a.videoRoot() || a.query != "Harbour" {
+		t.Fatalf("back lost the video library: %q", tt.Texts())
 	}
 }
 
@@ -143,7 +162,8 @@ func TestHubVideoShelfUsesSharedCards(t *testing.T) {
 	a.ensureBili()
 	a.ensureYT()
 	a.pushPage(pageHub)
-	a.hubUI = hubUIState{mode: hubPanelSearch, query: "sea", sections: []hub.Section{
+	a.hubUI.mode = hubPanelSearch
+	a.hubUI.hubSearchResults = &hubSearchResults{query: "sea", sections: []hub.Section{
 		{Source: hub.Bili, Items: []hub.Item{{Source: hub.Bili, ID: "B1", Title: "Shore"}}},
 		{Source: hub.YouTube, Items: []hub.Item{{Source: hub.YouTube, ID: "Y1", Title: "Reef"}}},
 	}}
@@ -160,7 +180,7 @@ func TestHubVideoShelfUsesSharedCards(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.hubUI.videosOnly || a.hubUI.query != "sea" {
+	if a.hubUI.searchSource != hubVideos || a.hubUI.query != "sea" {
 		t.Fatalf("did not open the full video search for sea")
 	}
 }

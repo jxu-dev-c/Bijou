@@ -96,50 +96,55 @@ type Provider interface {
 	Search(ctx context.Context, q string) ([]Item, error)
 }
 
+// SearchPage fetches a page and returns the next request, nil at the end.
+// A failed request can be retried without losing the preceding pages.
+type SearchPage func(context.Context) ([]Item, SearchPage, error)
+
 // Section is one source's share of a cross-source search.
 type Section struct {
 	Source Source
 	Items  []Item
 	Err    string
+	Next   SearchPage
 }
 
 // ErrTimeout is the section error of a source that did not answer before
 // SearchAll's context ended.
 const ErrTimeout = "请求超时"
 
+// Fetch bounds even providers whose clients do not accept a context.
+// The buffered channel lets a late response finish without updating the UI.
+func (load SearchPage) Fetch(ctx context.Context, src Source) Section {
+	got := make(chan Section, 1)
+	go func() {
+		items, next, err := load(ctx)
+		if err != nil {
+			got <- Section{Source: src, Err: err.Error()}
+			return
+		}
+		got <- Section{Source: src, Items: items, Next: next}
+	}()
+	select {
+	case sec := <-got:
+		return sec
+	case <-ctx.Done():
+		return Section{Source: src, Err: ErrTimeout}
+	}
+}
+
 // SearchAll asks every provider at once for up to perSource items, and hands
 // each source's section to done as it comes, from that search's goroutine,
-// so a slow site holds up only its own. A site whose search does not heed ctx
-// (Douyin's and TikTok's take none) still ends when ctx does, as ErrTimeout;
-// its late answer is dropped. It returns when every section is done.
+// so a slow site holds up only its own.
 func SearchAll(ctx context.Context, ps []Provider, q string, perSource int, done func(Section)) {
-	type answer struct {
-		items []Item
-		err   error
-	}
 	var wg sync.WaitGroup
 	for _, p := range ps {
-		wg.Add(1)
-		go func(p Provider) {
-			defer wg.Done()
-			sec := Section{Source: p.Source()}
-			got := make(chan answer, 1)
-			go func() {
+		wg.Go(func() {
+			var load SearchPage = func(ctx context.Context) ([]Item, SearchPage, error) {
 				items, err := p.Search(ctx, q)
-				got <- answer{items, err}
-			}()
-			select {
-			case a := <-got:
-				if a.err != nil {
-					sec.Err = a.err.Error()
-				} else {
-					sec.Items = clip(a.items, perSource)
-				}
-			case <-ctx.Done():
-				sec.Err = ErrTimeout
+				return clip(items, perSource), nil, err
 			}
-			done(sec)
-		}(p)
+			done(load.Fetch(ctx, p.Source()))
+		})
 	}
 	wg.Wait()
 }

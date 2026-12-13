@@ -65,9 +65,10 @@ const (
 // tvPage is one pushed sub-page: aggregated search results or a player. The
 // active player itself lives in tvApp.player.
 type tvPage struct {
-	kind   tvPageKind
-	title  string
-	search *tvSearchState
+	fromSearch *hubSearchResults
+	kind       tvPageKind
+	title      string
+	search     *tvSearchState
 }
 
 // tvVodKey identifies a VOD across sites, as search mixes several.
@@ -656,10 +657,15 @@ func (a *app) tvPop() {
 	if t == nil || len(t.stack) == 0 {
 		return
 	}
-	if top := t.top(); top.kind != tvPageSearch {
+	top := t.top()
+	if top.kind != tvPageSearch {
 		a.tvStopPlayer()
 	}
 	t.stack = t.stack[:len(t.stack)-1]
+	if top.fromSearch != nil {
+		a.restoreSearch(top.fromSearch)
+		return
+	}
 	a.tvEnsureActiveLoaded()
 }
 

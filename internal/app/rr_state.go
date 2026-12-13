@@ -218,11 +218,12 @@ func (f *rrHomeFeed) shelves() []rr.Section {
 
 // rrPage is one pushed sub-page in MyRenren (search results or watch player).
 type rrPage struct {
-	kind   rrPageKind
-	title  string
-	query  string
-	search *rrDramaList
-	player *rrPlayer
+	fromSearch *hubSearchResults
+	kind       rrPageKind
+	title      string
+	query      string
+	search     *rrDramaList
+	player     *rrPlayer
 }
 
 // rrApp holds lazily initialized MyRenren state, feeds, search, and auth state.
@@ -593,6 +594,10 @@ func (a *app) rrPop() {
 		a.rrStopPlayer()
 	}
 	r.stack = r.stack[:len(r.stack)-1]
+	if top.fromSearch != nil {
+		a.restoreSearch(top.fromSearch)
+		return
+	}
 	a.rrEnsureActiveLoaded()
 }
 
@@ -1044,7 +1049,7 @@ func (a *app) rrSuggest() {
 		r.sugTimer.Stop()
 		r.sugTimer = nil
 	}
-	q := strings.TrimSpace(a.query)
+	q := strings.TrimSpace(*a.searchText())
 	r.sugSeq++
 	if q == "" {
 		r.suggests, r.sugFor = nil, ""
@@ -1064,7 +1069,7 @@ func (a *app) rrSuggest() {
 			return
 		}
 		a.post(func() {
-			if a.rr != r || r.sugSeq != seq || strings.TrimSpace(a.query) != q {
+			if a.rr != r || r.sugSeq != seq || strings.TrimSpace(*a.searchText()) != q {
 				return
 			}
 			r.suggests = words

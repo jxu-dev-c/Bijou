@@ -128,13 +128,7 @@ func (a *app) ytTopBar(c *ui.Context, y *ytApp) {
 			Shadow(0, 6, 18, -8, pal.searchShadow)
 		y.searchFieldEl = field
 		field.Children(func() {
-			in := ui.TextInputBase(c.Key("yt-search"), &a.query).Bind(&y.searchBox).Grow(1).MinWidth(0).
-				Placeholder(tl("搜索 YouTube 视频、频道或粘贴链接/ID")).FontSize(13.5).Label(tl("搜索 YouTube"))
-			if in.Submitted() {
-				a.ytSearch(a.query)
-			} else if in.Changed() {
-				a.ytSuggest()
-			}
+			a.channelSearchInput(c, "yt-search", &y.searchBox, fieldW, "搜索 YouTube 视频、频道或粘贴链接/ID", "搜索 YouTube", 13.5)
 			if a.query != "" {
 				if iconButton(c.Key("yt-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 					a.query = ""
@@ -154,13 +148,16 @@ func (a *app) ytTopBar(c *ui.Context, y *ytApp) {
 				}
 			})
 			if goBtn.Clicked() {
-				a.ytSearch(a.query)
+				a.submitChannelSearch(a.query)
 			}
 		})
 	})
 }
 
 func (a *app) ytSearchList(c *ui.Context) {
+	if !a.channelSuggestions() {
+		return
+	}
 	y := a.yt
 	if y == nil {
 		return
@@ -189,7 +186,7 @@ func (a *app) ytSearchList(c *ui.Context) {
 		if q == "" {
 			a.hubRecentRows(c, func(w string) {
 				a.query = w
-				a.ytSearch(w)
+				a.submitChannelSearch(w)
 			})
 		}
 		for _, w := range words {
@@ -197,7 +194,7 @@ func (a *app) ytSearchList(c *ui.Context) {
 			row.HandleInput(func(ev ui.InputEvent) bool {
 				if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 					a.query = w
-					a.ytSearch(w)
+					a.submitChannelSearch(w)
 					return true
 				}
 				return false

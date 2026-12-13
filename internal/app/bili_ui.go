@@ -243,13 +243,7 @@ func (a *app) biliTopBar(c *ui.Context, b *biliApp) {
 			Shadow(0, 6, 18, -8, pal.searchShadow)
 		b.searchFieldEl = field
 		field.Children(func() {
-			in := ui.TextInputBase(c.Key("bili-search"), &a.query).Bind(&b.searchBox).Grow(1).MinWidth(0).
-				Placeholder(tl("搜索视频、番剧、UP主或粘贴 BV 号")).FontSize(13.5).Label(tl("搜索"))
-			if in.Submitted() {
-				a.biliSearch(a.query)
-			} else if in.Changed() {
-				a.biliSuggest()
-			}
+			a.channelSearchInput(c, "bili-search", &b.searchBox, fieldW, "搜索视频、番剧、UP主或粘贴 BV 号", "搜索", 13.5)
 			if a.query != "" {
 				if iconButton(c.Key("bili-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 					a.query = ""
@@ -269,13 +263,16 @@ func (a *app) biliTopBar(c *ui.Context, b *biliApp) {
 				}
 			})
 			if goBtn.Clicked() {
-				a.biliSearch(a.query)
+				a.submitChannelSearch(a.query)
 			}
 		})
 	})
 }
 
 func (a *app) biliSearchList(c *ui.Context) {
+	if !a.channelSuggestions() {
+		return
+	}
 	b := a.bili
 	if b == nil {
 		return
@@ -304,7 +301,7 @@ func (a *app) biliSearchList(c *ui.Context) {
 				row.HandleInput(func(ev ui.InputEvent) bool {
 					if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 						a.query = w
-						a.biliSearch(w)
+						a.submitChannelSearch(w)
 						return true
 					}
 					return false
@@ -330,7 +327,7 @@ func (a *app) biliSearchList(c *ui.Context) {
 		Background(pal.popover).Border(1, pal.popoverBd).Shadow(0, 10, 30, -6, pal.cardShadow).ZIndex(60).Children(func() {
 		a.hubRecentRows(c, func(w string) {
 			a.query = w
-			a.biliSearch(w)
+			a.submitChannelSearch(w)
 		})
 		if len(b.hot) > 0 {
 			ui.Text(c, tl("bilibili 热搜")).FontSize(12).FontWeight(600).TextColor(pal.faint).Margin(0, 8, 4, 8)
@@ -344,7 +341,7 @@ func (a *app) biliSearchList(c *ui.Context) {
 			row.HandleInput(func(ev ui.InputEvent) bool {
 				if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 					a.query = hw.Keyword
-					a.biliSearch(hw.Keyword)
+					a.submitChannelSearch(hw.Keyword)
 					return true
 				}
 				return false

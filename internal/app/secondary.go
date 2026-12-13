@@ -87,7 +87,8 @@ func (a *app) dropPage(p secondaryPage) {
 	case pageShare:
 		a.shareSlot = nil
 	case pageHub:
-		a.hubUI.searchSource = ""
+		a.hubUI.picker = searchPicker{}
+		a.hubUI.hubSearchResults = nil
 	case pageTikTokWeb:
 		a.ttWeb.pageGen++
 		a.ttWeb.login, a.ttWeb.importOpen, a.ttWeb.title = false, false, ""
@@ -98,6 +99,12 @@ func (a *app) dropPage(p secondaryPage) {
 func (a *app) backPage() {
 	p := a.currentPage()
 	switch p {
+	case pageHub:
+		if r := a.hubUI.hubSearchResults; a.hubUI.mode == hubPanelSearch && r != nil && r.parent != nil {
+			a.hubUI.hubSearchResults = r.parent
+			return
+		}
+		a.dropPage(p)
 	case pageLogin:
 		a.cancelLogin()
 	case pageHGLogin:

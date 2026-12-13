@@ -133,13 +133,7 @@ func (a *app) rrTopBar(c *ui.Context, r *rrApp) {
 			Shadow(0, 6, 18, -8, pal.searchShadow)
 		r.searchFieldEl = field
 		field.Children(func() {
-			in := ui.TextInputBase(c.Key("rr-search"), &a.query).Bind(&r.searchBox).Grow(1).MinWidth(0).
-				Placeholder(tl("搜索美剧、韩剧、日剧、电影、动漫…")).FontSize(13.5).Label(tl("搜索人人视频"))
-			if in.Submitted() {
-				a.rrSearch(a.query)
-			} else if in.Changed() {
-				a.rrSuggest()
-			}
+			a.channelSearchInput(c, "rr-search", &r.searchBox, fieldW, "搜索美剧、韩剧、日剧、电影、动漫…", "搜索人人视频", 13.5)
 			if a.query != "" {
 				if iconButton(c.Key("rr-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 					a.query = ""
@@ -164,13 +158,16 @@ func (a *app) rrTopBar(c *ui.Context, r *rrApp) {
 				}
 			})
 			if goBtn.Clicked() {
-				a.rrSearch(a.query)
+				a.submitChannelSearch(a.query)
 			}
 		})
 	})
 }
 
 func (a *app) rrSearchList(c *ui.Context) {
+	if !a.channelSuggestions() {
+		return
+	}
 	r := a.rr
 	if r == nil {
 		return
@@ -200,7 +197,7 @@ func (a *app) rrSearchList(c *ui.Context) {
 				row.HandleInput(func(ev ui.InputEvent) bool {
 					if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 						a.query = w
-						a.rrSearch(w)
+						a.submitChannelSearch(w)
 						return true
 					}
 					return false
@@ -226,7 +223,7 @@ func (a *app) rrSearchList(c *ui.Context) {
 		Background(pal.popover).Border(1, pal.popoverBd).Shadow(0, 10, 30, -6, pal.cardShadow).ZIndex(60).Children(func() {
 		a.hubRecentRows(c, func(w string) {
 			a.query = w
-			a.rrSearch(w)
+			a.submitChannelSearch(w)
 		})
 		if len(r.hotSearch) > 0 {
 			ui.Text(c, tl("人人视频热搜")).FontSize(12).FontWeight(600).TextColor(pal.faint).Margin(0, 8, 4, 8)
@@ -251,7 +248,7 @@ func (a *app) rrSearchList(c *ui.Context) {
 						})
 					} else {
 						a.query = it.Title
-						a.rrSearch(it.Title)
+						a.submitChannelSearch(it.Title)
 					}
 					return true
 				}

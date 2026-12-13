@@ -105,7 +105,6 @@ func (a *app) hubEverywhereRow(c *ui.Context, q string) {
 	}
 	row.HandleInput(func(ev ui.InputEvent) bool {
 		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-			a.hubUI.searchSource = ""
 			a.openHubSearch(q)
 			return true
 		}
@@ -200,10 +199,11 @@ const hubSearchPerSource = 6
 
 // hubUIState is the 历史 and 全部来源搜索 page shared by all modes.
 type hubUIState struct {
-	searchScroll, videoScroll ui.ScrollState
-	mode                      hubPanelMode
-	filter                    hub.Source // "" lists every source
-	unfinished                bool       // true shows only items with resumable progress
+	*hubSearchResults
+	picker     searchPicker
+	mode       hubPanelMode
+	filter     hub.Source // "" lists every source
+	unfinished bool       // true shows only items with resumable progress
 
 	items     []hub.Item // the merged timeline
 	itemsRev  uint64
@@ -217,13 +217,30 @@ type hubUIState struct {
 	// clearAsk shows the 清空 confirmation, for the chip clearFor.
 	clearAsk bool
 	clearFor hub.Source
+}
 
-	videosOnly   bool
-	query        string
-	searchSource hub.Source          // "" searches every source, independent of the history filter
-	sections     []hub.Section       // one per source searched, in hub.Sources order
-	pending      map[hub.Source]bool // sources whose answer has not come yet
-	searchGen    int
+// Search responses and scroll positions belong to the request, not the window.
+// A collapsed shelf can finish loading while its full results are in front.
+type hubSearchResults struct {
+	query                     string
+	searchSource              hub.Source
+	sections                  []hub.Section
+	pending                   map[hub.Source]bool
+	searchScroll, videoScroll ui.ScrollState
+	videoList                 ui.ListState
+	parent                    *hubSearchResults
+	origin                    appMode
+	home, videos              bool
+}
+
+// Only a search across several sources needs a short preview of each.
+// Count requested sources, including those still pending or returning no hits.
+func (r *hubSearchResults) grouped() bool {
+	return len(r.sections) > 1
+}
+
+func (r *hubSearchResults) videoGrid() bool {
+	return len(r.sections) == 1 && longVideoMode(hubSourceMode(r.sections[0].Source))
 }
 
 // hubCheckpointActive flushes the active mode's current playback progress into
@@ -331,147 +348,151 @@ func (a *app) hubEnsureWatched() {
 	}
 }
 
-func hubSearchName(src hub.Source) string {
-	if src == "" {
-		return "全局"
-	}
-	return sourceLabel(hubSourceMode(src))
-}
-
-func (a *app) hubSourceSelect(c *ui.Context, label, query string, compact bool) {
-	icon := func(src hub.Source) {
-		if src == "" {
-			ui.Icon(c, iconGlobe).Size(badgeSM, badgeSM).TextColor(pal.accent)
-		} else {
-			brandBadge(c, modeLogo(hubSourceMode(src)), badgeSM)
-		}
-	}
-	selected := &a.hubUI.searchSource
-	sel := ui.SelectBase(c.Key(label), selected)
-	name := hubSearchName(*selected)
-	b := sel.Trigger.Label(tl(label)).Value(tl(name)).Row().Height(26).PaddingX(6).Gap(4).Radius(6).AlignItems(ui.Center)
-	if sel.Open() || b.Hovered() {
-		b.Background(pal.hover)
-	}
-	b.Children(func() {
-		if compact {
-			icon(*selected)
-		} else {
-			ui.Text(c, tl(name)).FontSize(12.5).FontWeight(600).TextColor(pal.text).SingleLine()
-		}
-		ui.Icon(c, iconChevronDown).Size(iconXS, iconXS).TextColor(pal.muted)
-	})
-	sel.Popup(func(panel ui.Element) {
-		panel.Width(184).Margin(6, 0, 0, 0).Padding(5).Radius(12).
-			Background(pal.popover).Border(1, pal.popoverBd).Shadow(0, 14, 34, -6, pal.cardShadow)
-		ui.Scroll(c).MaxHeight(320).Children(func() {
-			sources := []hub.Source{""}
-			for _, m := range a.modes.shown() {
-				sources = append(sources, modeHubSource(m))
-			}
-			for _, src := range sources {
-				title := hubSearchName(src)
-				item := sel.Item(src).Label(tl("选择" + title)).Height(34).PaddingX(9).Gap(8).AlignItems(ui.Center).Radius(7)
-				if item.Highlighted() {
-					item.Background(pal.popoverHover)
-				}
-				item.Children(func() {
-					icon(src)
-					ui.Text(c, tl(title)).Grow(1).FontSize(13).TextColor(pal.text).SingleLine()
-					if src == *selected {
-						ui.Icon(c, iconCheck).Size(iconSM, iconSM).TextColor(pal.accent)
-					}
-				})
-			}
-		})
-	})
-	if b.Changed() {
-		a.openHubSearch(query)
-	}
-}
-
-// openHubSearch searches the selected source or all sources in the panel.
 func (a *app) openHubSearch(q string) {
+	a.openScopedSearch(q, "")
+}
+
+// A picker change replaces the current results. Only a "see all" link adds
+// a level, so Back never has to step through each filter the user tried.
+func (a *app) openScopedSearch(q string, src hub.Source) {
+	var parent *hubSearchResults
+	if r := a.hubUI.hubSearchResults; r != nil && a.onPage(pageHub) && a.hubUI.mode == hubPanelSearch && src != "" {
+		parent = r.parent
+		if parent != nil && parent.searchSource == src {
+			parent = parent.parent
+		}
+	}
+	a.startHubSearch(q, src, parent)
+}
+
+func (a *app) expandHubSearch(src hub.Source) {
+	parent := a.hubUI.hubSearchResults
+	a.startHubSearch(parent.query, src, parent)
+}
+
+func (a *app) startHubSearch(q string, src hub.Source, parent *hubSearchResults) {
 	q = strings.TrimSpace(q)
 	if q == "" {
 		return
 	}
-	a.hubUI.videosOnly = false
+	u := &a.hubUI
+	r := &hubSearchResults{query: q, searchSource: src, pending: map[hub.Source]bool{}, parent: parent}
 	a.pushPage(pageHub)
-	a.hubUI.searchScroll, a.hubUI.videoScroll = ui.ScrollState{}, ui.ScrollState{}
-	a.hubUI.mode, a.hubUI.query = hubPanelSearch, q
-	src := a.hubUI.searchSource
+	u.mode, u.hubSearchResults = hubPanelSearch, r
+
 	if a.hub != nil {
-		a.hub.RecordSearch(q, onOff(src == "", a.currentHubSource(), src))
+		a.hub.RecordSearch(q, onOff(src == "" || src == hubVideos, a.currentHubSource(), src))
 	}
-	a.hubUI.searchGen++
-	a.hubUI.sections, a.hubUI.pending = nil, map[hub.Source]bool{}
-	if src != "" {
+	switch src {
+	case hubVideos:
+		a.runHubSearch(a.videoSearchProviders())
+	case "":
+		for _, m := range a.modes.shown() {
+			a.hubEnsure(modeHubSource(m))
+		}
+		// A hidden channel may still have a client from an earlier visit.
+		a.runHubSearch(slices.DeleteFunc(a.hubProviders(), func(p hub.Provider) bool {
+			return a.modes.hidden[hubSourceMode(p.Source())]
+		}))
+	default:
 		a.searchHubSource(src)
-		return
 	}
-	for _, m := range a.modes.shown() {
-		a.hubEnsure(modeHubSource(m))
-	}
-	// A hidden channel may still have a client from an earlier visit.
-	a.runHubSearch(slices.DeleteFunc(a.hubProviders(), func(p hub.Provider) bool {
-		return a.modes.hidden[hubSourceMode(p.Source())]
-	}))
 }
 
-// runHubSearch asks ps for the panel's query; each section shows as its
-// source answers. A retry runs again the one source that failed.
 func (a *app) runHubSearch(ps []hub.Provider) {
-	gen, q := a.hubUI.searchGen, a.hubUI.query
-	limit := hubSearchPerSource
-	if a.hubUI.videosOnly {
-		limit = 0 // the mixed grid can show the full returned page
+	r := a.hubUI.hubSearchResults
+	// Keep Shorts out of long-video previews, retries and expanded pages.
+	longOnly := r.searchSource == hubVideos || r.parent != nil && r.parent.searchSource == hubVideos
+	for i, p := range ps {
+		if y, ok := p.(ytHubProvider); ok && longOnly {
+			y.longOnly = true
+			ps[i] = y
+		}
+		r.setSection(hub.Section{Source: p.Source()})
+	}
+	if !r.grouped() {
+		for _, p := range ps {
+			a.loadHubPage(hub.Section{Source: p.Source(), Next: a.fullSearch(p, r.query)})
+		}
+		return
 	}
 	for _, p := range ps {
-		src := p.Source()
-		a.hubUI.pending[src] = true
-		a.hubSetSection(hub.Section{Source: src})
+		r.pending[p.Source()] = true
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		hub.SearchAll(ctx, ps, q, limit, func(sec hub.Section) {
+		hub.SearchAll(ctx, ps, r.query, hubSearchPerSource, func(sec hub.Section) {
 			a.post(func() {
-				if gen != a.hubUI.searchGen {
-					return
-				}
-				delete(a.hubUI.pending, sec.Source)
-				a.hubSetSection(sec)
+				delete(r.pending, sec.Source)
+				r.setSection(sec)
 			})
 		})
 	}()
 }
 
-// hubSetSection puts sec in its source's place among the sections.
-func (a *app) hubSetSection(sec hub.Section) {
-	for i := range a.hubUI.sections {
-		if a.hubUI.sections[i].Source == sec.Source {
-			a.hubUI.sections[i] = sec
+// setSection puts sec in its source's place among the sections.
+func (r *hubSearchResults) setSection(sec hub.Section) {
+	for i := range r.sections {
+		if r.sections[i].Source == sec.Source {
+			r.sections[i] = sec
 			return
 		}
 	}
-	a.hubUI.sections = append(a.hubUI.sections, sec)
-	order := map[hub.Source]int{}
-	for i, src := range hub.Sources() {
-		order[src] = i
-	}
-	secs := a.hubUI.sections
-	for i := len(secs) - 1; i > 0 && order[secs[i].Source] < order[secs[i-1].Source]; i-- {
-		secs[i], secs[i-1] = secs[i-1], secs[i]
-	}
+	r.sections = append(r.sections, sec)
+	order := hub.Sources()
+	slices.SortStableFunc(r.sections, func(a, b hub.Section) int {
+		return slices.Index(order, a.Source) - slices.Index(order, b.Source)
+	})
 }
 
 func (a *app) searchHubSource(src hub.Source) {
-	if p := a.hubProvider(src); p != nil {
-		a.runHubSearch([]hub.Provider{p})
-	} else {
-		a.hubSetSection(hub.Section{Source: src, Err: "这个模式还没准备好"})
+	r := a.hubUI.hubSearchResults
+	p := a.hubProvider(src)
+	if p == nil {
+		r.setSection(hub.Section{Source: src, Err: "这个模式还没准备好"})
+		return
 	}
+	a.runHubSearch([]hub.Provider{p})
+}
+
+func (a *app) loadHubPage(sec hub.Section) {
+	r := a.hubUI.hubSearchResults
+	if sec.Next == nil || r.pending[sec.Source] {
+		return
+	}
+	sec.Err = ""
+	r.pending[sec.Source] = true
+	r.setSection(sec)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		page := sec.Next.Fetch(ctx, sec.Source)
+		a.post(func() {
+			delete(r.pending, sec.Source)
+			if page.Err != "" {
+				sec.Err = page.Err
+				r.setSection(sec)
+				return
+			}
+			seen := make(map[string]bool, len(sec.Items))
+			for _, it := range sec.Items {
+				seen[it.Key()] = true
+			}
+			items := sec.Items
+			for _, it := range page.Items {
+				if !seen[it.Key()] {
+					items = append(items, it)
+					seen[it.Key()] = true
+				}
+			}
+			if len(items) == len(sec.Items) {
+				page.Next = nil // some sites repeat their last page indefinitely
+			}
+			page.Items = items
+			r.setSection(page)
+		})
+	}()
 }
 
 // hubImages is the cache that loads a source's covers: each site wants its own
@@ -534,104 +555,95 @@ func (a *app) hubCover(src hub.Source, url string, edge int) *ui.Bitmap {
 	return nil
 }
 
-// hubOpenItem closes the panel and resumes it in its own mode, at the position
-// it stopped. A Douyin or TikTok video is read again by id first: the timeline
-// keeps no play address, and one would have expired.
+// Search stays in its own navigation stack until the user actually opens
+// an item. The player/detail page keeps the results it should return to.
 func (a *app) hubOpenItem(it hub.Item) {
 	if it.ID == "" {
 		return
 	}
-	a.dropPage(pageHub)
+	var from *hubSearchResults
+	if a.onPage(pageHub) && a.hubUI.mode == hubPanelSearch && !a.split.on {
+		from = a.hubUI.hubSearchResults
+		from.origin, from.home, from.videos = a.mode, a.bijouHomeOpen, a.videos.active
+	}
+	mode := hubSourceMode(it.Source)
+	// Resolve short videos before leaving results. A failed or late lookup
+	// must not strand the user on the feed or interrupt a newer search.
+	if from == nil || it.Source != hub.Douyin && it.Source != hub.TikTok {
+		a.dropPage(pageHub)
+		a.switchMode(mode)
+		if longVideoMode(mode) && !a.split.on {
+			a.videos.active = true
+		}
+	}
 	switch it.Source {
 	case hub.TikTok:
-		a.switchMode(modeTikTok)
 		if tt := a.ensureTikTokClient(); tt != nil {
-			a.openVideoByID(it.ID, tt.Video)
+			a.openSearchVideo(it.ID, mode, tt.Video, from)
 		}
-	case hub.Hongguo:
-		a.switchMode(modeHongguo)
-	case hub.Bili:
-		a.switchMode(modeBili)
-	case hub.YouTube:
-		a.switchMode(modeYouTube)
-	case hub.Renren:
-		a.switchMode(modeRenren)
-	case hub.TVBox:
-		a.switchMode(modeTVBox)
-	case hub.Fanqie:
-		a.switchMode(modeFanqie)
+	case hub.Douyin:
+		if !it.Live && a.c != nil {
+			a.openSearchVideo(it.ID, mode, a.c.Video, from)
+		}
 	default:
-		a.switchMode(modeDouyin)
-		if it.Live || a.c == nil {
-			return
-		}
-		a.openVideoByID(it.ID, a.c.Video)
+		a.hubResumeFrom(it, from)
 	}
-	a.hubResume(it)
-	if longVideoMode(a.mode) && !a.split.on {
-		a.videos.active = true
+}
+
+func (a *app) restoreSearch(from *hubSearchResults) {
+	if from == nil {
+		return
 	}
+	a.switchMode(from.origin)
+	a.bijouHomeOpen, a.videos.active = from.home, from.videos
+	a.hubUI.mode, a.hubUI.hubSearchResults = hubPanelSearch, from
+	a.pushPage(pageHub)
 }
 
 // hubResume opens a long-video entry in its own mode's player, at the position
 // it stopped, wherever that mode shows: the main pane, or the side of 分屏.
 // It switches no mode; other sources it leaves alone.
 func (a *app) hubResume(it hub.Item) {
+	a.hubResumeFrom(it, nil)
+}
+
+func (a *app) hubResumeFrom(it hub.Item, from *hubSearchResults) {
 	switch it.Source {
 	case hub.Hongguo:
 		a.hgOpenPlayer(hg.Series{ID: it.ID, Title: it.Title, CoverURL: it.Cover}, nil, 0)
+		if p := a.hg.top(); from != nil && p != nil && p.kind == hgPagePlayer {
+			p.fromSearch = from
+		}
 	case hub.Bili:
 		if season := biliSeasonOf(it.ID); season > 0 {
 			a.biliOpenPGCAt(season, it.Ref, it.Title, it.Cover, it.Progress)
-			return
+		} else {
+			a.biliOpenVideoAt(bili.Video{BVID: it.ID, Title: it.Title, Cover: it.Cover, Duration: it.Duration}, it.Progress)
 		}
-		a.biliOpenVideoAt(bili.Video{BVID: it.ID, Title: it.Title, Cover: it.Cover, Duration: it.Duration}, it.Progress)
+		if p := a.bili.top(); from != nil && p != nil && p.kind == biliPagePlayer {
+			p.fromSearch = from
+		}
 	case hub.YouTube:
 		a.ytOpenVideoAt(yt.Video{ID: it.ID, Title: it.Title, Author: it.Author, Cover: it.Cover}, it.Progress)
+		if p := a.yt.top(); from != nil && p != nil && p.kind == ytPagePlayer {
+			p.fromSearch = from
+		}
 	case hub.Renren:
 		epSID := ""
 		if it.Ref > 0 {
 			epSID = strconv.FormatInt(it.Ref, 10)
 		}
 		a.rrOpenDramaAt(rr.Drama{ID: it.ID, Title: it.Title, CoverURL: it.Cover}, epSID, it.Episode, it.Progress)
+		if p := a.rr.top(); from != nil && p != nil && p.kind == rrPagePlayer {
+			p.fromSearch = from
+		}
 	case hub.TVBox:
 		a.tvHubOpen(it)
+		if p := a.tv.top(); from != nil && p != nil && p.kind == tvPagePlayer {
+			p.fromSearch = from
+		}
 	case hub.Fanqie:
-		a.fqHubOpen(it)
-	}
-}
-
-// hubOpenNative runs q's search in src's own mode and page, which knows its
-// tabs, filters and pagination better than the panel's first six.
-func (a *app) hubOpenNative(src hub.Source, q string) {
-	a.dropPage(pageHub)
-	switch src {
-	case hub.TikTok:
-		a.switchMode(modeTikTok)
-		a.query = q
-		a.search(q)
-	case hub.Hongguo:
-		a.switchMode(modeHongguo)
-		a.hgSearch(q)
-	case hub.Bili:
-		a.switchMode(modeBili)
-		a.biliSearch(q)
-	case hub.YouTube:
-		a.switchMode(modeYouTube)
-		a.ytSearch(q)
-	case hub.Renren:
-		a.switchMode(modeRenren)
-		a.rrSearch(q)
-	case hub.TVBox:
-		a.switchMode(modeTVBox)
-		a.tvSearch(q)
-	case hub.Fanqie:
-		a.switchMode(modeFanqie)
-		a.fqSearch(q)
-	default:
-		a.switchMode(modeDouyin)
-		a.query = q
-		a.search(q)
+		a.fqHubOpen(it, from)
 	}
 }
 
@@ -645,34 +657,30 @@ func (a *app) hubPage(c *ui.Context) {
 	title := "观看历史"
 	if a.hubUI.mode == hubPanelSearch {
 		title = "在全部来源中搜索「" + a.hubUI.query + "」"
-		if a.hubUI.videosOnly {
-			title = a.hubUI.query
-		} else if a.hubUI.searchSource != "" {
+		if a.hubUI.searchSource != "" {
 			title = "搜索「" + a.hubUI.query + "」"
 		}
 	}
 	a.pageBody(c, "hub", title, panelW, func(panel ui.Element) {
-		if a.hubUI.mode == hubPanelHistory || !a.hubUI.videosOnly {
-			ui.Row(c.Key("hub-head")).Height(48).PaddingX(22).Gap(10).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-				if a.hubUI.mode == hubPanelHistory {
-					if a.hubUI.loading {
-						ui.Text(c, tl("正在同步各站历史…")).FontSize(12).TextColor(pal.faint).SingleLine()
-					}
-					a.hubClearControl(c)
-					if refreshIconButton(c.Key("hub-reload"), iconMD, pal.muted, "刷新历史").Clicked() {
-						a.refreshHubHistory()
-					}
-				} else {
-					a.hubSourceSelect(c, "结果来源", a.hubUI.query, false)
+		ui.Row(c.Key("hub-head")).Height(48).PaddingX(22).Gap(10).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+			if a.hubUI.mode == hubPanelHistory {
+				if a.hubUI.loading {
+					ui.Text(c, tl("正在同步各站历史…")).FontSize(12).TextColor(pal.faint).SingleLine()
 				}
-			})
-		}
+				a.hubClearControl(c)
+				if refreshIconButton(c.Key("hub-reload"), iconMD, pal.muted, "刷新历史").Clicked() {
+					a.refreshHubHistory()
+				}
+			} else if a.hubSourceSelect(c, "结果来源", &a.hubUI.searchSource, false) {
+				a.openScopedSearch(a.hubUI.query, a.hubUI.searchSource)
+			}
+		})
 		if a.hubUI.mode == hubPanelHistory {
 			a.hubFilters(c)
 			a.hubHistoryBody(c, panelW, cols)
 			return
 		}
-		if a.hubUI.videosOnly {
+		if a.hubUI.videoGrid() {
 			a.videoSearchBody(c, panelW)
 		} else {
 			a.hubSearchBody(c, panelW, cols)
@@ -938,21 +946,22 @@ func (a *app) hubHistoryBody(c *ui.Context, panelW float32, cols int) {
 }
 
 func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
+	r := a.hubUI.hubSearchResults
 	colW := hubColW(panelW, cols)
 	noWhen := func(hub.Item) string { return "" }
-	ui.Scroll(c.Key("hub-search")).TrackScroll(&a.hubUI.searchScroll).Grow(1).Padding(0, 0, 14, 0).Children(func() {
+	ui.Scroll(c.Key("hub-search")).TrackScroll(&r.searchScroll).Grow(1).Padding(0, 0, 14, 0).Children(func() {
 		found, videosShown := false, false
-		for _, sec := range a.hubUI.sections {
-			if a.hubUI.searchSource == "" && longVideoMode(hubSourceMode(sec.Source)) {
+		for _, sec := range r.sections {
+			if r.searchSource == "" && r.grouped() && longVideoMode(hubSourceMode(sec.Source)) {
 				if !videosShown {
 					videosShown = true
-					if a.hubVideoShelf(c) {
+					if a.hubVideoShelf(c, r) {
 						found = true
 					}
 				}
 				continue
 			}
-			pending := a.hubUI.pending[sec.Source]
+			pending := r.pending[sec.Source]
 			found = found || len(sec.Items) > 0
 			ui.Row(c.Key("hub-sec:"+string(sec.Source))).Height(40).Padding(8, 22, 0, 22).Gap(8).AlignItems(ui.Center).Children(func() {
 				hubSourceDot(c, sec.Source)
@@ -976,11 +985,15 @@ func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 					}
 				case !pending && sec.Err != "":
 					if hubTextButton(c, "hub-retry:"+string(src), "重试", "重试"+src.Label()) {
-						a.searchHubSource(src)
+						if sec.Next != nil {
+							a.loadHubPage(sec)
+						} else {
+							a.searchHubSource(src)
+						}
 					}
-				case len(sec.Items) > 0:
+				case len(sec.Items) > 0 && r.grouped():
 					if hubTextButton(c, "hub-more:"+string(src), "在"+src.Label()+"查看全部", "在"+src.Label()+"查看全部") {
-						a.hubOpenNative(src, a.hubUI.query)
+						a.expandHubSearch(src)
 					}
 				}
 			})
@@ -988,8 +1001,15 @@ func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 				line := sec.Items[i:min(i+cols, len(sec.Items))]
 				a.hubEntries(c, "hub-hits:"+line[0].Key(), line, colW, noWhen, nil)
 			}
+			if sec.Next != nil && !pending && sec.Err == "" {
+				ui.Box(c).Height(58).Center().Children(func() {
+					if bijouCapsuleButton(c, "hub-next", iconChevronDown, "加载更多", false).Clicked() {
+						a.loadHubPage(sec)
+					}
+				})
+			}
 		}
-		if !found && len(a.hubUI.pending) == 0 && len(a.hubUI.sections) > 0 {
+		if !found && len(r.pending) == 0 {
 			ui.Column(c).Gap(4).Padding(16, 22).Children(func() {
 				ui.Text(c, tl("没有找到相关内容")).FontSize(14).FontWeight(600).TextColor(pal.muted)
 				ui.Text(c, tl("试试别的关键词，或者在某个模式里用它自己的搜索页。")).FontSize(12.5).TextColor(pal.faint)

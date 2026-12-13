@@ -296,11 +296,7 @@ func (a *app) tvTopBar(c *ui.Context, t *tvApp) {
 			Shadow(0, 6, 18, -8, pal.searchShadow)
 		t.searchFieldEl = field
 		field.Children(func() {
-			in := ui.TextInputBase(c.Key("tv-search"), &a.query).Bind(&t.searchBox).Grow(1).MinWidth(0).
-				Placeholder(tl("搜索全站影视…")).FontSize(13.5).Label(tl("搜索影视"))
-			if in.Submitted() {
-				a.tvSearch(a.query)
-			}
+			a.channelSearchInput(c, "tv-search", &t.searchBox, fieldW, "搜索全站影视…", "搜索影视", 13.5)
 			if a.query != "" && iconButton(c.Key("tv-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 				a.query = ""
 			}
@@ -317,7 +313,7 @@ func (a *app) tvTopBar(c *ui.Context, t *tvApp) {
 				}
 			})
 			if goBtn.Clicked() {
-				a.tvSearch(a.query)
+				a.submitChannelSearch(a.query)
 			}
 		})
 	})
