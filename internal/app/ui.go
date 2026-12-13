@@ -477,6 +477,9 @@ func (a *app) topLeft(c *ui.Context, key string, children func()) {
 // searchButton is the field's 搜索, an icon alone in a narrow field.
 func searchButton(c *ui.Context, key string, fieldW float32) ui.Element {
 	b := ui.ButtonBase(c.Key(key)).Height(34).PaddingX(14).Gap(6).AlignItems(ui.Center).FocusRing(false).Label(tl("搜索按钮")).Radius(0, 10, 10, 0)
+	if fieldW > 0 && fieldW < searchMinW {
+		b.PaddingX(7)
+	}
 	if b.Hovered() {
 		b.Background(pal.hover)
 	}
@@ -888,7 +891,7 @@ func (a *app) topBar(c *ui.Context, p *page) {
 			}
 		})
 		left, fieldW := a.searchField(c)
-		field := ui.Row(c).Absolute().Top(10).Left(left).Width(fieldW).Height(36).Radius(12).PaddingStart(14).
+		field := ui.Row(c).Absolute().Top(10).Left(left).Width(fieldW).Height(36).Radius(12).PaddingStart(4).
 			AlignItems(ui.Center).Background(pal.searchTint).Shadow(0, 6, 18, -8, pal.searchShadow)
 		if c.Focused(a.searchBox) {
 			field.Border(1, pal.focusBorder)

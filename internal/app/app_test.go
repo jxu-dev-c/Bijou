@@ -3343,8 +3343,14 @@ func TestVideoSourceFallbackFor4K(t *testing.T) {
 // as many as a login and an update make them, are not covered.
 func TestTopBarNoOverlap(t *testing.T) {
 	t.Parallel()
+	// Exercise the combined Windows/Linux caption insets on macOS too.
+	captionRight := brandBarLeftFor("windows") + 138 - brandBarLeft()
 	for _, sub := range []bool{false, true} {
-		for _, w := range []int{960, 1100, 1280} {
+		for _, size := range []struct {
+			width int
+			right float32
+		}{{960, 0}, {960, captionRight}, {1100, 0}, {1280, 0}} {
+			w := size.width
 			a := withRoots(&app{pages: []*page{stub("推荐", 1)}})
 			a.signedIn, a.me = true, dy.User{Name: "一个名字特别长的抖音用户呀"}
 			a.upd.found = &release{Version: "0.2.42"}
@@ -3352,6 +3358,9 @@ func TestTopBarNoOverlap(t *testing.T) {
 				a.pages = append(a.pages, &page{title: "一个相当长的页面标题，比如某个合集的名字", done: true, grid: true})
 			}
 			tt := newTesterSized(a, w, 700)
+			if size.right > 0 {
+				tt.SetTitleBar(ui.TitleBar{Height: 56, Right: size.right, Bottom: 56})
+			}
 			tt.Frame()
 			tt.Frame()
 			var top []ui.AccessInfo
@@ -3362,7 +3371,7 @@ func TestTopBarNoOverlap(t *testing.T) {
 			}
 			field, ok := tt.Access("搜索")
 			if !ok || field.Bounds.W < 120 {
-				t.Fatalf("sub %v, %d px: search field %+v", sub, w, field.Bounds)
+				t.Fatalf("sub %v, %d px, right inset %g: search field %+v", sub, w, size.right, field.Bounds)
 			}
 			within := func(o, in ui.Rect) bool {
 				return o.X <= in.X && o.Y <= in.Y && o.X+o.W >= in.X+in.W && o.Y+o.H >= in.Y+in.H
@@ -3371,7 +3380,7 @@ func TestTopBarNoOverlap(t *testing.T) {
 				for _, q := range top[i+1:] {
 					a, b := p.Bounds, q.Bounds
 					if a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H && !within(a, b) && !within(b, a) {
-						t.Fatalf("sub %v, %d px: %q %+v over %q %+v", sub, w, p.Name, a, q.Name, b)
+						t.Fatalf("sub %v, %d px, right inset %g: %q %+v over %q %+v", sub, w, size.right, p.Name, a, q.Name, b)
 					}
 				}
 			}

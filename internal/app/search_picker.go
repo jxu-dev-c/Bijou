@@ -68,6 +68,9 @@ func (a *app) hubSourceSelect(c *ui.Context, label string, selected *hub.Source,
 	sel := ui.SelectBase(c.Key(label), selected)
 	name := hubSearchName(*selected)
 	b := sel.Trigger.Label(tl(label)).Value(tl(name)).Row().Height(26).PaddingX(6).Gap(4).Radius(6).AlignItems(ui.Center)
+	if compact {
+		b.PaddingX(2).Gap(2)
+	}
 	if sel.Open() || b.Hovered() {
 		b.Background(pal.hover)
 	}

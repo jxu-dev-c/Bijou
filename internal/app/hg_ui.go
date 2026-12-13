@@ -150,7 +150,7 @@ func (a *app) hgTopBar(c *ui.Context, h *hgApp) {
 		})
 
 		left, fieldW := a.searchField(c)
-		field := ui.Row(c.Key("hg-search-field")).Absolute().Top(10).Left(left).Width(fieldW).Height(36).Radius(12).PaddingStart(14).
+		field := ui.Row(c.Key("hg-search-field")).Absolute().Top(10).Left(left).Width(fieldW).Height(36).Radius(12).PaddingStart(4).
 			AlignItems(ui.Center).Background(pal.searchTint).Shadow(0, 6, 18, -8, pal.searchShadow)
 		if c.Focused(h.searchBox) {
 			field.Border(1, pal.focusBorder)
