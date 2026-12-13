@@ -946,6 +946,9 @@ func (a *app) topBar(c *ui.Context, p *page) {
 					}
 				}
 			}
+			if p.plays() {
+				a.playerHomeButton(c, pal.strong)
+			}
 			if mine {
 				ui.Text(c, tl("我的")).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(220)
 			} else if a.pages[0] != p || p.grid && p.playing {
@@ -1642,9 +1645,7 @@ func (a *app) stage(c *ui.Context, p *page) {
 			a.slideIn(c, s, s.v.Poster, a.img, bounds.H)
 			a.drawLikeHeart(c, s)
 			if a.paused && s.opened() {
-				ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Children(func() {
-					ui.Icon(c, iconPlay).Size(60, 60).TextColor(white).Opacity(0.85)
-				})
+				pausedPlayIcon(c)
 			}
 		})
 		if !a.switchStream(s) {
@@ -1722,12 +1723,7 @@ func (a *app) stage(c *ui.Context, p *page) {
 		case s.vp != nil && !a.paused:
 			c.After(500 * time.Millisecond) // the time moves on
 		}
-		// 网页全屏 draws no top bar: the stage's top edge moves the window, as
-		// in the other players; the caption and rail above it keep their clicks.
-		if a.theater && !a.fullScreen() {
-			ui.Box(c.Key("theater-drag")).Absolute().Top(0).Left(0).Right(0).Height(theaterDragH).DragWindow()
-		}
-		overlayHovered := albumNavHovered
+		overlayHovered := a.watchTheaterTop(c, p.title, alpha, wantControls) || albumNavHovered
 		if !a.clear { // 清屏: the video alone, the bar left to bring the rest back
 			if a.caption(c, p, s, alpha, wantControls) {
 				overlayHovered = true
@@ -1864,7 +1860,7 @@ func (a *app) caption(c *ui.Context, p *page, s *slot, alpha float32, active boo
 	}
 	col := ui.Column(c.Key("caption")).Absolute().Left(0).Right(0).Bottom(0).Padding(64, 96, 44+18+16+6, 18).Gap(6). // clear of the floating HUD bar and its progress
 																Opacity(alpha).Translate(0, (1-alpha)*8).
-																Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.55), 180)
+																LinearGradient(mediaBottomFade)
 	if !active {
 		col.PassThrough()
 	}
@@ -1889,7 +1885,7 @@ func (a *app) caption(c *ui.Context, p *page, s *slot, alpha float32, active boo
 			if s.v.Live != nil {
 				when = "直播中"
 			}
-			ui.Text(c, tl("· "+when)).FontSize(12.5).TextColor(ui.RGBA(255, 255, 255, 0.6))
+			ui.Text(c, tl("· "+when)).FontSize(12.5).TextColor(vid.text)
 		})
 		descText := s.v.Desc
 		if a.isTikTok() && s.descShowTrans && s.descTrans != "" {
@@ -1981,9 +1977,9 @@ func (a *app) controls(c *ui.Context, s *slot, at time.Duration, w, alpha float3
 	if w >= 460 {
 		col.Margin(0, 14, 12, 14).Radius(16).Padding(2, 4, 2, 4).
 			Shadow(0, 12, 32, -8, ui.RGBA(0, 0, 0, 0.55))
-		bijouApplyGlass(c, col, true)
+		col.Background(watchControlBackground(c)).Border(0.5, pal.glassBorder)
 	} else {
-		col.Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.5), 180)
+		col.LinearGradient(mediaBottomFade)
 	}
 	if !active {
 		col.PassThrough()
@@ -2369,7 +2365,7 @@ func (a *app) pipView(c *ui.Context) {
 		if !box.Hovered() && !paused {
 			return
 		}
-		ui.Column(c).Absolute().Left(0).Right(0).Bottom(0).Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.6), 180).Children(func() {
+		ui.Column(c).Absolute().Left(0).Right(0).Bottom(0).LinearGradient(mediaBottomFade).Children(func() {
 			if progress != nil {
 				progress()
 			}
@@ -2939,9 +2935,7 @@ func (a *app) progress(c *ui.Context, s *slot, at, of time.Duration, frames bool
 			h = 8
 		}
 		y := r.Y + r.H/2 - h/2
-		// A faint dark edge keeps the line seen over a bright picture.
-		p.Fill(ui.Rect{X: r.X - 1, Y: y - 1, W: r.W + 2, H: h + 2}, ui.RGBA(0, 0, 0, 0.25), h/2+1)
-		p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: h}, ui.RGBA(255, 255, 255, 0.3), h/2)
+		drawMediaTrack(p, r.X, y, r.W, h)
 		if hot && !a.dragging && pointer > f {
 			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * pointer, H: h}, ui.RGBA(255, 255, 255, 0.5), h/2)
 		}
@@ -3207,15 +3201,12 @@ func (a *app) rail(c *ui.Context, p *page, s *slot, height, alpha float32, activ
 	}
 	icon, gap := float32(34), float32(14)
 	if height > 0 && height < 680 {
-		icon, gap = 28, 8
+		icon, gap = 28, 6
 	}
 	if isLocalVideo(s.v) {
 		return a.localRail(c, s, icon, gap, alpha, active)
 	}
-	col := ui.Column(c.Key("rail")).Absolute().Right(14).Bottom(64).Gap(gap).AlignItems(ui.Center).Opacity(alpha)
-	if !active {
-		col.PassThrough()
-	}
+	col := videoActionRail(c, gap, alpha, active)
 	col.Children(func() {
 		avatarSize := icon + 16
 		canFollow := s.v.AuthorID != "" && s.v.AuthorID != a.me.ID
@@ -3320,6 +3311,16 @@ func (a *app) rail(c *ui.Context, p *page, s *slot, height, alpha float32, activ
 		a.moreMenu(c, more, s)
 	})
 	return col.Hovered()
+}
+
+// Back just the controls and counts, leaving the rest of the frame clear.
+func videoActionRail(c *ui.Context, gap, alpha float32, active bool) ui.Element {
+	col := ui.Column(c.Key("rail")).Absolute().Right(9).Bottom(86).Padding(5).Gap(gap).
+		AlignItems(ui.Center).Radius(30).Background(watchControlBackground(c)).Opacity(alpha)
+	if !active {
+		col.PassThrough()
+	}
+	return col
 }
 
 // railAction is a button of the rail: its icon in a circle, and its count
@@ -4580,7 +4581,7 @@ func chip(c *ui.Context, label string, on bool) ui.Element {
 	if b.Hovered() {
 		b.Background(ui.RGBA(255, 255, 255, 0.14))
 	}
-	color := ui.RGBA(255, 255, 255, 0.62)
+	color := ui.RGBA(255, 255, 255, 0.85)
 	if on {
 		color = white
 	}

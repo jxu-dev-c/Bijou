@@ -35,6 +35,23 @@ const (
 	bijouSidebarPageLeft   float32 = bijouSidebarWidth + 16 // 236
 )
 
+// Fade outside the text and controls, keeping a dark backing even over
+// a white frame. All channels use the same colors in both window themes.
+var (
+	mediaTopFade = ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+		{Color: ui.RGBA(0, 0, 0, 0.82), At: 0},
+		{Color: ui.RGBA(0, 0, 0, 0.70), At: 0.56},
+		{Color: ui.Transparent, At: 1},
+	}}
+	mediaBottomFade = ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+		{Color: ui.Transparent, At: 0},
+		{Color: ui.RGBA(0, 0, 0, 0.66), At: 0.25},
+		{Color: ui.RGBA(0, 0, 0, 0.80), At: 1},
+	}}
+	mediaTrack    = ui.Hex("#75757d")
+	mediaProgress = ui.Hex("#e2d9ff")
+)
+
 // bijouPageGutter returns the horizontal page gutter for the current width.
 func bijouPageGutter(w float32) float32 {
 	if w >= 1200 {
@@ -78,32 +95,21 @@ func bijouApplyGlass(c *ui.Context, el ui.Element, dark bool) {
 	el.Material(glass.Glass{Tint: tint})
 }
 
-// bijouCapsuleButton draws an Apple TV-style pill action button. Primary buttons
-// render high-contrast white capsules (dark on light hero surfaces); secondary
-// buttons use frosted glass.
+// Use a predictable surface behind the label, including over bright covers
+// and on the light video library's Load More button.
 func bijouCapsuleButton(c *ui.Context, key string, icon *ui.SVG, label string, primary bool) ui.Element {
 	b := ui.ButtonBase(c.Key(key)).Row().Height(40).PaddingX(20).Gap(8).Radius(999).
-		AlignItems(ui.Center).Justify(ui.Center).FocusRing(false).Label(tl(label))
+		AlignItems(ui.Center).Justify(ui.Center).FocusRing(true).Label(tl(label))
+	hot := b.Hovered() || b.FocusVisible()
 	if primary {
 		bg := white
-		if b.Hovered() {
+		if hot {
 			bg = ui.RGBA(255, 255, 255, 0.90)
 		}
 		b.Background(bg).Shadow(0, 8, 24, -6, ui.RGBA(0, 0, 0, 0.45))
 	} else {
-		if c.Preferences().ReduceTransparency {
-			bg := ui.RGBA(255, 255, 255, 0.18)
-			if b.Hovered() {
-				bg = ui.RGBA(255, 255, 255, 0.28)
-			}
-			b.Background(bg).Border(1, ui.RGBA(255, 255, 255, 0.22))
-		} else {
-			tint := ui.RGBA(255, 255, 255, 0.14)
-			if b.Hovered() {
-				tint = ui.RGBA(255, 255, 255, 0.24)
-			}
-			b.Material(glass.Glass{Tint: tint, Interactive: true})
-		}
+		b.Background(onOff(hot, ui.Hex("#48484f"), ui.Hex("#29292f"))).
+			Border(1, white.Alpha(onOff[float32](hot, 0.85, 0.56)))
 	}
 	if !c.Preferences().ReduceMotion {
 		pose := ui.Pose{}
@@ -159,7 +165,7 @@ func bijouProgressHairline(c *ui.Context, frac float32) {
 		frac = 1
 	}
 	ui.Row(c).Absolute().Left(8).Right(8).Bottom(7).Height(3).Radius(2).Clip().
-		Background(ui.RGBA(255, 255, 255, 0.28)).Children(func() {
+		Background(mediaTrack).Children(func() {
 		ui.Box(c).Grow(frac).Height(3).Radius(2).Background(white)
 		if rem := 1 - frac; rem > 0 {
 			ui.Box(c).Grow(rem).Height(3)

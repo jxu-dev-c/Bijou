@@ -57,10 +57,13 @@ func TestBijouSidebarBreakpointAndToggleShortcut(t *testing.T) {
 	if got := a.pageLeft(); got != bijouSidebarPageLeft {
 		t.Fatalf("pageLeft at 1440 = %v, want %v", got, bijouSidebarPageLeft)
 	}
-	for _, want := range []string{"Bijou", "资料库", "继续观看", "来源", "红果短剧", "长视频"} {
+	for _, want := range []string{"精选", "资料库", "继续观看", "来源", "红果短剧", "长视频"} {
 		if !tt.HasText(want) {
 			t.Errorf("expanded sidebar missing %q; texts=%q", want, tt.Texts())
 		}
+	}
+	if title, ok := tt.Find("精选"); !ok || title.X >= bijouSidebarWidth || title.Y >= 90 || tt.HasText(brandName) {
+		t.Fatalf("expected the current page above the sidebar navigation, got %+v, %q", title, tt.Texts())
 	}
 
 	// ⌃⌘S toggles the sidebar collapsed and back expanded.
@@ -109,6 +112,51 @@ func TestBijouCompactRailProvidesUpNextHomeAccess(t *testing.T) {
 	tt.Frame()
 	if !a.bijouHomeOpen || !tt.HasText("Compact Rail Up Next Item") {
 		t.Fatalf("compact rail did not open Up Next home: open=%v texts=%q", a.bijouHomeOpen, tt.Texts())
+	}
+}
+
+func TestShortVideoHomeSkipsSavedSubpages(t *testing.T) {
+	for _, mode := range []appMode{modeDouyin, modeTikTok} {
+		t.Run(mode.String(), func(t *testing.T) {
+			home := stub("引力场", 1)
+			home.grid = true
+			a := withRoots(&app{mode: mode, home: home, pages: []*page{stub("关注", 1), stub("@作者", 1)}})
+			if mode == modeTikTok {
+				a.ttFeed = stub("For You", 1)
+				home = a.ttFeed
+				a.theater = true
+			}
+			a.stacks = map[*page][]*page{home: {home, stub("搜索：猫", 1)}}
+			tt := newTester(a)
+			tt.Frame()
+			tt.Frame()
+			if err := tt.Click("首页"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if a.theater || len(a.pages) != 1 || a.cur() != home || !tt.HasText(home.title) {
+				t.Fatalf("Home landed on %q with %d pages", a.cur().title, len(a.pages))
+			}
+		})
+	}
+}
+
+func TestHongguoHomeFromTheater(t *testing.T) {
+	a, tt := allModesApp(t)
+	a.switchMode(modeHongguo)
+	h := a.hg
+	h.root = hgRootRank
+	h.stack = []*hgPage{{kind: hgPageDetail}, {kind: hgPagePlayer, title: "短剧"}}
+	h.player = &hgPlayer{paused: true, loading: true}
+	a.theater = true
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("首页"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.theater || h.top() != nil || h.player != nil || h.root != hgRootOrbit || !tt.HasText("红果短剧 · 引力场") {
+		t.Fatalf("Home did not return to Hongguo Orbit: %q", tt.Texts())
 	}
 }
 

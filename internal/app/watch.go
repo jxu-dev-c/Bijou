@@ -21,10 +21,37 @@ type watchPage struct {
 }
 
 var (
+	iconHome       = strokeIcon(`<path d="m3 10 9-7.5 9 7.5v9a2 2 0 0 1-2 2h-4v-8H9v8H5a2 2 0 0 1-2-2z"/>`)
 	iconWatchPanel = strokeIcon(`<rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M15 4v16"/>`)
 	iconWatchShare = strokeIcon(`<path d="M12 15V2m-4 4 4-4 4 4M7 9H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-2"/>`)
 	iconWatchSave  = strokeIcon(`<path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5Z"/>`)
 )
+
+// Run navigation after the view is built so a click in a theater overlay
+// cannot release the player while its controls are still being drawn.
+func (a *app) playerHomeButton(c *ui.Context, ink ui.Color) ui.Element {
+	return iconButton(c.Key("player-home"), iconHome, 19, ink, "首页").
+		Tooltip(tl("首页")).FocusRing(true).OnClick(a.playerHome)
+}
+
+func (a *app) playerHome() {
+	if a.theater || a.fullScreen() {
+		a.setFullScreen(false)
+	}
+	switch a.mode {
+	case modeDouyin, modeTikTok:
+		home := onOff(a.isTikTok(), a.ttFeed, a.home)
+		if home != nil {
+			// The dock restores a root's saved subpages. Home always lands on the root.
+			delete(a.stacks, home)
+			a.root(home)
+		}
+	case modeHongguo:
+		a.hgSelectRoot(hgRootOrbit)
+	default:
+		a.openVideos(a.mode)
+	}
+}
 
 func (a *app) longVideoPlaying() bool {
 	return a.biliPlaying() || a.ytPlaying() || a.rrPlaying() || a.tvPlaying() || a.tvLivePlaying()
@@ -54,7 +81,8 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 	}
 	gutter := onOff(w >= 1200, float32(20), 14)
 	ui.Column(c.Key("watch")).Fill().Children(func() {
-		if a.watchToolbar(c, v.back, v.open) {
+		title := tvJoin(tl(onOff(a.tvLivePlaying(), "直播", "正在播放")), v.title)
+		if a.watchToolbar(c, title, v.back, v.open) {
 			return
 		}
 		main := func() {
@@ -85,27 +113,31 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 
 // Return true when navigation dismissed the page, so its released media
 // never gets another stage or subtitle overlay in the same frame.
-func (a *app) watchToolbar(c *ui.Context, back func(), open *bool) bool {
+func (a *app) watchToolbar(c *ui.Context, title string, back func(), open *bool) bool {
 	leftPage := false
 	right := float32(18)
 	if !a.splitHorizontal() {
 		right += windowTitleBarRight(c)
 	}
-	ui.Row(c.Key("watch-toolbar")).Height(topBarHeight).Padding(0, right, 0, brandBarLeft()).Gap(6).AlignItems(ui.Center).DragWindow().Children(func() {
+	left := brandBarLeft()
+	w, _ := a.roomSize(c)
+	searchW := videoSearchWidth(w - 2*(max(right, left)+156))
+	ui.Row(c.Key("watch-toolbar")).Height(topBarHeight).Padding(0, right, 0, left).Gap(6).AlignItems(ui.Center).DragWindow().Children(func() {
 		if iconButton(c.Key("watch-back"), iconBack, 19, pal.strong, "返回").Tooltip(tl("返回")).Clicked() {
 			back()
 			leftPage = true
 			return
 		}
-		if ui.ButtonBase(c.Key("watch-home")).Height(32).PaddingX(4).Center().Label(tl("首页")).Tooltip(tl("长视频")).Children(func() {
-			ui.Text(c, tl(brandName)).FontSize(15).FontWeight(700).TextColor(pal.strong).SingleLine()
-		}).Clicked() {
-			a.openVideos(a.mode)
-			leftPage = true
-			return
+		a.playerHomeButton(c, pal.strong)
+		name := rawText(c, title).FontSize(15).FontWeight(700).TextColor(pal.strong).
+			SingleLine().Shrink(1).MinWidth(0).Tooltip(rawStr(title))
+		if searchW > 0 {
+			// Give the name more room without losing search in a narrow split pane.
+			searchW = min(searchW, max(videoSearchMinW, w-2*(left+240)))
+			// Two 35px buttons and their gaps precede the title.
+			name.MaxWidth((w-searchW)/2 - left - 2*(35+6) - topGap)
+			a.videoSearch(c, w/2, searchW)
 		}
-		w, _ := a.roomSize(c)
-		a.videoSearch(c, w/2, w-2*(max(right, brandBarLeft())+156))
 		ui.Spacer(c)
 		if iconButton(c.Key("watch-history"), iconHistory, 17, pal.muted, "历史").Tooltip(tl("观看历史")).Clicked() {
 			a.openHubHistory()

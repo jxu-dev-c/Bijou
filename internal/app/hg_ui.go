@@ -140,6 +140,9 @@ func (a *app) hgTopBar(c *ui.Context, h *hgApp) {
 				if iconButton(c.Key("hg-back"), iconBack, 18, pal.muted, "返回").Clicked() {
 					a.hgPop()
 				}
+				if top.kind == hgPagePlayer {
+					a.playerHomeButton(c, pal.strong)
+				}
 				ui.Text(c, tl(top.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(220)
 			} else {
 				a.channelHeaderControl(c)

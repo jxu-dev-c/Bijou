@@ -276,7 +276,7 @@ func TestHongguoShellViewAndAccentIsolation(t *testing.T) {
 	tt := newTester(a)
 	tt.Frame()
 
-	for _, want := range []string{"MyHongguo", "双星", "真人剧", "漫剧", "追剧"} {
+	for _, want := range []string{"红果短剧 · 引力场", "双星", "真人剧", "漫剧", "追剧"} {
 		if !tt.HasText(want) {
 			t.Fatalf("Hongguo view missing %q: %q", want, tt.Texts())
 		}

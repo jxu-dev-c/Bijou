@@ -146,16 +146,11 @@ func (a *app) bijouHomeView(c *ui.Context) {
 func (a *app) bijouHomeTopBar(c *ui.Context) {
 	ui.Row(c.Key("bijou-home-topbar")).Height(topBarHeight).Padding(0, 8, 0, a.contentBarLeft()).Gap(8).
 		AlignItems(ui.Center).DragWindow().Children(func() {
-		a.topLeft(c, "bijou-home-top-left", func() {
-			if !a.sidebarExpanded() {
-				if a.winW >= bijouSidebarBreakpoint && a.sidebarCollapsed {
-					a.sidebarToggleButton(c, "bh-tb-sidebar-show")
-				}
-				a.brandSwitcher(c)
-			} else {
-				ui.Text(c, tl("继续观看")).FontSize(17).FontWeight(700).TextColor(pal.strong).SingleLine()
-			}
-		})
+		if a.sidebarExpanded() {
+			a.topLeftEnd = a.contentBarLeft() // the sidebar already names this page
+		} else {
+			a.topLeft(c, "bijou-home-top-left", func() { a.channelHeaderControl(c) })
+		}
 
 		left, fieldW := a.searchField(c)
 		focused := c.Focused(a.bijouHomeSearch)
@@ -204,51 +199,44 @@ func (a *app) bijouHeroStage(c *ui.Context, it hub.Item, winH float32) {
 			})
 		}
 
-		// Left-to-right editorial readability scrim
-		ui.Box(c).Fill().LinearGradient(ui.LinearGradient{
-			Angle: 90,
-			Stops: []ui.GradientStop{
-				{Color: ui.RGBA(10, 10, 14, 0.86), At: 0},
-				{Color: ui.RGBA(10, 10, 14, 0.52), At: 0.45},
-				{Color: ui.RGBA(10, 10, 14, 0.08), At: 1},
-			},
-		})
-		// Bottom-to-top cinematic vignette scrim
-		ui.Box(c).Fill().LinearGradient(ui.LinearGradient{
-			Angle: 180,
-			Stops: []ui.GradientStop{
-				{Color: ui.RGBA(10, 10, 14, 0.05), At: 0},
-				{Color: ui.RGBA(10, 10, 14, 0.25), At: 0.48},
-				{Color: ui.RGBA(10, 10, 14, 0.90), At: 1},
-			},
-		})
+		// The fades must overlay the cover, not follow it in normal flow.
+		// Keep the entire text column protected, even on a narrow white cover.
+		const inset, copyWidth = 32, 680
+		const fadeWidth = inset + copyWidth + 320
+		ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Width(fadeWidth).PassThrough().
+			LinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+				{Color: pal.heroScrimEdge, At: 0},
+				{Color: ui.RGBA(10, 10, 14, 0.56), At: float32(inset+copyWidth) / fadeWidth},
+				{Color: ui.Transparent, At: 1},
+			}})
+		ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).PassThrough().
+			Gradient(ui.Transparent, ui.RGBA(10, 10, 14, 0.72), 180)
 
-		// Editorial copy + Apple TV action capsules pinned bottom-left
-		ui.Column(c.Key("bijou-hero-content")).Absolute().Left(32).Right(32).Bottom(28).Gap(10).Children(func() {
+		ui.Column(c.Key("bijou-hero-content")).Absolute().Left(inset).Right(inset).MaxWidth(copyWidth).Bottom(28).Gap(10).Children(func() {
 			// Channel identity badge
 			ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 				ui.Image(c, modeLogo(mode)).Size(18, 18)
-				ui.Text(c, tl(sourceLabel(mode))).FontSize(12.5).FontWeight(600).TextColor(ui.RGBA(255, 255, 255, 0.88)).SingleLine()
+				ui.Text(c, tl(sourceLabel(mode))).FontSize(12.5).FontWeight(600).TextColor(white).SingleLine()
 				if it.Author != "" && it.Author != sourceLabel(mode) {
-					ui.Text(c, "·").FontSize(12).TextColor(ui.RGBA(255, 255, 255, 0.45))
-					rawText(c, it.Author).FontSize(12.5).FontWeight(500).TextColor(ui.RGBA(255, 255, 255, 0.72)).SingleLine()
+					ui.Text(c, "·").FontSize(12).TextColor(vid.text)
+					rawText(c, it.Author).FontSize(12.5).FontWeight(500).TextColor(vid.text).SingleLine().Shrink(1).MinWidth(0)
 				}
 			})
 
-			// Hero title (36px bold, tight tracking)
 			rawText(c, it.Title).FontSize(34).FontWeight(800).LineHeight(1.14).
-				TextColor(white).MaxLines(2).MaxWidth(680)
+				TextColor(white).MaxLines(2).Role(ui.RoleHeading).Level(1).Tooltip(rawStr(it.Title))
 
 			// Meta + progress line
 			if meta := formatHubRemaining(it); meta != "" {
 				ui.Text(c, tl(meta)).FontSize(13).FontWeight(500).FontFeatures("tnum").
-					TextColor(ui.RGBA(255, 255, 255, 0.74)).SingleLine()
+					TextColor(vid.text).SingleLine()
 			}
 			if frac := hubItemProgressFrac(it); frac > 0 {
-				ui.Row(c).Width(240).Height(3.5).Radius(2).Clip().Background(ui.RGBA(255, 255, 255, 0.24)).Children(func() {
-					ui.Box(c).Grow(frac).Height(3.5).Radius(2).Background(bijouAccentDark)
+				ui.Row(c).Width(240).Height(4).Radius(2).Clip().Background(mediaTrack).
+					Role(ui.RoleProgress).Label(tl("进度")).Range(0, 1, float64(frac)).Children(func() {
+					ui.Box(c).Grow(frac).Height(4).Radius(2).Background(mediaProgress)
 					if rem := 1 - frac; rem > 0 {
-						ui.Box(c).Grow(rem).Height(3.5)
+						ui.Box(c).Grow(rem).Height(4)
 					}
 				})
 			}

@@ -238,21 +238,22 @@ func (a *app) tvCompanionDialogNode(c *ui.Context, dlg *tvCompDialog, n *tvbox.C
 	}
 }
 
+var tvRoots = []struct {
+	key   string
+	icon  *ui.SVG
+	label string
+	root  tvRootKind
+}{
+	{"discover", iconCompass, "发现", tvRootDiscover},
+	{"vod", iconGrid, "片库", tvRootVod},
+	{"remote", iconFolder, "网盘", tvRootRemote},
+	{"live", iconLive, "直播", tvRootLive},
+	{"mine", iconUser, "我的", tvRootMine},
+}
+
 func (a *app) tvDock(c *ui.Context, t *tvApp, winH float32) {
-	items := []struct {
-		key   string
-		icon  *ui.SVG
-		label string
-		root  tvRootKind
-	}{
-		{"discover", iconCompass, "发现", tvRootDiscover},
-		{"vod", iconGrid, "片库", tvRootVod},
-		{"remote", iconFolder, "网盘", tvRootRemote},
-		{"live", iconLive, "直播", tvRootLive},
-		{"mine", iconUser, "我的", tvRootMine},
-	}
 	drawRoots := func(look dockLook) {
-		for _, it := range items {
+		for _, it := range tvRoots {
 			on := len(t.stack) == 0 && t.root == it.root
 			if dockRow(c, "tv-dock:"+it.key, it.icon, it.label, on, pal.accent, look, "") {
 				a.tvSelectRoot(it.root)
@@ -265,7 +266,7 @@ func (a *app) tvDock(c *ui.Context, t *tvApp, winH float32) {
 			a.tvOpenSubDialog()
 		}
 	}
-	a.renderSideNav(c, "tv-dock", winH, len(items)+2, 2, func(look dockLook) {
+	a.renderSideNav(c, "tv-dock", winH, len(tvRoots)+2, 2, func(look dockLook) {
 		if dockRow(c, "tv-dock:hist", iconHistory, "历史", a.hubUI.open, pal.accent, look, "") {
 			a.openHubHistory()
 		}

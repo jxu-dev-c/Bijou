@@ -802,7 +802,7 @@ func (a *app) albumControls(c *ui.Context, s *slot, w, alpha float32, active boo
 	}
 	col := ui.Column(c.Key("controls")).Absolute().Left(0).Right(0).Bottom(0).
 		Opacity(alpha).Translate(0, (1-alpha)*8).
-		Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.5), 180)
+		LinearGradient(mediaBottomFade)
 	if !active {
 		col.PassThrough()
 	}

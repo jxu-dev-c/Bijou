@@ -989,14 +989,15 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer, attac
 		if !a.clear && (a.theater || a.fullScreen()) && (alpha > 0.01 || wantControls) {
 			padL, padR := a.windowButtonsInset(c, 16)
 			topHUD := ui.Row(c.Key("bili-live-top")).Absolute().Top(0).Left(0).Right(0).Padding(14, padR, 28, padL).Gap(10).
-				AlignItems(ui.Center).Opacity(alpha).Gradient(ui.RGBA(0, 0, 0, 0.56), ui.RGBA(0, 0, 0, 0), 180)
+				AlignItems(ui.Center).Opacity(alpha).LinearGradient(mediaTopFade)
 			if !wantControls {
 				topHUD.PassThrough()
 			} else if a.theater && !a.fullScreen() {
 				topHUD.DragWindow()
 			}
 			topHUD.Children(func() {
-				ui.Row(c).Height(22).PaddingX(7).Gap(5).Radius(11).AlignItems(ui.Center).Background(pal.accent).Children(func() {
+				a.playerHomeButton(c, white)
+				ui.Row(c).Height(22).PaddingX(7).Gap(5).Radius(11).AlignItems(ui.Center).Background(bijouAccentLight).Children(func() {
 					ui.Box(c).Size(6, 6).Radius(3).Background(white)
 					ui.Text(c, tl("直播中")).FontSize(11).FontWeight(700).TextColor(white).SingleLine()
 				})
@@ -1010,7 +1011,7 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer, attac
 		// Bottom live control bar
 		if alpha > 0.01 || wantControls {
 			bar := ui.Row(c.Key("bili-live-controls")).Absolute().Left(0).Right(0).Bottom(0).Height(48).PaddingX(12).Gap(6).
-				AlignItems(ui.Center).Opacity(alpha).Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.68), 180)
+				AlignItems(ui.Center).Opacity(alpha).LinearGradient(mediaBottomFade)
 			if !wantControls {
 				bar.PassThrough()
 			}
