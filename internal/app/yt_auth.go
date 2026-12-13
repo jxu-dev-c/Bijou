@@ -216,11 +216,11 @@ func (a *app) ytLoginDialog(c *ui.Context) {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Children(func() {
 					if youtubeLogo != nil {
-						ui.Image(c, youtubeLogo).Size(24, 24).Radius(6).Fit(ui.Cover)
+						brandBadge(c, youtubeLogo, badgeMD)
 					}
 					ui.Text(c, tl("登录 YouTube")).FontSize(15.5).FontWeight(700).TextColor(pal.strong)
 				})
-				if iconButton(c.Key("yt-login-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+				if iconButton(c.Key("yt-login-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 					open = false
 				}
 			})
@@ -239,7 +239,7 @@ func (a *app) ytLoginDialog(c *ui.Context) {
 				openBtn.Background(onOff(openBtn.Hovered(), pal.accent.Alpha(0.88), pal.accent))
 			}
 			openBtn.Children(func() {
-				ui.Icon(c, iconGlobe).Size(15, 15).TextColor(onOff(ready, white, pal.faint))
+				ui.Icon(c, iconGlobe).Size(iconMD, iconMD).TextColor(onOff(ready, white, pal.faint))
 				ui.Text(c, tl(onOff(y.authBrowserOpened, "再次打开浏览器授权页", "一键前往浏览器登录"))).
 					FontSize(13.5).FontWeight(600).TextColor(onOff(ready, white, pal.faint))
 			})
@@ -311,7 +311,7 @@ func (a *app) ytLoginDialog(c *ui.Context) {
 					Background(pal.hover).Border(1, pal.hairline).Children(func() {
 					ui.Text(c, tl("授权码")).FontSize(11.5).TextColor(pal.faint)
 					ui.Text(c, tl(strings.TrimSpace(y.authUserCode))).FontSize(14).FontWeight(700).TextColor(pal.strong)
-					if iconButton(c.Key("yt-code-copy"), iconCopy, 13, pal.muted, "复制授权码").Clicked() {
+					if iconButton(c.Key("yt-code-copy"), iconCopy, iconSM, pal.muted, "复制授权码").Clicked() {
 						if a.win != nil {
 							mygo.Clipboard.WriteText(y.authUserCode)
 						}
@@ -373,7 +373,7 @@ func (a *app) ytAccountDialog(c *ui.Context) {
 						ui.Text(c, tl(acc.Handle)).FontSize(12).TextColor(pal.muted).SingleLine()
 					}
 				})
-				if iconButton(c.Key("yt-acc-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+				if iconButton(c.Key("yt-acc-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 					y.accountOpen = false
 				}
 			})

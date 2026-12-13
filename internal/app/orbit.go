@@ -57,17 +57,6 @@ type orbitCardRect struct {
 // orbitRing is how many covers ring the search hub at once.
 const orbitRing = 8
 
-var (
-	iconOrbit   = strokeIcon(`<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>`)
-	iconRefresh = strokeIcon(`<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>`)
-	iconEye     = strokeIcon(`<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>`)
-	iconEyeOff  = strokeIcon(`<path d="M10.6 5.6A10.4 10.4 0 0 1 12 5.5c6.5 0 10 6.5 10 6.5a17 17 0 0 1-3.3 4.2"/><path d="M6.6 6.6A17.6 17.6 0 0 0 2 12s3.5 6.5 10 6.5c1.5 0 2.9-.3 4.1-.9"/><path d="m3 3 18 18"/>`)
-	iconShuffle = strokeIcon(`<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h2a4 4 0 0 0 3.3-1.7l5.4-8.6A4 4 0 0 1 16 6h6"/><path d="M2 6h2a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6a4 4 0 0 1-3.3-1.8l-.4-.5"/>`)
-	iconTrend   = strokeIcon(`<path d="m21 7-7.5 7.5-4.5-4.5L3 16"/><path d="M16 7h5v5"/>`)
-	iconSun     = strokeIcon(`<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>`)
-	iconMoon    = strokeIcon(`<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>`)
-)
-
 func (a *app) isHome(p *page) bool {
 	return a.home != nil && p == a.home && !p.plays()
 }
@@ -643,7 +632,7 @@ func (a *app) accountCardBody(c *ui.Context) {
 		lb.Background(pal.hover)
 	}
 	lb.Children(func() {
-		ui.Icon(c, iconLogout).Size(15, 15).TextColor(pal.faint)
+		ui.Icon(c, iconLogout).Size(iconMD, iconMD).TextColor(pal.faint)
 		ui.Text(c, tl("退出登录")).FontSize(13).TextColor(pal.muted).Grow(1)
 	})
 	if lb.Clicked() {
@@ -753,7 +742,7 @@ func (a *app) relationsDialog(c *ui.Context) {
 				}
 			}
 			ui.Box(c).Grow(1)
-			if iconButton(c.Key("close"), iconClose, 16, pal.muted, "关闭关注和粉丝").Clicked() {
+			if iconButton(c.Key("close"), iconClose, iconMD, pal.muted, "关闭关注和粉丝").Clicked() {
 				d.open = false
 			}
 		})
@@ -842,9 +831,9 @@ func (a *app) accountLikeBlock(c *ui.Context, p *page) {
 	}
 	b.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconHeartFill).Size(15, 15).TextColor(pal.accent)
+			ui.Icon(c, iconHeartFill).Size(iconMD, iconMD).TextColor(pal.accent)
 			ui.Text(c, tl("我的喜欢")).FontSize(13).FontWeight(600).TextColor(pal.text).Grow(1)
-			ui.Icon(c, iconNext).Size(13, 13).TextColor(pal.faint)
+			ui.Icon(c, iconNext).Size(iconSM, iconSM).TextColor(pal.faint)
 		})
 		if len(p.list) == 0 {
 			return
@@ -886,12 +875,12 @@ func (a *app) accountRow(c *ui.Context, tab, label string, icon *ui.SVG, value s
 		b.Background(pal.hover)
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).Size(15, 15).TextColor(pal.muted)
+		ui.Icon(c, icon).Size(iconMD, iconMD).TextColor(pal.muted)
 		ui.Text(c, tl(label)).FontSize(13).TextColor(pal.text).Grow(1)
 		if value != "" {
 			ui.Text(c, tl(value)).FontSize(12).TextColor(pal.faint)
 		}
-		ui.Icon(c, iconNext).Size(13, 13).TextColor(pal.faint)
+		ui.Icon(c, iconNext).Size(iconSM, iconSM).TextColor(pal.faint)
 	})
 	if b.Clicked() {
 		a.closeAccountCard()
@@ -909,14 +898,14 @@ func (a *app) windowTopControls(c *ui.Context, compact bool) {
 	}
 	themeIcon := onOff(pal.dark, iconSun, iconMoon)
 	themeLabel := onOff(pal.dark, "切换浅色主题", "切换深色主题")
-	if iconButton(c.Key("theme"), themeIcon, 16, pal.muted, themeLabel).Clicked() {
+	if iconButton(c.Key("theme"), themeIcon, iconMD, pal.muted, themeLabel).Clicked() {
 		a.toggleOrbitTheme()
 	}
 	if a.pinButton(c).Clicked() {
 		a.toggleAlwaysOnTop()
 	}
 	ui.Box(c.Key("settings-wrap")).Children(func() {
-		if iconButton(c.Key("settings"), iconSettings, 16, onOff(a.settingsOpen, pal.strong, pal.muted), "设置").Clicked() {
+		if iconButton(c.Key("settings"), iconSettings, iconMD, onOff(a.settingsOpen, pal.strong, pal.muted), "设置").Clicked() {
 			a.settingsOpen = true
 		}
 		if a.upd.found != nil && (a.upd.dismissed || compact) && !a.upd.busy {
@@ -949,7 +938,7 @@ func (a *app) topRight(c *ui.Context) {
 			if !sbExpanded {
 				themeIcon := onOff(pal.dark, iconSun, iconMoon)
 				themeLabel := onOff(pal.dark, "切换浅色主题", "切换深色主题")
-				if iconButton(c.Key("theme"), themeIcon, 16, pal.muted, themeLabel).Clicked() {
+				if iconButton(c.Key("theme"), themeIcon, iconMD, pal.muted, themeLabel).Clicked() {
 					a.toggleOrbitTheme()
 				}
 				if a.pinButton(c).Clicked() {
@@ -960,13 +949,13 @@ func (a *app) topRight(c *ui.Context) {
 		if !a.bijouHomeOpen {
 			if a.mode == modeHongguo && a.hg != nil && a.hg.showsGrid() {
 				// Smaller cards, about twice the dramas to a screen (#199).
-				if iconButton(c.Key("hg-dense"), iconGridDense, 16, onOff(a.hgDenseGrid, pal.strong, pal.muted), onOff(a.hgDenseGrid, "标准排列", "紧凑排列")).Clicked() {
+				if iconButton(c.Key("hg-dense"), iconGridCompact, iconMD, onOff(a.hgDenseGrid, pal.strong, pal.muted), onOff(a.hgDenseGrid, "标准排列", "紧凑排列")).Clicked() {
 					a.hgDenseGrid = !a.hgDenseGrid
 				}
 			}
 			if a.isShortVideo() {
 				if !a.isTikTok() {
-					if iconButton(c.Key("dm"), iconChat, 16, onOff(a.dms != nil, pal.strong, pal.muted), onOff(a.dms != nil, "收起私信", "私信")).Clicked() {
+					if iconButton(c.Key("dm"), iconSend, iconMD, onOff(a.dms != nil, pal.strong, pal.muted), onOff(a.dms != nil, "收起私信", "私信")).Clicked() {
 						if a.dms != nil {
 							a.dms = nil
 						} else {
@@ -974,7 +963,7 @@ func (a *app) topRight(c *ui.Context) {
 						}
 					}
 					ui.Box(c.Key("bell-wrap")).Children(func() {
-						if iconButton(c.Key("bell"), iconBell, 16, onOff(a.notes != nil, pal.strong, pal.muted), onOff(a.notes != nil, "收起通知", "通知")).Clicked() {
+						if iconButton(c.Key("bell"), iconBell, iconMD, onOff(a.notes != nil, pal.strong, pal.muted), onOff(a.notes != nil, "收起通知", "通知")).Clicked() {
 							if a.notes != nil {
 								a.notes = nil
 							} else {
@@ -1013,7 +1002,7 @@ func (a *app) topRight(c *ui.Context) {
 					b := ui.ButtonBase(c.Key("login")).Height(32).PaddingX(12).Gap(6).Radius(16).
 						AlignItems(ui.Center).FocusRing(false).Label(tl("登录"))
 					b.Background(onOff(b.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder).Children(func() {
-						ui.Icon(c, iconUser).Size(14, 14).TextColor(pal.text)
+						ui.Icon(c, iconUser).Size(iconSM, iconSM).TextColor(pal.text)
 						ui.Text(c, tl("登录")).FontSize(12.5).FontWeight(500).TextColor(pal.text)
 					})
 					if b.Clicked() {
@@ -1040,7 +1029,7 @@ func (a *app) topRight(c *ui.Context) {
 					btn := ui.ButtonBase(c.Key("bili-login")).Height(32).PaddingX(12).Gap(6).Radius(16).
 						AlignItems(ui.Center).FocusRing(false).Label(tl("登录"))
 					btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder).Children(func() {
-						ui.Icon(c, iconUser).Size(14, 14).TextColor(pal.text)
+						ui.Icon(c, iconUser).Size(iconSM, iconSM).TextColor(pal.text)
 						ui.Text(c, tl("登录")).FontSize(12.5).FontWeight(500).TextColor(pal.text)
 					})
 					if btn.Clicked() {
@@ -1065,7 +1054,7 @@ func (a *app) topRight(c *ui.Context) {
 					btn := ui.ButtonBase(c.Key("yt-login")).Height(32).PaddingX(12).Gap(6).Radius(16).
 						AlignItems(ui.Center).FocusRing(false).Label(tl("登录"))
 					btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder).Children(func() {
-						ui.Icon(c, iconUser).Size(14, 14).TextColor(pal.text)
+						ui.Icon(c, iconUser).Size(iconSM, iconSM).TextColor(pal.text)
 						ui.Text(c, tl("登录")).FontSize(12.5).FontWeight(500).TextColor(pal.text)
 					})
 					if btn.Clicked() {
@@ -1090,7 +1079,7 @@ func (a *app) topRight(c *ui.Context) {
 					btn := ui.ButtonBase(c.Key("rr-login")).Height(32).PaddingX(12).Gap(6).Radius(16).
 						AlignItems(ui.Center).FocusRing(false).Label(tl("登录"))
 					btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder).Children(func() {
-						ui.Icon(c, iconUser).Size(14, 14).TextColor(pal.text)
+						ui.Icon(c, iconUser).Size(iconSM, iconSM).TextColor(pal.text)
 						ui.Text(c, tl("登录")).FontSize(12.5).FontWeight(500).TextColor(pal.text)
 					})
 					if btn.Clicked() {
@@ -1104,7 +1093,7 @@ func (a *app) topRight(c *ui.Context) {
 				on := t.subDialogOpen
 				btn.Background(onOff(on || btn.Hovered(), pal.pillHoverBg, pal.pillBg)).
 					Border(1, onOff(on, pal.accent.Alpha(0.5), pal.pillBorder)).Children(func() {
-					ui.Icon(c, iconLayers).Size(14, 14).TextColor(onOff(on, pal.accent, pal.text))
+					ui.Icon(c, iconLayers).Size(iconSM, iconSM).TextColor(onOff(on, pal.accent, pal.text))
 					ui.Text(c, tl("片源")).FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine()
 				})
 				if btn.Clicked() {
@@ -1116,7 +1105,7 @@ func (a *app) topRight(c *ui.Context) {
 		}
 		if !horizSplit && !sbExpanded {
 			ui.Box(c.Key("settings-wrap")).Children(func() {
-				if iconButton(c.Key("settings"), iconSettings, 16, onOff(a.settingsOpen, pal.strong, pal.muted), "设置").Clicked() {
+				if iconButton(c.Key("settings"), iconSettings, iconMD, onOff(a.settingsOpen, pal.strong, pal.muted), "设置").Clicked() {
 					a.settingsOpen = true
 				}
 				if a.upd.found != nil && a.upd.dismissed && !a.upd.busy {
@@ -1192,7 +1181,7 @@ func dockRow(c *ui.Context, key string, icon *ui.SVG, label string, on bool, act
 		iconScale = 1.1
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).Size(22, 22).TextColor(color).AnimatePose(ui.Pose{Scale: iconScale}, ui.Snappy)
+		ui.Icon(c, icon).Size(iconDock, iconDock).TextColor(color).AnimatePose(ui.Pose{Scale: iconScale}, ui.Snappy)
 		if dot != "" {
 			ui.Box(c.Key(key+"-dot")).Absolute().Top(onOff(look.stacked, float32(6), 8)).Left(27).Size(8, 8).Radius(4).
 				Background(pal.accent).Label(tl(dot))
@@ -1327,7 +1316,7 @@ func (a *app) orbitCenterHub(c *ui.Context, w, h float32) {
 			field.Shadow(0, 14, 38, -6, pal.searchShadow)
 		}
 		field.Children(func() {
-			ui.Icon(c, iconSearch).Size(16, 16).TextColor(onOff(focused, pal.text, pal.muted))
+			ui.Icon(c, iconSearch).Size(iconMD, iconMD).TextColor(onOff(focused, pal.text, pal.muted))
 			in := ui.TextInputBase(c.Key("orbit-search"), &a.query).Bind(&a.searchBox).Grow(1).
 				Placeholder(tl("搜索…")).FontSize(15).Label(tl("搜索"))
 			if in.Submitted() {
@@ -1337,13 +1326,13 @@ func (a *app) orbitCenterHub(c *ui.Context, w, h float32) {
 				a.suggest()
 			}
 			if a.query != "" {
-				if iconButton(c.Key("orbit-clear"), iconClose, 13, pal.muted, "清空搜索").Clicked() {
+				if iconButton(c.Key("orbit-clear"), iconClose, iconSM, pal.muted, "清空搜索").Clicked() {
 					a.query = ""
 				}
 				return
 			}
 			if srcPage != nil && len(srcPage.list) > 0 && !a.orbit.hidden {
-				btn := refreshIconButton(c.Key("orbit-cycle"), 14, onOff(a.orbit.pendingAdvance, pal.accent, pal.faint), "换一批")
+				btn := refreshIconButton(c.Key("orbit-cycle"), iconSM, onOff(a.orbit.pendingAdvance, pal.accent, pal.faint), "换一批")
 				if a.orbit.pendingAdvance {
 					btn.Opacity(0.6)
 				} else if btn.Clicked() {
@@ -1352,11 +1341,11 @@ func (a *app) orbitCenterHub(c *ui.Context, w, h float32) {
 			}
 			eyeIcon := onOff(a.orbit.hidden, iconEye, iconEyeOff)
 			eyeLabel := onOff(a.orbit.hidden, "显示周围画面", "收起周围画面")
-			if iconButton(c.Key("orbit-hide"), eyeIcon, 15, onOff(a.orbit.hidden, pal.text, pal.faint), eyeLabel).Clicked() {
+			if iconButton(c.Key("orbit-hide"), eyeIcon, iconMD, onOff(a.orbit.hidden, pal.text, pal.faint), eyeLabel).Clicked() {
 				a.orbit.hidden = !a.orbit.hidden
 			}
 			if len(a.hot) > 0 {
-				if iconButton(c.Key("orbit-hot-btn"), iconTrend, 15, onOff(a.orbit.hotOpen, pal.text, pal.faint), "热搜潜望").Clicked() {
+				if iconButton(c.Key("orbit-hot-btn"), iconTrend, iconMD, onOff(a.orbit.hotOpen, pal.text, pal.faint), "热搜潜望").Clicked() {
 					a.orbit.hotOpen = !a.orbit.hotOpen
 				}
 			}
@@ -1459,7 +1448,7 @@ func (a *app) orbitPopover(c *ui.Context, hw float32, q string, focused bool) {
 			}
 			row.Children(func() {
 				if !isHot {
-					ui.Icon(c, iconSearch).Size(12, 12).TextColor(pal.faint)
+					ui.Icon(c, iconSearch).Size(iconXS, iconXS).TextColor(pal.faint)
 					ui.Text(c, tl(word)).FontSize(13).TextColor(pal.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 					return
 				}
@@ -1553,7 +1542,7 @@ func (a *app) orbitCards(c *ui.Context, w, h float32) {
 			ui.Box(c.Key("play")).Absolute().Top(10).Right(10).Size(28, 28).Radius(14).
 				Background(pal.accent).Center().
 				AnimatePose(ui.Pose{Scale: onOff(hovered, float32(1), 0.6), Fade: onOff(hovered, float32(0), 1)}, ui.Snappy).
-				Children(func() { ui.Icon(c, iconPlay).Size(11, 11).TextColor(white) })
+				Children(func() { ui.Icon(c, iconPlay).Size(iconXS, iconXS).TextColor(white) })
 			ui.Column(c).Absolute().Left(0).Right(0).Bottom(0).
 				Padding(onOff(small, float32(28), 40), onOff(small, float32(10), 14), onOff(small, float32(9), 12), onOff(small, float32(10), 14)).Gap(3).
 				Gradient(ui.RGBA(8, 10, 16, 0), ui.RGBA(8, 10, 16, 0.86), 180).

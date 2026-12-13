@@ -516,7 +516,7 @@ func (a *app) fqTopRight(c *ui.Context) {
 		AlignItems(ui.Center).FocusRing(false).Label(tl("书源"))
 	srcBtn.Background(onOff(srcBtn.Hovered(), pal.pillHoverBg, pal.pillBg)).
 		Border(1, onOff(extActive, fqOKColor.Alpha(0.45), pal.pillBorder)).Children(func() {
-		ui.Icon(c, iconLayers).Size(14, 14).TextColor(onOff(extActive, pal.strong, pal.text))
+		ui.Icon(c, iconLayers).Size(iconSM, iconSM).TextColor(onOff(extActive, pal.strong, pal.text))
 		ui.Text(c, tl("书源")).FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine()
 		if extActive {
 			ui.Box(c).Size(6, 6).Radius(3).Background(fqOKColor)
@@ -547,7 +547,7 @@ func (a *app) fqTopRight(c *ui.Context) {
 	}
 	acctBtn.Background(onOff(acctBtn.Hovered(), pal.pillHoverBg, pal.pillBg)).
 		Border(1, borderCol).Children(func() {
-		ui.Icon(c, iconUser).Size(14, 14).TextColor(iconCol)
+		ui.Icon(c, iconUser).Size(iconSM, iconSM).TextColor(iconCol)
 		if hasNick {
 			rawText(c, st.Nickname).FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine().MaxWidth(96)
 		} else {
@@ -1883,11 +1883,11 @@ func (a *app) fqAuthDialog(c *ui.Context) {
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 				if fanqieLogo != nil {
-					ui.Image(c, fanqieLogo).Size(22, 22).Radius(6).Fit(ui.Cover)
+					brandBadge(c, fanqieLogo, badgeMD)
 				}
 				ui.Text(c, tl("番茄小说网页账号")).FontSize(15.5).FontWeight(700).TextColor(pal.strong).SingleLine()
 			})
-			if iconButton(c.Key("fq-auth-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+			if iconButton(c.Key("fq-auth-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 				a.fqCloseAuthDialog()
 			}
 		})
@@ -1907,7 +1907,7 @@ func (a *app) fqAuthDialog(c *ui.Context) {
 				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
 					ui.Box(c).Size(36, 36).Radius(18).Center().
 						Background(onOff(st.Expired, fqWarnColor.Alpha(0.16), pal.accent.Alpha(0.14))).Children(func() {
-						ui.Icon(c, iconUser).Size(17, 17).TextColor(onOff(st.Expired, fqWarnColor, pal.accent))
+						ui.Icon(c, iconUser).Size(iconLG, iconLG).TextColor(onOff(st.Expired, fqWarnColor, pal.accent))
 					})
 					ui.Column(c).Gap(3).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -2090,10 +2090,10 @@ func (a *app) fqSourcesDialog(c *ui.Context) {
 			// Header
 			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-					ui.Icon(c, iconLayers).Size(17, 17).TextColor(pal.accent)
+					ui.Icon(c, iconLayers).Size(iconLG, iconLG).TextColor(pal.accent)
 					ui.Text(c, tl("书源与外部解析")).FontSize(16).FontWeight(700).TextColor(pal.strong).SingleLine()
 				})
-				if iconButton(c.Key("fq-sources-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+				if iconButton(c.Key("fq-sources-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 					a.fqCloseSourcesDialog()
 				}
 			})
@@ -2236,7 +2236,7 @@ func (a *app) fqSidecarTabBody(c *ui.Context, f *fqApp, au *fqAuthUIState) {
 			hdr.Background(pal.press)
 		}
 		hdr.Children(func() {
-			ui.Icon(c, onOff(au.sidecarSpecOpen, iconChevronDown, iconNext)).Size(13, 13).TextColor(pal.muted)
+			ui.Icon(c, onOff(au.sidecarSpecOpen, iconChevronDown, iconNext)).Size(iconSM, iconSM).TextColor(pal.muted)
 			ui.Text(c, tl("查看开放 HTTP 接口约定")).FontSize(12).FontWeight(500).TextColor(pal.text).Grow(1)
 		})
 		if hdr.Clicked() {
@@ -2317,7 +2317,7 @@ func (a *app) fqCustomSourcesTabBody(c *ui.Context, f *fqApp, au *fqAuthUIState)
 			hdr.Background(pal.press)
 		}
 		hdr.Children(func() {
-			ui.Icon(c, onOff(au.sourceExampleOpen, iconChevronDown, iconNext)).Size(13, 13).TextColor(pal.muted)
+			ui.Icon(c, onOff(au.sourceExampleOpen, iconChevronDown, iconNext)).Size(iconSM, iconSM).TextColor(pal.muted)
 			ui.Text(c, tl("查看最小书源 JSON 示例")).FontSize(12).FontWeight(500).TextColor(pal.text).Grow(1)
 		})
 		if hdr.Clicked() {
@@ -2342,7 +2342,7 @@ func (a *app) fqCustomSourcesTabBody(c *ui.Context, f *fqApp, au *fqAuthUIState)
 	if len(f.sources) == 0 {
 		ui.Column(c.Key("fq-src-empty")).FillWidth().Padding(28, 16).Gap(6).Radius(12).Center().
 			Background(pal.hover).Border(1, pal.hairline).Children(func() {
-			ui.Icon(c, iconLayers).Size(24, 24).TextColor(pal.faint)
+			ui.Icon(c, iconLayers).Size(iconDisplaySM, iconDisplaySM).TextColor(pal.faint)
 			ui.Text(c, tl("还没有自定义书源")).FontSize(13.5).FontWeight(600).TextColor(pal.text)
 			ui.Text(c, tl("点击上方按钮从文件或剪贴板导入 JSON 书源规则")).FontSize(12).TextColor(pal.muted)
 		})
@@ -2377,7 +2377,7 @@ func (a *app) fqCustomSourcesTabBody(c *ui.Context, f *fqApp, au *fqAuthUIState)
 					delBtn.Background(fqErrColor.Alpha(0.12))
 				}
 				delBtn.Children(func() {
-					ui.Icon(c, iconTrash).Size(13.5, 13.5).TextColor(onOff(delBtn.Hovered(), fqErrColor, pal.faint))
+					ui.Icon(c, iconTrash).Size(iconSM, iconSM).TextColor(onOff(delBtn.Hovered(), fqErrColor, pal.faint))
 				})
 				if delBtn.Clicked() {
 					a.fqDeleteSource(src.ID)

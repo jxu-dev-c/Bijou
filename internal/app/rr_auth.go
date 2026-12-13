@@ -874,7 +874,7 @@ func (a *app) rrLoginDialog(c *ui.Context) {
 						Center().Gap(4).FocusRing(false).Label(tl("返回手机号登录"))
 					backBtn.Background(onOff(backBtn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
 					backBtn.Children(func() {
-						ui.Icon(c, iconBack).Size(13, 13).TextColor(pal.text)
+						ui.Icon(c, iconBack).Size(iconSM, iconSM).TextColor(pal.text)
 						ui.Text(c, tl("返回")).FontSize(12).FontWeight(500).TextColor(pal.text).SingleLine()
 					})
 					if backBtn.Clicked() {
@@ -896,7 +896,7 @@ func (a *app) rrLoginDialog(c *ui.Context) {
 						r.webLoginErr = ""
 						r.webLogin.Page().Reload()
 					}
-					if iconButton(c.Key("rr-weblogin-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+					if iconButton(c.Key("rr-weblogin-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 						open = false
 					}
 				})
@@ -927,7 +927,7 @@ func (a *app) rrLoginDialog(c *ui.Context) {
 					}
 					ui.Text(c, tl("登录人人视频")).FontSize(15.5).FontWeight(700).TextColor(pal.strong)
 				})
-				if iconButton(c.Key("rr-login-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+				if iconButton(c.Key("rr-login-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 					open = false
 				}
 			})
@@ -1188,7 +1188,7 @@ func (a *app) rrAccountDialog(c *ui.Context) {
 						}
 					})
 				})
-				if iconButton(c.Key("rr-acc-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+				if iconButton(c.Key("rr-acc-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 					r.accountOpen = false
 				}
 			})
@@ -1213,7 +1213,7 @@ func (a *app) rrAccountDialog(c *ui.Context) {
 						Center().Gap(6).FocusRing(false).Label(tl(label))
 					b.Background(onOff(b.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
 					b.Children(func() {
-						ui.Icon(c, icon).Size(14, 14).TextColor(onOff(b.Hovered(), pal.accent, pal.text))
+						ui.Icon(c, icon).Size(iconSM, iconSM).TextColor(onOff(b.Hovered(), pal.accent, pal.text))
 						ui.Text(c, tl(label)).FontSize(12.5).FontWeight(600).TextColor(onOff(b.Hovered(), pal.accent, pal.text)).SingleLine()
 					})
 					return b.Clicked()

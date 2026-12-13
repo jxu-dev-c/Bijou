@@ -77,7 +77,7 @@ const (
 const (
 	sideBarPad      = 8
 	sideBarGap      = 2
-	sideBarIcon     = 15
+	sideBarIcon     = iconMD
 	sideChipFont    = 12
 	sideChipPadX    = 8
 	sideChipTextMax = 84
@@ -318,7 +318,7 @@ func sideEpisodeItem(c *ui.Context, i int, o sideOption) ui.Element {
 func (a *app) sideVolumeButton(c *ui.Context) {
 	silent := a.split.sideMuted || a.sideVolume() == 0
 	label := onOff(silent, "副栏取消静音", "副栏静音")
-	b := iconButton(c.Key("split-side-volume"), onOff(silent, iconMuted, iconVolume), sideBarIcon+1, pal.text, label).
+	b := iconButton(c.Key("split-side-volume"), onOff(silent, iconMuted, iconVolume), sideBarIcon, pal.text, label).
 		HandleInput(func(ev ui.InputEvent) bool {
 			d, ok := wheelVolume(ev)
 			if ok {

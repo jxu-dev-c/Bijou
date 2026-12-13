@@ -570,7 +570,7 @@ func TestSubLineKeepsLikes(t *testing.T) {
 	sh.rel = &sheetFeed{done: true, items: []dy.Video{{ID: "r", Desc: "相关", Author: long[1:], Likes: 123456}}}
 	tt := ui.NewTester(func(c *ui.Context) { a.commentPanel(c, sh, sideW(1100)) }, 1100, 760)
 	name, ok1 := tt.Find(long)
-	likes, ok2 := tt.Find("♥ " + count(123456))
+	likes, ok2 := tt.Find(count(123456))
 	if !ok1 || !ok2 || likes.X+likes.W > 340 || likes.X < name.X+name.W || likes.Y > name.Y+name.H/2 || name.H > likes.H*1.5 {
 		t.Fatalf("name %+v, likes %+v; texts %q", name, likes, tt.Texts())
 	}

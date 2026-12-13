@@ -464,7 +464,7 @@ func (a *app) hgCommentContent(c *ui.Context, cm hg.Comment, size float32, isRep
 		}
 		if cm.Likes > 0 {
 			ui.Row(c).Gap(3).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconHeart).Size(13, 13).TextColor(pal.faint)
+				ui.Icon(c, iconHeart).Size(iconSM, iconSM).TextColor(pal.faint)
 				ui.Text(c, tl(count(int(cm.Likes)))).FontSize(cmSmall).TextColor(pal.faint).SingleLine()
 			})
 		}

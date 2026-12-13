@@ -11,12 +11,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-var (
-	iconSidebar = strokeIcon(`<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/>`)
-	iconPlayNow = strokeIcon(`<circle cx="12" cy="12" r="9"/><path d="m10 8.5 6 3.5-6 3.5z" fill="currentColor" stroke="none"/>`)
-	iconRestart = strokeIcon(`<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>`)
-)
-
 // sidebarExpanded reports whether the full 220px Apple TV macOS sidebar is
 // active for the current window size and playback state. Narrow windows (< 1180)
 // and active video playback / split / theater states automatically yield the
@@ -130,7 +124,7 @@ func (a *app) navigationTitle() string {
 func (a *app) sidebarToggleButton(c *ui.Context, key string) {
 	label := onOff(a.sidebarExpanded(), "隐藏侧栏", "显示侧栏")
 	tip := label + onOff(runtime.GOOS == "darwin", " (⌃⌘S)", " (Ctrl+Alt+S)")
-	btn := iconButton(c.Key(key), iconSidebar, 16, pal.muted, label)
+	btn := iconButton(c.Key(key), iconSidebar, iconMD, pal.muted, label)
 	btn.Tooltip(tl(tip))
 	if btn.Clicked() {
 		a.toggleSidebar()
@@ -185,7 +179,7 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 			})
 
 			ui.Row(c.Key("sb-page")).Padding(2, 14, 10, 14).Gap(9).AlignItems(ui.Center).DragWindow().Children(func() {
-				ui.Image(c, logo).Size(22, 22)
+				brandBadge(c, logo, badgeMD)
 				title := a.navigationTitle()
 				ui.Text(c, tl(title)).FontSize(15).FontWeight(700).TextColor(pal.strong).
 					SingleLine().Grow(1).Shrink(1).MinWidth(0).Tooltip(tl(title))
@@ -250,7 +244,7 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 					sb.Background(pal.sidebarHover)
 				}
 				sb.Children(func() {
-					ui.Icon(c, iconSettings).Size(15, 15).TextColor(onOff(a.settingsOpen, pal.accent, pal.muted))
+					ui.Icon(c, iconSettings).Size(iconMD, iconMD).TextColor(onOff(a.settingsOpen, pal.accent, pal.muted))
 					ui.Text(c, tl("设置")).FontSize(bijouTypeSidebarItem).FontWeight(onOff(a.settingsOpen, 600, 500)).
 						TextColor(onOff(a.settingsOpen, pal.strong, pal.text)).SingleLine().Grow(1)
 					if a.upd.found != nil && a.upd.dismissed && !a.upd.busy {
@@ -263,7 +257,7 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 
 				themeIcon := onOff(pal.dark, iconSun, iconMoon)
 				themeLabel := onOff(pal.dark, "切换浅色主题", "切换深色主题")
-				if iconButton(c.Key("sb-theme"), themeIcon, 15, pal.muted, themeLabel).Clicked() {
+				if iconButton(c.Key("sb-theme"), themeIcon, iconMD, pal.muted, themeLabel).Clicked() {
 					a.toggleOrbitTheme()
 				}
 				if a.pinButton(c).Clicked() {
@@ -301,7 +295,7 @@ func sidebarNavButton(c *ui.Context, key string, icon *ui.SVG, label string, act
 	}
 	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
 	b.Children(func() {
-		ui.Icon(c, icon).Size(16, 16).TextColor(onOff(active, accent, pal.muted))
+		ui.Icon(c, icon).Size(iconMD, iconMD).TextColor(onOff(active, accent, pal.muted))
 		ui.Text(c, tl(label)).FontSize(bijouTypeSidebarItem).FontWeight(onOff(active, 600, 500)).
 			TextColor(onOff(active, pal.strong, pal.text)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 	})
@@ -344,7 +338,7 @@ func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelR
 		}
 	})
 	b.Children(func() {
-		ui.Image(c, modeLogo(m)).Size(18, 18)
+		brandBadge(c, modeLogo(m), badgeSM)
 		ui.Text(c, tl(sourceLabel(m))).FontSize(bijouTypeSidebarItem).FontWeight(onOff(active, 600, 500)).
 			TextColor(onOff(active, pal.strong, pal.text)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 		if inSide {
@@ -383,7 +377,7 @@ func sidebarSubRow(c *ui.Context, key string, icon *ui.SVG, label string, on boo
 	}
 	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
 	b.Children(func() {
-		ui.Icon(c, icon).Size(14, 14).TextColor(onOff(on, pal.accent, pal.muted))
+		ui.Icon(c, icon).Size(iconSM, iconSM).TextColor(onOff(on, pal.accent, pal.muted))
 		ui.Text(c, tl(label)).FontSize(12.5).FontWeight(onOff(on, 600, 400)).
 			TextColor(onOff(on, pal.strong, pal.muted)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 		if dot != "" {

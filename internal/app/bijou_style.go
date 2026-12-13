@@ -124,7 +124,7 @@ func bijouCapsuleButton(c *ui.Context, key string, icon *ui.SVG, label string, p
 	}
 	b.Children(func() {
 		if icon != nil {
-			ui.Icon(c, icon).Size(15, 15).TextColor(ink)
+			ui.Icon(c, icon).Size(iconMD, iconMD).TextColor(ink)
 		}
 		ui.Text(c, tl(label)).FontSize(14).FontWeight(600).TextColor(ink).SingleLine()
 	})
@@ -183,7 +183,7 @@ func bijouShelfHeader(c *ui.Context, key, title, actionLabel string, onAction fu
 			btn.Children(func() {
 				ui.Text(c, tl(title)).FontSize(bijouTypeShelfHeader).FontWeight(700).
 					TextColor(onOff(btn.Hovered(), pal.accent, pal.strong)).SingleLine()
-				ui.Icon(c, iconNext).Size(16, 16).TextColor(onOff(btn.Hovered(), pal.accent, pal.muted))
+				ui.Icon(c, iconNext).Size(iconMD, iconMD).TextColor(onOff(btn.Hovered(), pal.accent, pal.muted))
 			})
 			if btn.Clicked() {
 				onAction()

@@ -1463,7 +1463,7 @@ func (a *app) ytPlayerView(c *ui.Context, y *ytApp, p *ytPage) {
 			if watchAction(c, "watch-like", onOff(yp.detail.Liked, iconThumbFill, iconThumb), "点赞", ytFirstNonEmpty(yp.detail.LikesText, "点赞"), yp.detail.Liked, yp.likeBusy).Clicked() {
 				a.ytToggleLike(yp)
 			}
-			if watchAction(c, "watch-save", iconWatchSave, "稍后观看", "稍后观看", false, false).Clicked() {
+			if watchAction(c, "watch-save", iconBookmark, "稍后观看", "稍后观看", false, false).Clicked() {
 				a.ytAddToWatchLater(yp)
 			}
 			if yp.video.ID != "" {
@@ -1811,7 +1811,7 @@ func (a *app) ytDrawerRelated(c *ui.Context, y *ytApp, yp *ytPlayer, width float
 			ui.Text(c, tl(v.Author)).FontSize(12).TextColor(pal.faint).SingleLine()
 			if v.ViewText != "" {
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconPlay).Size(10, 10).TextColor(pal.faint)
+					ui.Icon(c, iconPlay).Size(iconXS, iconXS).TextColor(pal.faint)
 					ui.Text(c, tl(v.ViewText)).FontSize(12).TextColor(pal.faint).SingleLine()
 				})
 			}
@@ -1919,7 +1919,7 @@ func ytCommentMeta(c *ui.Context, cm yt.Comment) {
 		ui.Text(c, tl(cm.TimeText)).FontSize(cmSmall).TextColor(pal.faint).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 		if cm.Likes != "" && cm.Likes != "0" {
 			ui.Row(c).Gap(4).PaddingX(6).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconThumb).Size(14, 14).TextColor(pal.faint)
+				ui.Icon(c, iconThumb).Size(iconSM, iconSM).TextColor(pal.faint)
 				ui.Text(c, tl(cm.Likes)).FontSize(cmSmall).TextColor(pal.faint)
 			})
 		}

@@ -15,8 +15,6 @@ const (
 	watchBarInset = watchTarget + 2 + watchTrackHeight + 12 + 4
 )
 
-var iconWatchCaptions = strokeIcon(`<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M5 12h5m3 0h6M5 16h9m3 0h2"/>`)
-
 // watchStage keeps the native video cutout and the clipped overlays on the
 // same radius.
 func (a *app) watchStage(c *ui.Context, key string, vp videoPlayer, open bool) (ui.Element, float32) {
@@ -112,7 +110,7 @@ func watchControlBackground(c *ui.Context) ui.Color {
 func pausedPlayIcon(c *ui.Context) {
 	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
 		ui.Box(c).Size(72, 72).Radius(36).Center().Background(watchControlBackground(c)).Children(func() {
-			ui.Icon(c, iconPlay).Size(40, 40).TextColor(white)
+			ui.Icon(c, iconPlay).Size(iconDisplay, iconDisplay).TextColor(white)
 		})
 	})
 }
@@ -123,7 +121,7 @@ func watchGlass(c *ui.Context) ui.Element {
 }
 
 func watchIcon(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Element {
-	b := iconButton(c, icon, 19, white, label).Size(watchTarget, watchTarget).FocusRing(true).Tooltip(tl(label))
+	b := iconButton(c, icon, iconLG, white, label).Size(watchTarget, watchTarget).FocusRing(true).Tooltip(tl(label))
 	if active {
 		b.Background(ui.RGBA(255, 255, 255, 0.2))
 	}
@@ -197,7 +195,7 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 						*h.panel = !*h.panel
 					}
 				}
-				if watchIcon(c.Key("watch-theater"), onOff(a.theater, iconUnfill, iconFillWindow), onOff(a.theater, "退出剧场", "剧场"), false).Clicked() {
+				if watchIcon(c.Key("watch-theater"), onOff(a.theater, iconTheaterExit, iconTheater), onOff(a.theater, "退出剧场", "剧场"), false).Clicked() {
 					a.toggleTheater()
 				}
 				if watchIcon(c.Key("watch-full"), onOff(a.fullScreen(), iconShrink, iconExpand), onOff(a.fullScreen(), "退出全屏", "全屏"), false).Clicked() {

@@ -957,12 +957,12 @@ func (a *app) brandSwitcher(c *ui.Context) {
 		} else if !a.splitHorizontal() {
 			title = tvJoin(tl(sourceLabel(a.mode)), title)
 		}
-		ui.Image(c, badge).Size(22, 22)
+		brandBadge(c, badge, badgeMD)
 		name := rawText(c, title).FontSize(15.5).FontWeight(700).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0)
 		if name.Truncated() {
 			b.Tooltip(rawStr(title))
 		}
-		ui.Icon(c, iconChevronDown).Size(13, 13).TextColor(onOff(a.brandMenuOpen || b.Hovered(), pal.text, pal.muted))
+		ui.Icon(c, iconChevronDown).Size(iconSM, iconSM).TextColor(onOff(a.brandMenuOpen || b.Hovered(), pal.text, pal.muted))
 	})
 	if b.Clicked() {
 		a.brandMenuOpen = !a.brandMenuOpen
@@ -1025,7 +1025,7 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 				b.Background(pal.press)
 			}
 			b.Children(func() {
-				ui.Image(c, badge).Size(28, 28)
+				brandBadge(c, badge, badgeLG)
 				ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 					ui.Text(c, tl(name)).FontSize(13.5).FontWeight(onOff(active, 700, 600)).
 						TextColor(onOff(active, pal.strong, pal.text)).SingleLine()
@@ -1037,7 +1037,7 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 					}
 					ui.Box(c).Size(14, 14).Center().Children(func() {
 						if active {
-							ui.Icon(c, iconCheck).Size(14, 14).TextColor(pal.accent)
+							ui.Icon(c, iconCheck).Size(iconSM, iconSM).TextColor(pal.accent)
 						}
 					})
 				})
@@ -1058,7 +1058,7 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 				b.Background(pal.hover)
 			}
 			b.Children(func() {
-				ui.Box(c).Size(28, 28).Center().Children(func() { ui.Icon(c, icon).Size(18, 18).TextColor(pal.text) })
+				ui.Box(c).Size(28, 28).Center().Children(func() { ui.Icon(c, icon).Size(iconLG, iconLG).TextColor(pal.text) })
 				ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 					ui.Text(c, tl(title)).FontSize(13).FontWeight(600).TextColor(pal.text).SingleLine()
 					ui.Text(c, tl(sub)).FontSize(11.5).TextColor(pal.muted).SingleLine()
@@ -1195,7 +1195,7 @@ func (a *app) dockItem(c *ui.Context, m appMode) {
 		b.Background(pal.press)
 	}
 	b.Children(func() {
-		ui.Image(c, modeLogo(m)).Size(26, 26)
+		brandBadge(c, modeLogo(m), badgeLG)
 		ui.Text(c, tl(name)).FontSize(11).FontWeight(onOff(active, 600, 400)).TextColor(onOff(active, pal.strong, pal.text)).SingleLine()
 	})
 	if b.Clicked() {
@@ -1224,7 +1224,7 @@ func (a *app) modeSettings(c *ui.Context, group func(string, func()), row func(s
 				b.Background(pal.pillBg)
 			}
 			b.Children(func() {
-				ui.Icon(c, icon).Size(13, 13).TextColor(onOff(b.Hovered() && !disabled, pal.strong, pal.muted))
+				ui.Icon(c, icon).Size(iconSM, iconSM).TextColor(onOff(b.Hovered() && !disabled, pal.strong, pal.muted))
 			})
 			return !disabled && b.Clicked()
 		}

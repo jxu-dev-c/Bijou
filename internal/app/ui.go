@@ -566,7 +566,7 @@ func searchButton(c *ui.Context, key string, fieldW float32) ui.Element {
 		b.Background(pal.hover)
 	}
 	return b.Children(func() {
-		ui.Icon(c, iconSearch).Size(15, 15).TextColor(pal.text)
+		ui.Icon(c, iconSearch).Size(iconMD, iconMD).TextColor(pal.text)
 		if fieldW >= searchIconW {
 			ui.Text(c, tl("搜索")).FontSize(13.5).FontWeight(600).TextColor(pal.text)
 		}
@@ -620,7 +620,7 @@ func (a *app) searchList(c *ui.Context) {
 			}
 			row.Children(func() {
 				if q != "" {
-					ui.Icon(c, iconSearch).Size(13, 13).TextColor(pal.faint)
+					ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(pal.faint)
 					ui.Text(c, tl(w)).FontSize(13.5).TextColor(pal.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 					return
 				}
@@ -789,13 +789,13 @@ func (a *app) mineHeader(c *ui.Context) {
 func (a *app) historyFindField(c *ui.Context) {
 	ui.Row(c.Key("history-find")).Width(260).Height(32).Radius(8).Padding(0, 4, 0, 10).Gap(6).
 		AlignItems(ui.Center).Background(pal.searchTint).Border(1, pal.searchBorder).Children(func() {
-		ui.Icon(c, iconSearch).Size(13, 13).TextColor(pal.faint)
+		ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(pal.faint)
 		in := ui.TextInputBase(c.Key("history-find-in"), &a.historyFind).Grow(1).MinWidth(0).
 			Placeholder(tl("搜看过的视频：标题、作者")).FontSize(13).Label(tl("搜索观看历史"))
 		if in.Submitted() && !in.Composing() {
 			a.findInHistory(a.historyFind)
 		}
-		if a.historyFind != "" && iconButton(c.Key("history-find-clear"), iconClose, 11, pal.muted, "清空").Clicked() {
+		if a.historyFind != "" && iconButton(c.Key("history-find-clear"), iconClose, iconXS, pal.muted, "清空").Clicked() {
 			a.historyFind = ""
 		}
 	})
@@ -814,7 +814,7 @@ func (a *app) profileHeader(c *ui.Context, u dy.User, isSelf bool) {
 						AlignItems(ui.Center).FocusRing(false).Cursor(ui.CursorPointer).Label(tl("观看直播"))
 					watch.Background(pal.accent.Alpha(onOff[float32](watch.Hovered(), 0.23, 0.14)))
 					watch.Children(func() {
-						ui.Icon(c, iconLive).Size(14, 14).TextColor(pal.accent)
+						ui.Icon(c, iconLive).Size(iconSM, iconSM).TextColor(pal.accent)
 						ui.Text(c, tl("直播中")).FontSize(12).FontWeight(700).TextColor(pal.accent).SingleLine()
 					})
 					if watch.Clicked() {
@@ -879,7 +879,7 @@ func (a *app) followPill(c *ui.Context, secUID, uid, name string, fallback int) 
 		})
 	} else {
 		fb.Background(onOff(fb.Hovered(), pal.accent.Alpha(0.9), pal.accent)).Children(func() {
-			ui.Icon(c, iconPlus).Size(13, 13).TextColor(white)
+			ui.Icon(c, iconPlus).Size(iconSM, iconSM).TextColor(white)
 			ui.Text(c, tl(label)).FontSize(13).FontWeight(600).TextColor(white).SingleLine()
 		})
 	}
@@ -938,7 +938,7 @@ func (a *app) topBar(c *ui.Context, p *page) {
 			// was opened over; any page over it backs as usual.
 			mine := a.isMine(p) && p == a.pages[0] && a.mineFrom != nil && !(p.grid && p.playing) // a video of it plays: back to its covers first
 			if mine || len(a.pages) > 1 || p.grid && p.playing {
-				if iconButton(c.Key("back"), iconBack, 18, pal.muted, "返回").Clicked() {
+				if iconButton(c.Key("back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
 					if mine {
 						a.backMine()
 					} else {
@@ -957,7 +957,7 @@ func (a *app) topBar(c *ui.Context, p *page) {
 				a.channelHeaderControl(c)
 				// What the dock's 推荐 does pressed again, in sight (#147).
 				if p == a.feed || p == a.ttFeed {
-					if refreshIconButton(c.Key("feed-refresh"), 16, pal.muted, "刷新推荐").Tooltip(tl("刷新推荐")).Clicked() {
+					if refreshIconButton(c.Key("feed-refresh"), iconMD, pal.muted, "刷新推荐").Tooltip(tl("刷新推荐")).Clicked() {
 						a.refresh(p)
 					}
 				}
@@ -1247,7 +1247,7 @@ func (a *app) card(c *ui.Context, p *page, i int, s *slot, viewport ui.Element) 
 					ui.Text(c, tl(v.Live.Viewers+" 人在看")).FontSize(12).FontWeight(500).TextColor(white)
 					return
 				}
-				ui.Icon(c, iconHeart).Size(13, 13).TextColor(white)
+				ui.Icon(c, iconHeart).Size(iconSM, iconSM).TextColor(white)
 				ui.Text(c, tl(count(v.Likes))).FontSize(12).FontWeight(500).TextColor(white).Margin(0, 0, 0, 4).Grow(1)
 				ui.Text(c, tl(lengthLabel(v))).FontSize(12).FontWeight(500).TextColor(white)
 			})
@@ -1378,13 +1378,13 @@ func (a *app) settlePickPreview(c *ui.Context) {
 func (a *app) previewControls(c *ui.Context) {
 	pv := &a.pickPrev
 	ui.Row(c.Key("preview-controls")).Absolute().Left(6).Right(6).Bottom(6).AlignItems(ui.Center).Children(func() {
-		if iconButton(c.Key("preview-play"), onOff(pv.paused, iconPlay, iconPause), 14, white, onOff(pv.paused, "播放预览", "暂停预览")).
+		if iconButton(c.Key("preview-play"), onOff(pv.paused, iconPlay, iconPause), iconLG, white, onOff(pv.paused, "播放预览", "暂停预览")).
 			Background(ui.RGBA(0, 0, 0, 0.45)).Clicked() {
 			pv.paused = !pv.paused
 			a.sync()
 		}
 		ui.Box(c).Grow(1)
-		if iconButton(c.Key("preview-sound"), onOff(pv.sound, iconVolume, iconMuted), 14, white, onOff(pv.sound, "预览静音", "预览打开声音")).
+		if iconButton(c.Key("preview-sound"), onOff(pv.sound, iconVolume, iconMuted), iconLG, white, onOff(pv.sound, "预览静音", "预览打开声音")).
 			Background(ui.RGBA(0, 0, 0, 0.45)).Clicked() {
 			pv.sound = !pv.sound
 			a.sync()
@@ -1623,7 +1623,7 @@ func (a *app) stage(c *ui.Context, p *page) {
 					ui.Image(c, bmp).Fill().Fit(ui.Contain).Opacity(0.35)
 				}
 				ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Gap(10).Children(func() {
-					ui.Icon(c, iconHeadphones).Size(48, 48).TextColor(white)
+					ui.Icon(c, iconHeadphones).Size(iconDisplayLG, iconDisplayLG).TextColor(white)
 					label := onOff(a.isTikTok(), "听音频中", "听抖音中")
 					if s.albumOpen() && s.music == nil {
 						label = "这条图文没有配乐"
@@ -1935,7 +1935,7 @@ func (a *app) caption(c *ui.Context, p *page, s *slot, alpha float32, active boo
 				bg = ui.RGBA(255, 255, 255, 0.22)
 			}
 			b.Background(bg).Children(func() {
-				ui.Icon(c, iconLayers).Size(14, 14).TextColor(white)
+				ui.Icon(c, iconLayers).Size(iconSM, iconSM).TextColor(white)
 				ui.Text(c, tl(text)).FontSize(12.5).FontWeight(500).TextColor(white).SingleLine()
 			})
 			if b.Clicked() { // 合集 beside the video, as the avatar opens TA的作品 (#266)
@@ -1993,7 +1993,7 @@ func (a *app) controls(c *ui.Context, s *slot, at time.Duration, w, alpha float3
 			if a.paused {
 				icon, label = iconPlay, "播放"
 			}
-			if iconButton(c.Key("toggle"), icon, 16, white, label).Clicked() {
+			if iconButton(c.Key("toggle"), icon, iconLG, white, label).Clicked() {
 				a.toggle()
 			}
 			if live {
@@ -2062,23 +2062,23 @@ func (a *app) controls(c *ui.Context, s *slot, at time.Duration, w, alpha float3
 			}
 			if !live && show[barLater] && !a.isTikTok() && !local { // 稍后再看 is Douyin's own
 				on := a.later[s.v.ID]
-				b := iconButton(c.Key("later"), onOff(on, iconLaterOn, iconLater), 17, onOff(on, vid.accent, white), onOff(on, "移出稍后再看", "稍后再看"))
+				b := iconButton(c.Key("later"), onOff(on, iconLaterOn, iconLater), iconLG, onOff(on, vid.accent, white), onOff(on, "移出稍后再看", "稍后再看"))
 				if a.laterBusy[s.v.ID] {
 					b.Opacity(0.5)
 				} else if b.Clicked() {
 					a.toggleLater(s.v)
 				}
 			}
-			if show[barPip] && iconButton(c.Key("pip"), iconPip, 17, onOff(a.pipOn, vid.accent, white), onOff(a.pipOn, "关闭小窗", "小窗")).Clicked() {
+			if show[barPip] && iconButton(c.Key("pip"), iconPip, iconLG, onOff(a.pipOn, vid.accent, white), onOff(a.pipOn, "关闭小窗", "小窗")).Clicked() {
 				a.setPip(!a.pipOn)
 			}
 			a.volumeButton(c)
 			a.fitButton(c, "fit", fit)
-			if iconButton(c.Key("theater"), onOff(a.theater && !a.fullScreen(), iconUnfill, iconFillWindow), 16, white, onOff(a.theater && !a.fullScreen(), "退出网页全屏", "网页全屏")).Clicked() {
+			if iconButton(c.Key("theater"), onOff(a.theater && !a.fullScreen(), iconTheaterExit, iconTheater), iconLG, white, onOff(a.theater && !a.fullScreen(), "退出网页全屏", "网页全屏")).Clicked() {
 				a.toggleTheater()
 			}
 			full := a.fullScreen()
-			if iconButton(c.Key("full"), onOff(full, iconShrink, iconExpand), 16, white, onOff(full, "退出全屏", "全屏")).Clicked() {
+			if iconButton(c.Key("full"), onOff(full, iconShrink, iconExpand), iconLG, white, onOff(full, "退出全屏", "全屏")).Clicked() {
 				a.toggleFullScreen()
 			}
 		})
@@ -2187,7 +2187,7 @@ func (a *app) inPip(c *ui.Context, cover *ui.Bitmap) {
 		ui.Image(c, cover).Fill().Fit(ui.Contain).Opacity(0.3)
 	}
 	ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Gap(14).Children(func() {
-		ui.Icon(c, iconPip).Size(44, 44).TextColor(white)
+		ui.Icon(c, iconPip).Size(iconDisplay, iconDisplay).TextColor(white)
 		ui.Text(c, tl("小窗播放中")).FontSize(15).FontWeight(600).TextColor(white)
 		if ui.Button(c.Key("pip-back"), tl("回到这里播放")).Clicked() {
 			a.setPip(false)
@@ -2371,7 +2371,7 @@ func (a *app) pipView(c *ui.Context) {
 			}
 			ui.Row(c).Height(36).PaddingX(8).Gap(4).AlignItems(ui.Center).Children(func() {
 				stepButton := func(key string, icon *ui.SVG, label string, can bool, d int) {
-					b := iconButton(c.Key(key), icon, 15, onOff(can, white, vid.faint), label)
+					b := iconButton(c.Key(key), icon, iconLG, onOff(can, white, vid.faint), label)
 					if !can {
 						b.Disabled(true)
 					} else if b.Clicked() {
@@ -2382,7 +2382,7 @@ func (a *app) pipView(c *ui.Context) {
 				if step != nil {
 					stepButton("pip-prev", iconBack, prevLabel, canPrev, -1)
 				}
-				if iconButton(c.Key("pip-toggle"), onOff(paused, iconPlay, iconPause), 16, white, onOff(paused, "播放", "暂停")).Clicked() {
+				if iconButton(c.Key("pip-toggle"), onOff(paused, iconPlay, iconPause), iconLG, white, onOff(paused, "播放", "暂停")).Clicked() {
 					toggle()
 					a.redraw()
 				}
@@ -2390,11 +2390,11 @@ func (a *app) pipView(c *ui.Context) {
 					stepButton("pip-next", iconNext, nextLabel, canNext, 1)
 				}
 				ui.Text(c, tl(title)).FontSize(12).TextColor(ui.RGBA(255, 255, 255, 0.85)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-				if iconButton(c.Key("pip-back"), iconPipBack, 16, white, "回到主窗口").Clicked() {
+				if iconButton(c.Key("pip-back"), iconPipBack, iconLG, white, "回到主窗口").Clicked() {
 					a.leavePip()
 					a.redraw()
 				}
-				if iconButton(c.Key("pip-close"), iconClose, 15, white, "关闭小窗").Clicked() {
+				if iconButton(c.Key("pip-close"), iconClose, iconLG, white, "关闭小窗").Clicked() {
 					if !paused {
 						toggle()
 					}
@@ -2777,7 +2777,7 @@ func (a *app) fitButton(c *ui.Context, key string, fit *fitAction) {
 	b := ui.ButtonBase(c.Key(key)).Height(26).PaddingX(9).Gap(5).Radius(13).AlignItems(ui.Center).
 		FocusRing(false).Label(tl("去黑边：窗口贴合视频比例"))
 	b.Background(ui.RGBA(255, 255, 255, onOff(b.Hovered(), float32(0.26), 0.14))).Children(func() {
-		ui.Icon(c, iconFitVideo).Size(14, 14).TextColor(white)
+		ui.Icon(c, iconFitVideo).Size(iconSM, iconSM).TextColor(white)
 		ui.Text(c, tl("去黑边")).FontSize(12).FontWeight(600).TextColor(white).SingleLine()
 	})
 	if b.Clicked() {
@@ -3135,7 +3135,7 @@ func (a *app) volumeButton(c *ui.Context) {
 	// Silent is muted, or a slider dragged to zero: either way the speaker
 	// offers sound, and a click brings it back.
 	silent := a.muted || a.volume == 0
-	b := iconButton(c.Key("volume"), onOff(silent, iconMuted, iconVolume), 17, white, onOff(silent, "取消静音", "静音"))
+	b := iconButton(c.Key("volume"), onOff(silent, iconMuted, iconVolume), iconLG, white, onOff(silent, "取消静音", "静音"))
 	if b.Clicked() {
 		if silent {
 			if a.volume == 0 {
@@ -3199,9 +3199,9 @@ func (a *app) rail(c *ui.Context, p *page, s *slot, height, alpha float32, activ
 	if alpha <= 0.01 && !active {
 		return false
 	}
-	icon, gap := float32(34), float32(14)
+	icon, gap := iconRail, float32(14)
 	if height > 0 && height < 680 {
-		icon, gap = 28, 6
+		icon, gap = iconRailCompact, 6
 	}
 	if isLocalVideo(s.v) {
 		return a.localRail(c, s, icon, gap, alpha, active)
@@ -3241,7 +3241,7 @@ func (a *app) rail(c *ui.Context, p *page, s *slot, height, alpha float32, activ
 				if a.followConfirmation.slot == s {
 					ui.Box(c.Key("follow-confirmed")).Absolute().Left(left).Bottom(0).Size(badge, badge).Radius(badge/2).
 						Center().PassThrough().Role(ui.RoleStatus).Label(tl("关注成功")).Background(badgeBG).Border(1.5, badgeBorder).Children(func() {
-						ui.Icon(c, iconCheck).Size(12, 12).TextColor(white)
+						ui.Icon(c, iconCheck).Size(iconXS, iconXS).TextColor(white)
 					})
 				}
 				return
@@ -3249,7 +3249,7 @@ func (a *app) rail(c *ui.Context, p *page, s *slot, height, alpha float32, activ
 			fb := ui.ButtonBase(c.Key("follow:"+s.v.AuthorID)).Absolute().
 				Left(left).Bottom(0).Size(badge, badge).Radius(badge/2).Center().FocusRing(false).Label(tl("关注作者")).
 				Background(vid.accent).Border(1.5, white)
-			fb.Children(func() { ui.Icon(c, iconPlus).Size(12, 12).TextColor(white) })
+			fb.Children(func() { ui.Icon(c, iconPlus).Size(iconXS, iconXS).TextColor(white) })
 			if busy {
 				fb.Opacity(0.55)
 			} else if fb.Clicked() {
@@ -3352,7 +3352,7 @@ func (a *app) sharePanel(c *ui.Context, anchor ui.Element, s *slot) {
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96}, Exit: &ui.Motion{Scale: 0.98}})
 		panel.Children(func() {
 			ui.Row(c).Height(38).Margin(0, 12, 8, 12).PaddingX(12).Gap(8).Radius(10).AlignItems(ui.Center).Background(vid.hover).Children(func() {
-				ui.Icon(c, iconSearch).Size(15, 15).TextColor(vid.faint)
+				ui.Icon(c, iconSearch).Size(iconMD, iconMD).TextColor(vid.faint)
 				ui.TextInputBase(c.Key("share-search"), &a.shareQuery).Bind(&a.shareBox).Grow(1).Placeholder(tl("搜索")).PlaceholderColor(vid.faint).TextColor(vid.text).FontSize(13.5).Label(tl("搜索朋友"))
 			})
 			ui.Text(c, tl("分享给朋友")).FontSize(12).TextColor(vid.faint).Margin(4, 16, 6, 16)
@@ -3409,7 +3409,7 @@ func (a *app) sharePanel(c *ui.Context, anchor ui.Element, s *slot) {
 			ui.Row(c).Padding(10, 12, 12, 12).Gap(8).AlignItems(ui.Center).BorderWidth(0.5, 0, 0, 0).BorderColor(vid.hairline).Children(func() {
 				link := ui.ButtonBase(c.Key("copy")).Grow(1).Height(38).Radius(10).Gap(6).Center().FocusRing(false).Label(tl("复制链接"))
 				link.Background(onOff(link.Hovered(), vid.press, vid.hover)).Children(func() {
-					ui.Icon(c, iconLink).Size(15, 15).TextColor(vid.text)
+					ui.Icon(c, iconLink).Size(iconMD, iconMD).TextColor(vid.text)
 					ui.Text(c, tl("复制链接")).FontSize(13.5).TextColor(vid.text)
 				})
 				if link.Clicked() {
@@ -3419,7 +3419,7 @@ func (a *app) sharePanel(c *ui.Context, anchor ui.Element, s *slot) {
 				square := func(key string, ic *ui.SVG, label string) ui.Element {
 					b := ui.ButtonBase(c.Key(key)).Size(38, 38).Radius(10).Center().FocusRing(false).Label(tl(label))
 					return b.Background(onOff(b.Hovered(), vid.press, vid.hover)).Children(func() {
-						ui.Icon(c, ic).Size(16, 16).TextColor(vid.text)
+						ui.Icon(c, ic).Size(iconMD, iconMD).TextColor(vid.text)
 					})
 				}
 				if b := square("download", iconDownload, onOff(s.v.IsAlbum(), "保存全部图片", "下载")); !canSave(s) {
@@ -3529,7 +3529,7 @@ func menuItem(c *ui.Context, ic *ui.SVG, label string) ui.Element {
 		b.Background(vid.press)
 	}
 	return b.Children(func() {
-		ui.Icon(c, ic).Size(15, 15).TextColor(vid.muted)
+		ui.Icon(c, ic).Size(iconMD, iconMD).TextColor(vid.muted)
 		ui.Text(c, tl(label)).FontSize(13).TextColor(vid.text)
 	})
 }
@@ -3741,7 +3741,7 @@ func (a *app) sheetTabsRow(c *ui.Context, sh *sheet) {
 			}
 		}
 		ui.Box(c).Grow(1)
-		if iconButton(c.Key("close"), iconClose, 16, pal.muted, "关闭评论").Clicked() {
+		if iconButton(c.Key("close"), iconClose, iconMD, pal.muted, "关闭评论").Clicked() {
 			a.sheet = nil
 		}
 		if barX < 0 {
@@ -3972,7 +3972,7 @@ func (a *app) commentText(c *ui.Context, sh *sheet, cm dy.Comment, size float32,
 			Label(tl(onOff(cm.Liked, "取消赞评论", "赞评论")))
 		color := onOff(cm.Liked, pal.accent, onOff(b.Hovered(), pal.text, pal.faint))
 		b.Children(func() {
-			ui.Icon(c, onOff(cm.Liked, iconHeartFill, iconHeart)).Size(14, 14).TextColor(color)
+			ui.Icon(c, onOff(cm.Liked, iconHeartFill, iconHeart)).Size(iconSM, iconSM).TextColor(color)
 			ui.Text(c, tl(count(cm.Likes))).FontSize(cmSmall).TextColor(color)
 		})
 		if sh.liking[cm.ID] {
@@ -4142,7 +4142,7 @@ func (a *app) searchPromptBar(c *ui.Context, p dy.SearchPrompt) {
 			b.Background(pal.hover)
 		}
 		b.Children(func() {
-			ui.Icon(c, iconSearch).Size(13, 13).Shrink(0).TextColor(pal.faint)
+			ui.Icon(c, iconSearch).Size(iconSM, iconSM).Shrink(0).TextColor(pal.faint)
 			ui.Text(c, tl(hint+"：")).FontSize(13).TextColor(pal.faint).SingleLine().Shrink(0)
 			ui.Text(c, tl(p.Word)).FontSize(13).TextColor(commentLinkInk()).MaxLines(1).Shrink(1).MinWidth(0)
 		})
@@ -4244,7 +4244,10 @@ func (a *app) feedFoot(c *ui.Context, sh *sheet, t sheetTab, n int, busy, done b
 func subLine(c *ui.Context, lead string, likes int) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, tl(lead)).FontSize(12).TextColor(pal.faint).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-		ui.Text(c, tl("♥ "+count(likes))).FontSize(12).TextColor(pal.faint).SingleLine().Shrink(0)
+		ui.Row(c).Gap(3).AlignItems(ui.Center).Shrink(0).Children(func() {
+			ui.Icon(c, iconHeart).Size(iconXS, iconXS).TextColor(pal.faint)
+			ui.Text(c, tl(count(likes))).FontSize(12).TextColor(pal.faint).SingleLine()
+		})
 	})
 }
 
@@ -4491,7 +4494,7 @@ func (a *app) workCell(c *ui.Context, sh *sheet, v dy.Video, i int, w float32) {
 		}
 		ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Padding(14, 6, 5, 6).Gap(3).AlignItems(ui.Center).
 			Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.55), 180).Children(func() {
-			ui.Icon(c, iconHeart).Size(11, 11).TextColor(white)
+			ui.Icon(c, iconHeart).Size(iconXS, iconXS).TextColor(white)
 			ui.Text(c, tl(count(v.Likes))).FontSize(11.5).FontWeight(500).TextColor(white).SingleLine().Grow(1)
 			if v.IsAlbum() {
 				ui.Text(c, tl(lengthLabel(v))).FontSize(11).FontWeight(500).TextColor(white).SingleLine()
@@ -4595,7 +4598,7 @@ func (a *app) notePanel(c *ui.Context, n *notes) {
 		listFoot(c) // under the list, the last flow child
 		ui.Row(c).Padding(10, 8, 6, 16).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tl("通知")).FontSize(14).FontWeight(600).TextColor(pal.text).Grow(1)
-			if iconButton(c.Key("close"), iconClose, 16, pal.muted, "关闭通知").Clicked() {
+			if iconButton(c.Key("close"), iconClose, iconMD, pal.muted, "关闭通知").Clicked() {
 				a.notes = nil
 			}
 		})
@@ -4663,13 +4666,13 @@ func (a *app) dmPanel(c *ui.Context, d *dms) {
 		ui.Row(c).Padding(10, 8, 6, 8).Gap(2).AlignItems(ui.Center).Children(func() {
 			title := "私信"
 			if open != nil {
-				if iconButton(c.Key("inbox"), iconBack, 16, pal.muted, "返回私信列表").Clicked() {
+				if iconButton(c.Key("inbox"), iconBack, iconMD, pal.muted, "返回私信列表").Clicked() {
 					d.open = -1
 				}
 				title = open.Peer.Name
 			}
 			ui.Text(c, tl(title)).FontSize(14).FontWeight(600).TextColor(pal.text).Grow(1).SingleLine().Shrink(1).MinWidth(0).Margin(0, 8)
-			if iconButton(c.Key("close"), iconClose, 16, pal.muted, "关闭私信").Clicked() {
+			if iconButton(c.Key("close"), iconClose, iconMD, pal.muted, "关闭私信").Clicked() {
 				a.dms = nil
 			}
 		})
@@ -4777,7 +4780,7 @@ func (a *app) chatMessage(c *ui.Context, d *dms, m dy.Message, bg, ink, when ui.
 			a.chatText(c, s.Comment, 13.5, ink).MaxLines(4)
 			ui.Box(c).Height(1).Background(when).Margin(2, 0)
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				a.shareCover(c, b, onOff(s.Cover != "", s.Cover, w.Cover), 56, 56, 18)
+				a.shareCover(c, b, onOff(s.Cover != "", s.Cover, w.Cover), 56, 56, iconLG)
 				ui.Column(c).Gap(3).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 					ui.Text(c, tl(onOff(s.Album || w.IsAlbum(), "来自图文", "来自视频"))).FontSize(11).TextColor(when)
 					if t := strings.TrimSpace(w.Desc); t != "" {
@@ -4793,9 +4796,9 @@ func (a *app) chatMessage(c *ui.Context, d *dms, m dy.Message, bg, ink, when ui.
 		w := d.works[s.ID]
 		b := ui.ButtonBase(c.Key("share")).Size(120, 160).Radius(10).Clip().FocusRing(false).Label(tl(m.Text))
 		b.Children(func() {
-			a.shareCover(c, b, onOff(s.Cover != "", s.Cover, w.Cover), 120, 160, 30)
+			a.shareCover(c, b, onOff(s.Cover != "", s.Cover, w.Cover), 120, 160, iconDisplay)
 			if s.Album {
-				ui.Icon(c, iconImages).Size(16, 16).TextColor(white).Absolute().Top(7).Right(7)
+				ui.Icon(c, iconImages).Size(iconMD, iconMD).TextColor(white).Absolute().Top(7).Right(7)
 			}
 			if w.Author != "" {
 				ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Padding(18, 7, 6, 7).Gap(5).AlignItems(ui.Center).
@@ -4970,76 +4973,3 @@ func count(n int) string {
 	}
 	return fmt.Sprint(n)
 }
-
-// Icons on a 24-point grid in the color of the text, as MySpotify's: the
-// play marks, the heart and the star filled, the rest in a 1.75-point stroke.
-func strokeIcon(paths string) *ui.SVG {
-	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">` + paths + `</svg>`))
-}
-
-func fillIcon(paths string) *ui.SVG {
-	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">` + paths + `</svg>`))
-}
-
-const (
-	heartPath   = `<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>`
-	pinHeadPath = `<path d="M9 10.76a2 2 0 0 1 -1.11 1.79l-1.78 .9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1 -1v-.76a2 2 0 0 0 -1.11 -1.79l-1.78 -.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1 -1a2 2 0 0 0 0 -4H8a2 2 0 0 0 0 4a1 1 0 0 1 1 1z"/>`
-)
-
-var (
-	iconPlay        = fillIcon(`<path d="M7 4.6v14.8c0 .8.9 1.3 1.6.9l12-7.4c.6-.4.6-1.3 0-1.7l-12-7.4C7.9 3.3 7 3.8 7 4.6z"/>`)
-	iconPause       = fillIcon(`<rect x="5.5" y="4" width="4.5" height="16" rx="1.4"/><rect x="14" y="4" width="4.5" height="16" rx="1.4"/>`)
-	iconHeartFill   = fillIcon(heartPath)
-	iconHeart       = strokeIcon(heartPath)
-	iconStar        = fillIcon(`<path d="M12 2.8l2.8 5.7 6.3.9-4.6 4.4 1.1 6.3L12 17.1l-5.6 3 1.1-6.3L2.9 9.4l6.3-.9z"/>`)
-	iconSearch      = strokeIcon(`<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>`)
-	iconLogout      = strokeIcon(`<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>`)
-	iconGridDense   = strokeIcon(`<rect x="3.5" y="3.5" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="3.5" width="4.5" height="4.5" rx="1"/><rect x="16" y="3.5" width="4.5" height="4.5" rx="1"/><rect x="3.5" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="16" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="3.5" y="16" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="16" width="4.5" height="4.5" rx="1"/><rect x="16" y="16" width="4.5" height="4.5" rx="1"/>`)
-	iconGrid        = strokeIcon(`<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>`)
-	iconSpark       = strokeIcon(`<path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="m6 6 2.5 2.5"/><path d="m15.5 15.5 2.5 2.5"/><path d="m6 18 2.5-2.5"/><path d="m15.5 8.5 2.5-2.5"/>`)
-	iconBack        = strokeIcon(`<path d="m15 18-6-6 6-6"/>`)
-	iconComment     = fillIcon(`<path d="M12 3C6.5 3 2 6.8 2 11.5c0 2.6 1.4 4.9 3.6 6.5L5 21.5l4-2c.9.2 1.9.3 3 .3 5.5 0 10-3.8 10-8.5S17.5 3 12 3z"/>`)
-	iconDownload    = strokeIcon(`<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>`)
-	iconCheck       = strokeIcon(`<path d="M20 6 9 17l-5-5"/>`)
-	iconMinus       = strokeIcon(`<path d="M5 12h14"/>`)
-	iconCompass     = strokeIcon(`<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>`)
-	iconFollow      = strokeIcon(`<circle cx="9" cy="8" r="4"/><path d="M2 20c0-3.5 3-6 7-6 1.3 0 2.5.3 3.5.8"/><path d="m15 17 2 2 4-4"/>`)
-	iconFriends     = strokeIcon(`<circle cx="9" cy="8" r="4"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6"/><path d="M16 4.2a4 4 0 0 1 0 7.6"/><path d="M19 14.5c1.8.9 3 2.9 3 5.5"/>`)
-	iconSettings    = strokeIcon(`<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>`)
-	iconUser        = strokeIcon(`<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>`)
-	iconLive        = strokeIcon(`<circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8"/><path d="M18.4 5.6a9 9 0 0 1 0 12.8"/>`)
-	iconDrama       = strokeIcon(`<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m10 9 5 3-5 3z"/>`)
-	iconLater       = strokeIcon(`<path d="M4 6h12"/><path d="M4 12h8"/><path d="M4 18h6"/><circle cx="17" cy="16" r="4"/><path d="M17 14.5V16l1 1"/>`)
-	iconLaterOn     = strokeIcon(`<path d="M4 6h12"/><path d="M4 12h8"/><path d="M4 18h6"/><path d="m14 16 2 2 4-4"/>`)
-	iconHistory     = strokeIcon(`<path d="M3 12a9 9 0 1 0 2.7-6.4"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/>`)
-	iconPip         = strokeIcon(`<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1"/>`)
-	iconPipBack     = strokeIcon(`<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m15 15-6-6"/><path d="M9 13V9h4"/>`)
-	iconVolume      = strokeIcon(`<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>`)
-	iconMuted       = strokeIcon(`<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>`)
-	iconFillWindow  = strokeIcon(`<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 10V8h2"/><path d="M16 14v2h-2"/>`)
-	iconUnfill      = strokeIcon(`<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 8v2H8"/><path d="M14 16v-2h2"/>`)
-	iconExpand      = strokeIcon(`<path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/>`)
-	iconShrink      = strokeIcon(`<path d="M9 4v5H4"/><path d="M15 4v5h5"/><path d="M9 20v-5H4"/><path d="M15 20v-5h5"/>`)
-	iconLayers      = strokeIcon(`<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>`)
-	iconShare       = fillIcon(`<path d="M13.5 4.5v3.6C7.2 8.8 3.6 12.7 3 19.5c2.3-3.2 5.4-4.9 10.5-5v3.9L21 11z"/>`)
-	iconHeadphones  = strokeIcon(`<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>`)
-	iconMore        = fillIcon(`<circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>`)
-	iconLink        = strokeIcon(`<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>`)
-	iconGlobe       = strokeIcon(`<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/>`)
-	iconChat        = strokeIcon(`<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>`)
-	iconBell        = strokeIcon(`<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>`)
-	iconClose       = strokeIcon(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`)
-	iconNext        = strokeIcon(`<path d="m9 18 6-6-6-6"/>`)
-	iconZoomIn      = strokeIcon(`<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M11 8v6"/><path d="M8 11h6"/>`)
-	iconLivePhoto   = strokeIcon(`<circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="9.25" stroke-dasharray="1.6 2.4"/>`)
-	iconZoomOut     = strokeIcon(`<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8 11h6"/>`)
-	iconCopy        = strokeIcon(`<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>`)
-	iconSmile       = strokeIcon(`<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.5 2.2 2.2 3.5 2.2s2.5-.7 3.5-2.2"/><circle cx="9" cy="9.5" r=".8" fill="currentColor"/><circle cx="15" cy="9.5" r=".8" fill="currentColor"/>`)
-	iconImages      = strokeIcon(`<rect x="7" y="7" width="14" height="14" rx="2"/><path d="M17 3H5a2 2 0 0 0-2 2v12"/>`)
-	iconImage       = strokeIcon(`<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-6 6-2-2-5 5"/>`)
-	iconPlus        = strokeIcon(`<path d="M12 5v14"/><path d="M5 12h14"/>`)
-	iconChevronDown = strokeIcon(`<path d="m6 9 6 6 6-6"/>`)
-	iconFitVideo    = strokeIcon(`<path d="M3 4v16M21 4v16"/><path d="M7 12h4m-2-2 2 2-2 2"/><path d="M17 12h-4m2-2-2 2 2 2"/>`)
-	iconPin         = strokeIcon(pinHeadPath + `<path d="M12 17v5"/>`)
-	iconPinFilled   = fillIcon(pinHeadPath + `<rect x="11.1" y="16.5" width="1.8" height="5.5" rx="0.9"/>`)
-)

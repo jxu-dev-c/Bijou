@@ -113,7 +113,7 @@ func (a *app) rrTopBar(c *ui.Context, r *rrApp) {
 	ui.Row(c.Key("rr-topbar")).Height(topBarHeight).Padding(0, 8, 0, a.contentBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
 		a.topLeft(c, "rr-top-left", func() {
 			if top := r.top(); top != nil {
-				if iconButton(c.Key("rr-back"), iconBack, 18, pal.muted, "返回").Clicked() {
+				if iconButton(c.Key("rr-back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
 					a.rrPop()
 				}
 				if top.kind != rrPagePlayer && top.title != "" {
@@ -141,7 +141,7 @@ func (a *app) rrTopBar(c *ui.Context, r *rrApp) {
 				a.rrSuggest()
 			}
 			if a.query != "" {
-				if iconButton(c.Key("rr-search-clear"), iconClose, 12, pal.muted, "清空搜索").Clicked() {
+				if iconButton(c.Key("rr-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 					a.query = ""
 					r.suggests, r.sugFor = nil, ""
 					r.sugSeq++
@@ -158,7 +158,7 @@ func (a *app) rrTopBar(c *ui.Context, r *rrApp) {
 				goBtn.Background(pal.hover)
 			}
 			goBtn.Children(func() {
-				ui.Icon(c, iconSearch).Size(14, 14).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text))
+				ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text))
 				if fieldW >= searchIconW {
 					ui.Text(c, tl("搜索")).FontSize(13).FontWeight(600).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text)).SingleLine()
 				}
@@ -209,7 +209,7 @@ func (a *app) rrSearchList(c *ui.Context) {
 					row.Background(pal.hover)
 				}
 				row.Children(func() {
-					ui.Icon(c, iconSearch).Size(13, 13).TextColor(pal.faint)
+					ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(pal.faint)
 					ui.Text(c, tl(w)).FontSize(13.5).TextColor(pal.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 				})
 			}
@@ -575,7 +575,7 @@ func (a *app) rrBannerStrip(c *ui.Context, r *rrApp, feedKey string, banners []r
 					})
 					ui.Box(c).Size(30, 30).Radius(15).Center().Shrink(0).
 						Background(onOff(hovered, pal.accent, ui.RGBA(255, 255, 255, 0.2))).Children(func() {
-						ui.Icon(c, iconPlay).Size(12, 12).TextColor(white)
+						ui.Icon(c, iconPlay).Size(iconXS, iconXS).TextColor(white)
 					})
 				})
 			})
@@ -1076,7 +1076,7 @@ func (a *app) rrHistoryCard(c *ui.Context, r *rrApp, idx int, it rr.HistoryItem)
 
 		ui.Row(c).Height(30).PaddingX(12).Gap(4).Radius(15).AlignItems(ui.Center).Shrink(0).
 			Background(onOff(hovered, pal.accent, pal.pillBg)).Border(1, onOff(hovered, pal.accent, pal.pillBorder)).Children(func() {
-			ui.Icon(c, iconPlay).Size(10, 10).TextColor(onOff(hovered, white, pal.text))
+			ui.Icon(c, iconPlay).Size(iconXS, iconXS).TextColor(onOff(hovered, white, pal.text))
 			ui.Text(c, tl(onOff(it.Finished, "重看", "续播"))).FontSize(12).FontWeight(600).
 				TextColor(onOff(hovered, white, pal.text)).SingleLine()
 		})
@@ -1249,7 +1249,7 @@ func (a *app) rrDramaCard(c *ui.Context, r *rrApp, d rr.Drama, onRemove func(rr.
 				AlignItems(ui.Center).Justify(ui.Center).FocusRing(false).Label(tl("取消收藏"))
 			rm.Background(onOff(rm.Hovered(), pal.hover, ui.Transparent)).Border(1, pal.hairline)
 			rm.Children(func() {
-				ui.Icon(c, iconHeartFill).Size(11, 11).TextColor(onOff(rm.Hovered(), pal.accent, pal.muted))
+				ui.Icon(c, iconHeartFill).Size(iconXS, iconXS).TextColor(onOff(rm.Hovered(), pal.accent, pal.muted))
 				ui.Text(c, tl("取消收藏")).FontSize(11).FontWeight(500).TextColor(onOff(rm.Hovered(), pal.text, pal.muted)).SingleLine()
 			})
 			if rm.Clicked() {

@@ -235,12 +235,12 @@ func (a *app) videoSearch(c *ui.Context, center, w float32) {
 	focused := c.Focused(v.search)
 	ui.Row(c.Key("video-search")).Absolute().Left(center-w/2).Top(11).Width(w).Height(34).Gap(8).PaddingX(12).Radius(17).AlignItems(ui.Center).
 		Background(onOff(focused, pal.searchFocus, pal.searchTint)).Border(1, onOff(focused, pal.focusBorder, pal.searchBorder)).Children(func() {
-		ui.Icon(c, iconSearch).Size(16, 16).TextColor(pal.muted)
+		ui.Icon(c, iconSearch).Size(iconMD, iconMD).TextColor(pal.muted)
 		in := ui.TextInputBase(c.Key("video-query"), &a.query).Bind(&v.search).Grow(1).MinWidth(0).Label(tl("搜索长视频")).Placeholder(tl("搜索长视频")).FontSize(13)
 		if in.Submitted() {
 			a.searchVideos(strings.TrimSpace(a.query))
 		}
-		if a.query != "" && iconButton(c.Key("video-clear"), iconClose, 11, pal.muted, "清空搜索").Clicked() {
+		if a.query != "" && iconButton(c.Key("video-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 			a.query = ""
 		}
 	})
@@ -337,18 +337,18 @@ func (a *app) videoLibraryView(c *ui.Context) {
 		refresh := false
 		ui.Row(c.Key("video-toolbar")).Height(topBarHeight).Padding(0, 18+windowTitleBarRight(c), 0, left).AlignItems(ui.Center).Gap(6).DragWindow().Children(func() {
 			if !a.sidebarExpanded() {
-				if iconButton(c.Key("videos-menu"), iconSidebar, 18, pal.text, "切换模式").Clicked() {
+				if iconButton(c.Key("videos-menu"), iconSidebar, iconLG, pal.text, "切换模式").Clicked() {
 					a.brandMenuOpen = !a.brandMenuOpen
 				}
 				ui.Text(c, tl("长视频")).FontSize(18).FontWeight(700).TextColor(pal.strong)
 			}
 			a.videoSearch(c, left+room/2, videoSearchWidth(room-2*(110+windowTitleBarRight(c))))
 			ui.Spacer(c)
-			if !a.modes.hidden[modeTVBox] && iconButton(c.Key("videos-sources"), iconLayers, 16, pal.muted, "片源").Tooltip(tl("片源")).Clicked() {
+			if !a.modes.hidden[modeTVBox] && iconButton(c.Key("videos-sources"), iconLayers, iconMD, pal.muted, "片源").Tooltip(tl("片源")).Clicked() {
 				a.openVideos(modeTVBox)
 				a.tvOpenSubDialog()
 			}
-			if refreshIconButton(c.Key("videos-refresh"), 16, pal.muted, "刷新").Clicked() {
+			if refreshIconButton(c.Key("videos-refresh"), iconMD, pal.muted, "刷新").Clicked() {
 				refresh = true
 				a.videos.list = ui.ListState{}
 			}
@@ -478,7 +478,7 @@ func videoCardSource(c *ui.Context, m appMode, site string) {
 	}
 	ui.Row(c.Key("video-card-source")).Absolute().Top(16).Left(16).Height(26).PaddingX(9).Gap(6).Radius(13).
 		Background(ui.RGBA(16, 16, 20, 0.68)).Border(0.5, ui.RGBA(255, 255, 255, 0.16)).AlignItems(ui.Center).PassThrough().ZIndex(15).Children(func() {
-		ui.Image(c, modeLogo(m)).Size(15, 15)
+		brandBadge(c, modeLogo(m), badgeSM)
 		ui.Text(c, tl(name)).FontSize(12).FontWeight(600).TextColor(white).SingleLine().MaxWidth(180)
 	})
 }
@@ -512,7 +512,7 @@ func (a *app) videoCard(c *ui.Context, it hub.Item) {
 					if bmp != nil {
 						ui.Image(c, bmp).Size(76, 76).Fit(ui.Contain)
 					} else {
-						ui.Icon(c, iconLive).Size(32, 32).TextColor(pal.muted)
+						ui.Icon(c, iconLive).Size(iconDisplay, iconDisplay).TextColor(pal.muted)
 					}
 				})
 			} else if bmp != nil {

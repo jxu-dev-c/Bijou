@@ -159,7 +159,7 @@ func (a *app) bijouHomeTopBar(c *ui.Context) {
 			Background(onOff(focused, pal.searchFocus, pal.searchTint)).
 			Border(1, onOff(focused, pal.focusBorder, pal.searchBorder))
 		field.Children(func() {
-			ui.Icon(c, iconSearch).Size(14, 14).TextColor(onOff(focused, pal.text, pal.muted))
+			ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(onOff(focused, pal.text, pal.muted))
 			in := ui.TextInputBase(c.Key("bijou-home-search-in"), &a.bijouHomeQuery).Bind(&a.bijouHomeSearch).
 				Grow(1).Placeholder(tl("搜索全部来源…")).FontSize(13).Label(tl("在全部来源中搜索"))
 			if in.Submitted() && strings.TrimSpace(a.bijouHomeQuery) != "" {
@@ -167,7 +167,7 @@ func (a *app) bijouHomeTopBar(c *ui.Context) {
 				a.openHubSearch(q)
 			}
 			if a.bijouHomeQuery != "" {
-				if iconButton(c.Key("bijou-home-search-clear"), iconClose, 12, pal.muted, "清空搜索").Clicked() {
+				if iconButton(c.Key("bijou-home-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 					a.bijouHomeQuery = ""
 				}
 			}
@@ -215,7 +215,7 @@ func (a *app) bijouHeroStage(c *ui.Context, it hub.Item, winH float32) {
 		ui.Column(c.Key("bijou-hero-content")).Absolute().Left(inset).Right(inset).MaxWidth(copyWidth).Bottom(28).Gap(10).Children(func() {
 			// Channel identity badge
 			ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
-				ui.Image(c, modeLogo(mode)).Size(18, 18)
+				brandBadge(c, modeLogo(mode), badgeSM)
 				ui.Text(c, tl(sourceLabel(mode))).FontSize(12.5).FontWeight(600).TextColor(white).SingleLine()
 				if it.Author != "" && it.Author != sourceLabel(mode) {
 					ui.Text(c, "·").FontSize(12).TextColor(vid.text)
@@ -276,7 +276,7 @@ func (a *app) bijouWelcomeHero(c *ui.Context, winH float32) {
 			},
 		}).Shadow(0, 18, 42, -12, pal.cardShadow).Children(func() {
 		ui.Column(c).Fill().Center().Padding(32).Gap(14).Children(func() {
-			ui.Image(c, logo).Size(64, 64)
+			brandBadge(c, logo, badgeHero)
 			ui.Text(c, tl(brandName)).FontSize(bijouTypeLargeTitle).FontWeight(800).TextColor(white).SingleLine()
 			ui.Text(c, tl("从任意频道开始观看，你的观看进度将自动汇聚在这里")).FontSize(14).
 				TextColor(ui.RGBA(255, 255, 255, 0.72)).TextAlign(ui.Center).MaxWidth(480)
@@ -326,7 +326,7 @@ func (a *app) bijouShelfCard(c *ui.Context, key string, it hub.Item, showProgres
 				ui.Image(c, cover).Fill().Fit(ui.Cover)
 			} else {
 				ui.Box(c).Fill().Center().Children(func() {
-					ui.Image(c, modeLogo(mode)).Size(36, 36).Opacity(0.5)
+					brandBadge(c, modeLogo(mode), badgeXL).Opacity(0.5)
 				})
 			}
 			// Bottom subtle gradient for progress bar and channel pill legibility
@@ -340,7 +340,7 @@ func (a *app) bijouShelfCard(c *ui.Context, key string, it hub.Item, showProgres
 			// Channel corner pill
 			ui.Row(c).Absolute().Top(8).Left(8).Height(20).PaddingX(6).Gap(4).Radius(6).
 				AlignItems(ui.Center).Background(ui.RGBA(14, 14, 18, 0.72)).Children(func() {
-				ui.Image(c, modeLogo(mode)).Size(12, 12)
+				brandBadge(c, modeLogo(mode), badgeXS)
 				ui.Text(c, tl(sourceLabel(mode))).FontSize(10.5).FontWeight(600).TextColor(white).SingleLine()
 			})
 			if showProgress {
@@ -385,7 +385,7 @@ func (a *app) bijouChannelsShelf(c *ui.Context) {
 					b.Shadow(0, 10, 24, -8, pal.cardShadow)
 				}
 				b.Children(func() {
-					ui.Image(c, badge).Size(38, 38)
+					brandBadge(c, badge, badgeXL)
 					ui.Column(c).Gap(3).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 						ui.Text(c, tl(name)).FontSize(14).FontWeight(600).TextColor(pal.strong).SingleLine()
 						ui.Text(c, tl(sub)).FontSize(11).TextColor(pal.muted).SingleLine()

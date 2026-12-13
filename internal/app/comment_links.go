@@ -215,7 +215,7 @@ func (a *app) commentGroupDialog(c *ui.Context) {
 		panel.Width(380).Padding(18, 20).Gap(12).Radius(14).Background(pal.raised).Label(tl("群聊邀请"))
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tl("群聊邀请")).FontSize(16).FontWeight(700).Grow(1)
-			if iconButton(c.Key("close"), iconClose, 16, pal.muted, "关闭群聊邀请").Clicked() {
+			if iconButton(c.Key("close"), iconClose, iconMD, pal.muted, "关闭群聊邀请").Clicked() {
 				a.group.open = false
 			}
 		})

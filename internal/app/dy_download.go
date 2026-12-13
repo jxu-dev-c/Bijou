@@ -461,7 +461,7 @@ func (a *app) downloadsDialog(c *ui.Context) {
 				d.jobs = slices.DeleteFunc(d.jobs, func(j *dyDownloadJob) bool { return !active(j) })
 				a.persistDownloads()
 			}
-			if iconButton(c.Key("dy-downloads-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+			if iconButton(c.Key("dy-downloads-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 				d.open = false
 			}
 		})

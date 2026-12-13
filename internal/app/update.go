@@ -275,7 +275,7 @@ func (a *app) updateDialog(c *ui.Context) {
 			if cur := mygo.App.Version(); cur != "" {
 				ui.Text(c, tl("当前 v"+cur)).FontSize(11.5).TextColor(pal.faint)
 			}
-			if iconButton(c.Key("close-update"), iconClose, 16, pal.muted, "关闭更新窗口").Clicked() {
+			if iconButton(c.Key("close-update"), iconClose, iconMD, pal.muted, "关闭更新窗口").Clicked() {
 				u.dialogOpen = false
 			}
 		})

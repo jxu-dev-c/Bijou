@@ -675,7 +675,7 @@ func (a *app) livePhotoBadge(c *ui.Context, s *slot) {
 		FocusRing(false).Label(tl("再播一遍实况"))
 	b.Background(ui.RGBA(0, 0, 0, onOff[float32](b.Hovered(), 0.65, 0.45)))
 	b.Children(func() {
-		ui.Icon(c, iconLivePhoto).Size(14, 14).TextColor(white)
+		ui.Icon(c, iconLivePhoto).Size(iconSM, iconSM).TextColor(white)
 		ui.Text(c, tl(onOff(done || b.Hovered(), "实况 · 再播一遍", "实况"))).FontSize(12).FontWeight(600).TextColor(white)
 	})
 	if b.Clicked() {
@@ -710,7 +710,7 @@ func (a *app) albumNav(c *ui.Context, s *slot, h, alpha float32, active bool) bo
 			hovered = true
 		}
 		b.Background(onOff(b.Hovered(), ui.RGBA(0, 0, 0, 0.55), ui.RGBA(0, 0, 0, 0.35)))
-		b.Children(func() { ui.Icon(c, it.icon).Size(18, 18).TextColor(white) })
+		b.Children(func() { ui.Icon(c, it.icon).Size(iconLG, iconLG).TextColor(white) })
 		if b.Clicked() {
 			a.stepPhoto(s, it.d)
 		}
@@ -809,7 +809,7 @@ func (a *app) albumControls(c *ui.Context, s *slot, w, alpha float32, active boo
 	col.Children(func() {
 		a.albumProgress(c, s)
 		ui.Row(c).Height(44).PaddingX(10).Gap(6).AlignItems(ui.Center).Children(func() {
-			if iconButton(c.Key("toggle"), onOff(a.paused, iconPlay, iconPause), 16, white, onOff(a.paused, "播放", "暂停")).Clicked() {
+			if iconButton(c.Key("toggle"), onOff(a.paused, iconPlay, iconPause), iconLG, white, onOff(a.paused, "播放", "暂停")).Clicked() {
 				a.toggle()
 			}
 			ui.Text(c, tl(albumCount(s))).FontSize(12).FontWeight(500).TextColor(ui.RGBA(255, 255, 255, 0.85)).Margin(0, 6, 0, 2).
@@ -824,19 +824,19 @@ func (a *app) albumControls(c *ui.Context, s *slot, w, alpha float32, active boo
 			if fits(75) && toggleChip(c.Key("clear"), "清屏", a.clear).Clicked() {
 				a.setClear(!a.clear)
 			}
-			if fits(39) && iconButton(c.Key("photo-full"), iconZoomIn, 17, white, "查看原图").Clicked() {
+			if fits(39) && iconButton(c.Key("photo-full"), iconZoomIn, iconLG, white, "查看原图").Clicked() {
 				a.openPhotoViewer(s)
 			}
-			if fits(39) && iconButton(c.Key("pip"), iconPip, 17, onOff(a.pipOn, vid.accent, white), onOff(a.pipOn, "关闭小窗", "小窗")).Clicked() {
+			if fits(39) && iconButton(c.Key("pip"), iconPip, iconLG, onOff(a.pipOn, vid.accent, white), onOff(a.pipOn, "关闭小窗", "小窗")).Clicked() {
 				a.setPip(!a.pipOn)
 			}
 			a.volumeButton(c)
 			a.fitButton(c, "fit", fit)
-			if iconButton(c.Key("theater"), onOff(a.theater && !a.fullScreen(), iconUnfill, iconFillWindow), 16, white, onOff(a.theater && !a.fullScreen(), "退出网页全屏", "网页全屏")).Clicked() {
+			if iconButton(c.Key("theater"), onOff(a.theater && !a.fullScreen(), iconTheaterExit, iconTheater), iconLG, white, onOff(a.theater && !a.fullScreen(), "退出网页全屏", "网页全屏")).Clicked() {
 				a.toggleTheater()
 			}
 			full := a.fullScreen()
-			if iconButton(c.Key("full"), onOff(full, iconShrink, iconExpand), 16, white, onOff(full, "退出全屏", "全屏")).Clicked() {
+			if iconButton(c.Key("full"), onOff(full, iconShrink, iconExpand), iconLG, white, onOff(full, "退出全屏", "全屏")).Clicked() {
 				a.toggleFullScreen()
 			}
 		})

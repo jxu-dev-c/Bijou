@@ -33,7 +33,7 @@ func (a *app) hgAccountCapsule(c *ui.Context, nameW float32) {
 	btn := ui.ButtonBase(c.Key("hg-login")).Height(32).PaddingX(12).Gap(6).Radius(16).
 		AlignItems(ui.Center).FocusRing(false).Label(tl("登录"))
 	btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder).Children(func() {
-		ui.Icon(c, iconUser).Size(14, 14).TextColor(pal.text)
+		ui.Icon(c, iconUser).Size(iconSM, iconSM).TextColor(pal.text)
 		ui.Text(c, tl("登录")).FontSize(12.5).FontWeight(500).TextColor(pal.text)
 	})
 	if btn.Clicked() {
@@ -55,11 +55,11 @@ func (a *app) hgLoginDialog(c *ui.Context) {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Children(func() {
 				if hongguoLogo != nil {
-					ui.Image(c, hongguoLogo).Size(22, 22).Radius(6).Fit(ui.Cover)
+					brandBadge(c, hongguoLogo, badgeMD)
 				}
 				ui.Text(c, tl("登录红果短剧")).FontSize(15.5).FontWeight(700).TextColor(pal.strong)
 			})
-			if iconButton(c.Key("hg-login-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+			if iconButton(c.Key("hg-login-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 				a.hgCloseLogin()
 			}
 		})
@@ -195,7 +195,7 @@ func (a *app) hgAccountDialog(c *ui.Context) {
 				ui.Text(c, tl(name)).FontSize(15.5).FontWeight(700).TextColor(pal.strong).SingleLine()
 				ui.Text(c, tl(hgCloudSummary(au))).FontSize(12).TextColor(pal.faint).SingleLine()
 			})
-			if iconButton(c.Key("hg-acc-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+			if iconButton(c.Key("hg-acc-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 				au.accountOpen = false
 			}
 		})

@@ -1718,7 +1718,7 @@ func (a *app) tvPlayerView(c *ui.Context, t *tvApp) {
 			v.creator = ep.Name
 		}
 		v.actions = func() {
-			if watchAction(c, "watch-save", iconWatchSave, onOff(tp.favorite, "取消收藏", "收藏"), onOff(tp.favorite, "已收藏", "收藏"), tp.favorite, false).Clicked() {
+			if watchAction(c, "watch-save", iconBookmark, onOff(tp.favorite, "取消收藏", "收藏"), onOff(tp.favorite, "已收藏", "收藏"), tp.favorite, false).Clicked() {
 				a.tvToggleFavorite(tp)
 			}
 		}
@@ -1824,12 +1824,12 @@ func (a *app) tvStageHint(c *ui.Context, tp *tvPlayer) bool {
 			AlignItems(ui.Center).Background(ui.RGBA(20, 18, 32, 0.72)).Border(1, ui.RGBA(255, 255, 255, 0.14))
 		hovered = hovered || banner.Hovered()
 		banner.Children(func() {
-			ui.Icon(c, iconInfo).Size(15, 15).TextColor(pal.accent)
+			ui.Icon(c, iconInfo).Size(iconMD, iconMD).TextColor(pal.accent)
 			ui.Text(c, tl(hint)).FontSize(12.5).TextColor(white).MaxLines(2).Grow(1).Shrink(1).MinWidth(0)
 			if tvPrimaryButton(c, "tv-ext-hint-go", a.tvHandoffLabel(), 28) {
 				a.tvHandoff(tp, false)
 			}
-			if iconButton(c.Key("tv-ext-hint-close"), iconClose, 12, ui.RGBA(255, 255, 255, 0.7), "关闭提示").Clicked() {
+			if iconButton(c.Key("tv-ext-hint-close"), iconClose, iconXS, ui.RGBA(255, 255, 255, 0.7), "关闭提示").Clicked() {
 				tp.hintDismissed = true
 			}
 		})
@@ -2215,7 +2215,7 @@ func (a *app) tvCastStop(tp *tvPlayer) {
 func (a *app) tvCastMenu(c *ui.Context, tp *tvPlayer) {
 	t := a.tv
 	label := onOff(tp.cast != nil, "投屏中", "投屏")
-	btn := watchAction(c, "tv-cast", iconFillWindow, label, label, tp.cast != nil, false)
+	btn := watchAction(c, "tv-cast", iconCast, label, label, tp.cast != nil, false)
 	if btn.Clicked() {
 		open := !tp.castOpen
 		a.tvCloseMenus(tp)
@@ -2885,7 +2885,7 @@ func (a *app) tvLiveDrawerBody(c *ui.Context, t *tvApp, tp *tvPlayer) {
 				if bmp := a.hubCover(hub.TVBox, ch.Logo, thumbEdge); bmp != nil {
 					ui.Image(c, bmp).Size(30, 30).Fit(ui.Contain)
 				} else {
-					ui.Icon(c, iconLive).Size(17, 17).TextColor(pal.muted)
+					ui.Icon(c, iconLive).Size(iconLG, iconLG).TextColor(pal.muted)
 				}
 			})
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
@@ -2895,7 +2895,7 @@ func (a *app) tvLiveDrawerBody(c *ui.Context, t *tvApp, tp *tvPlayer) {
 				}
 			})
 			if active {
-				ui.Icon(c, iconLive).Size(17, 17).TextColor(pal.strong)
+				ui.Icon(c, iconLive).Size(iconLG, iconLG).TextColor(pal.strong)
 			}
 		})
 		if row.Clicked() && !active {

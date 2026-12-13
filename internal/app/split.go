@@ -261,7 +261,7 @@ func (a *app) splitButton(c *ui.Context) {
 	if keys != "" {
 		keys = "  " + keys
 	}
-	if iconButton(c.Key("split"), iconLayers, 16, white, label).Tooltip(fmt.Sprintf("%s%s", tl(label), keys)).Clicked() {
+	if iconButton(c.Key("split"), iconLayers, iconMD, white, label).Tooltip(fmt.Sprintf("%s%s", tl(label), keys)).Clicked() {
 		if a.split.on {
 			a.splitPin()
 		} else {
@@ -580,7 +580,7 @@ func (a *app) sidePane(c *ui.Context, sp sidePlay, playing bool, sideW float32) 
 	side := a.split.side
 	book := side == modeFanqie // no player: the pane reads, opaque over no picture
 	button := func(icon *ui.SVG, label string) bool {
-		return iconButton(c, icon, 16, pal.text, label).Tooltip(tl(label)).Clicked()
+		return iconButton(c, icon, iconMD, pal.text, label).Tooltip(tl(label)).Clicked()
 	}
 	// In horizontal split (and side-pane zoomed), the side pane reaches the
 	// window's top-right corner. Render an opaque pal.bg top bar matching the
@@ -661,7 +661,7 @@ func (a *app) sidePane(c *ui.Context, sp sidePlay, playing bool, sideW float32) 
 				a.sideDanmaku(c, sp, stage.Bounds())
 				if sp.paused && sp.err == "" {
 					ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
-						ui.Icon(c, iconPlay).Size(48, 48).TextColor(white).Opacity(0.85)
+						ui.Icon(c, iconPlay).Size(iconDisplayLG, iconDisplayLG).TextColor(white).Opacity(0.85)
 					})
 				}
 			default:

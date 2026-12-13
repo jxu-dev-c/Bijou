@@ -1552,7 +1552,7 @@ func (a *app) rrPlayerView(c *ui.Context, r *rrApp, pg *rrPage) {
 		stage: func() { a.rrStage(c, r, rp) }, back: a.rrPop,
 		panel: func(width float32) { a.rrDrawer(c, r, rp, width) },
 		actions: func() {
-			if watchAction(c, "watch-save", iconWatchSave, "追剧收藏", onOff(rp.detail.Favorite, "已收藏", "收藏"), rp.detail.Favorite, rp.favBusy).Clicked() {
+			if watchAction(c, "watch-save", iconBookmark, "追剧收藏", onOff(rp.detail.Favorite, "已收藏", "收藏"), rp.detail.Favorite, rp.favBusy).Clicked() {
 				a.rrToggleFavorite(rp)
 			}
 		},
@@ -2164,7 +2164,7 @@ func (a *app) rrCommentMetaRow(c *ui.Context, cm rr.Comment) {
 		ui.Text(c, tl(when)).FontSize(cmSmall).TextColor(pal.faint).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 		if cm.Likes > 0 {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, onOff(cm.Liked, iconHeartFill, iconHeart)).Size(13, 13).TextColor(onOff(cm.Liked, pal.accent, pal.faint))
+				ui.Icon(c, onOff(cm.Liked, iconHeartFill, iconHeart)).Size(iconSM, iconSM).TextColor(onOff(cm.Liked, pal.accent, pal.faint))
 				ui.Text(c, tl(biliCount(int64(cm.Likes)))).FontSize(cmSmall).TextColor(onOff(cm.Liked, pal.accent, pal.faint)).SingleLine()
 			})
 		}

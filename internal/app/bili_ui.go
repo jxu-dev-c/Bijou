@@ -54,15 +54,9 @@ type biliGridSpec struct {
 	framed      bool // 动态's cards (#280): each in a bordered box, its stats in pills
 }
 
-var (
-	iconGridLarge   = strokeIcon(`<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>`)
-	iconGridMedium  = strokeIcon(`<rect x="2.5" y="4" width="5" height="6.5" rx="1"/><rect x="9.5" y="4" width="5" height="6.5" rx="1"/><rect x="16.5" y="4" width="5" height="6.5" rx="1"/><rect x="2.5" y="13.5" width="5" height="6.5" rx="1"/><rect x="9.5" y="13.5" width="5" height="6.5" rx="1"/><rect x="16.5" y="13.5" width="5" height="6.5" rx="1"/>`)
-	iconGridCompact = strokeIcon(`<rect x="2.5" y="2.5" width="4.5" height="4.5" rx="0.8"/><rect x="9.75" y="2.5" width="4.5" height="4.5" rx="0.8"/><rect x="17" y="2.5" width="4.5" height="4.5" rx="0.8"/><rect x="2.5" y="9.75" width="4.5" height="4.5" rx="0.8"/><rect x="9.75" y="9.75" width="4.5" height="4.5" rx="0.8"/><rect x="17" y="9.75" width="4.5" height="4.5" rx="0.8"/><rect x="2.5" y="17" width="4.5" height="4.5" rx="0.8"/><rect x="9.75" y="17" width="4.5" height="4.5" rx="0.8"/><rect x="17" y="17" width="4.5" height="4.5" rx="0.8"/>`)
-)
-
 var biliGridSpecs = []biliGridSpec{
 	{
-		key: "", label: "大卡视图", tooltip: "宽屏大卡（默认 3 列）", icon: iconGridLarge,
+		key: "", label: "大卡视图", tooltip: "宽屏大卡（默认 3 列）", icon: iconGrid,
 		cardMinW: 360, gap: 20, rowGap: 28, maxCols: 3,
 		coverRadius: 12, titleSize: 15.5, avatarSize: 34, wide: true,
 	},
@@ -119,7 +113,7 @@ func (a *app) biliGridDensityBar(c *ui.Context, scope string) {
 				btn.Background(pal.pillHoverBg)
 			}
 			btn.Children(func() {
-				ui.Icon(c, spec.icon).Size(14, 14).TextColor(onOff(active, pal.accent, onOff(btn.Hovered(), pal.text, pal.muted)))
+				ui.Icon(c, spec.icon).Size(iconSM, iconSM).TextColor(onOff(active, pal.accent, onOff(btn.Hovered(), pal.text, pal.muted)))
 			})
 			if btn.Clicked() {
 				a.biliGridDensity = spec.key
@@ -226,7 +220,7 @@ func (a *app) biliTopBar(c *ui.Context, b *biliApp) {
 	ui.Row(c.Key("bili-topbar")).Height(topBarHeight).Padding(0, 8, 0, a.contentBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
 		a.topLeft(c, "bili-top-left", func() {
 			if top := b.top(); top != nil {
-				if iconButton(c.Key("bili-back"), iconBack, 18, pal.muted, "返回").Clicked() {
+				if iconButton(c.Key("bili-back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
 					a.biliPop()
 				}
 				if top.kind == biliPageLive {
@@ -257,7 +251,7 @@ func (a *app) biliTopBar(c *ui.Context, b *biliApp) {
 				a.biliSuggest()
 			}
 			if a.query != "" {
-				if iconButton(c.Key("bili-search-clear"), iconClose, 12, pal.muted, "清空搜索").Clicked() {
+				if iconButton(c.Key("bili-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 					a.query = ""
 					b.sugs, b.sugFor = nil, ""
 				}
@@ -269,7 +263,7 @@ func (a *app) biliTopBar(c *ui.Context, b *biliApp) {
 				goBtn.Background(pal.hover)
 			}
 			goBtn.Children(func() {
-				ui.Icon(c, iconSearch).Size(14, 14).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text))
+				ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text))
 				if fieldW >= searchIconW {
 					ui.Text(c, tl("搜索")).FontSize(13).FontWeight(600).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text)).SingleLine()
 				}
@@ -319,7 +313,7 @@ func (a *app) biliSearchList(c *ui.Context) {
 					row.Background(pal.hover)
 				}
 				row.Children(func() {
-					ui.Icon(c, iconSearch).Size(13, 13).TextColor(pal.faint)
+					ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(pal.faint)
 					ui.Text(c, tl(w)).FontSize(13.5).TextColor(pal.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 				})
 			}
@@ -487,8 +481,8 @@ func (a *app) biliHomeView(c *ui.Context, b *biliApp) {
 					renderChip(fmt.Sprintf("bpt:%d", pt.ID), pt, false)
 				}
 				if hasMore {
-					lbl := onOff(b.channelsExpanded, "收起 ▴", "更多 ▾")
-					more := ui.ButtonBase(c.Key("bpt:more")).Height(32).PaddingX(12).Radius(16).
+					lbl := onOff(b.channelsExpanded, "收起", "更多")
+					more := ui.ButtonBase(c.Key("bpt:more")).Row().Height(32).PaddingX(12).Gap(3).Radius(16).
 						Center().FocusRing(false).Label(tl(lbl)).Shrink(0)
 					if b.channelsExpanded || activeInOverflow {
 						more.Background(pal.accent.Alpha(0.12)).Border(1, pal.accent.Alpha(0.32))
@@ -496,7 +490,9 @@ func (a *app) biliHomeView(c *ui.Context, b *biliApp) {
 						more.Background(onOff(more.Hovered(), pal.pillHoverBg, pal.pillBg))
 					}
 					more.Children(func() {
-						ui.Text(c, tl(lbl)).FontSize(12.5).FontWeight(500).TextColor(onOff(b.channelsExpanded, pal.accent, pal.muted)).SingleLine()
+						color := onOff(b.channelsExpanded, pal.accent, pal.muted)
+						ui.Text(c, tl(lbl)).FontSize(12.5).FontWeight(500).TextColor(color).SingleLine()
+						ui.Icon(c, onOff(b.channelsExpanded, iconChevronUp, iconChevronDown)).Size(iconXS, iconXS).TextColor(color)
 					})
 					if more.Clicked() {
 						b.channelsExpanded = !b.channelsExpanded
@@ -712,7 +708,7 @@ func biliStatLine(c *ui.Context, view, danmaku, like int64) {
 			}
 			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 				if icon != nil {
-					ui.Icon(c, icon).Size(13, 13).TextColor(pal.faint)
+					ui.Icon(c, icon).Size(iconSM, iconSM).TextColor(pal.faint)
 				} else {
 					ui.Text(c, tl(mark)).FontSize(12).FontWeight(600).TextColor(pal.faint).SingleLine()
 				}
@@ -1001,7 +997,7 @@ func (a *app) biliVideoCard(c *ui.Context, b *biliApp, v bili.Video, spec biliGr
 				ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Padding(28, 10, 8, 10).Gap(10).AlignItems(ui.Center).
 					Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.78), 180).PassThrough().Children(func() {
 					ui.Row(c).Gap(4).AlignItems(ui.Center).PassThrough().Children(func() {
-						ui.Icon(c, iconPlay).Size(10, 10).TextColor(white)
+						ui.Icon(c, iconPlay).Size(iconXS, iconXS).TextColor(white)
 						ui.Text(c, tl(biliCount(v.Stat.View))).FontSize(statFont).FontWeight(500).TextColor(white).SingleLine()
 					})
 					if v.Stat.Danmaku > 0 {
@@ -1012,7 +1008,7 @@ func (a *app) biliVideoCard(c *ui.Context, b *biliApp, v bili.Video, spec biliGr
 					}
 					if v.Stat.Like > 0 {
 						ui.Row(c).Gap(3).AlignItems(ui.Center).PassThrough().Children(func() {
-							ui.Icon(c, iconHeart).Size(11, 11).TextColor(ui.RGBA(255, 255, 255, 0.9))
+							ui.Icon(c, iconHeart).Size(iconXS, iconXS).TextColor(ui.RGBA(255, 255, 255, 0.9))
 							ui.Text(c, tl(biliCount(v.Stat.Like))).FontSize(statFont).FontWeight(500).TextColor(white).SingleLine()
 						})
 					}
@@ -1033,7 +1029,7 @@ func (a *app) biliVideoCard(c *ui.Context, b *biliApp, v bili.Video, spec biliGr
 					Row().AlignItems(ui.Center).FocusRing(false).Label(tl("稍后再看")).Tooltip(tl("添加到稍后再看"))
 				laterBtn.Background(onOff(laterBtn.Hovered(), pal.accent.Alpha(0.9), ui.RGBA(0, 0, 0, 0.68))).
 					Border(1, ui.RGBA(255, 255, 255, 0.16)).Children(func() {
-					ui.Icon(c, iconLater).Size(13, 13).TextColor(white)
+					ui.Icon(c, iconLater).Size(iconSM, iconSM).TextColor(white)
 					if spec.wide || laterBtn.Hovered() {
 						ui.Text(c, tl("稍后再看")).FontSize(11.5).FontWeight(600).TextColor(white).SingleLine()
 					}
@@ -1123,7 +1119,7 @@ func biliCoverPills(c *ui.Context, v bili.Video, font float32) {
 	ui.Row(c).Absolute().Left(6).Right(6).Bottom(6).Gap(4).AlignItems(ui.Center).PassThrough().Children(func() {
 		if v.Stat.View > 0 {
 			pill(func() {
-				ui.Icon(c, iconPlay).Size(9, 9).TextColor(white)
+				ui.Icon(c, iconPlay).Size(iconXS, iconXS).TextColor(white)
 				ui.Text(c, tl(biliCount(v.Stat.View))).FontSize(font).FontWeight(500).TextColor(white).SingleLine()
 			})
 		}
@@ -1135,7 +1131,7 @@ func biliCoverPills(c *ui.Context, v bili.Video, font float32) {
 		}
 		if v.Stat.Like > 0 {
 			pill(func() {
-				ui.Icon(c, iconHeart).Size(10, 10).TextColor(ui.RGBA(255, 255, 255, 0.9))
+				ui.Icon(c, iconHeart).Size(iconXS, iconXS).TextColor(ui.RGBA(255, 255, 255, 0.9))
 				ui.Text(c, tl(biliCount(v.Stat.Like))).FontSize(font).FontWeight(500).TextColor(white).SingleLine()
 			})
 		}

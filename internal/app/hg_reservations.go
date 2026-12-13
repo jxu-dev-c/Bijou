@@ -383,7 +383,7 @@ func (a *app) hgReservationsView(c *ui.Context, h *hgApp, split [3][]hgReservati
 			empty = onOff(h.resFilter == 1, "没有待上线的预约", "还没有已上线的预约")
 		}
 		ui.Column(c.Key("hg-res-empty")).Grow(1).Center().Padding(24).Gap(8).Children(func() {
-			ui.Icon(c, iconBell).Size(36, 36).TextColor(pal.faint)
+			ui.Icon(c, iconBell).Size(iconDisplay, iconDisplay).TextColor(pal.faint)
 			ui.Text(c, tl(empty)).FontSize(13.5).TextColor(pal.muted)
 		})
 		return

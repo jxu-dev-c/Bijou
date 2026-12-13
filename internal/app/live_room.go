@@ -268,7 +268,7 @@ func (a *app) liveMessagePanel(c *ui.Context, chat *liveRoomView) {
 					a.openLogin()
 				}
 			}
-			if iconButton(c.Key("close"), iconClose, 15, pal.muted, "关闭直播互动").Clicked() {
+			if iconButton(c.Key("close"), iconClose, iconMD, pal.muted, "关闭直播互动").Clicked() {
 				chat.hidden = true
 			}
 		})

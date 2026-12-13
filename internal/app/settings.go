@@ -603,18 +603,10 @@ const (
 
 var settingsPageNames = [...]string{"观影", "外观与窗口", "频道与账号", "快捷键", "通用"}
 
-var (
-	iconSettingsWatch    = strokeIcon(`<polygon points="6 3 20 12 6 21 6 3"/>`)
-	iconSettingsLook     = strokeIcon(`<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 18v3"/>`)
-	iconSettingsChannels = strokeIcon(`<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>`)
-	iconSettingsKeys     = strokeIcon(`<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 15h6"/>`)
-	iconChevronUp        = strokeIcon(`<path d="m18 15-6-6-6 6"/>`)
-)
-
 var settingsPageIcons = [...]*ui.SVG{
 	settingsWatch:    iconSettingsWatch,
 	settingsLook:     iconSettingsLook,
-	settingsChannels: iconSettingsChannels,
+	settingsChannels: iconGrid,
 	settingsKeys:     iconSettingsKeys,
 	settingsGeneral:  iconSettings,
 }
@@ -690,7 +682,7 @@ func (a *app) settingsDialog(c *ui.Context) {
 						}
 						b.Children(func() {
 							ui.Box(c).Size(24, 24).Radius(6).Center().Background(settingsTileColors[i]).Children(func() {
-								ui.Icon(c, settingsPageIcons[p]).Size(14, 14).TextColor(white)
+								ui.Icon(c, settingsPageIcons[p]).Size(iconSM, iconSM).TextColor(white)
 							})
 							ui.Text(c, tl(name)).FontSize(13).FontWeight(onOff(on, 600, 500)).TextColor(onOff(on, pal.strong, pal.text)).SingleLine()
 						})
@@ -736,7 +728,7 @@ func (a *app) settingsDialog(c *ui.Context) {
 								a.resetKeys()
 							}
 						}
-						if iconButton(c.Key("close"), iconClose, 16, pal.muted, "关闭设置").Clicked() {
+						if iconButton(c.Key("close"), iconClose, iconMD, pal.muted, "关闭设置").Clicked() {
 							a.settingsOpen = false
 						}
 					})
@@ -846,7 +838,7 @@ func (a *app) settingsBody(c *ui.Context) {
 					ui.Text(c, tl(pill)).FontSize(11.5).FontWeight(500).TextColor(fg).SingleLine()
 				})
 			}
-			ui.Icon(c, onOff(*open, iconChevronDown, iconNext)).Size(14, 14).TextColor(pal.muted)
+			ui.Icon(c, onOff(*open, iconChevronDown, iconNext)).Size(iconSM, iconSM).TextColor(pal.muted)
 		})
 		if hdr.Clicked() {
 			*open = !*open
@@ -963,7 +955,7 @@ func (a *app) settingsBody(c *ui.Context) {
 						b.Background(onOff(b.Hovered() || b.FocusVisible(), pal.press, pal.pillBg))
 						b.Children(func() {
 							ui.Text(c, tl(w)).FontSize(12).TextColor(pal.text).SingleLine()
-							ui.Icon(c, iconClose).Size(10, 10).TextColor(pal.muted)
+							ui.Icon(c, iconClose).Size(iconXS, iconXS).TextColor(pal.muted)
 						})
 						if b.Clicked() {
 							a.setDanmakuBlock(slices.Delete(slices.Clone(a.dmBlock), i, i+1))
@@ -1127,7 +1119,7 @@ func (a *app) settingsBody(c *ui.Context) {
 			ui.TextInputBase(c.Key("keys-search"), &a.settingsKeyQuery).Bind(&a.settingsKeyBox).Grow(1).
 				Placeholder(tl("搜索快捷键，如「老板键」「清屏」「点赞」")).FontSize(12.5).Label(tl("搜索快捷键"))
 			if a.settingsKeyQuery != "" {
-				if iconButton(c.Key("keys-search-clear"), iconClose, 12, pal.muted, "清空搜索").Clicked() {
+				if iconButton(c.Key("keys-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 					a.settingsKeyQuery = ""
 				}
 			}

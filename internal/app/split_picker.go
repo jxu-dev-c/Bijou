@@ -260,13 +260,13 @@ func (a *app) sidePicker(c *ui.Context, playing bool, w float32) {
 			field := ui.Row(c.Key("split-picker-field")).Grow(1).Shrink(1).MinWidth(0).Height(34).Radius(10).PaddingStart(12).
 				AlignItems(ui.Center).Background(pal.searchTint).Border(1, onOff(c.Focused(p.searchBox), pal.focusBorder, pal.searchBorder))
 			field.Children(func() {
-				ui.Icon(c, iconSearch).Size(13, 13).TextColor(pal.faint)
+				ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(pal.faint)
 				in := ui.TextInputBase(c.Key("split-picker-search"), &p.query).Bind(&p.searchBox).Grow(1).Shrink(1).MinWidth(0).Margin(0, 8).
 					Placeholder(tl("在 " + modeTitle(m) + " 里搜索")).FontSize(13).Label(tl("副栏搜索框"))
 				if in.Submitted() {
 					a.splitPickerSearch()
 				}
-				if p.query != "" && iconButton(c.Key("split-picker-clear"), iconClose, 12, pal.muted, "清空搜索").Clicked() {
+				if p.query != "" && iconButton(c.Key("split-picker-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 					p.query = ""
 				}
 				ui.Box(c).Width(1).Height(16).Background(pal.hairline)
@@ -311,7 +311,7 @@ func (a *app) sidePickerHome(c *ui.Context, m appMode, w float32) {
 			b.Background(pal.hover)
 		}
 		b.Children(func() {
-			ui.Image(c, modeLogo(a.mode)).Size(20, 20)
+			brandBadge(c, modeLogo(a.mode), badgeSM)
 			ui.Text(c, tl("把主栏的 "+modeTitle(a.mode)+" 放到副栏")).FontSize(13).FontWeight(600).TextColor(pal.text).Grow(1).Shrink(1).MinWidth(0).SingleLine()
 			if k := a.splitKeyName(); k != "" {
 				ui.Text(c, tl("分屏快捷键："+k)).FontSize(11.5).TextColor(pal.faint).SingleLine()
@@ -354,10 +354,10 @@ func (a *app) sideModeSwitcher(c *ui.Context) {
 	}
 	b.Children(func() {
 		if side != modeNone {
-			ui.Image(c, modeLogo(side)).Size(20, 20)
+			brandBadge(c, modeLogo(side), badgeSM)
 		}
 		ui.Text(c, tl(onOff(side == modeNone, "选择模式", modeTitle(side)))).FontSize(13).FontWeight(700).TextColor(pal.strong).SingleLine()
-		ui.Icon(c, iconChevronDown).Size(12, 12).TextColor(onOff(openNow || b.Hovered(), pal.text, pal.muted))
+		ui.Icon(c, iconChevronDown).Size(iconXS, iconXS).TextColor(onOff(openNow || b.Hovered(), pal.text, pal.muted))
 	})
 	if b.Clicked() {
 		a.toggleSideMenu(sideMenuMode)
@@ -401,7 +401,7 @@ func (a *app) sideModeItem(c *ui.Context, m appMode) {
 		b.Background(pal.popoverHover)
 	}
 	b.Children(func() {
-		ui.Image(c, modeLogo(m)).Size(26, 26).Opacity(onOff(idle, float32(0.45), 1))
+		brandBadge(c, modeLogo(m), badgeLG).Opacity(onOff(idle, float32(0.45), 1))
 		ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 			ui.Text(c, tl(modeTitle(m))).FontSize(13).FontWeight(onOff(beside, 700, 600)).
 				TextColor(onOff(idle, pal.faint, onOff(beside, pal.strong, pal.text))).SingleLine()
@@ -409,7 +409,7 @@ func (a *app) sideModeItem(c *ui.Context, m appMode) {
 		})
 		ui.Box(c).Size(14, 14).Center().Children(func() {
 			if beside {
-				ui.Icon(c, iconCheck).Size(14, 14).TextColor(pal.accent)
+				ui.Icon(c, iconCheck).Size(iconSM, iconSM).TextColor(pal.accent)
 			}
 		})
 	})

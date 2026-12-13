@@ -20,17 +20,10 @@ type watchPage struct {
 	scroll                                       *ui.ScrollState
 }
 
-var (
-	iconHome       = strokeIcon(`<path d="m3 10 9-7.5 9 7.5v9a2 2 0 0 1-2 2h-4v-8H9v8H5a2 2 0 0 1-2-2z"/>`)
-	iconWatchPanel = strokeIcon(`<rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M15 4v16"/>`)
-	iconWatchShare = strokeIcon(`<path d="M12 15V2m-4 4 4-4 4 4M7 9H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-2"/>`)
-	iconWatchSave  = strokeIcon(`<path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5Z"/>`)
-)
-
 // Run navigation after the view is built so a click in a theater overlay
 // cannot release the player while its controls are still being drawn.
 func (a *app) playerHomeButton(c *ui.Context, ink ui.Color) ui.Element {
-	return iconButton(c.Key("player-home"), iconHome, 19, ink, "首页").
+	return iconButton(c.Key("player-home"), iconHome, iconLG, ink, "首页").
 		Tooltip(tl("首页")).FocusRing(true).OnClick(a.playerHome)
 }
 
@@ -123,7 +116,7 @@ func (a *app) watchToolbar(c *ui.Context, title string, back func(), open *bool)
 	w, _ := a.roomSize(c)
 	searchW := videoSearchWidth(w - 2*(max(right, left)+156))
 	ui.Row(c.Key("watch-toolbar")).Height(topBarHeight).Padding(0, right, 0, left).Gap(6).AlignItems(ui.Center).DragWindow().Children(func() {
-		if iconButton(c.Key("watch-back"), iconBack, 19, pal.strong, "返回").Tooltip(tl("返回")).Clicked() {
+		if iconButton(c.Key("watch-back"), iconBack, iconLG, pal.strong, "返回").Tooltip(tl("返回")).Clicked() {
 			back()
 			leftPage = true
 			return
@@ -139,14 +132,14 @@ func (a *app) watchToolbar(c *ui.Context, title string, back func(), open *bool)
 			a.videoSearch(c, w/2, searchW)
 		}
 		ui.Spacer(c)
-		if iconButton(c.Key("watch-history"), iconHistory, 17, pal.muted, "历史").Tooltip(tl("观看历史")).Clicked() {
+		if iconButton(c.Key("watch-history"), iconHistory, iconLG, pal.muted, "历史").Tooltip(tl("观看历史")).Clicked() {
 			a.openHubHistory()
 		}
 		a.watchAccount(c)
-		if open != nil && !*open && iconButton(c.Key("watch-open"), iconWatchPanel, 18, pal.text, "展开侧栏").Tooltip(tl("展开侧栏")).Clicked() {
+		if open != nil && !*open && iconButton(c.Key("watch-open"), iconWatchPanel, iconLG, pal.text, "展开侧栏").Tooltip(tl("展开侧栏")).Clicked() {
 			*open = true
 		}
-		if iconButton(c.Key("watch-settings"), iconSettings, 17, pal.muted, "设置").Tooltip(tl("设置")).Clicked() {
+		if iconButton(c.Key("watch-settings"), iconSettings, iconLG, pal.muted, "设置").Tooltip(tl("设置")).Clicked() {
 			a.settingsOpen = true
 		}
 	})
@@ -173,7 +166,7 @@ func (a *app) watchAccount(c *ui.Context) {
 		return
 	}
 	label := onOff(signedIn, tvFirst(name, "已登录"), "登录")
-	if iconButton(c.Key("watch-account"), iconUser, 17, pal.muted, label).Tooltip(tl(label)).Clicked() {
+	if iconButton(c.Key("watch-account"), iconUser, iconLG, pal.muted, label).Tooltip(tl(label)).Clicked() {
 		if signedIn {
 			*account = !*account
 		} else {
@@ -276,7 +269,7 @@ func watchAction(c *ui.Context, key string, icon *ui.SVG, label, text string, ac
 	btn := ui.ButtonBase(c.Key(key)).Height(34).PaddingX(13).Gap(6).Radius(17).AlignItems(ui.Center).Disabled(busy).Label(tl(label)).Tooltip(tl(label))
 	ink := onOff(active, pal.accent, pal.text)
 	btn.Background(onOff(btn.Hovered() || btn.Pressed(), pal.press, pal.pillBg)).Children(func() {
-		ui.Icon(c, icon).Size(17, 17).TextColor(ink)
+		ui.Icon(c, icon).Size(iconLG, iconLG).TextColor(ink)
 		if text != "" {
 			ui.Text(c, tl(text)).FontSize(13).FontWeight(600).TextColor(ink).SingleLine().MaxWidth(124)
 		}
@@ -331,7 +324,7 @@ func (a *app) watchPanel(c *ui.Context, width float32, open *bool, selected *int
 				}
 			}
 			ui.Spacer(c)
-			if iconButton(c.Key("watch-close"), iconClose, 14, pal.muted, "收起侧栏").Tooltip(tl("收起侧栏")).Clicked() {
+			if iconButton(c.Key("watch-close"), iconClose, iconSM, pal.muted, "收起侧栏").Tooltip(tl("收起侧栏")).Clicked() {
 				*open = false
 			}
 		})
