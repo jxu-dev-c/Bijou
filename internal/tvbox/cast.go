@@ -314,7 +314,7 @@ func uniqueCastDevices(devices []CastDevice) []CastDevice {
 // SetAVTransportURI + Play.
 func CastPlay(ctx context.Context, dev CastDevice, mediaURL, title string) error {
 	if strings.TrimSpace(title) == "" {
-		title = "MyTV"
+		title = "影视"
 	}
 	err := soapCall(ctx, dev, "SetAVTransportURI",
 		"<InstanceID>0</InstanceID>"+

@@ -98,7 +98,7 @@ func dyErr(err error) error {
 	case errors.Is(err, dy.ErrNeedLogin):
 		return ErrNeedLogin("抖音说没登录：请重新导入 Cookie，或用电脑端「客厅伴侣」同步登录")
 	case errors.Is(err, dy.ErrVerify):
-		return ErrNeedCompanion("抖音要求先完成验证：请在配对的电脑上打开 MyDouyin 刷一下抖音，过了验证再试")
+		return ErrNeedCompanion("抖音要求先完成验证：请在配对的电脑上打开 Bijou 刷一下抖音，过了验证再试")
 	}
 	return err
 }

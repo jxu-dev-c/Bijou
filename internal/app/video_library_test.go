@@ -48,7 +48,7 @@ func TestVideosLibraryAndBack(t *testing.T) {
 	if mixed := a.videoFeed(false).items; !a.videoRoot() || tt.HasText("Vertical") || len(mixed) != 5 {
 		t.Fatalf("mixed library: %v", tt.Texts())
 	}
-	for card, source := range map[string]string{"B1": "哔哩哔哩", "Y1": "YouTube", "R1": "人人视频", "T1": "MyTV"} {
+	for card, source := range map[string]string{"B1": "哔哩哔哩", "Y1": "YouTube", "R1": "人人视频", "T1": "影视"} {
 		if got, _ := tt.AccessByRole(ui.RoleButton, card); got.Description != source {
 			t.Errorf("card %s describes %q, want source %q", card, got.Description, source)
 		}

@@ -418,7 +418,7 @@ fun SettingsPane(vm: AppViewModel) {
             item { SettingRow("TikTok 地区", s.tiktokRegion) { set { it.copy(tiktokRegion = cycle(listOf("US", "JP", "GB", "SG", "TW", "KR", "DE"), it.tiktokRegion)) } } }
             item { SettingRow("默认启动平台", vm.modeInfo(s.defaultMode).label) { set { it.copy(defaultMode = cycle(Mode.entries, it.defaultMode)) } } }
             item { SettingsHeader("账号") }
-            items(Mode.entries.filter { it != Mode.TVBOX }, key = { "acct-${it.id}" }) { m -> // MyTV has no account
+            items(Mode.entries.filter { it != Mode.TVBOX }, key = { "acct-${it.id}" }) { m -> // 影视 has no account
                 val st = vm.auth.modes[m.id]
                 val info = vm.modeInfo(m)
                 val signedIn = st?.signedIn ?: info.signedIn
@@ -475,7 +475,7 @@ private fun UpdateCard(vm: AppViewModel, u: UpdateUi, release: TvUpdate) {
                 )
             }
             is UpdateUi.Ready -> if (u.needsPermission) Text(
-                "系统还没允许 MyDouyin 安装应用：在打开的设置页里允许「安装未知应用」，返回后会自动继续安装。",
+                "系统还没允许 Bijou 安装应用：在打开的设置页里允许「安装未知应用」，返回后会自动继续安装。",
                 style = MaterialTheme.typography.bodySmall,
                 color = TvColors.textDim,
             )
@@ -546,7 +546,7 @@ fun CompanionPane(vm: AppViewModel) {
     Column(Modifier.fillMaxSize().padding(top = 8.dp, end = if (LocalIsTv.current) 80.dp else 0.dp).focusRestorer(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("桌面 / NAS 伴侣", style = MaterialTheme.typography.headlineSmall, color = TvColors.text)
         Text(
-            "电脑上的 MyDouyin 打开「客厅伴侣服务」后，电视可以一键同步订阅、登录与观看记录，并把 YouTube 签名、抖音/TikTok 签名和 MyTV 引擎交给电脑来跑。电脑关机时电视照常单机使用。",
+            "电脑上的 Bijou 打开「客厅伴侣服务」后，电视可以一键同步订阅、登录与观看记录，并把 YouTube 签名、抖音/TikTok 签名和影视引擎交给电脑来跑。电脑关机时电视照常单机使用。",
             style = MaterialTheme.typography.bodyMedium,
             color = TvColors.textDim,
         )

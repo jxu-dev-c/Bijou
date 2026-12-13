@@ -64,7 +64,7 @@ func TestSplitKeepsHongguoPlayingBesideDouyin(t *testing.T) {
 	if n := len(streams()); n != 1 || ep1.closed || !ep1.Playing() {
 		t.Fatalf("the drama moving beside 抖音: %d streams opened, closed %v, playing %v", n, ep1.closed, ep1.Playing())
 	}
-	if !tt.HasText("分屏短剧 · 第1集") || !tt.HasText("MyHongguo") {
+	if !tt.HasText("分屏短剧 · 第1集") || !tt.HasText("红果短剧") {
 		t.Fatalf("the side pane shows %q", tt.Texts())
 	}
 	if _, ok := tt.Find("分屏分隔条"); !ok {
@@ -122,7 +122,7 @@ func TestSplitKeepsHongguoPlayingBesideDouyin(t *testing.T) {
 
 	// 红果 in the main pane plays on there; 抖音 stays out of the side.
 	click("切换模式")
-	click("切换到 MyHongguo")
+	click("切换到 红果短剧")
 	if a.mode != modeHongguo || a.split.side != modeNone || len(streams()) != 2 || ep2.closed {
 		t.Fatalf("红果 to the main pane: main %v, side %v, %d streams, closed %v", a.mode, a.split.side, len(streams()), ep2.closed)
 	}
@@ -184,7 +184,7 @@ func TestSplitSideBarClearsWindowButtons(t *testing.T) {
 	const winW = 1100
 	tt.Frame()
 	a.splitOpen()
-	labels := []string{"MyHongguo", "副栏搜索", "副栏静音", "交换主副栏", "副栏全屏", "退出副栏全屏", "改为上下分屏", "关闭分屏", "切换浅色主题", "切换深色主题", "窗口置顶", "设置"}
+	labels := []string{"红果短剧", "副栏搜索", "副栏静音", "交换主副栏", "副栏全屏", "退出副栏全屏", "改为上下分屏", "关闭分屏", "切换浅色主题", "切换深色主题", "窗口置顶", "设置"}
 	clearOf := func(name string, bar ui.TitleBar) {
 		t.Helper()
 		tt.SetTitleBar(bar)
@@ -374,7 +374,7 @@ func TestSplitTakesTheMainPanesBiliVideo(t *testing.T) {
 	if !tt.HasText("分屏快捷键：T") {
 		t.Fatalf("the empty side names no key: %q", tt.Texts())
 	}
-	if err := tt.Click("把主栏的 MyBili 放到副栏"); err != nil {
+	if err := tt.Click("把主栏的 哔哩哔哩 放到副栏"); err != nil {
 		t.Fatalf("no way to move the B 站 video beside: %v; texts %q", err, tt.Texts())
 	}
 	tt.Frame()

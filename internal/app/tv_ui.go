@@ -529,7 +529,7 @@ func (a *app) tvFormats(c *ui.Context, t *tvApp, key string) {
 			}
 		})
 		for _, s := range []string{
-			"安卓 JAR / 脚本站点（type 3）要先在「设置 → MyTV」装好安卓源引擎",
+			"安卓 JAR / 脚本站点（type 3）要先在「设置 → 影视」装好安卓源引擎",
 			"PG 订阅（/sub/pg）大多是安卓站点，装好安卓源引擎就能用；alist-tvbox 用户也可以用后台「系统配置 → T4 接口」里的 /t4/{token} 地址，不用装引擎",
 		} {
 			ui.Text(c, tl("· "+s)).FontSize(11.5).LineHeight(1.5).TextColor(pal.faint)
@@ -553,7 +553,7 @@ func (a *app) tvOnboarding(c *ui.Context, t *tvApp) {
 			brandBadge(c, tvboxLogo, badgeXL)
 			ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 				ui.Text(c, tl("先添加一个片源")).FontSize(18).FontWeight(700).TextColor(pal.strong)
-				ui.Text(c, tl("MyTV 自己不带影片，添加片源后就能看片、搜索和看直播")).FontSize(12.5).TextColor(pal.muted)
+				ui.Text(c, tl("影视模式不自带影片，添加片源后就能看片、搜索和看直播")).FontSize(12.5).TextColor(pal.muted)
 			})
 		})
 		ui.Column(c.Key("tv-onboard-builtin")).Gap(10).Padding(16, 18).Radius(14).AlignItems(ui.Stretch).
@@ -1484,7 +1484,7 @@ func (a *app) tvChannelRows(c *ui.Context, row func(string, string, func())) {
 		t = a.ensureTV()
 	}
 	if t == nil {
-		row("MyTV 片源", "管理订阅源与网盘片库", func() {
+		row("影视片源", "管理订阅源与网盘片库", func() {
 			if ui.Button(c.Key("tv-set-subs"), tl("管理片源")).Clicked() {
 				a.settingsOpen = false
 				a.ensureTV()
@@ -1493,13 +1493,13 @@ func (a *app) tvChannelRows(c *ui.Context, row func(string, string, func())) {
 		})
 		return
 	}
-	row("MyTV 片源", fmt.Sprintf("已添加 %d 个订阅 · %d 个网盘", len(t.state.Subscriptions), len(t.state.Libraries)), func() {
+	row("影视片源", fmt.Sprintf("已添加 %d 个订阅 · %d 个网盘", len(t.state.Subscriptions), len(t.state.Libraries)), func() {
 		if ui.Button(c.Key("tv-set-subs"), tl("管理片源")).Clicked() {
 			a.settingsOpen = false
 			a.tvOpenSubDialog()
 		}
 	})
-	row("MyTV 去除插播广告", "跳过点播视频里插入的几秒广告，下一集起生效", func() {
+	row("影视模式去除插播广告", "跳过点播视频里插入的几秒广告，下一集起生效", func() {
 		on := t.state.AdsFiltered()
 		if ui.Switch(c.Key("tv-set-ads"), &on).Label(tl("去除插播广告开关")).Changed() {
 			a.tvToggleFilterAds()
@@ -1508,7 +1508,7 @@ func (a *app) tvChannelRows(c *ui.Context, row func(string, string, func())) {
 }
 
 // tvAdvancedSettings renders MyTV's TMDB key & Android engine inside the
-// collapsible 高级 · 红果签名与 MyTV 引擎 panel.
+// collapsible 高级 · 红果签名与影视引擎 panel.
 func (a *app) tvAdvancedSettings(c *ui.Context, rows *int) {
 	t := a.tv
 	if t == nil && a.mode == modeTVBox {

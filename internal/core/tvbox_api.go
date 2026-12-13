@@ -46,7 +46,7 @@ func (c *Core) tvbox() (tvboxAPI, error) {
 	}
 	t, ok := a.(tvboxAPI)
 	if !ok {
-		return nil, ErrUnsupported("MyTV 片源管理尚未接入")
+		return nil, ErrUnsupported("影视片源管理尚未接入")
 	}
 	return t, nil
 }

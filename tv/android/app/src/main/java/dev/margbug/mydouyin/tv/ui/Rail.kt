@@ -160,7 +160,7 @@ private fun ModeCapsule(vm: AppViewModel, expanded: Boolean) {
     val info = vm.modeInfo()
     RailItem(
         icon = Icons.Outlined.ViewModule,
-        label = "${info.name} · 切换模式",
+        label = "${info.label} · 切换模式",
         expanded = expanded,
         dot = LocalAccent.current,
     ) { vm.intent(UiIntent.OpenModePicker) }

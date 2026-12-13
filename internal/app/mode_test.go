@@ -105,6 +105,25 @@ func (f *fakeHGService) ResetDevice(context.Context) error {
 	return err
 }
 
+func TestModeNames(t *testing.T) {
+	for mode, want := range map[appMode]struct{ zh, en string }{
+		modeDouyin:  {"抖音", "Douyin"},
+		modeHongguo: {"红果短剧", "Hongguo"},
+		modeTikTok:  {"TikTok", "TikTok"},
+		modeBili:    {"哔哩哔哩", "Bilibili"},
+		modeYouTube: {"YouTube", "YouTube"},
+		modeRenren:  {"人人视频", "Renren"},
+		modeTVBox:   {"影视", "TV"},
+		modeFanqie:  {"番茄小说", "Fanqie"},
+	} {
+		name := modeTitle(mode)
+		label := english("切换到 " + name)
+		if name != want.zh || label != "Switch to "+want.en {
+			t.Errorf("%s: got %q / %q, want %q / %q", mode, name, label, want.zh, "Switch to "+want.en)
+		}
+	}
+}
+
 func TestModeSwitchLazyHGAndDouyinRelease(t *testing.T) {
 	t.Parallel()
 	feed := stub("推荐", 2)
@@ -143,7 +162,7 @@ func TestModeSwitchLazyHGAndDouyinRelease(t *testing.T) {
 	if !a.brandMenuOpen || !tt.HasText("免费短剧 · 漫剧 · 榜单") {
 		t.Fatalf("brand popover did not open: open=%v texts=%q", a.brandMenuOpen, tt.Texts())
 	}
-	if err := tt.Click("切换到 MyHongguo"); err != nil {
+	if err := tt.Click("切换到 红果短剧"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -329,7 +348,7 @@ func TestHGSettingsReconfigureAndReset(t *testing.T) {
 	if !a.settingsOpen || a.settingsPage != settingsChannels {
 		t.Fatalf("settings did not open on 频道与账号: %q", tt.Texts())
 	}
-	tvClickScrolled(t, a, tt, "高级 · 红果签名与 MyTV 引擎")
+	tvClickScrolled(t, a, tt, "高级 · 红果签名与影视引擎")
 	tt.Frame()
 	if !tt.HasText("红果绕过系统代理") || !tt.HasText("留空使用内置签名") {
 		t.Fatalf("Hongguo advanced settings missing: %q", tt.Texts())
@@ -613,8 +632,8 @@ func TestModeListsFollowLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	hgItem, okHG := tt.Find("切换到 MyHongguo")
-	dyItem, okDY := tt.Find("切换到 MyDouyin")
+	hgItem, okHG := tt.Find("切换到 红果短剧")
+	dyItem, okDY := tt.Find("切换到 抖音")
 	if _, bili := tt.Find("长视频"); !okHG || !okDY || bili || hgItem.Y >= dyItem.Y {
 		t.Fatalf("menu: 红果 %v at %v, 抖音 %v at %v, B站 listed %v", okHG, hgItem.Y, okDY, dyItem.Y, bili)
 	}
@@ -642,7 +661,7 @@ func TestModeSettingsPage(t *testing.T) {
 	}
 	a.openSettings(settingsChannels)
 	tt.Frame()
-	for _, label := range []string{"MyHongguo 上移", "显示 MyHongguo", "显示 MyDouyin"} {
+	for _, label := range []string{"红果短剧 上移", "显示 红果短剧", "显示 抖音"} {
 		tvClickScrolled(t, a, tt, label)
 		tt.Frame()
 	}
@@ -654,7 +673,7 @@ func TestModeSettingsPage(t *testing.T) {
 	}
 }
 
-// The brand menu ends with 退出 MyDouyin (#261), under 分屏 or 退出分屏: the
+// The brand menu ends with 退出 Bijou (#261), under 分屏 or 退出分屏: the
 // frameless window has no close button, and it quits as the tray's 退出 does.
 func TestBrandMenuQuits(t *testing.T) {
 	t.Parallel()

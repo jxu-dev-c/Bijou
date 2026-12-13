@@ -69,7 +69,7 @@ func contractFixtures() map[string]any {
 		},
 		"modeInfo": ModeInfo{
 			ID:          ModeTVBox,
-			Name:        "MyTV",
+			Name:        "TV",
 			Label:       "影视",
 			AccentColor: "#0EA5E9",
 			IsVertical:  false,
@@ -81,7 +81,7 @@ func contractFixtures() map[string]any {
 		"modesResponse": map[string]any{
 			"modes": []ModeInfo{{
 				ID:          ModeTVBox,
-				Name:        "MyTV",
+				Name:        "TV",
 				Label:       "影视",
 				AccentColor: "#0EA5E9",
 				Ready:       true,
@@ -221,7 +221,7 @@ func contractFixtures() map[string]any {
 		},
 		"searchResponse": map[string]any{
 			"sections": []SearchSection{
-				{Source: ModeBili, Label: "B站", Items: []MediaCard{card}, Error: "", NextCursor: "2"},
+				{Source: ModeBili, Label: "哔哩哔哩", Items: []MediaCard{card}, Error: "", NextCursor: "2"},
 			},
 		},
 		"danmakuPage": map[string]any{

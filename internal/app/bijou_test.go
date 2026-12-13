@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -66,20 +67,21 @@ func TestBijouSidebarBreakpointAndToggleShortcut(t *testing.T) {
 		t.Fatalf("expected the current page above the sidebar navigation, got %+v, %q", title, tt.Texts())
 	}
 
-	// ⌃⌘S toggles the sidebar collapsed and back expanded.
-	tt.Key(ui.Ctrl|ui.Cmd, ui.KeyS)
+	// The sidebar shortcut is Control+Command+S on macOS and Ctrl+Alt+S elsewhere.
+	mods := sidebarShortcut(runtime.GOOS)
+	tt.Key(mods, ui.KeyS)
 	tt.Frame()
 	if a.sidebarExpanded() || a.pageLeft() != contentLeft {
-		t.Fatalf("after ⌃⌘S collapse: expanded=%v pageLeft=%v", a.sidebarExpanded(), a.pageLeft())
+		t.Fatalf("after shortcut collapse: expanded=%v pageLeft=%v", a.sidebarExpanded(), a.pageLeft())
 	}
-	tt.Key(ui.Ctrl|ui.Cmd, ui.KeyS)
+	tt.Key(mods, ui.KeyS)
 	tt.Frame()
 	if !a.sidebarExpanded() || a.pageLeft() != bijouSidebarPageLeft {
-		t.Fatalf("after second ⌃⌘S expand: expanded=%v pageLeft=%v", a.sidebarExpanded(), a.pageLeft())
+		t.Fatalf("after shortcut expand: expanded=%v pageLeft=%v", a.sidebarExpanded(), a.pageLeft())
 	}
 
 	// Context menu on a sidebar channel offers Split View and Hide Channel.
-	if err := tt.RightClick("切换到 MyHongguo"); err != nil {
+	if err := tt.RightClick("切换到 红果短剧"); err != nil {
 		t.Fatalf("right-click Hongguo channel: %v", err)
 	}
 	tt.Frame()

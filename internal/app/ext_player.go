@@ -412,7 +412,7 @@ func (a *app) extPlayerButton(c *ui.Context, key string, handoff func()) {
 // to the first player found.
 func (a *app) extPlayerRow(c *ui.Context, row func(string, string, func())) {
 	ps := a.extPlayers()
-	note := "红果、B 站、YouTube、人人与 MyTV 的「外部播放」共用"
+	note := "红果、B 站、YouTube、人人与影视的「外部播放」共用"
 	if len(ps) == 0 {
 		note = "没找到 mpv、PotPlayer、IINA 或 VLC，点「选择程序」手动指定"
 	}
@@ -453,7 +453,7 @@ func (a *app) extPlayerRow(c *ui.Context, row func(string, string, func())) {
 // MyTV default-external toggle, launch arguments, and mpv presets.
 func (a *app) extPlayerAdvRows(c *ui.Context, row func(string, string, func())) {
 	if a.tv != nil {
-		row("MyTV 默认使用外部播放器打开", "点播影片选集后直接交给外部播放器，直播频道不受影响", func() {
+		row("影视模式默认使用外部播放器打开", "点播影片选集后直接交给外部播放器，直播频道不受影响", func() {
 			on := a.tv.state.DefaultExternalPlayer
 			if ui.Switch(c.Key("tv-set-ext-default"), &on).Label(tl("默认使用外部播放器打开开关")).Changed() {
 				a.tvToggleDefaultExternal()

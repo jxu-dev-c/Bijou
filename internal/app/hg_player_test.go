@@ -2639,7 +2639,7 @@ func TestEdgeModeDock(t *testing.T) {
 	waitUntil(t, a, tt, "episode 1 playing", func() bool { return a.hg.player.pl.vp != nil && !a.hg.player.loading })
 	a.modes.hide(modeTikTok, true)
 	docked := func() bool {
-		_, ok := tt.Find("切换到 MyBili")
+		_, ok := tt.Find("切换到 哔哩哔哩")
 		return ok
 	}
 	rest := func(x float32, d time.Duration) {
@@ -2657,7 +2657,7 @@ func TestEdgeModeDock(t *testing.T) {
 	if !docked() {
 		t.Fatalf("no dock after resting at the edge; texts %q", tt.Texts())
 	}
-	if _, ok := tt.Find("切换到 MyTikTok"); ok {
+	if _, ok := tt.Find("切换到 TikTok"); ok {
 		t.Fatal("the dock lists TikTok, which is hidden")
 	}
 	rest(40, time.Second)
@@ -2683,7 +2683,7 @@ func TestEdgeModeDock(t *testing.T) {
 	}
 
 	rest(2, 300*time.Millisecond)
-	if err := tt.Click("切换到 MyDouyin"); err != nil {
+	if err := tt.Click("切换到 抖音"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -2724,7 +2724,7 @@ func TestEdgeModeDockInSplit(t *testing.T) {
 	if !tt.HasText("红果·副") {
 		t.Fatalf("the dock does not mark 红果 beside: %q", tt.Texts())
 	}
-	if err := tt.Click("切换到 MyHongguo"); err != nil {
+	if err := tt.Click("切换到 红果短剧"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

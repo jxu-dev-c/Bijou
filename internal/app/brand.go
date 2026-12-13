@@ -4,9 +4,7 @@ package app
 // Bijou desktop experience.
 const brandName = "Bijou"
 
-// sourceLabel returns the concise human-facing channel name shown in the
-// sidebar and media surfaces, keeping internal modeTitle values intact for
-// backwards compatibility with existing shortcuts and tests.
+// sourceLabel is the platform name shared by navigation, settings and media cards.
 func sourceLabel(m appMode) string {
 	switch m {
 	case modeHongguo:

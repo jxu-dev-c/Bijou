@@ -286,14 +286,14 @@ func (t *tvboxMode) streamErr(src string, err error) error {
 		return ErrUpstream(fmt.Errorf("视频流打不开：%w", err))
 	case engine == "":
 		return ErrNeedCompanion("这条线路的视频要由安卓源引擎在本机 127.0.0.1:" + port + " 提供，这台设备上没有安卓源引擎：" +
-			"请在电脑上打开 MyDouyin 的客厅伴侣服务、开启安卓源引擎并与电视配对后再播，或到电脑端观看")
+			"请在电脑上打开 Bijou 的客厅伴侣服务、开启安卓源引擎并与电视配对后再播，或到电脑端观看")
 	case errors.As(err, &dial):
 		return &Error{Status: http.StatusBadGateway, Code: "upstream", Action: ActionRetry,
-			Message: "连不上已配对的电脑：这条线路的视频要经电脑上的安卓源引擎转来，请确认电脑端 MyDouyin 正在运行、和电视在同一局域网后重试"}
+			Message: "连不上已配对的电脑：这条线路的视频要经电脑上的安卓源引擎转来，请确认电脑端 Bijou 正在运行、和电视在同一局域网后重试"}
 	}
 	return &Error{Status: http.StatusBadGateway, Code: "upstream", Action: ActionRetry,
 		Message: "电脑上的安卓源引擎没有送来这条线路的视频（电脑本机端口 " + port + "）：" +
-			"需要网盘扫码的片源，请先在电脑端 MyDouyin 的 MyTV 里播一次、扫码授权后再回电视重试；电脑端也要升级到 0.2.92 或更新版本"}
+			"需要网盘扫码的片源，请先在电脑端 Bijou 的「影视」里播一次、扫码授权后再回电视重试；电脑端也要升级到 0.2.92 或更新版本"}
 }
 
 // tvboxRouteIndex is the route asked for (route-N, or its flag), else the
@@ -480,7 +480,7 @@ func (t *tvboxMode) Report(_ context.Context, r ProgressReport) error {
 // Interact keeps favorites (collect) in MyTV's store.
 func (t *tvboxMode) Interact(ctx context.Context, in Interaction) (PlayActions, error) {
 	if in.Action != "collect" {
-		return PlayActions{}, ErrUnsupported("MyTV 只能收藏")
+		return PlayActions{}, ErrUnsupported("影视只能收藏")
 	}
 	siteKey, vodID, err := splitTVBoxID(in.ID, "")
 	if err != nil {

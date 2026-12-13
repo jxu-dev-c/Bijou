@@ -112,6 +112,11 @@ func TestAPIRequiresTheTokenAndAnswersTheEnvelope(t *testing.T) {
 	if len(ms.Modes) != 7 || ms.Modes[0].ID != ModeTVBox || ms.Modes[0].AccentColor != "#0EA5E9" {
 		t.Fatalf("modes = %+v", ms.Modes)
 	}
+	for _, m := range ms.Modes {
+		if strings.HasPrefix(m.Name, "My") || m.Name == "" || m.Label == "" {
+			t.Errorf("%s: unexpected platform name %q / %q", m.ID, m.Name, m.Label)
+		}
+	}
 	if st := call(t, c, "GET", "/api/v1/modes/nope/feed", nil, &env); st != 404 || env.Error.Code != "not_found" {
 		t.Fatalf("unknown mode: %d %+v", st, env.Error)
 	}
@@ -283,7 +288,7 @@ func TestPhoneRemotePushesEventsToTheTV(t *testing.T) {
 	}
 	page, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != 200 || !bytes.Contains(page, []byte("MyDouyin 手机助手")) || len(page) > 30<<10 {
+	if resp.StatusCode != 200 || !bytes.Contains(page, []byte("Bijou 手机助手")) || len(page) > 30<<10 {
 		t.Fatalf("page: %d, %d bytes", resp.StatusCode, len(page))
 	}
 	if p := readEvent(t, events, EvToast); p["message"] != "手机已连接扫码助手" {

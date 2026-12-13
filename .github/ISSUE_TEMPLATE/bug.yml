@@ -51,14 +51,14 @@ body:
     attributes:
       label: 出问题的模式
       options:
-        - 抖音（MyDouyin）
-        - 红果短剧（MyHongguo）
-        - TikTok（MyTikTok）
-        - 哔哩哔哩（MyBili）
-        - YouTube（MyYouTube）
-        - 人人视频（MyRenren）
-        - 影视（MyTV / TVBox）
-        - 番茄小说（MyFanqie）
+        - 抖音
+        - 红果短剧
+        - TikTok
+        - 哔哩哔哩
+        - YouTube
+        - 人人视频
+        - 影视
+        - 番茄小说
         - 不分模式（窗口、设置、更新、快捷键等）
     validations:
       required: true

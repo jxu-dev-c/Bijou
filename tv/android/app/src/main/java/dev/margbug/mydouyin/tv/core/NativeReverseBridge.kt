@@ -186,7 +186,7 @@ class NativeReverseBridge(
         if (chrome == null || chrome >= MIN_WEBVIEW_CHROME) {
             null
         } else {
-            "这台电视的 WebView 是 Chrome $chrome，太旧，跑不了网页签名：请在电脑上打开 MyDouyin 的「客厅伴侣服务」并配对，" +
+            "这台电视的 WebView 是 Chrome $chrome，太旧，跑不了网页签名：请在电脑上打开 Bijou 的「客厅伴侣服务」并配对，" +
                 "或把 Android System WebView 升级到 Chrome $MIN_WEBVIEW_CHROME 以上"
         }
     }

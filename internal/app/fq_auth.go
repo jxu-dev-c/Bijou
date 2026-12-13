@@ -1450,7 +1450,7 @@ func fqFormatSourceImportErr(err error) (string, string) {
 		case fq.SourceErrURLInput:
 			return "暂不支持 URL 导入", tl("请先下载 JSON 文件，再点击「从文件导入 JSON」或粘贴 JSON 内容")
 		case fq.SourceErrLegado:
-			return "不支持 Legado 书源", tl("检测到 Legado（阅读）书源字段，当前仅支持 MyFanqie 声明式 JSON / 正则书源")
+			return "不支持 Legado 书源", tl("检测到 Legado（阅读）书源字段，当前仅支持番茄小说的声明式 JSON / 正则书源")
 		case fq.SourceErrSyntax:
 			if se.Line > 0 && se.Col > 0 {
 				return "JSON 语法错误", fmt.Sprintf(tl("第 %d 行第 %d 列：%s"), se.Line, se.Col, se.Reason)
@@ -1622,7 +1622,7 @@ func (a *app) fqExportSourcesFileAction() {
 		dest, err := saveFn(mygo.SaveDialogOptions{
 			Parent:      win,
 			Title:       tl("导出书源 JSON"),
-			DefaultPath: "MyFanqie-书源-" + now.Format("20060102-1504") + ".json",
+			DefaultPath: fmt.Sprintf(tl("番茄小说-书源-%s.json"), now.Format("20060102-1504")),
 			Filters:     fqJSONFileFilters,
 		})
 		if err == nil && dest != "" {
@@ -1731,7 +1731,7 @@ func (a *app) fqExportShelfAction() {
 		dest, err := saveFn(mygo.SaveDialogOptions{
 			Parent:      win,
 			Title:       tl("导出书架备份"),
-			DefaultPath: "MyFanqie-书架备份-" + now.Format("20060102-1504") + ".json",
+			DefaultPath: fmt.Sprintf(tl("番茄小说-书架备份-%s.json"), now.Format("20060102-1504")),
 			Filters:     fqJSONFileFilters,
 		})
 		if err == nil && dest != "" {
@@ -2255,7 +2255,7 @@ func (a *app) fqSidecarTabBody(c *ui.Context, f *fqApp, au *fqAuthUIState) {
 }
 
 func (a *app) fqCustomSourcesTabBody(c *ui.Context, f *fqApp, au *fqAuthUIState) {
-	ui.Text(c, tl("仅支持 MyFanqie 声明式 JSON / 正则规则，不执行 JavaScript；暂不支持 URL 链接导入与 Legado（阅读）书源")).
+	ui.Text(c, tl("仅支持番茄小说的声明式 JSON / 正则规则，不执行 JavaScript；暂不支持 URL 链接导入与 Legado（阅读）书源")).
 		FontSize(12).LineHeight(1.45).TextColor(pal.muted)
 
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {

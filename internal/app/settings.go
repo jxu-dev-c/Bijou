@@ -622,7 +622,7 @@ func (a *app) openAISubSettings() {
 	a.openSettings(settingsWatch)
 }
 
-// openTVEngineSettings opens 频道与账号 with the 高级 · 红果签名与 MyTV 引擎 panel expanded.
+// openTVEngineSettings opens 频道与账号 with the 高级 · 红果签名与影视引擎 panel expanded.
 func (a *app) openTVEngineSettings() {
 	a.settingsChanAdvOpen = true
 	a.openSettings(settingsChannels)
@@ -1088,7 +1088,7 @@ func (a *app) settingsBody(c *ui.Context) {
 					a.pickLocalFolders()
 				}
 			})
-			disclosure("channel-adv", "高级 · 红果签名与 MyTV 引擎", "直连开关、自定义签名、匿名设备重置、TMDB 密钥与安卓源引擎", "", false, &a.settingsChanAdvOpen, func() {
+			disclosure("channel-adv", "高级 · 红果签名与影视引擎", "直连开关、自定义签名、匿名设备重置、TMDB 密钥与安卓源引擎", "", false, &a.settingsChanAdvOpen, func() {
 				row("红果绕过系统代理", "红果接口与视频直连", func() {
 					if ui.Switch(c.Key("hgDirect"), &a.hgDirect).Label(tl("红果直连开关")).Changed() {
 						a.reconfigureHG()
@@ -1238,10 +1238,10 @@ func (a *app) settingsBody(c *ui.Context) {
 				})
 			})
 			a.extPlayerRow(c, row)
-			row("显示外部播放按钮", "在 B 站、YouTube、人人视频和 MyTV 的播放栏显示", func() {
+			row("显示外部播放按钮", "在 B 站、YouTube、人人视频和影视的播放栏显示", func() {
 				ui.Switch(c.Key("videoExtButton"), &a.ext.showInVideos).Label(tl("显示外部播放按钮开关"))
 			})
-			disclosure("ext-adv", "外部播放器高级选项（4K 超分 / 插帧）", "MyTV 默认外部打开、mpv 启动参数预设", "", false, &a.settingsExtAdvOpen, func() {
+			disclosure("ext-adv", "外部播放器高级选项（4K 超分 / 插帧）", "影视模式默认外部打开、mpv 启动参数预设", "", false, &a.settingsExtAdvOpen, func() {
 				a.extPlayerAdvRows(c, row)
 			})
 			compPill := onOff(a.comp.on, "运行中", "未开启")

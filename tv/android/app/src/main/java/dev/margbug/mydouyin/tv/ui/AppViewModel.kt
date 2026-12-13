@@ -483,7 +483,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             ErrorAction.LOGIN -> "（到 设置 → 账号 扫码登录）"
             ErrorAction.PROXY -> if (detail.code == "youtube_verification") "" else "（需要代理：手机扫码助手里填写）"
             ErrorAction.COMPANION -> "（需要桌面伴侣在线）"
-            else -> if (detail?.code == NEED_SOURCE) "（MyTV → 片源，或用手机扫码助手粘贴订阅）" else ""
+            else -> if (detail?.code == NEED_SOURCE) "（影视 → 片源，或用手机扫码助手粘贴订阅）" else ""
         }
         showToast((detail?.message ?: e.message ?: "出错了") + hint, ToastLevel.ERROR)
     }
@@ -1060,7 +1060,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun allowInstalls() {
-        if (!ApkInstall.openPermissionSettings(getApplication())) showToast("请在系统设置 → 安全里允许 MyDouyin 安装未知应用")
+        if (!ApkInstall.openPermissionSettings(getApplication())) showToast("请在系统设置 → 安全里允许 Bijou 安装未知应用")
     }
 
     /** Back from the system page that grants the install permission: carry on installing. */
