@@ -245,7 +245,7 @@ func (a *app) accountSwitcher(c *ui.Context) {
 		b.Background(pal.hover)
 	}
 	b.Children(func() {
-		ui.Icon(c, iconPlus).Size(15, 15).TextColor(pal.faint)
+		ui.Icon(c, iconPlus).Size(iconMD, iconMD).TextColor(pal.faint)
 		ui.Text(c, tl("添加账号")).FontSize(13).TextColor(pal.muted).Grow(1)
 	})
 	if b.Clicked() {
@@ -270,7 +270,7 @@ func (a *app) accountChoice(c *ui.Context, acc dy.Account) {
 			a.avatar(c, pal, acc.Avatar, acc.Name, 22)
 			ui.Text(c, tl(acc.Name)).FontSize(13).TextColor(pal.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 			if current {
-				ui.Icon(c, iconCheck).Size(14, 14).TextColor(pal.accent)
+				ui.Icon(c, iconCheck).Size(iconSM, iconSM).TextColor(pal.accent)
 			}
 		})
 		if b.Clicked() && !current {
@@ -282,7 +282,7 @@ func (a *app) accountChoice(c *ui.Context, acc dy.Account) {
 		if x.Hovered() {
 			x.Background(pal.hover)
 		}
-		x.Children(func() { ui.Icon(c, iconClose).Size(12, 12).TextColor(pal.faint) }).
+		x.Children(func() { ui.Icon(c, iconClose).Size(iconXS, iconXS).TextColor(pal.faint) }).
 			Tooltip(tl(onOff(current, "退出并移除这个账号", "移除这个账号")))
 		if x.Clicked() {
 			a.closeAccountCard()

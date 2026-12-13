@@ -319,7 +319,7 @@ func (a *app) biliCommentMeta(c *ui.Context, bp *biliPlayer, f *biliCommentFeed,
 			AlignItems(ui.Center).FocusRing(false).Label(tl(onOff(cm.Liked, "取消点赞评论", "点赞评论")))
 		color := onOff(cm.Liked, pal.accent, onOff(lb.Hovered(), pal.text, pal.faint))
 		lb.Children(func() {
-			ui.Icon(c, onOff(cm.Liked, iconHeartFill, iconHeart)).Size(14, 14).TextColor(color)
+			ui.Icon(c, onOff(cm.Liked, iconHeartFill, iconHeart)).Size(iconSM, iconSM).TextColor(color)
 			if cm.Likes > 0 {
 				ui.Text(c, tl(biliCount(cm.Likes))).FontSize(cmSmall).TextColor(color)
 			}

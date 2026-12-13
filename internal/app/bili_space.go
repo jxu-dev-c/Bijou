@@ -273,7 +273,7 @@ func (a *app) biliLoadDynamicUps(d *biliDynamicState) {
 func (a *app) biliLoginRequiredCard(c *ui.Context, key, title, subtitle string) {
 	ui.Column(c.Key("bili-need-login:" + key)).Grow(1).Center().Padding(32).Gap(12).Children(func() {
 		if biliLogo != nil {
-			ui.Image(c, biliLogo).Size(44, 44).Radius(12).Fit(ui.Cover)
+			brandBadge(c, biliLogo, badgeXL)
 		}
 		ui.Text(c, tl(title)).FontSize(16).FontWeight(700).TextColor(pal.strong)
 		ui.Text(c, tl(subtitle)).FontSize(13).TextColor(pal.muted).TextAlign(ui.Center)
@@ -365,7 +365,7 @@ func (a *app) biliDynamicUps(c *ui.Context, b *biliApp, d *biliDynamicState, ins
 		ui.Scroll(c.Key("bili-dyn-ups-scroll")).Grow(1).MinHeight(0).FillWidth().Padding(6).Gap(2).Children(func() {
 			item(0, "全部动态", false, func() {
 				ui.Box(c).Size(28, 28).Shrink(0).Radius(14).Center().Background(pal.accent.Alpha(0.14)).Children(func() {
-					ui.Icon(c, iconFollow).Size(15, 15).TextColor(pal.accent)
+					ui.Icon(c, iconFollow).Size(iconMD, iconMD).TextColor(pal.accent)
 				})
 			})
 			for _, u := range d.ups {
@@ -890,7 +890,7 @@ func (a *app) biliMineWatchLaterBody(c *ui.Context, b *biliApp, m *biliMineState
 					biliStatLine(c, v.Stat.View, v.Stat.Danmaku, v.Stat.Like)
 				},
 				aside: func() {
-					if iconButton(c.Key(fmt.Sprintf("bwl-del:%d", v.AID)), iconClose, 14, pal.muted, "从稍后再看移除").AlignSelf(ui.Start).Clicked() {
+					if iconButton(c.Key(fmt.Sprintf("bwl-del:%d", v.AID)), iconClose, iconSM, pal.muted, "从稍后再看移除").AlignSelf(ui.Start).Clicked() {
 						a.biliRemoveWatchLater(v.AID)
 					}
 				},

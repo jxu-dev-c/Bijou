@@ -1909,7 +1909,7 @@ func (a *app) hgStage(c *ui.Context, h *hgApp, hp *hgPlayer) {
 			a.slideIn(c, epKey, hp.coverOf(hp.epIdx), h.img, bounds.H)
 			if hp.paused && hp.pl.vp != nil && hp.errInfo.Kind == hg.ErrKindNone {
 				ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
-					ui.Icon(c, iconPlay).Size(60, 60).TextColor(white).Opacity(0.85)
+					ui.Icon(c, iconPlay).Size(iconDisplayLG, iconDisplayLG).TextColor(white).Opacity(0.85)
 				})
 			}
 		})
@@ -1981,7 +1981,7 @@ func (a *app) hgStageTopOverlay(c *ui.Context, h *hgApp, hp *hgPlayer, alpha flo
 	hovered := false
 	row.Children(func() {
 		if a.theater {
-			back := iconButton(c.Key("hg-theater-back"), iconBack, 18, white, "退出网页全屏")
+			back := iconButton(c.Key("hg-theater-back"), iconBack, iconLG, white, "退出网页全屏")
 			if back.Hovered() {
 				hovered = true
 			}
@@ -2011,7 +2011,7 @@ func (a *app) hgStageTopOverlay(c *ui.Context, h *hgApp, hp *hgPlayer, alpha flo
 				fb.Background(onOff(fb.Hovered(), ui.RGBA(255, 255, 255, 0.22), ui.RGBA(255, 255, 255, 0.12)))
 			}
 			fb.Children(func() {
-				ui.Icon(c, onOff(fav, iconHeartFill, iconHeart)).Size(13, 13).TextColor(onOff(fav, pal.accent, white))
+				ui.Icon(c, onOff(fav, iconHeartFill, iconHeart)).Size(iconSM, iconSM).TextColor(onOff(fav, pal.accent, white))
 				ui.Text(c, tl(favLabel)).FontSize(12).FontWeight(600).TextColor(white).SingleLine()
 			})
 			if fb.Clicked() {
@@ -2102,18 +2102,18 @@ func (a *app) hgControls(c *ui.Context, hp *hgPlayer, at, dur time.Duration, w, 
 			if hp.paused {
 				icon, label = iconPlay, "播放"
 			}
-			if iconButton(c.Key("hg-toggle"), icon, 16, white, label).Clicked() {
+			if iconButton(c.Key("hg-toggle"), icon, iconLG, white, label).Clicked() {
 				a.hgTogglePlay()
 			}
 			if show[hgBarNav] {
-				prev := iconButton(c.Key("hg-prev-ep"), iconBack, 15, onOff(hp.epIdx > 0, white, vid.faint), "上一集")
+				prev := iconButton(c.Key("hg-prev-ep"), iconBack, iconLG, onOff(hp.epIdx > 0, white, vid.faint), "上一集")
 				if hp.epIdx <= 0 {
 					prev.Disabled(true)
 				} else if prev.Clicked() {
 					hp.lastNav = time.Time{}
 					a.hgStepEpisode(-1)
 				}
-				next := iconButton(c.Key("hg-next-ep"), iconNext, 15, onOff(hp.epIdx+1 < len(hp.episodes), white, vid.faint), "下一集")
+				next := iconButton(c.Key("hg-next-ep"), iconNext, iconLG, onOff(hp.epIdx+1 < len(hp.episodes), white, vid.faint), "下一集")
 				if hp.epIdx+1 >= len(hp.episodes) {
 					next.Disabled(true)
 				} else if next.Clicked() {
@@ -2157,7 +2157,7 @@ func (a *app) hgControls(c *ui.Context, hp *hgPlayer, at, dur time.Duration, w, 
 			}
 			a.hgVolumeButton(c, hp)
 			a.fitButton(c, "hg-fit", fit)
-			if show[hgBarPip] && iconButton(c.Key("hg-pip"), iconPip, 16, onOff(a.pipOn, vid.accent, white), onOff(a.pipOn, "关闭小窗", "小窗")).Clicked() {
+			if show[hgBarPip] && iconButton(c.Key("hg-pip"), iconPip, iconLG, onOff(a.pipOn, vid.accent, white), onOff(a.pipOn, "关闭小窗", "小窗")).Clicked() {
 				a.setPip(!a.pipOn)
 			}
 
@@ -2170,11 +2170,11 @@ func (a *app) hgControls(c *ui.Context, hp *hgPlayer, at, dur time.Duration, w, 
 			if show[hgBarSplit] {
 				a.splitButton(c)
 			}
-			if iconButton(c.Key("hg-theater"), onOff(a.theater && !a.fullScreen(), iconUnfill, iconFillWindow), 16, white, onOff(a.theater && !a.fullScreen(), "退出网页全屏", "网页全屏")).Clicked() {
+			if iconButton(c.Key("hg-theater"), onOff(a.theater && !a.fullScreen(), iconUnfill, iconFillWindow), iconLG, white, onOff(a.theater && !a.fullScreen(), "退出网页全屏", "网页全屏")).Clicked() {
 				a.toggleTheater()
 			}
 			full := a.fullScreen()
-			if iconButton(c.Key("hg-full"), onOff(full, iconShrink, iconExpand), 16, white, onOff(full, "退出全屏", "全屏")).Clicked() {
+			if iconButton(c.Key("hg-full"), onOff(full, iconShrink, iconExpand), iconLG, white, onOff(full, "退出全屏", "全屏")).Clicked() {
 				a.toggleFullScreen()
 			}
 			if show[hgBarComments] && chip(c.Key("hg-comments-toggle"), "评论", hp.drawerOpen && hp.drawerTab == hgDrawerTabComments).Label(tl("评论")).Clicked() {
@@ -2464,7 +2464,7 @@ func (a *app) hgVolumeButton(c *ui.Context, hp *hgPlayer) {
 		}
 		return ok
 	}
-	b := iconButton(c.Key("hg-volume"), icon, 17, white, "音量").HandleInput(wheel)
+	b := iconButton(c.Key("hg-volume"), icon, iconLG, white, "音量").HandleInput(wheel)
 	if b.Clicked() {
 		hp.volumeOpen = !hp.volumeOpen
 		if hp.volumeOpen {
@@ -2492,7 +2492,7 @@ func (a *app) hgVolumeButton(c *ui.Context, hp *hgPlayer) {
 			p.Fill(ui.Rect{X: x, Y: y, W: track, H: foot - y + track/2}, accent, track/2)
 			p.Fill(ui.Rect{X: r.X + (r.W-knob)/2, Y: y - knob/2, W: knob, H: knob}, white, knob/2)
 		})
-		m := iconButton(c.Key("hg-mute"), onOff(a.muted, iconMuted, iconVolume), 15, vid.text, onOff(a.muted, "取消静音", "静音")).AlignSelf(ui.Center)
+		m := iconButton(c.Key("hg-mute"), onOff(a.muted, iconMuted, iconVolume), iconLG, vid.text, onOff(a.muted, "取消静音", "静音")).AlignSelf(ui.Center)
 		if m.Clicked() {
 			if a.volume == 0 {
 				a.volume = 0.5
@@ -2518,7 +2518,7 @@ func (a *app) hgEpisodeDrawer(c *ui.Context, h *hgApp, hp *hgPlayer) {
 		ui.Column(c.Key("hg-drawer-head")).Padding(14, 14, 10, 16).Gap(8).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, tl(hgFirstNonEmpty(hp.series.Title, "选集"))).FontSize(15).FontWeight(700).TextColor(pal.strong).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-				if iconButton(c.Key("hg-drawer-close"), iconClose, 15, pal.muted, "收起选集").Clicked() {
+				if iconButton(c.Key("hg-drawer-close"), iconClose, iconMD, pal.muted, "收起选集").Clicked() {
 					hp.drawerOpen = false
 				}
 			})
@@ -2543,7 +2543,7 @@ func (a *app) hgEpisodeDrawer(c *ui.Context, h *hgApp, hp *hgPlayer) {
 						fb.Background(onOff(fb.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
 					}
 					fb.Children(func() {
-						ui.Icon(c, onOff(fav, iconHeartFill, iconHeart)).Size(12, 12).TextColor(onOff(fav, pal.accent, pal.muted))
+						ui.Icon(c, onOff(fav, iconHeartFill, iconHeart)).Size(iconXS, iconXS).TextColor(onOff(fav, pal.accent, pal.muted))
 						ui.Text(c, tl(favLabel)).FontSize(12).FontWeight(600).TextColor(onOff(fav, pal.accent, pal.text)).SingleLine()
 					})
 					if fb.Clicked() {
@@ -2826,7 +2826,7 @@ func (a *app) hgDanmakuDrawerBody(c *ui.Context, hp *hgPlayer) {
 			}
 			if d.Likes > 0 {
 				ui.Row(c).Gap(3).AlignItems(ui.Center).Margin(2, 0, 0, 0).Children(func() {
-					ui.Icon(c, iconHeart).Size(11, 11).TextColor(pal.faint)
+					ui.Icon(c, iconHeart).Size(iconXS, iconXS).TextColor(pal.faint)
 					ui.Text(c, tl(count(int(d.Likes)))).FontSize(11).TextColor(pal.faint).SingleLine()
 				})
 			}

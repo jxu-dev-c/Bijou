@@ -596,7 +596,7 @@ func (a *app) localGrid(c *ui.Context, p *page) {
 			text = "还没有收藏的本地视频"
 		}
 		ui.Column(c.Key("local-empty")).Grow(1).Center().Gap(14).Padding(0, barGutter, 80, 0).Children(func() {
-			ui.Icon(c, iconFolder).Size(40, 40).TextColor(pal.faint)
+			ui.Icon(c, iconFolder).Size(iconDisplay, iconDisplay).TextColor(pal.faint)
 			ui.Text(c, tl(text)).FontSize(14).TextColor(pal.muted)
 			if len(l.store.Folders) == 0 && ui.Button(c.Key("local-empty-add"), tl("添加文件夹")).Disabled(l.picking).Clicked() {
 				a.pickLocalFolders()
@@ -656,7 +656,7 @@ func (a *app) localCard(c *ui.Context, p *page, i int, s *slot) ui.Element {
 		tint := localTint(filepath.Dir(path))
 		ui.Box(c).AspectRatio(portraitCovers.ratio()).Radius(10).Clip().Gradient(tint[0], tint[1], 160).Children(func() {
 			ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Children(func() {
-				ui.Icon(c, iconPlay).Size(30, 30).TextColor(white).Opacity(onOff[float32](b.Hovered(), 0.95, 0.6))
+				ui.Icon(c, iconPlay).Size(iconDisplay, iconDisplay).TextColor(white).Opacity(onOff[float32](b.Hovered(), 0.95, 0.6))
 			})
 			ui.Text(c, tl(strings.ToUpper(strings.TrimPrefix(filepath.Ext(path), ".")))).Absolute().Top(8).Left(10).
 				FontSize(11).FontWeight(700).TextColor(ui.RGBA(255, 255, 255, 0.7))
@@ -664,10 +664,10 @@ func (a *app) localCard(c *ui.Context, p *page, i int, s *slot) ui.Element {
 				Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.55), 180).Children(func() {
 				ui.Text(c, tl(fmt.Sprintf("播放 %d 次", st.Plays))).FontSize(12).FontWeight(500).TextColor(white).Grow(1)
 				if st.Liked {
-					ui.Icon(c, iconHeartFill).Size(13, 13).TextColor(vid.accent)
+					ui.Icon(c, iconHeartFill).Size(iconSM, iconSM).TextColor(vid.accent)
 				}
 				if st.Saved {
-					ui.Icon(c, iconStar).Size(13, 13).TextColor(starColor)
+					ui.Icon(c, iconStar).Size(iconSM, iconSM).TextColor(starColor)
 				}
 			})
 		})
@@ -699,7 +699,7 @@ func (a *app) localCaption(c *ui.Context, s *slot, alpha float32, active bool) b
 	st := a.lv.store.Videos[path]
 	col.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconFolder).Size(15, 15).TextColor(white)
+			ui.Icon(c, iconFolder).Size(iconMD, iconMD).TextColor(white)
 			ui.Text(c, tl(filepath.Base(filepath.Dir(path)))).FontSize(16).FontWeight(700).TextColor(white).TextShadow(0, 1, 2, shadow).SingleLine().Shrink(1).MinWidth(0)
 			ui.Text(c, tl(fmt.Sprintf("· 播放 %d 次", st.Plays))).FontSize(12.5).TextColor(ui.RGBA(255, 255, 255, 0.6))
 		})
@@ -748,11 +748,6 @@ func (a *app) localRail(c *ui.Context, s *slot, icon, gap, alpha float32, active
 	return col.Hovered()
 }
 
-var (
-	iconTag   = strokeIcon(`<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1.2"/>`)
-	iconTrash = strokeIcon(`<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>`)
-)
-
 // localCategoryMenu is beside the rail's 分类: each category, ticked where
 // s's video is in it, the first nine also by their digit; and a field to
 // make one with the video in it. It stays open from one video to the next,
@@ -791,7 +786,7 @@ func (a *app) localCategoryMenu(c *ui.Context, anchor ui.Element, s *slot) {
 				ink := onOff(checked, vid.accent, vid.muted)
 				ui.Box(c).Size(17, 17).Radius(4).Center().Border(1, ink).Background(onOff(checked, ink, ui.Transparent)).Children(func() {
 					if checked {
-						ui.Icon(c, iconCheck).Size(12, 12).TextColor(white)
+						ui.Icon(c, iconCheck).Size(iconXS, iconXS).TextColor(white)
 					}
 				})
 			})
@@ -863,7 +858,7 @@ func (a *app) localDialogs(c *ui.Context) {
 		panel.Width(min(480, w-32)).MaxHeight(h - 32).Radius(16).Padding(20).Gap(10).Background(pal.popover).Label(tl("管理分类"))
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tl("管理分类")).FontSize(17).FontWeight(700).TextColor(pal.strong).Grow(1)
-			if iconButton(c.Key("local-manage-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+			if iconButton(c.Key("local-manage-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 				l.manageOpen = false
 			}
 		})

@@ -137,7 +137,7 @@ func (a *app) hgTopBar(c *ui.Context, h *hgApp) {
 	ui.Row(c.Key("hg-topbar")).Height(topBarHeight).Padding(0, 8, 0, a.contentBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
 		a.topLeft(c, "hg-top-left", func() {
 			if top := h.top(); top != nil {
-				if iconButton(c.Key("hg-back"), iconBack, 18, pal.muted, "返回").Clicked() {
+				if iconButton(c.Key("hg-back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
 					a.hgPop()
 				}
 				ui.Text(c, tl(top.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(220)
@@ -163,7 +163,7 @@ func (a *app) hgTopBar(c *ui.Context, h *hgApp) {
 				a.hgSuggest()
 			}
 			if a.query != "" {
-				if iconButton(c.Key("hg-search-clear"), iconClose, 12, pal.muted, "清空搜索").Clicked() {
+				if iconButton(c.Key("hg-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 					a.query = ""
 					h.sugs, h.sugFor = nil, ""
 				}
@@ -210,7 +210,7 @@ func (a *app) hgSearchList(c *ui.Context) {
 					row.Background(pal.hover)
 				}
 				row.Children(func() {
-					ui.Icon(c, iconSearch).Size(13, 13).TextColor(pal.faint)
+					ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(pal.faint)
 					ui.Text(c, tl(w)).FontSize(13.5).TextColor(pal.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 				})
 			}
@@ -592,7 +592,7 @@ func (a *app) hgFilterView(c *ui.Context, h *hgApp) {
 				color := onOff(b.Hovered(), pal.text, pal.muted)
 				b.Children(func() {
 					ui.Text(c, tl(onOff(h.filterFolded, "展开", "收起"))).FontSize(12.5).TextColor(color).SingleLine()
-					ui.Icon(c, iconChevronDown).Size(14, 14).TextColor(color).AnimatePose(ui.Pose{Rotate: onOff(h.filterFolded, float32(0), 180)}, ui.Snappy)
+					ui.Icon(c, iconChevronDown).Size(iconSM, iconSM).TextColor(color).AnimatePose(ui.Pose{Rotate: onOff(h.filterFolded, float32(0), 180)}, ui.Snappy)
 				})
 				if b.Clicked() {
 					h.filterFolded = !h.filterFolded
@@ -805,7 +805,7 @@ func (a *app) hgTrackView(c *ui.Context, h *hgApp) {
 	entries := split[h.trackFilter]
 	if len(entries) == 0 {
 		ui.Column(c.Key("hg-track-empty")).Grow(1).Center().Padding(24).Gap(8).Children(func() {
-			ui.Icon(c, iconDrama).Size(36, 36).TextColor(pal.faint)
+			ui.Icon(c, iconDrama).Size(iconDisplay, iconDisplay).TextColor(pal.faint)
 			ui.Text(c, tl(emptyText)).FontSize(13.5).TextColor(pal.muted)
 		})
 		return
@@ -998,7 +998,7 @@ func (a *app) hgDetailView(c *ui.Context, h *hgApp, p *hgPage) {
 								AlignItems(ui.Center).FocusRing(false).Label(tl("演员 " + actor))
 							ab.Background(onOff(ab.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
 							ab.Children(func() {
-								ui.Icon(c, iconUser).Size(12, 12).TextColor(pal.muted)
+								ui.Icon(c, iconUser).Size(iconXS, iconXS).TextColor(pal.muted)
 								ui.Text(c, tl(actor)).FontSize(12).TextColor(pal.text).SingleLine()
 							})
 							if ab.Clicked() {
@@ -1036,7 +1036,7 @@ func (a *app) hgDetailView(c *ui.Context, h *hgApp, p *hgPage) {
 							rb.Background(onOff(rb.Hovered(), pal.accent.Alpha(0.9), pal.accent))
 						}
 						rb.Children(func() {
-							ui.Icon(c, onOff(reserved, iconCheck, iconBell)).Size(14, 14).TextColor(onOff(reserved, pal.accent, white))
+							ui.Icon(c, onOff(reserved, iconCheck, iconBell)).Size(iconSM, iconSM).TextColor(onOff(reserved, pal.accent, white))
 							ui.Text(c, tl(label)).FontSize(13.5).FontWeight(700).TextColor(onOff(reserved, pal.accent, white)).SingleLine()
 						})
 						if rb.Clicked() {
@@ -1056,7 +1056,7 @@ func (a *app) hgDetailView(c *ui.Context, h *hgApp, p *hgPage) {
 							playBtn.Background(pal.accent.Alpha(0.9))
 						}
 						playBtn.Children(func() {
-							ui.Icon(c, iconPlay).Size(14, 14).TextColor(white)
+							ui.Icon(c, iconPlay).Size(iconSM, iconSM).TextColor(white)
 							ui.Text(c, tl(playLabel)).FontSize(13.5).FontWeight(700).TextColor(white).SingleLine()
 						})
 						if playBtn.Clicked() {
@@ -1073,7 +1073,7 @@ func (a *app) hgDetailView(c *ui.Context, h *hgApp, p *hgPage) {
 						favBtn.Background(onOff(favBtn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
 					}
 					favBtn.Children(func() {
-						ui.Icon(c, onOff(fav, iconHeartFill, iconHeart)).Size(15, 15).TextColor(onOff(fav, pal.accent, pal.text))
+						ui.Icon(c, onOff(fav, iconHeartFill, iconHeart)).Size(iconMD, iconMD).TextColor(onOff(fav, pal.accent, pal.text))
 						ui.Text(c, tl(favLabel)).FontSize(13.5).FontWeight(600).TextColor(onOff(fav, pal.accent, pal.text)).SingleLine()
 					})
 					if favBtn.Clicked() {
@@ -1093,7 +1093,7 @@ func (a *app) hgDetailView(c *ui.Context, h *hgApp, p *hgPage) {
 						}
 						novelBtn.Background(onOff(novelBtn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
 						novelBtn.Children(func() {
-							ui.Icon(c, fqIconBookOpen).Size(15, 15).TextColor(fanqieAccent)
+							ui.Icon(c, iconBookOpen).Size(iconMD, iconMD).TextColor(fanqieAccent)
 							ui.Text(c, tl("阅读原著")).FontSize(13.5).FontWeight(600).TextColor(pal.text).SingleLine()
 							if displayTitle != "" {
 								ui.Text(c, "·").FontSize(12).TextColor(pal.faint).SingleLine()
@@ -1353,7 +1353,7 @@ func (a *app) hgSeriesCard(c *ui.Context, h *hgApp, s hg.Series) ui.Element {
 						AlignItems(ui.Center).FocusRing(false).Label(tl(label))
 					play.Background(onOff(play.Hovered(), pal.accent, ui.RGBA(0, 0, 0, 0.62)))
 					play.Children(func() {
-						ui.Icon(c, iconPlay).Size(11, 11).TextColor(white)
+						ui.Icon(c, iconPlay).Size(iconXS, iconXS).TextColor(white)
 						ui.Text(c, tl(label)).FontSize(11.5).FontWeight(600).TextColor(white).SingleLine()
 					})
 					if play.Clicked() {

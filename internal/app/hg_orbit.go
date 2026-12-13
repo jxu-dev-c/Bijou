@@ -479,7 +479,7 @@ func (a *app) hgOrbitCenterHub(c *ui.Context, h *hgApp, w, hWin float32) {
 			field.Shadow(0, 14, 38, -6, pal.searchShadow)
 		}
 		field.Children(func() {
-			ui.Icon(c, iconSearch).Size(16, 16).TextColor(onOff(focused, pal.text, pal.muted))
+			ui.Icon(c, iconSearch).Size(iconMD, iconMD).TextColor(onOff(focused, pal.text, pal.muted))
 			in := ui.TextInputBase(c.Key("hg-orbit-search"), &a.query).Bind(&h.searchBox).Grow(1).
 				Placeholder(tl("搜索短剧、漫剧、演员…")).FontSize(15).Label(tl("搜索"))
 			if in.Submitted() {
@@ -489,14 +489,14 @@ func (a *app) hgOrbitCenterHub(c *ui.Context, h *hgApp, w, hWin float32) {
 				a.hgSuggest()
 			}
 			if a.query != "" {
-				if iconButton(c.Key("hg-orbit-clear"), iconClose, 13, pal.muted, "清空搜索").Clicked() {
+				if iconButton(c.Key("hg-orbit-clear"), iconClose, iconSM, pal.muted, "清空搜索").Clicked() {
 					a.query = ""
 					h.sugs, h.sugFor = nil, ""
 				}
 				return
 			}
 			if hasCards && !h.orbit.hidden {
-				btn := refreshIconButton(c.Key("hg-orbit-cycle"), 14, onOff(h.orbit.pendingAdvance, pal.accent, pal.faint), "换一批")
+				btn := refreshIconButton(c.Key("hg-orbit-cycle"), iconSM, onOff(h.orbit.pendingAdvance, pal.accent, pal.faint), "换一批")
 				if h.orbit.pendingAdvance {
 					btn.Opacity(0.6)
 				} else if btn.Clicked() {
@@ -505,11 +505,11 @@ func (a *app) hgOrbitCenterHub(c *ui.Context, h *hgApp, w, hWin float32) {
 			}
 			eyeIcon := onOff(h.orbit.hidden, iconEye, iconEyeOff)
 			eyeLabel := onOff(h.orbit.hidden, "显示周围海报", "收起周围海报")
-			if iconButton(c.Key("hg-orbit-hide"), eyeIcon, 15, onOff(h.orbit.hidden, pal.text, pal.faint), eyeLabel).Clicked() {
+			if iconButton(c.Key("hg-orbit-hide"), eyeIcon, iconMD, onOff(h.orbit.hidden, pal.text, pal.faint), eyeLabel).Clicked() {
 				h.orbit.hidden = !h.orbit.hidden
 			}
 			if len(h.hot.Guesses) > 0 || len(h.hot.Boards) > 0 {
-				if iconButton(c.Key("hg-orbit-hot-btn"), iconTrend, 15, onOff(h.orbit.hotOpen, pal.text, pal.faint), "短剧热搜").Clicked() {
+				if iconButton(c.Key("hg-orbit-hot-btn"), iconTrend, iconMD, onOff(h.orbit.hotOpen, pal.text, pal.faint), "短剧热搜").Clicked() {
 					h.orbit.hotOpen = !h.orbit.hotOpen
 				}
 			}
@@ -630,7 +630,7 @@ func (a *app) hgOrbitPopover(c *ui.Context, h *hgApp, hw float32, q string, focu
 					row.Background(pal.popoverHover)
 				}
 				row.Children(func() {
-					ui.Icon(c, iconSearch).Size(12, 12).TextColor(pal.faint)
+					ui.Icon(c, iconSearch).Size(iconXS, iconXS).TextColor(pal.faint)
 					ui.Text(c, tl(word)).FontSize(13).TextColor(pal.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 				})
 			}
@@ -803,7 +803,7 @@ func (a *app) hgOrbitCards(c *ui.Context, h *hgApp, w, hWin float32) {
 			ui.Box(c.Key("play")).Absolute().Top(9).Right(9).Size(28, 28).Radius(14).
 				Background(onOff(card.wingTag != "", card.wingTint, pal.accent)).Center().
 				AnimatePose(ui.Pose{Scale: onOff(hovered, float32(1), 0.6), Fade: onOff(hovered, float32(0), 1)}, ui.Snappy).
-				Children(func() { ui.Icon(c, iconPlay).Size(11, 11).TextColor(white) })
+				Children(func() { ui.Icon(c, iconPlay).Size(iconXS, iconXS).TextColor(white) })
 
 			ui.Column(c).Absolute().Left(0).Right(0).Bottom(0).
 				Padding(onOff(small, float32(42), 52), onOff(small, float32(11), 13), onOff(small, float32(10), 12), onOff(small, float32(11), 13)).Gap(3).

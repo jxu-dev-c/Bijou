@@ -514,13 +514,6 @@ func followPill(c *ui.Context, key, label string, done, busy bool) bool {
 	return btn.Clicked()
 }
 
-var (
-	iconThumb     = strokeIcon(`<path d="M7 10v11"/><path d="M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 7.9a2 2 0 0 1-1.9 1.5H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9Z"/>`)
-	iconThumbFill = fillIcon(`<path d="M2 12a2 2 0 0 1 2-2h2v12H4a2 2 0 0 1-2-2z"/><path d="M8 21.9V9.5L12 2a3.1 3.1 0 0 1 3 3.9L14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 7.9a2 2 0 0 1-1.9 1.5z"/>`)
-	iconCoin      = strokeIcon(`<circle cx="12" cy="12" r="9.2"/><path d="M8.3 9h7.4"/><path d="M12 9v7.5"/><path d="M9 12.6h6"/>`)
-	iconCoinFill  = fillIcon(`<path fill-rule="evenodd" d="M12 2.2a9.8 9.8 0 1 1 0 19.6 9.8 9.8 0 0 1 0-19.6ZM8.3 8.1a.9.9 0 0 0 0 1.8h2.8v1.8H9a.9.9 0 0 0 0 1.8h2.1v2.8a.9.9 0 0 0 1.8 0v-2.8H15a.9.9 0 0 0 0-1.8h-2.1V9.9h2.8a.9.9 0 0 0 0-1.8z"/>`)
-)
-
 // shareLink is the bilibili.com link of what bp plays: the episode's for
 // 番剧 / 影视, or its season's before the episode is known; else the video's,
 // with ?p= on a part past the first.
@@ -568,7 +561,7 @@ func (a *app) biliFavDialog(c *ui.Context) {
 			Shadow(0, 18, 44, -10, pal.cardShadow).Label(tl("添加到收藏夹"))
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tl("添加到收藏夹")).FontSize(15).FontWeight(700).TextColor(pal.strong).Grow(1)
-			if iconButton(c.Key("bili-fav-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+			if iconButton(c.Key("bili-fav-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 				bp.favOpen = false
 			}
 		})
@@ -603,7 +596,7 @@ func (a *app) biliFavDialog(c *ui.Context) {
 							Background(onOff(sel, pal.accent, ui.Transparent)).
 							Border(1, onOff(sel, pal.accent, pal.faint)).Children(func() {
 							if sel {
-								ui.Icon(c, iconCheck).Size(11, 11).TextColor(white)
+								ui.Icon(c, iconCheck).Size(iconXS, iconXS).TextColor(white)
 							}
 						})
 						ui.Text(c, tl(f.Title)).FontSize(13).FontWeight(onOff(sel, 600, 400)).TextColor(pal.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)

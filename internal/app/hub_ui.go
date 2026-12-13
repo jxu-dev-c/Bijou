@@ -110,7 +110,7 @@ func (a *app) hubEverywhereRow(c *ui.Context, q string) {
 		return false
 	})
 	row.Children(func() {
-		ui.Icon(c, iconGlobe).Size(13, 13).TextColor(pal.accent)
+		ui.Icon(c, iconGlobe).Size(iconSM, iconSM).TextColor(pal.accent)
 		ui.Text(c, tl("在所有来源中搜索「"+q+"」")).FontSize(13).TextColor(pal.accent).
 			SingleLine().Grow(1).Shrink(1).MinWidth(0)
 	})
@@ -146,7 +146,7 @@ func (a *app) hubRecentRows(c *ui.Context, pick func(string)) {
 			return false
 		})
 		row.Children(func() {
-			ui.Icon(c, iconHistory).Size(12, 12).TextColor(pal.faint)
+			ui.Icon(c, iconHistory).Size(iconXS, iconXS).TextColor(pal.faint)
 			ui.Text(c, tl(text)).FontSize(13).TextColor(pal.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 			ui.Text(c, tl(s.Source.Label())).FontSize(11).TextColor(pal.faint).SingleLine()
 			x := ui.Box(c.Key("hub-forget:" + text)).Width(18).Height(18).Radius(9).Center().
@@ -161,7 +161,7 @@ func (a *app) hubRecentRows(c *ui.Context, pick func(string)) {
 				}
 				return false
 			})
-			x.Children(func() { ui.Icon(c, iconClose).Size(10, 10).TextColor(pal.muted) })
+			x.Children(func() { ui.Icon(c, iconClose).Size(iconXS, iconXS).TextColor(pal.muted) })
 		})
 	}
 }
@@ -594,18 +594,18 @@ func (a *app) hubOverlay(c *ui.Context) {
 				if a.hubUI.mode == hubPanelSearch {
 					head = iconGlobe
 				}
-				ui.Icon(c, head).Size(18, 18).TextColor(pal.muted)
+				ui.Icon(c, head).Size(iconLG, iconLG).TextColor(pal.muted)
 				ui.Text(c, tl(title)).FontSize(16).FontWeight(700).TextColor(pal.strong).Grow(1).Shrink(1).MinWidth(0).SingleLine()
 				if a.hubUI.mode == hubPanelHistory {
 					if a.hubUI.loading {
 						ui.Text(c, tl("正在同步各站历史…")).FontSize(12).TextColor(pal.faint).SingleLine()
 					}
 					a.hubClearControl(c)
-					if refreshIconButton(c.Key("hub-reload"), 15, pal.muted, "刷新历史").Clicked() {
+					if refreshIconButton(c.Key("hub-reload"), iconMD, pal.muted, "刷新历史").Clicked() {
 						a.refreshHubHistory()
 					}
 				}
-				if iconButton(c.Key("hub-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+				if iconButton(c.Key("hub-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 					a.hubUI.open = false
 				}
 			})
@@ -1050,7 +1050,7 @@ func (a *app) hubRow(c *ui.Context, key string, it hub.Item, when string, onForg
 				}
 				return false
 			})
-			x.Children(func() { ui.Icon(c, iconClose).Size(10, 10).TextColor(pal.muted) })
+			x.Children(func() { ui.Icon(c, iconClose).Size(iconXS, iconXS).TextColor(pal.muted) })
 		}
 	})
 }

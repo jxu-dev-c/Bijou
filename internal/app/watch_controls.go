@@ -15,8 +15,6 @@ const (
 	watchBarInset = watchTarget + 2 + watchTrackHeight + 12 + 4
 )
 
-var iconWatchCaptions = strokeIcon(`<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M5 12h5m3 0h6M5 16h9m3 0h2"/>`)
-
 // watchStage keeps the native video cutout and the clipped overlays on the
 // same radius.
 func (a *app) watchStage(c *ui.Context, key string, vp videoPlayer, open bool) (ui.Element, float32) {
@@ -110,7 +108,7 @@ func watchGlass(c *ui.Context) ui.Element {
 }
 
 func watchIcon(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Element {
-	b := iconButton(c, icon, 19, white, label).Size(watchTarget, watchTarget).FocusRing(true).Tooltip(tl(label))
+	b := iconButton(c, icon, iconLG, white, label).Size(watchTarget, watchTarget).FocusRing(true).Tooltip(tl(label))
 	if active {
 		b.Background(ui.RGBA(255, 255, 255, 0.2))
 	}

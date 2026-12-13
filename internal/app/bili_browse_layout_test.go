@@ -113,12 +113,12 @@ func TestBiliHomeToolbarDensitySwitcherAndOverflowPartition(t *testing.T) {
 		t.Fatalf("reloaded biliGridDensity = %q, want medium", reloaded.biliGridDensity)
 	}
 
-	// Narrower window collapses extra partitions behind 更多 ▾; selecting an overflow
+	// Narrower window collapses extra partitions behind 更多; selecting an overflow
 	// partition loads it, collapses the drawer, and pins the active partition on the bar.
 	tt.SetSize(1280, 900)
 	tt.Frame()
 	tt.Frame()
-	if err := tt.Click("更多 ▾"); err != nil {
+	if err := tt.Click("更多"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

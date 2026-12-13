@@ -1586,7 +1586,7 @@ func (a *app) biliPlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 			if watchAction(c, "watch-like", onOff(bp.rel.Liked, iconThumbFill, iconThumb), "点赞", count, bp.rel.Liked, bp.likeBusy).Clicked() {
 				a.biliToggleLike(bp)
 			}
-			if watchAction(c, "watch-save", iconWatchSave, "稍后再看", "稍后观看", false, false).Clicked() {
+			if watchAction(c, "watch-save", iconBookmark, "稍后再看", "稍后观看", false, false).Clicked() {
 				a.biliAddWatchLater(bp.video.BVID)
 			}
 		}
@@ -2153,7 +2153,7 @@ func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer) 
 			if bp.cmReplyRoot > 0 {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, tl("回复 @"+biliFirstNonEmpty(bp.cmReplyToName, "用户"))).FontSize(11).FontWeight(600).TextColor(pal.accent).SingleLine().Grow(1)
-					if iconButton(c.Key("bili-cm-reply-cancel"), iconClose, 11, pal.muted, "取消回复").Clicked() {
+					if iconButton(c.Key("bili-cm-reply-cancel"), iconClose, iconXS, pal.muted, "取消回复").Clicked() {
 						bp.cmReplyRoot = 0
 						bp.cmReplyParent = 0
 						bp.cmReplyToName = ""
@@ -2253,7 +2253,7 @@ func (a *app) biliRelatedDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer) {
 			})
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconPlay).Size(10, 10).TextColor(pal.faint)
+					ui.Icon(c, iconPlay).Size(iconXS, iconXS).TextColor(pal.faint)
 					ui.Text(c, tl(biliCount(v.Stat.View))).FontSize(12).TextColor(pal.faint).SingleLine()
 				})
 				if v.Stat.Danmaku > 0 {

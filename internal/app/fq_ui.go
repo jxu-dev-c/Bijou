@@ -23,16 +23,6 @@ const (
 	fqWideMinW    = 460
 )
 
-var (
-	fqIconBook     = strokeIcon(`<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>`)
-	fqIconBookOpen = strokeIcon(`<path d="M2 4h7a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-7a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h8z"/>`)
-	fqIconLock     = strokeIcon(`<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>`)
-	fqIconSort     = strokeIcon(`<path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/>`)
-	fqIconPlus     = strokeIcon(`<path d="M12 5v14"/><path d="M5 12h14"/>`)
-	fqIconExport   = strokeIcon(`<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>`)
-	fqIconImport   = strokeIcon(`<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>`)
-)
-
 // rawText renders external untrusted/user prose (novel paragraphs, book titles,
 // author names, abstracts, chapter titles, volume names, user bookmarks)
 // directly without tl(). Running raw Chinese prose through tl() corrupts text
@@ -110,7 +100,7 @@ var fqRoots = []struct {
 	label string
 	root  fqRootKind
 }{
-	{key: "shelf", icon: fqIconBook, label: "书架", root: fqRootShelf},
+	{key: "shelf", icon: iconBook, label: "书架", root: fqRootShelf},
 	{key: "mall", icon: iconCompass, label: "书城", root: fqRootMall},
 	{key: "rank", icon: iconTrend, label: "榜单", root: fqRootRank},
 	{key: "recent", icon: iconHistory, label: "历史", root: fqRootRecent},
@@ -193,7 +183,7 @@ func (a *app) fqTopBar(c *ui.Context, f *fqApp) {
 		AlignItems(ui.Center).DragWindow().Children(func() {
 		a.topLeft(c, "fq-top-left", func() {
 			if top := f.top(); top != nil {
-				if iconButton(c.Key("fq-back"), iconBack, 18, pal.muted, "返回").Clicked() {
+				if iconButton(c.Key("fq-back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
 					a.fqPop()
 				}
 				if top.title != "" {
@@ -226,7 +216,7 @@ func (a *app) fqTopBar(c *ui.Context, f *fqApp) {
 // four home pages as chips.
 func (a *app) fqSideNav(c *ui.Context, f *fqApp) {
 	ui.Row(c.Key("fq-side-search")).Padding(8, 10, 4, 10).Gap(4).AlignItems(ui.Center).Children(func() {
-		if f.top() != nil && iconButton(c.Key("fq-back"), iconBack, 18, pal.muted, "返回").Clicked() {
+		if f.top() != nil && iconButton(c.Key("fq-back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
 			a.fqPop()
 		}
 		a.fqSearchField(c, f, ui.Row(c.Key("fq-search-field")).Grow(1).MinWidth(0), false)
@@ -260,7 +250,7 @@ func (a *app) fqSearchField(c *ui.Context, f *fqApp, field ui.Element, label boo
 			a.fqSearch(*q)
 		}
 		if *q != "" {
-			if iconButton(c.Key("fq-search-clear"), iconClose, 12, pal.muted, "清空搜索").Clicked() {
+			if iconButton(c.Key("fq-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 				*q = ""
 			}
 		}
@@ -271,7 +261,7 @@ func (a *app) fqSearchField(c *ui.Context, f *fqApp, field ui.Element, label boo
 			goBtn.Background(pal.hover)
 		}
 		goBtn.Children(func() {
-			ui.Icon(c, iconSearch).Size(14, 14).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text))
+			ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text))
 			if label {
 				ui.Text(c, tl("搜索")).FontSize(13).FontWeight(600).
 					TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text)).SingleLine()
@@ -327,10 +317,10 @@ func (a *app) fqShelfView(c *ui.Context, f *fqApp) {
 			})
 		}
 		ui.Spacer(c)
-		if fqActionPill(c, "fq-shelf-import", fqIconImport, "导入", false).Tooltip(tl("导入书架备份")).Clicked() {
+		if fqActionPill(c, "fq-shelf-import", iconImport, "导入", false).Tooltip(tl("导入书架备份")).Clicked() {
 			a.fqImportShelfAction()
 		}
-		if fqActionPill(c, "fq-shelf-export", fqIconExport, "导出", false).Tooltip(tl("导出书架备份")).Clicked() {
+		if fqActionPill(c, "fq-shelf-export", iconExport, "导出", false).Tooltip(tl("导出书架备份")).Clicked() {
 			a.fqExportShelfAction()
 		}
 		if len(f.shelf) > 0 && fqActionPill(c, "fq-shelf-mall", iconCompass, "去书城", false).Clicked() {
@@ -341,7 +331,7 @@ func (a *app) fqShelfView(c *ui.Context, f *fqApp) {
 	if len(f.shelf) == 0 {
 		ui.Column(c.Key("fq-shelf-empty")).Grow(1).Center().Gap(12).Padding(32).Children(func() {
 			ui.Box(c).Size(64, 64).Radius(20).Center().Background(pal.accent.Alpha(0.12)).Children(func() {
-				ui.Icon(c, fqIconBookOpen).Size(28, 28).TextColor(pal.accent)
+				ui.Icon(c, iconBookOpen).Size(iconDisplaySM, iconDisplaySM).TextColor(pal.accent)
 			})
 			ui.Text(c, tl("书架还是空的")).FontSize(16.5).FontWeight(700).TextColor(pal.strong)
 			ui.Text(c, tl("去书城发现好书，或使用顶部搜索框查找想看的小说")).FontSize(13).TextColor(pal.muted).TextAlign(ui.Center)
@@ -351,7 +341,7 @@ func (a *app) fqShelfView(c *ui.Context, f *fqApp) {
 				cta.Opacity(0.92)
 			}
 			cta.Children(func() {
-				ui.Icon(c, iconCompass).Size(15, 15).TextColor(white)
+				ui.Icon(c, iconCompass).Size(iconMD, iconMD).TextColor(white)
 				ui.Text(c, tl("逛逛书城")).FontSize(13.5).FontWeight(600).TextColor(white).SingleLine()
 			})
 			if cta.Clicked() {
@@ -450,7 +440,7 @@ func (a *app) fqShelfCard(c *ui.Context, f *fqApp, it fq.ShelfItem) ui.Element {
 				rm.Background(pal.hover)
 			}
 			rm.Children(func() {
-				ui.Icon(c, iconTrash).Size(12.5, 12.5).TextColor(onOff(rm.Hovered(), pal.accent, pal.faint))
+				ui.Icon(c, iconTrash).Size(iconSM, iconSM).TextColor(onOff(rm.Hovered(), pal.accent, pal.faint))
 			})
 			if rm.Clicked() {
 				a.fqRemoveFromShelf(it.SourceID, it.BookID)
@@ -483,7 +473,7 @@ func (a *app) fqMallView(c *ui.Context, f *fqApp) {
 			}
 		}
 		ui.Spacer(c)
-		if refreshIconButton(c.Key("fq-mall-refresh"), 14, pal.muted, "刷新").Clicked() {
+		if refreshIconButton(c.Key("fq-mall-refresh"), iconSM, pal.muted, "刷新").Clicked() {
 			a.fqReloadMallTab()
 		}
 	})
@@ -582,7 +572,7 @@ func (a *app) fqRankView(c *ui.Context, f *fqApp) {
 				}
 			}
 		})
-		if refreshIconButton(c.Key("fq-rank-refresh"), 14, pal.muted, "刷新").Clicked() {
+		if refreshIconButton(c.Key("fq-rank-refresh"), iconSM, pal.muted, "刷新").Clicked() {
 			a.fqLoadRanks(true)
 		}
 	})
@@ -690,7 +680,7 @@ func (a *app) fqRecentView(c *ui.Context, f *fqApp) {
 	if len(f.recent) == 0 {
 		ui.Column(c.Key("fq-recent-empty")).Grow(1).Center().Gap(12).Padding(32).Children(func() {
 			ui.Box(c).Size(60, 60).Radius(18).Center().Background(pal.hover).Children(func() {
-				ui.Icon(c, iconHistory).Size(26, 26).TextColor(pal.muted)
+				ui.Icon(c, iconHistory).Size(iconDisplaySM, iconDisplaySM).TextColor(pal.muted)
 			})
 			ui.Text(c, tl("还没有阅读记录")).FontSize(15.5).FontWeight(600).TextColor(pal.strong)
 			ui.Text(c, tl("读过的小说与章节进度会保存在本地")).FontSize(12.5).TextColor(pal.muted)
@@ -1041,7 +1031,7 @@ func (a *app) fqDetailHero(c *ui.Context, f *fqApp, d *fqDetailState, sum fq.Boo
 						primary.Opacity(0.92)
 					}
 					primary.Children(func() {
-						ui.Icon(c, fqIconBookOpen).Size(15, 15).TextColor(white)
+						ui.Icon(c, iconBookOpen).Size(iconMD, iconMD).TextColor(white)
 						ui.Text(c, tl(readLabel)).FontSize(13.5).FontWeight(600).TextColor(white).SingleLine()
 					})
 					if primary.Clicked() {
@@ -1049,7 +1039,7 @@ func (a *app) fqDetailHero(c *ui.Context, f *fqApp, d *fqDetailState, sum fq.Boo
 					}
 
 					shelfLabel := onOff(inShelf, "已在书架", "加入书架")
-					shelfIcon := onOff(inShelf, iconCheck, fqIconPlus)
+					shelfIcon := onOff(inShelf, iconCheck, iconPlus)
 					if fqActionPill(c, "fq-detail-shelf", shelfIcon, shelfLabel, inShelf).Clicked() {
 						a.fqToggleShelf(sum, chTotal)
 					}
@@ -1094,13 +1084,13 @@ func (a *app) fqDetailTOCBar(c *ui.Context, d *fqDetailState, inset float32) {
 			AlignItems(ui.Center).FocusRing(false).Border(1, pal.hairline).Label(tl(orderLbl))
 		ob.Background(onOff(ob.Hovered(), pal.hover, pal.pillBg))
 		ob.Children(func() {
-			ui.Icon(c, fqIconSort).Size(12.5, 12.5).TextColor(onOff(d.reverse, pal.accent, pal.muted))
+			ui.Icon(c, iconSort).Size(iconSM, iconSM).TextColor(onOff(d.reverse, pal.accent, pal.muted))
 			ui.Text(c, tl(orderLbl)).FontSize(12).FontWeight(500).TextColor(onOff(d.reverse, pal.accent, pal.text)).SingleLine()
 		})
 		if ob.Clicked() {
 			d.toggleReverse()
 		}
-		if refreshIconButton(c.Key("fq-toc-refresh"), 13.5, pal.muted, "刷新目录").Clicked() {
+		if refreshIconButton(c.Key("fq-toc-refresh"), iconSM, pal.muted, "刷新目录").Clicked() {
 			a.fqLoadDetail(d, true)
 		}
 	})
@@ -1118,7 +1108,7 @@ func (a *app) fqTOCRowView(c *ui.Context, d *fqDetailState, r fqTOCRow, shelfIte
 			}
 			b.Background(onOff(b.Hovered(), pal.press, pal.hover)).Border(1, pal.hairline)
 			b.Children(func() {
-				ui.Icon(c, onOff(r.volExpanded, iconChevronDown, iconNext)).Size(13, 13).TextColor(pal.muted)
+				ui.Icon(c, onOff(r.volExpanded, iconChevronDown, iconNext)).Size(iconSM, iconSM).TextColor(pal.muted)
 				if r.volName != "" {
 					rawText(c, r.volName).FontSize(13.5).FontWeight(600).TextColor(pal.strong).
 						SingleLine().Grow(1).Shrink(1).MinWidth(0)
@@ -1176,7 +1166,7 @@ func (a *app) fqTOCRowView(c *ui.Context, d *fqDetailState, r fqTOCRow, shelfIte
 					lockLabel = "锁"
 				}
 				ui.Row(c).Height(20).PaddingX(6).Gap(3).Radius(5).AlignItems(ui.Center).Background(pal.hover).Children(func() {
-					ui.Icon(c, fqIconLock).Size(10.5, 10.5).TextColor(pal.faint)
+					ui.Icon(c, iconLock).Size(iconXS, iconXS).TextColor(pal.faint)
 					ui.Text(c, tl(lockLabel)).FontSize(10.5).TextColor(pal.faint).SingleLine()
 				})
 			}
@@ -1358,7 +1348,7 @@ func (a *app) fqCoverImage(c *ui.Context, f *fqApp, coverURL, title string, maxE
 		}
 	}
 	ui.Column(c).Fill().Center().Gap(4).Padding(8).Children(func() {
-		ui.Icon(c, fqIconBook).Size(22, 22).TextColor(pal.faint)
+		ui.Icon(c, iconBook).Size(iconDisplaySM, iconDisplaySM).TextColor(pal.faint)
 		if t := strings.TrimSpace(title); t != "" {
 			rawText(c, t).FontSize(10.5).TextColor(pal.faint).TextAlign(ui.Center).MaxLines(2)
 		}
@@ -1438,7 +1428,7 @@ func fqActionPill(c *ui.Context, key string, icon *ui.SVG, label string, active 
 	}
 	tc := onOff(active, pal.accent, pal.text)
 	b.Children(func() {
-		ui.Icon(c, icon).Size(13.5, 13.5).TextColor(tc)
+		ui.Icon(c, icon).Size(iconSM, iconSM).TextColor(tc)
 		ui.Text(c, tl(label)).FontSize(12.5).FontWeight(onOff(active, 600, 500)).TextColor(tc).SingleLine()
 	})
 	return b

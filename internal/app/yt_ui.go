@@ -110,7 +110,7 @@ func (a *app) ytTopBar(c *ui.Context, y *ytApp) {
 	ui.Row(c.Key("yt-topbar")).Height(topBarHeight).Padding(0, 8, 0, a.contentBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
 		a.topLeft(c, "yt-top-left", func() {
 			if top := y.top(); top != nil {
-				if iconButton(c.Key("yt-back"), iconBack, 18, pal.muted, "返回").Clicked() {
+				if iconButton(c.Key("yt-back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
 					a.ytPop()
 				}
 				ui.Text(c, tl(top.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(240)
@@ -136,7 +136,7 @@ func (a *app) ytTopBar(c *ui.Context, y *ytApp) {
 				a.ytSuggest()
 			}
 			if a.query != "" {
-				if iconButton(c.Key("yt-search-clear"), iconClose, 12, pal.muted, "清空搜索").Clicked() {
+				if iconButton(c.Key("yt-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 					a.query = ""
 					y.sugs, y.sugFor = nil, ""
 				}
@@ -148,7 +148,7 @@ func (a *app) ytTopBar(c *ui.Context, y *ytApp) {
 				goBtn.Background(pal.hover)
 			}
 			goBtn.Children(func() {
-				ui.Icon(c, iconSearch).Size(14, 14).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text))
+				ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text))
 				if fieldW >= searchIconW {
 					ui.Text(c, tl("搜索")).FontSize(13).FontWeight(600).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text)).SingleLine()
 				}
@@ -206,7 +206,7 @@ func (a *app) ytSearchList(c *ui.Context) {
 				row.Background(pal.hover)
 			}
 			row.Children(func() {
-				ui.Icon(c, iconSearch).Size(13, 13).TextColor(pal.faint)
+				ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(pal.faint)
 				ui.Text(c, tl(w)).FontSize(13.5).TextColor(pal.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 			})
 		}
@@ -248,7 +248,7 @@ func (a *app) ytNeedLoginCard(c *ui.Context, y *ytApp, title, desc string) {
 		ui.Column(c).Width(420).Padding(24, 28).Gap(12).Radius(16).AlignItems(ui.Center).
 			Background(pal.raised).Border(1, pal.cardBorder).Children(func() {
 			if youtubeLogo != nil {
-				ui.Image(c, youtubeLogo).Size(36, 36).Radius(8)
+				brandBadge(c, youtubeLogo, badgeXL)
 			}
 			ui.Text(c, tl(title)).FontSize(16).FontWeight(700).TextColor(pal.strong)
 			ui.Text(c, tl(desc)).FontSize(13).TextColor(pal.muted).TextAlign(ui.Center)

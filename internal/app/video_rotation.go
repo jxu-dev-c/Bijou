@@ -114,7 +114,7 @@ func rotatedVideo(c *ui.Context, player videoPlayer, turns int, fit ui.Fit) ui.E
 const (
 	rotationVODBottom  float32 = 64
 	rotationLiveBottom float32 = 50
-	rotationButtonSize float32 = 32
+	rotationButtonSize = iconMD + 16 // iconButton's
 )
 
 func (a *app) rotationButtonRight() float32 {
@@ -126,15 +126,13 @@ func (a *app) overVideoRotation(x, y float32, stage ui.Rect, bottom float32) boo
 	return a.videoRotation.player != nil && dx >= 0 && dx <= rotationButtonSize && dy >= 0 && dy <= rotationButtonSize
 }
 
-var iconRotateVideo = strokeIcon(`<rect x="4" y="8" width="12" height="12" rx="2"/><path d="M10 4h5a5 5 0 0 1 5 5v3m-3-3 3 3 3-3"/>`)
-
 func (a *app) rotateVideoButton(c *ui.Context, bottom float32) {
 	r := &a.videoRotation
 	if r.player == nil {
 		return
 	}
 	tip := fmt.Sprintf("旋转画面 · %d°（右键设置保持角度）", r.turns*90)
-	b := iconButton(c.Key("rotate-video"), iconRotateVideo, rotationButtonSize-16, onOff(r.turns != 0, vid.accent, white), "旋转画面").
+	b := iconButton(c.Key("rotate-video"), iconRotateVideo, iconMD, onOff(r.turns != 0, vid.accent, white), "旋转画面").
 		Absolute().Right(a.rotationButtonRight()).Bottom(bottom).Tooltip(tl(tip))
 	b.Background(ui.RGBA(0, 0, 0, onOff(b.Hovered(), float32(0.68), 0.44)))
 	if b.Clicked() {

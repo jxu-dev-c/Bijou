@@ -248,7 +248,7 @@ func (a *app) commentComposer(c *ui.Context, sh *sheet) {
 		if d.reply != nil {
 			ui.Row(c.Key("reply-bar")).Gap(6).Padding(4, 8).Radius(7).Background(pal.hover).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, tl("回复 @"+d.reply.author)).FontSize(11.5).TextColor(pal.muted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-				if iconButton(c.Key("cancel-reply"), iconClose, 13, pal.muted, "取消回复").Clicked() {
+				if iconButton(c.Key("cancel-reply"), iconClose, iconSM, pal.muted, "取消回复").Clicked() {
 					d.reply = nil
 				}
 			})
@@ -265,7 +265,7 @@ func (a *app) commentComposer(c *ui.Context, sh *sheet) {
 					ui.Text(c, tl(img.fileName)).FontSize(12).TextColor(pal.text).SingleLine()
 					ui.Text(c, fmt.Sprintf("%d × %d · %.1f KB", img.width, img.height, float64(len(img.data))/1024)).FontSize(11).TextColor(pal.faint).SingleLine()
 				})
-				if !d.sending && iconButton(c.Key("remove-image"), iconClose, 14, pal.muted, "移除待发图片").Clicked() {
+				if !d.sending && iconButton(c.Key("remove-image"), iconClose, iconSM, pal.muted, "移除待发图片").Clicked() {
 					d.image = nil
 					d.err = ""
 				}
@@ -323,7 +323,7 @@ func (a *app) commentComposer(c *ui.Context, sh *sheet) {
 				emojiBtn.Background(pal.bg.Alpha(0.5))
 			}
 			emojiBtn.Children(func() {
-				ui.Icon(c, iconSmile).Size(17, 17).TextColor(emojiColor)
+				ui.Icon(c, iconSmile).Size(iconLG, iconLG).TextColor(emojiColor)
 			})
 			if emojiBtn.Clicked() {
 				d.emojiOpen = !d.emojiOpen
@@ -339,7 +339,7 @@ func (a *app) commentComposer(c *ui.Context, sh *sheet) {
 					imgBtn.Background(pal.bg.Alpha(0.5))
 				}
 				imgBtn.Children(func() {
-					ui.Icon(c, iconImage).Size(17, 17).TextColor(imgColor)
+					ui.Icon(c, iconImage).Size(iconLG, iconLG).TextColor(imgColor)
 				})
 				if imgBtn.Clicked() {
 					d.emojiOpen = false

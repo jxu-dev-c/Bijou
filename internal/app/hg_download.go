@@ -173,7 +173,7 @@ func (a *app) hgDownloadButton(c *ui.Context, hp *hgPlayer) {
 		saving = j != nil && (j.cancel != nil || j.queued)
 	}
 	label := onOff(saving, "这一集下载中", "下载这一集")
-	if iconButton(c.Key("hg-download"), iconDownload, 16, onOff(saving, vid.accent, white), label).Clicked() {
+	if iconButton(c.Key("hg-download"), iconDownload, iconMD, onOff(saving, vid.accent, white), label).Clicked() {
 		a.hgDownload(hp, hp.epIdx)
 	}
 }
@@ -197,7 +197,7 @@ func (a *app) hgDownloadAllPill(c *ui.Context, hp *hgPlayer) {
 		b.Background(onOff(b.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
 	}
 	b.Children(func() {
-		ui.Icon(c, iconDownload).Size(12, 12).TextColor(onOff(running, pal.accent, pal.muted))
+		ui.Icon(c, iconDownload).Size(iconXS, iconXS).TextColor(onOff(running, pal.accent, pal.muted))
 		ui.Text(c, tl(label)).FontSize(12).FontWeight(600).TextColor(onOff(running, pal.accent, pal.text)).SingleLine()
 	})
 	if b.Clicked() {

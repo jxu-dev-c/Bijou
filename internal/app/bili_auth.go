@@ -294,11 +294,11 @@ func (a *app) biliLoginDialog(c *ui.Context) {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Children(func() {
 				if biliLogo != nil {
-					ui.Image(c, biliLogo).Size(22, 22).Radius(6).Fit(ui.Cover)
+					brandBadge(c, biliLogo, badgeMD)
 				}
 				ui.Text(c, tl("扫码登录 bilibili")).FontSize(15.5).FontWeight(700).TextColor(pal.strong)
 			})
-			if iconButton(c.Key("bili-login-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+			if iconButton(c.Key("bili-login-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 				a.biliCloseLogin()
 			}
 		})
@@ -392,7 +392,7 @@ func (a *app) biliAccountDialog(c *ui.Context) {
 					}
 				})
 			})
-			if iconButton(c.Key("bili-acc-close"), iconClose, 16, pal.muted, "关闭").Clicked() {
+			if iconButton(c.Key("bili-acc-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 				b.accountOpen = false
 			}
 		})

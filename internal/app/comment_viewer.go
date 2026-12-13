@@ -140,7 +140,7 @@ func (a *app) picViewerDialog(c *ui.Context) {
 					b.Background(ui.RGBA(255, 255, 255, 0.12))
 				}
 				b.Children(func() {
-					ui.Icon(c, icon).Size(15, 15).TextColor(vid.text)
+					ui.Icon(c, icon).Size(iconMD, iconMD).TextColor(vid.text)
 				})
 				return b.Clicked()
 			}
@@ -175,7 +175,7 @@ func (a *app) picViewerDialog(c *ui.Context) {
 			if len(v.pics) > 1 {
 				nav := ui.ButtonBase(c.Key("prev-pic")).Size(34, 34).Radius(17).Center().FocusRing(false).Label(tl("上一张"))
 				nav.Background(onOff(nav.Hovered(), ui.RGBA(255, 255, 255, 0.22), ui.RGBA(255, 255, 255, 0.1)))
-				nav.Children(func() { ui.Icon(c, iconBack).Size(16, 16).TextColor(white) })
+				nav.Children(func() { ui.Icon(c, iconBack).Size(iconMD, iconMD).TextColor(white) })
 				if nav.Clicked() {
 					v.step(-1)
 				}
@@ -246,7 +246,7 @@ func (a *app) picViewerDialog(c *ui.Context) {
 			if len(v.pics) > 1 {
 				nav := ui.ButtonBase(c.Key("next-pic")).Size(34, 34).Radius(17).Center().FocusRing(false).Label(tl("下一张"))
 				nav.Background(onOff(nav.Hovered(), ui.RGBA(255, 255, 255, 0.22), ui.RGBA(255, 255, 255, 0.1)))
-				nav.Children(func() { ui.Icon(c, iconNext).Size(16, 16).TextColor(white) })
+				nav.Children(func() { ui.Icon(c, iconNext).Size(iconMD, iconMD).TextColor(white) })
 				if nav.Clicked() {
 					v.step(1)
 				}

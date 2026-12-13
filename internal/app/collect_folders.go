@@ -157,13 +157,13 @@ func (a *app) collectFolderRow(c *ui.Context, choice *collectFolderChoice, disab
 					return
 				}
 			}
-			ui.Icon(c, iconFolder).Size(15, 15).TextColor(vid.muted)
+			ui.Icon(c, iconFolder).Size(iconMD, iconMD).TextColor(vid.muted)
 		})
 		ui.Text(c, tl(f.Name)).FontSize(13).TextColor(vid.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 		ink := onOff(choice.checked, vid.accent, vid.muted)
 		ui.Box(c).Size(17, 17).Radius(4).Center().Border(1, ink).Background(onOff(choice.checked, ink, ui.Transparent)).Children(func() {
 			if choice.checked {
-				ui.Icon(c, iconCheck).Size(12, 12).TextColor(white)
+				ui.Icon(c, iconCheck).Size(iconXS, iconXS).TextColor(white)
 			}
 		})
 	})

@@ -428,8 +428,6 @@ var enText = map[string]string{
 	"搜索按钮":          "Search button",
 	"bilibili 热搜":   "Bilibili trending",
 	"重试":            "Retry",
-	"收起 ▴":          "Less ▴",
-	"更多 ▾":          "More ▾",
 	"刷新中":           "Refreshing",
 	"暂无推荐视频":        "No recommended videos yet",
 	"综合热门":          "Popular",

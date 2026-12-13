@@ -881,7 +881,7 @@ func (a *app) biliLiveHeaderBar(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 			})
 		})
 
-		if iconButton(c.Key("blive-share"), iconShare, 16, pal.muted, "复制直播间链接").Clicked() { // #309
+		if iconButton(c.Key("blive-share"), iconWatchShare, iconMD, pal.muted, "复制直播间链接").Clicked() { // #309
 			a.biliCopy(fmt.Sprintf("https://live.bilibili.com/%d", lp.room.RoomID), "已复制直播间链接")
 		}
 		a.biliLiveFollowButton(c, b, lp)
@@ -1023,10 +1023,10 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer, attac
 				biliLiveBarSubtitle: 49, biliLiveBarReload: 37, biliLiveBarDanmakuSet: 36, biliLiveBarClear: 75,
 			})
 			bar.Children(func() {
-				if iconButton(c.Key("blive-toggle"), onOff(lp.paused, iconPlay, iconPause), 16, white, onOff(lp.paused, "继续", "暂停")).Clicked() {
+				if iconButton(c.Key("blive-toggle"), onOff(lp.paused, iconPlay, iconPause), iconLG, white, onOff(lp.paused, "继续", "暂停")).Clicked() {
 					a.biliToggleLivePlay()
 				}
-				if show[biliLiveBarReload] && refreshIconButton(c.Key("blive-reload"), 15, white, "刷新直播流").Clicked() {
+				if show[biliLiveBarReload] && refreshIconButton(c.Key("blive-reload"), iconLG, white, "刷新直播流").Clicked() {
 					a.biliLoadLiveStream(lp)
 				}
 				if show[biliLiveBarDanmaku] && chip(c.Key("blive-dm"), "弹", !a.dmOff).Clicked() {
@@ -1065,7 +1065,7 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer, attac
 				// Volume slider popover (consistent with VOD player)
 				a.biliLiveVolumeButton(c, lp)
 				a.fitButton(c, "blive-fit", fit)
-				if show[biliLiveBarPip] && iconButton(c.Key("blive-pip"), iconPip, 16, onOff(a.pipOn, vid.accent, white), onOff(a.pipOn, "关闭小窗", "小窗")).Clicked() {
+				if show[biliLiveBarPip] && iconButton(c.Key("blive-pip"), iconPip, iconLG, onOff(a.pipOn, vid.accent, white), onOff(a.pipOn, "关闭小窗", "小窗")).Clicked() {
 					a.setPip(!a.pipOn)
 				}
 				if a.ext.showInVideos && show[biliLiveBarExt] {
@@ -1074,11 +1074,11 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer, attac
 				if show[biliLiveBarSplit] {
 					a.splitButton(c)
 				}
-				if iconButton(c.Key("blive-theater"), onOff(a.theater && !a.fullScreen(), iconUnfill, iconFillWindow), 16, white, "网页全屏").Clicked() {
+				if iconButton(c.Key("blive-theater"), onOff(a.theater && !a.fullScreen(), iconUnfill, iconFillWindow), iconLG, white, "网页全屏").Clicked() {
 					a.toggleTheater()
 				}
 				full := a.fullScreen()
-				if iconButton(c.Key("blive-full"), onOff(full, iconShrink, iconExpand), 16, white, "全屏").Clicked() {
+				if iconButton(c.Key("blive-full"), onOff(full, iconShrink, iconExpand), iconLG, white, "全屏").Clicked() {
 					a.toggleFullScreen()
 				}
 				if a.theater && show[biliLiveBarDrawer] && chip(c.Key("blive-drawer-toggle"), onOff(lp.drawerOpen, "收起栏", "展开栏"), lp.drawerOpen).Label(tl("切换侧栏")).Clicked() {
@@ -1167,7 +1167,7 @@ func (a *app) biliLiveVolumeButton(c *ui.Context, lp *biliLivePlayer) {
 	if a.muted || a.volume == 0 {
 		icon = iconMuted
 	}
-	btn := iconButton(c.Key("blive-volume"), icon, 17, white, "音量")
+	btn := iconButton(c.Key("blive-volume"), icon, iconLG, white, "音量")
 	if btn.Clicked() {
 		lp.volumeOpen = !lp.volumeOpen
 		if lp.volumeOpen {
@@ -1196,7 +1196,7 @@ func (a *app) biliLiveVolumeButton(c *ui.Context, lp *biliLivePlayer) {
 			p.Fill(ui.Rect{X: x, Y: y, W: track, H: foot - y + track/2}, accent, track/2)
 			p.Fill(ui.Rect{X: r.X + (r.W-knob)/2, Y: y - knob/2, W: knob, H: knob}, white, knob/2)
 		})
-		m := iconButton(c.Key("blive-mute"), onOff(a.muted, iconMuted, iconVolume), 15, vid.text, onOff(a.muted, "取消静音", "静音")).AlignSelf(ui.Center)
+		m := iconButton(c.Key("blive-mute"), onOff(a.muted, iconMuted, iconVolume), iconLG, vid.text, onOff(a.muted, "取消静音", "静音")).AlignSelf(ui.Center)
 		if m.Clicked() {
 			a.toggleMute()
 		}
@@ -1238,7 +1238,7 @@ func (a *app) biliLiveDrawer(c *ui.Context, b *biliApp, lp *biliLivePlayer, show
 				ui.Box(c).Size(6, 6).Radius(3).Background(dotColor)
 				ui.Text(c, tl(statusText)).FontSize(11.5).TextColor(pal.faint).SingleLine()
 				ui.Spacer(c)
-				if iconButton(c.Key("blive-drawer-close"), iconClose, 14, pal.muted, "收起互动栏").Clicked() {
+				if iconButton(c.Key("blive-drawer-close"), iconClose, iconSM, pal.muted, "收起互动栏").Clicked() {
 					lp.drawerOpen = false
 				}
 			})
