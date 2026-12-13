@@ -228,7 +228,7 @@ func TestVideoCreatorAndBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitUntil(t, a, tt, "creator videos", func() bool { return tt.HasText("Behind the scenes") })
-	if _, ok := tt.Access("搜索长视频"); !ok || !tt.HasText("YouTube") {
+	if _, ok := tt.Access("搜索长视频"); !ok || !tt.HasText("YouTube") || !tt.HasText("频道主页 · Studio") || tt.HasText(brandName) {
 		t.Fatalf("missing shared toolbar or badge: %q", tt.Texts())
 	}
 	if err := tt.Click("返回"); err != nil {
@@ -236,8 +236,29 @@ func TestVideoCreatorAndBack(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
-	if y.player == nil || y.player.video.ID != v.ID || y.player.resume != time.Minute || !tt.HasText("Feature") {
+	if y.player == nil || y.player.video.ID != v.ID || y.player.resume != time.Minute || !tt.HasText("正在播放 · Feature") {
 		t.Fatalf("back did not restore video and position: %q", tt.Texts())
+	}
+}
+
+func TestPlayerHomeSkipsNestedVideoPages(t *testing.T) {
+	for _, theater := range []bool{false, true} {
+		a, tt := allModesApp(t)
+		a.openVideos(modeYouTube)
+		y := a.yt
+		v := yt.Video{ID: "clip", Title: "Behind the scenes"}
+		y.stack = []*ytPage{{kind: ytPagePlayer}, {kind: ytPageChannel}, {kind: ytPagePlayer, video: v}}
+		y.player = &ytPlayer{paused: true, loading: true, video: v, comments: newYTCommentFeed()}
+		a.setFullScreen(theater)
+		tt.Frame()
+		tt.Frame()
+		if err := tt.Click("首页"); err != nil {
+			t.Fatalf("theater=%v: %v, %q", theater, err, tt.Texts())
+		}
+		tt.Frame()
+		if !a.videoRoot() || a.theater || a.fullScreen() || y.player != nil || len(y.stack) != 0 || !tt.HasText("长视频") {
+			t.Fatalf("theater=%v: Home did not leave the player for Videos: %q", theater, tt.Texts())
+		}
 	}
 }
 
@@ -302,6 +323,14 @@ func TestSharedWatchGeometry(t *testing.T) {
 				tt.SetSize(size[0], size[1])
 				for range 3 {
 					tt.Frame()
+				}
+				back, hasBack := tt.Find("返回")
+				home, hasHome := tt.Find("首页")
+				heading, hasHeading := tt.Find("正在播放 · " + title)
+				search, hasSearch := tt.Find("搜索长视频")
+				if !hasBack || !hasHome || !hasHeading || !hasSearch || tt.HasText(brandName) ||
+					home.X < back.X+back.W || heading.X < home.X+home.W || heading.X+heading.W > search.X {
+					t.Fatalf("%v: back %+v, Home %+v, heading %+v, search %+v", size, back, home, heading, search)
 				}
 				bar, ok := tt.Find("进度")
 				text, hasTitle := tt.Find(title)

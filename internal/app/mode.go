@@ -943,7 +943,7 @@ func (a *app) brandMenuLeft() float32 {
 // instead of being swallowed by a parent DragWindow region.
 func (a *app) brandSwitcher(c *ui.Context) {
 	b := ui.ButtonBase(c.Key("brand-switcher")).Row().Height(34).Padding(0, 10, 0, 6).Gap(7).Radius(10).
-		AlignItems(ui.Center).FocusRing(false).Label(tl("切换模式"))
+		AlignItems(ui.Center).Shrink(1).MinWidth(0).FocusRing(false).Label(tl("切换模式"))
 	switch {
 	case a.brandMenuOpen:
 		b.Background(pal.press).Border(1, pal.hairline)
@@ -951,8 +951,17 @@ func (a *app) brandSwitcher(c *ui.Context) {
 		b.Background(pal.hover)
 	}
 	b.Children(func() {
-		brandBadge(c, a.brandLogo(), badgeMD)
-		ui.Text(c, tl(modeTitle(a.mode))).FontSize(15.5).FontWeight(700).TextColor(pal.text).SingleLine()
+		badge, title := a.brandLogo(), tl(a.navigationTitle())
+		if a.bijouHomeOpen {
+			badge = logo
+		} else if !a.splitHorizontal() {
+			title = tvJoin(tl(sourceLabel(a.mode)), title)
+		}
+		brandBadge(c, badge, badgeMD)
+		name := rawText(c, title).FontSize(15.5).FontWeight(700).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0)
+		if name.Truncated() {
+			b.Tooltip(rawStr(title))
+		}
 		ui.Icon(c, iconChevronDown).Size(iconSM, iconSM).TextColor(onOff(a.brandMenuOpen || b.Hovered(), pal.text, pal.muted))
 	})
 	if b.Clicked() {

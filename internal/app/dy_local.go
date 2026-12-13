@@ -691,7 +691,7 @@ func (a *app) localCaption(c *ui.Context, s *slot, alpha float32, active bool) b
 	}
 	path := localVideoPath(s.v)
 	col := ui.Column(c.Key("caption")).Absolute().Left(0).Right(0).Bottom(0).Padding(64, 96, 44+18+6, 18).Gap(6).
-		Opacity(alpha).Translate(0, (1-alpha)*8).Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.55), 180)
+		Opacity(alpha).Translate(0, (1-alpha)*8).LinearGradient(mediaBottomFade)
 	if !active {
 		col.PassThrough()
 	}
@@ -701,7 +701,7 @@ func (a *app) localCaption(c *ui.Context, s *slot, alpha float32, active bool) b
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconFolder).Size(iconMD, iconMD).TextColor(white)
 			ui.Text(c, tl(filepath.Base(filepath.Dir(path)))).FontSize(16).FontWeight(700).TextColor(white).TextShadow(0, 1, 2, shadow).SingleLine().Shrink(1).MinWidth(0)
-			ui.Text(c, tl(fmt.Sprintf("· 播放 %d 次", st.Plays))).FontSize(12.5).TextColor(ui.RGBA(255, 255, 255, 0.6))
+			ui.Text(c, tl(fmt.Sprintf("· 播放 %d 次", st.Plays))).FontSize(12.5).TextColor(vid.text)
 		})
 		if len(st.Categories) > 0 {
 			ui.Row(c).Gap(6).Children(func() {
@@ -721,10 +721,7 @@ func (a *app) localCaption(c *ui.Context, s *slot, alpha float32, active bool) b
 // moving its file to the trash, and back to the cards.
 func (a *app) localRail(c *ui.Context, s *slot, icon, gap, alpha float32, active bool) bool {
 	l := &a.lv
-	col := ui.Column(c.Key("rail")).Absolute().Right(14).Bottom(64).Gap(gap).AlignItems(ui.Center).Opacity(alpha)
-	if !active {
-		col.PassThrough()
-	}
+	col := videoActionRail(c, gap, alpha, active)
 	col.Children(func() {
 		if railAction(c, "like", iconHeartFill, icon, onOff(s.v.Liked, "取消喜欢", "喜欢"), "喜欢", onOff(s.v.Liked, vid.accent, white)).Clicked() {
 			a.toggleLocal(s, false)

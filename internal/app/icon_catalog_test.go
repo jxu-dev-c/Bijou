@@ -68,6 +68,7 @@ var iconCatalog = []struct {
 	{"iconShare", iconShare},
 	{"iconHeadphones", iconHeadphones},
 	{"iconMore", iconMore},
+	{"iconHome", iconHome},
 	{"iconPlayNow", iconPlayNow},
 	{"iconHistory", iconHistory},
 	{"iconCompass", iconCompass},

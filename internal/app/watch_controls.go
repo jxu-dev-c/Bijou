@@ -45,8 +45,8 @@ func (a *app) watchTheaterTop(c *ui.Context, title string, alpha float32, active
 		return false
 	}
 	left, right := a.windowButtonsInset(c, 16)
-	row := ui.Row(c.Key("watch-top")).Absolute().Top(0).Left(0).Right(0).Padding(12, right, 24, left).Gap(10).
-		AlignItems(ui.Center).Opacity(alpha).Gradient(ui.RGBA(0, 0, 0, 0.58), ui.RGBA(0, 0, 0, 0), 180)
+	row := ui.Row(c.Key("watch-top")).Absolute().Top(0).Left(0).Right(0).Padding(12, right, 24, left).Gap(10).ZIndex(16).
+		AlignItems(ui.Center).Opacity(alpha).LinearGradient(mediaTopFade)
 	if !active {
 		row.PassThrough()
 	} else if !a.fullScreen() {
@@ -62,6 +62,8 @@ func (a *app) watchTheaterTop(c *ui.Context, title string, alpha float32, active
 				a.ytTheater = false
 			}
 		}
+		home := a.playerHomeButton(c, white)
+		hovered = hovered || home.Hovered()
 		ui.Text(c, tl(title)).FontSize(15).FontWeight(600).TextColor(white).SingleLine().Shrink(1).MinWidth(0)
 	})
 	return hovered
@@ -79,8 +81,8 @@ func (a *app) watchMiniProgress(c *ui.Context, vp videoPlayer, at func() time.Du
 		if !paused {
 			p.AnimationFrameRate(progressFPS)
 		}
-		p.Fill(r, ui.RGBA(255, 255, 255, 0.2), 0)
-		p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * f, H: r.H}, ui.RGBA(255, 255, 255, 0.8), 0)
+		p.Fill(r, mediaTrack, 0)
+		p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * f, H: r.H}, white, 0)
 	})
 }
 
@@ -98,13 +100,24 @@ type watchHUD struct {
 	timeline                                        watchTimeline
 }
 
-func watchGlass(c *ui.Context) ui.Element {
-	bg := ui.RGBA(22, 22, 26, 0.68)
+func watchControlBackground(c *ui.Context) ui.Color {
 	if c.Preferences().ReduceTransparency {
-		bg = ui.RGB(36, 36, 39)
+		return ui.RGB(36, 36, 39)
 	}
+	return ui.RGBA(22, 22, 26, 0.78)
+}
+
+func pausedPlayIcon(c *ui.Context) {
+	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
+		ui.Box(c).Size(72, 72).Radius(36).Center().Background(watchControlBackground(c)).Children(func() {
+			ui.Icon(c, iconPlay).Size(iconDisplay, iconDisplay).TextColor(white)
+		})
+	})
+}
+
+func watchGlass(c *ui.Context) ui.Element {
 	return ui.Row(c).Height(watchTarget+2).PaddingX(2).Radius((watchTarget+2)/2).Gap(2).AlignItems(ui.Center).
-		Background(bg).Border(0.5, ui.RGBA(255, 255, 255, 0.14))
+		Background(watchControlBackground(c)).Border(0.5, ui.RGBA(255, 255, 255, 0.14))
 }
 
 func watchIcon(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Element {
@@ -117,7 +130,7 @@ func watchIcon(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Elemen
 
 func (a *app) watchControls(c *ui.Context, h watchHUD) {
 	col := ui.Column(c.Key("watch-controls")).Absolute().Left(0).Right(0).Bottom(0).Padding(22, 0, 12, 0).
-		Opacity(h.alpha).Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.54), 180).ZIndex(16)
+		Opacity(h.alpha).LinearGradient(mediaBottomFade).ZIndex(16)
 	if !h.active {
 		col.PassThrough()
 	}
@@ -309,6 +322,12 @@ type watchTimeline struct {
 	marks          []biliSponsorMark
 }
 
+// The edge separates the track from both the white picture and its fade.
+func drawMediaTrack(p *ui.Painter, x, y, width, height float32) {
+	p.Fill(ui.Rect{X: x - 1, Y: y - 1, W: width + 2, H: height + 2}, ui.RGBA(0, 0, 0, 0.82), height/2+1)
+	p.Fill(ui.Rect{X: x, Y: y, W: width, H: height}, mediaTrack, height/2)
+}
+
 func (t watchTimeline) draw(c *ui.Context) {
 	bar := ui.Box(c.Key("watch-progress")).Height(watchTrackHeight).Margin(0, 18).Cursor(ui.CursorPointer).Label(tl("进度"))
 	w := bar.Bounds().W
@@ -344,7 +363,7 @@ func (t watchTimeline) draw(c *ui.Context) {
 		}
 		height := onOff[float32](hot, 6, 4)
 		y := r.Y + (r.H-height)/2
-		p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: height}, ui.RGBA(255, 255, 255, 0.32), height/2)
+		drawMediaTrack(p, r.X, y, r.W, height)
 		if hot && pointer > f {
 			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * pointer, H: height}, ui.RGBA(255, 255, 255, 0.36), height/2)
 		}
