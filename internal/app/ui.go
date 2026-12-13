@@ -4527,7 +4527,8 @@ func sideRow(c *ui.Context, key, title string, hasCover bool, cover *ui.Bitmap, 
 		AlignItems(ui.Start).Justify(ui.Start).FocusRing(false).Label(tl(title))
 	switch {
 	case active:
-		btn.Background(pal.accent.Alpha(0.10))
+		// The tint and the accent title show it; screen readers say "current".
+		btn.Background(pal.accent.Alpha(0.10)).Current(ui.CurrentItem)
 	case btn.Hovered():
 		btn.Background(pal.hover)
 	}
