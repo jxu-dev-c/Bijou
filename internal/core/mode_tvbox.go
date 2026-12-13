@@ -38,7 +38,7 @@ const (
 	tvboxLivePrefix   = "live:"
 	tvboxSearchPrefix = "search:"
 
-	tvboxNeedCompanion = "该片源需要电脑端伴侣的安卓源引擎：在电脑上打开 MyDouyin 的客厅伴侣服务并与电视配对后再试"
+	tvboxNeedCompanion = "该片源需要电脑端伴侣的安卓源引擎：在电脑上打开 Bijou 的客厅伴侣服务并与电视配对后再试"
 )
 
 type tvboxMode struct {
@@ -329,7 +329,7 @@ func tvboxErr(err error) error {
 		return ErrNeedCompanion(tvboxNeedCompanion)
 	case errors.Is(err, tvbox.ErrNeedInteraction):
 		return &Error{Status: http.StatusBadGateway, Code: "upstream", Action: ActionRetry,
-			Message: "片源要先扫码登录网盘或完成网页验证，这台设备上暂时做不了：请在电脑端 MyDouyin 打开 MyTV，二维码会在电脑上弹出，扫码授权后回来重试"}
+			Message: "片源要先扫码登录网盘或完成网页验证，这台设备上暂时做不了：请在电脑端 Bijou 打开「影视」，二维码会在电脑上弹出，扫码授权后回来重试"}
 	case errors.Is(err, tvbox.ErrNeedWebSniff):
 		return ErrUnsupported("这条线路要网页嗅探才能播放，电视端暂不支持，请换一条线路")
 	case errors.Is(err, tvbox.ErrNoPlayableURL):
@@ -355,7 +355,7 @@ func splitTVBoxID(id, siteKey string) (string, string, error) {
 	if siteKey != "" && id != "" {
 		return siteKey, id, nil
 	}
-	return "", "", errBadRequest("MyTV 的 id 应为「站点::影片」")
+	return "", "", errBadRequest("影视的 id 应为「站点::影片」")
 }
 
 func tvFirst(vals ...string) string {
@@ -464,7 +464,7 @@ func (t *tvboxMode) Feed(ctx context.Context, q FeedQuery) (FeedPage, error) {
 		p, err = t.liveFeed(ctx, q.Filter.Get("group"))
 	case "sources":
 	default:
-		return FeedPage{}, errNotFound("MyTV 没有频道「" + q.Channel + "」")
+		return FeedPage{}, errNotFound("影视没有频道「" + q.Channel + "」")
 	}
 	if err != nil {
 		return FeedPage{}, err

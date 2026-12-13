@@ -477,10 +477,10 @@ func (a *app) videoGrid(c *ui.Context, batch videoBatch, list *ui.ListState, wid
 	}).Grow(1)
 }
 
-// videoCardSourceName names a card's source: the platform, or MyTV's site.
+// videoCardSourceName names a card's source: the platform, or the configured TV site.
 func videoCardSourceName(m appMode, site string) string {
 	if m == modeTVBox {
-		return tvFirst(site, "MyTV")
+		return tvFirst(site, sourceLabel(m))
 	}
 	return sourceLabel(m)
 }
@@ -505,7 +505,7 @@ func (a *app) videoCard(c *ui.Context, it hub.Item) {
 		if key, _, ok := tvHubDecodeID(it.ID); ok {
 			if s, ok := a.tv.site(key); ok {
 				site = s.Name
-				// The badge shows only MyTV's logo: the site leads the line under the title.
+				// The badge shows only the TV logo: the site leads the line under the title.
 				if it.Author != site && !strings.HasPrefix(it.Author, site+" · ") {
 					it.Author = tvJoin(site, it.Author)
 				}

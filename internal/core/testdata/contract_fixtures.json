@@ -285,7 +285,7 @@
   },
   "modeInfo": {
     "id": "tvbox",
-    "name": "MyTV",
+    "name": "TV",
     "label": "影视",
     "accentColor": "#0EA5E9",
     "isVertical": false,
@@ -298,7 +298,7 @@
     "modes": [
       {
         "id": "tvbox",
-        "name": "MyTV",
+        "name": "TV",
         "label": "影视",
         "accentColor": "#0EA5E9",
         "isVertical": false,
@@ -446,7 +446,7 @@
     "sections": [
       {
         "source": "bili",
-        "label": "B站",
+        "label": "哔哩哔哩",
         "items": [
           {
             "source": "bili",

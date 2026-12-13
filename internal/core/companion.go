@@ -45,7 +45,7 @@ func newCompanionState(c *Core) *companionState {
 	}
 	name := c.cfg.DeviceName
 	if name == "" {
-		name = "MyDouyin TV"
+		name = "Bijou TV"
 	}
 	s := &companionState{c: c, client: companion.NewClient(filepath.Join(c.env.dataDir, "companion.json"), id, name)}
 	c.env.setOffload(offloadClient{s.client})

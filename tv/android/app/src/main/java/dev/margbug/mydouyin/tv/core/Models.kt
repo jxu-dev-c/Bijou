@@ -32,13 +32,13 @@ enum class Mode(
     /** The desktop's mode icon, copied from internal/app (tvbox_logo.png and the like). */
     @DrawableRes val icon: Int,
 ) {
-    @SerialName("tvbox") TVBOX("MyTV", "影视", 0xFF7C5CFF, false, R.drawable.mode_tvbox),
-    @SerialName("bili") BILI("MyBili", "哔哩哔哩", 0xFFFB7299, false, R.drawable.mode_bili),
-    @SerialName("hongguo") HONGGUO("MyHongguo", "红果短剧", 0xFFFF4D3D, true, R.drawable.mode_hongguo),
-    @SerialName("renren") RENREN("MyRenren", "人人视频", 0xFF0A84FF, false, R.drawable.mode_renren),
-    @SerialName("youtube") YOUTUBE("MyYouTube", "YouTube", 0xFFFF0033, false, R.drawable.mode_youtube),
-    @SerialName("douyin") DOUYIN("MyDouyin", "抖音", 0xFFFE2C55, true, R.drawable.mode_douyin),
-    @SerialName("tiktok") TIKTOK("MyTikTok", "TikTok", 0xFF25F4EE, true, R.drawable.mode_tiktok);
+    @SerialName("tvbox") TVBOX("TV", "影视", 0xFF7C5CFF, false, R.drawable.mode_tvbox),
+    @SerialName("bili") BILI("Bilibili", "哔哩哔哩", 0xFFFB7299, false, R.drawable.mode_bili),
+    @SerialName("hongguo") HONGGUO("Hongguo", "红果短剧", 0xFFFF4D3D, true, R.drawable.mode_hongguo),
+    @SerialName("renren") RENREN("Renren", "人人视频", 0xFF0A84FF, false, R.drawable.mode_renren),
+    @SerialName("youtube") YOUTUBE("YouTube", "YouTube", 0xFFFF0033, false, R.drawable.mode_youtube),
+    @SerialName("douyin") DOUYIN("Douyin", "抖音", 0xFFFE2C55, true, R.drawable.mode_douyin),
+    @SerialName("tiktok") TIKTOK("TikTok", "TikTok", 0xFF25F4EE, true, R.drawable.mode_tiktok);
 
     /** The id used in URL paths, identical to the serial name. */
     val id: String get() = name.lowercase()

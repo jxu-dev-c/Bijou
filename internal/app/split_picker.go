@@ -216,7 +216,7 @@ func (a *app) splitFeed(m appMode) (items []hub.Item, loading bool, errText stri
 			if !t.configLoading && t.configErr == "" {
 				sub, ok := t.initialSub()
 				if !ok {
-					return nil, false, "先在 MyTV 里添加订阅"
+					return nil, false, "先在「影视」里添加订阅"
 				}
 				a.tvActivateSub(sub)
 			}

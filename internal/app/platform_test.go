@@ -43,7 +43,7 @@ func TestMyTikTokModeIsolatesState(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("切换到 MyTikTok"); err != nil {
+	if err := tt.Click("切换到 TikTok"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

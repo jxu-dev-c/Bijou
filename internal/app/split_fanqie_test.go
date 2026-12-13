@@ -61,7 +61,7 @@ func TestSplitReadsFanqieBesideDouyin(t *testing.T) {
 	if !a.splitVideo.off {
 		t.Fatal("the side pane shows a picture hole over MyFanqie")
 	}
-	for _, want := range []string{"我的书架", "书架", "书城", "榜单", "历史", "MyFanqie"} {
+	for _, want := range []string{"我的书架", "书架", "书城", "榜单", "历史", "番茄小说"} {
 		if !tt.HasText(want) {
 			t.Fatalf("side MyFanqie misses %q: %q", want, tt.Texts())
 		}

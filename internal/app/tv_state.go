@@ -2501,7 +2501,7 @@ func tvErrorText(err error) string {
 	case errors.Is(err, tvbox.ErrEmptySubscription):
 		return "订阅为空或无法解析"
 	case errors.Is(err, tvbox.ErrUnsupportedType3):
-		return "该站点是安卓 JAR / 脚本爬虫（type 3），在「设置 → MyTV」一键安装安卓源引擎后就能用"
+		return "该站点是安卓 JAR / 脚本爬虫（type 3），在「设置 → 影视」一键安装安卓源引擎后就能用"
 	case errors.Is(err, tvbox.ErrNoPlayableURL):
 		if detail, ok := strings.CutPrefix(err.Error(), tvbox.ErrNoPlayableURL.Error()+": "); ok && strings.TrimSpace(detail) != "" {
 			return strings.TrimSpace(detail)

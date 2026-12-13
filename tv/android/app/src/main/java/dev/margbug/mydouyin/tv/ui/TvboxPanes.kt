@@ -78,7 +78,7 @@ fun SourcesPane(vm: AppViewModel) {
                     val names = s.value.skippedType3
                     Text(
                         "已跳过 ${names.size} 个安卓源（type-3）：${names.take(6).joinToString("、")}${if (names.size > 6) " 等" else ""}。" +
-                            "电视单机不跑这类源，配对开着 MyTV 引擎的桌面伴侣后可用。",
+                            "电视单机不跑这类源，配对开着影视引擎的桌面伴侣后可用。",
                         style = MaterialTheme.typography.bodySmall,
                         color = TvColors.textDim,
                     )

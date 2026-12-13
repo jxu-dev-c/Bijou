@@ -46,7 +46,7 @@ class CoreClientTest {
 
     @Test
     fun everyRequestCarriesTheBearerToken() = runBlocking {
-        server.enqueue(json("""{"modes":[{"id":"bili","name":"MyBili","accentColor":"#FB7299","signedIn":true}]}"""))
+        server.enqueue(json("""{"modes":[{"id":"bili","name":"Bilibili","accentColor":"#FB7299","signedIn":true}]}"""))
         val modes = client.modes()
         assertEquals(Mode.BILI, modes.single().id)
         assertTrue(modes.single().signedIn)

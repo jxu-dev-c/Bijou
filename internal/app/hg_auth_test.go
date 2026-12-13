@@ -411,7 +411,7 @@ func TestHGSettingsShowsHongguoAccount(t *testing.T) {
 	if !tt.HasText("红果账号") || !tt.HasText("追剧达人") || !tt.HasText("退出登录") {
 		t.Fatalf("channels page: %q", tt.Texts())
 	}
-	tvClickScrolled(t, a, tt, "高级 · 红果签名与 MyTV 引擎")
+	tvClickScrolled(t, a, tt, "高级 · 红果签名与影视引擎")
 	tt.Frame()
 	if !tt.HasText("红果匿名设备") {
 		t.Fatalf("hongguo advanced section: %q", tt.Texts())

@@ -81,14 +81,14 @@ jobs:
             if (/Android\s*TV|电视版|安卓\s*TV|平板/i.test(sysField)) toAdd.add("platform:android-tv");
 
             const modeField = `${sections["出问题的模式"] || ""} ${sections["涉及的模式"] || ""} ${title}`;
-            if (/抖音|MyDouyin/i.test(modeField)) toAdd.add("mode:douyin");
-            if (/红果|MyHongguo/i.test(modeField)) toAdd.add("mode:hongguo");
+            if (/抖音|Douyin/i.test(modeField)) toAdd.add("mode:douyin");
+            if (/红果|Hongguo/i.test(modeField)) toAdd.add("mode:hongguo");
             if (/TikTok/i.test(modeField)) toAdd.add("mode:tiktok");
             if (/哔哩|B站|Bili/i.test(modeField)) toAdd.add("mode:bili");
             if (/YouTube/i.test(modeField)) toAdd.add("mode:youtube");
-            if (/人人|MyRenren/i.test(modeField)) toAdd.add("mode:renren");
-            if (/MyTV|TVBox|影视/i.test(modeField)) toAdd.add("mode:mytv");
-            if (/番茄|MyFanqie/i.test(modeField)) toAdd.add("mode:fanqie");
+            if (/人人|Renren/i.test(modeField)) toAdd.add("mode:renren");
+            if (/影视|TVBox|MyTV/i.test(modeField)) toAdd.add("mode:mytv");
+            if (/番茄|Fanqie/i.test(modeField)) toAdd.add("mode:fanqie");
 
             const missing = [];
             const compactTitle = title.replace(/\s+/g, "");

@@ -86,26 +86,7 @@ func (a *app) windowTitle() string { return brandName }
 
 func (a *app) brandLogo() *ui.Bitmap { return modeLogo(a.mode) }
 
-// modeTitle is m's name, as the window's title and the brand say it.
-func modeTitle(m appMode) string {
-	switch m {
-	case modeHongguo:
-		return "MyHongguo"
-	case modeTikTok:
-		return "MyTikTok"
-	case modeBili:
-		return "MyBili"
-	case modeYouTube:
-		return "MyYouTube"
-	case modeRenren:
-		return "MyRenren"
-	case modeTVBox:
-		return "MyTV"
-	case modeFanqie:
-		return "MyFanqie"
-	}
-	return "MyDouyin"
-}
+func modeTitle(m appMode) string { return sourceLabel(m) }
 
 func modeLogo(m appMode) *ui.Bitmap {
 	switch m {
@@ -978,7 +959,7 @@ var modeAbout = [modeCount]struct{ short, sub string }{
 	modeBili:    {"B站", "B站首页 · 热门 · 弹幕"},
 	modeYouTube: {"YouTube", "YouTube · 双语字幕 · 订阅"},
 	modeRenren:  {"人人", "人人视频 · 美剧韩剧 · 弹幕"},
-	modeTVBox:   {"MyTV", "TVBox 订阅 · T4 / CMS · 直播"},
+	modeTVBox:   {"影视", "TVBox 订阅 · T4 / CMS · 直播"},
 	modeFanqie:  {"番茄", "番茄小说 · 书架 · 阅读"},
 }
 

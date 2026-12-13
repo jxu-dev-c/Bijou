@@ -79,7 +79,7 @@ func TestBijouSidebarBreakpointAndToggleShortcut(t *testing.T) {
 	}
 
 	// Context menu on a sidebar channel offers Split View and Hide Channel.
-	if err := tt.RightClick("切换到 MyHongguo"); err != nil {
+	if err := tt.RightClick("切换到 红果短剧"); err != nil {
 		t.Fatalf("right-click Hongguo channel: %v", err)
 	}
 	tt.Frame()
