@@ -251,7 +251,7 @@ func TestSettingsBackupThroughWebDAV(t *testing.T) {
 	ctx := context.Background()
 
 	from := settingsApp(t, `{"autoNext":true,"danmaku":false,"danmakuBlock":["剧透"],"volume":0.5,
-		"hgSignerToken":"from-token","proxyUrl":"http://127.0.0.1:7890","companion":true,
+		"hgSignerToken":"from-token","proxyUrl":"http://127.0.0.1:7890","companion":true,"agentRead":true,"agentControl":true,
 		"extPlayer":"custom","extPlayerPath":"/Users/from/mpv","extPlayerArgs":"--fs",
 		"aiSub":{"baseUrl":"https://asr.example","apiKey":"sk-from","model":"whisper"}}`)
 	from.backup.dav = webdavConfig{URL: srv.URL + "/dav/MyDouyin", User: "me", Password: "dav-pass"}
@@ -280,7 +280,7 @@ func TestSettingsBackupThroughWebDAV(t *testing.T) {
 		t.Fatalf("the folder was not made or the backup not put: %v", dav.methods)
 	}
 	saved, _ := os.ReadFile(from.settingsFile)
-	for _, secret := range []string{"from-token", "sk-from", "127.0.0.1:7890", "dav-pass", "/Users/from/mpv"} {
+	for _, secret := range []string{"from-token", "sk-from", "127.0.0.1:7890", "dav-pass", "/Users/from/mpv", "agentRead", "agentControl"} {
 		if strings.Contains(uploaded, secret) {
 			t.Fatalf("the backup carries %q:\n%s", secret, uploaded)
 		}
@@ -305,8 +305,8 @@ func TestSettingsBackupThroughWebDAV(t *testing.T) {
 		if !s.AutoNext || s.Danmaku || s.Volume != 0.5 || !slices.Equal(s.DanmakuBlock, []string{"剧透"}) {
 			t.Fatalf("restored settings: %+v", s)
 		}
-		if s.HGSignerToken != "to-token" || s.ProxyURL != "socks5://10.0.0.1:1080" || s.Companion {
-			t.Fatalf("this computer's own settings changed: token=%q proxy=%q companion=%v", s.HGSignerToken, s.ProxyURL, s.Companion)
+		if s.HGSignerToken != "to-token" || s.ProxyURL != "socks5://10.0.0.1:1080" || s.Companion || s.AgentRead || s.AgentControl {
+			t.Fatalf("this computer's own settings changed: token=%q proxy=%q companion=%v agent=%v/%v", s.HGSignerToken, s.ProxyURL, s.Companion, s.AgentRead, s.AgentControl)
 		}
 		// 外部播放器 (#201): which and its options come along; where it is on
 		// disk is this computer's.

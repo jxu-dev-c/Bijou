@@ -89,6 +89,8 @@ type settings struct {
 	AISub          *aisub.Config `json:"aiSub,omitempty"`          // AI 实时字幕用户自填接口配置
 	AISubAuto      bool          `json:"aiSubAuto,omitempty"`      // 无自带字幕时自动启用 AI 字幕
 	Lang           string        `json:"lang,omitempty"`           // 界面语言: "" for Chinese, "en" for English (#228)
+	AgentRead      bool          `json:"agentRead,omitempty"`      // 允许本机 Agent 读取: the bijou CLI may read (#20)
+	AgentControl   bool          `json:"agentControl,omitempty"`   // 允许本机 Agent 控制播放 (#20)
 
 	BiliGridDensity string `json:"biliGridDensity,omitempty"` // MyBili feed card density: "", "medium", or "compact"
 	BiliWatchLayout string `json:"biliWatchLayout,omitempty"` // MyBili watch page layout: "" (classic wide) or "immersive"
@@ -220,6 +222,8 @@ func (s settings) equal(other settings) bool {
 		eqAISub(s.AISub, other.AISub) &&
 		s.AISubAuto == other.AISubAuto &&
 		s.Lang == other.Lang &&
+		s.AgentRead == other.AgentRead &&
+		s.AgentControl == other.AgentControl &&
 		s.BiliGridDensity == other.BiliGridDensity &&
 		s.BiliWatchLayout == other.BiliWatchLayout &&
 		s.BiliSponsor == other.BiliSponsor &&
@@ -373,6 +377,7 @@ func (a *app) loadSettings(file string) {
 			a.toast = "代理设置无效：" + err.Error()
 		}
 	}
+	a.agent.read, a.agent.control = s.AgentRead, s.AgentControl
 	a.backup.dav = loadWebDAV(webdavFile(file))
 	a.backup.saved = a.backup.dav
 	a.settingsFile, a.saved = file, a.current()
@@ -487,6 +492,8 @@ func (a *app) current() settings {
 		AISub:          aiSubCfg,
 		AISubAuto:      a.aiSub.autoEnable,
 		Lang:           uiLang(),
+		AgentRead:      a.agent.read,
+		AgentControl:   a.agent.control,
 		KeyBindings:    a.keyOverrides,
 
 		BiliGridDensity: normalizeBiliGridDensity(a.biliGridDensity),
@@ -528,6 +535,7 @@ func (a *app) saveSettings() {
 	s.DanmakuBlock = slices.Clone(s.DanmakuBlock)
 	s.KeyBindings = maps.Clone(s.KeyBindings)
 	a.saved = s
+	a.publishAgent(s)
 	w := &a.settingsSave
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -1254,6 +1262,15 @@ func (a *app) settingsBody(c *ui.Context) {
 			compPill := onOff(a.comp.on, "运行中", "未开启")
 			disclosure("companion", "客厅电视伴侣", "局域网同步订阅、登录与观看记录至电视版", compPill, a.comp.on, &a.settingsCompOpen, func() {
 				a.companionRows(c, row)
+			})
+		})
+
+		group("本机 Agent", func() {
+			row("允许本机 Agent 读取", "命令行工具 bijou 可以读取 Bijou 的状态和数据，Cookie 和密钥不会给出", func() {
+				ui.Switch(c.Key("agentRead"), &a.agent.read).Label(tl("允许本机 Agent 读取开关"))
+			})
+			row("允许本机 Agent 控制播放", "bijou 可以打开视频、跳转、播放和暂停", func() {
+				ui.Switch(c.Key("agentControl"), &a.agent.control).Label(tl("允许本机 Agent 控制播放开关"))
 			})
 		})
 

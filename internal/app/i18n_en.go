@@ -302,6 +302,8 @@ var enText = map[string]string{
 	"没有更多了":      "No more",
 	"第%s话":       "Episode %s",
 	// bili_player.go
+	"播放卡住了，自动重试没有恢复": "Playback is stuck and retrying on its own did not help",
+	"换清晰度":       "Change quality",
 	"清晰度：%s":     "Quality: %s",
 	"★ %s分":      "★ %s",
 	"弹幕 %d":      "Danmaku %d",
@@ -3256,6 +3258,15 @@ var enText = map[string]string{
 	"连不上空降助手服务器：%w":                     "Can't reach the SponsorBlock server: %w",
 	"空降助手服务器出错（HTTP %d）":                "The SponsorBlock server failed (HTTP %d)",
 	"这不是空降助手服务器的回应，请检查地址":               "That's not a SponsorBlock server's answer. Check the address",
+
+	// settings.go: 本机 Agent (#20)
+	"本机 Agent":      "Local agent",
+	"允许本机 Agent 读取": "Allow local agents to read",
+	"命令行工具 bijou 可以读取 Bijou 的状态和数据，Cookie 和密钥不会给出": "The bijou command-line tool can read Bijou's state and data, never cookies or keys",
+	"允许本机 Agent 控制播放":       "Allow local agents to control playback",
+	"bijou 可以打开视频、跳转、播放和暂停": "bijou can open videos, seek, play and pause",
+	"允许本机 Agent 读取开关":       "Local agent read access toggle",
+	"允许本机 Agent 控制播放开关":     "Local agent playback control toggle",
 
 	// 番茄小说 (#293)
 	"番茄":             "Fanqie",

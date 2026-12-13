@@ -1,0 +1,126 @@
+{
+  "errorAgentDisabled": {
+    "error": {
+      "code": "agent_disabled",
+      "message": "Bijou 没有允许本机 Agent 读取：在设置 → 通用 → 本机 Agent 里打开",
+      "action": "settings"
+    }
+  },
+  "errorAppNotRunning": {
+    "error": {
+      "code": "app_not_running",
+      "message": "Bijou 没有运行",
+      "action": "launch"
+    }
+  },
+  "item": {
+    "src": "youtube",
+    "id": "dQw4w9WgXcQ",
+    "title": "标题",
+    "author": "频道",
+    "dur": 1832,
+    "pos": 754.2,
+    "at": "2026-12-13T20:15:00Z"
+  },
+  "status": {
+    "schema": "bijou.status/v1",
+    "running": true,
+    "version": "0.3.0",
+    "agentRead": true,
+    "agentControl": false,
+    "dataDir": "/home/me/.config/Douyin",
+    "cacheDir": "/home/me/.cache/Douyin",
+    "logFile": "/home/me/.config/Douyin/logs/app.log",
+    "socket": "/home/me/.config/Douyin/agent.sock",
+    "modes": [
+      {
+        "source": "douyin",
+        "enabled": true
+      },
+      {
+        "source": "hongguo",
+        "enabled": true
+      },
+      {
+        "source": "tiktok",
+        "enabled": false
+      },
+      {
+        "source": "bili",
+        "enabled": true
+      },
+      {
+        "source": "youtube",
+        "enabled": true
+      },
+      {
+        "source": "renren",
+        "enabled": true
+      },
+      {
+        "source": "tvbox",
+        "enabled": true
+      },
+      {
+        "source": "fanqie",
+        "enabled": false
+      }
+    ]
+  },
+  "statusNotRunning": {
+    "schema": "bijou.status/v1",
+    "running": false,
+    "agentRead": false,
+    "agentControl": false,
+    "dataDir": "/home/me/.config/Douyin",
+    "cacheDir": "/home/me/.cache/Douyin",
+    "logFile": "/home/me/.config/Douyin/logs/app.log",
+    "socket": "/home/me/.config/Douyin/agent.sock",
+    "modes": [
+      {
+        "source": "douyin",
+        "enabled": true
+      },
+      {
+        "source": "hongguo",
+        "enabled": true
+      },
+      {
+        "source": "tiktok",
+        "enabled": false
+      },
+      {
+        "source": "bili",
+        "enabled": true
+      },
+      {
+        "source": "youtube",
+        "enabled": true
+      },
+      {
+        "source": "renren",
+        "enabled": true
+      },
+      {
+        "source": "tvbox",
+        "enabled": true
+      },
+      {
+        "source": "fanqie",
+        "enabled": false
+      }
+    ]
+  },
+  "target": {
+    "source": "bili",
+    "id": "BV1xx411c7mD",
+    "part": 2
+  },
+  "targetSlot": {
+    "slot": "focus"
+  },
+  "time": {
+    "now": true,
+    "sec": -10
+  }
+}

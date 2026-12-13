@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -353,5 +354,24 @@ func TestDesignIconsExcludedFromAppResources(t *testing.T) {
 			continue
 		}
 		t.Errorf("resources/%s would ship next to MyDouyin.exe: exclude it in mygo.json, or change this test if the app reads it at run time", e.Name())
+	}
+}
+
+// TestBijouCLIStaysHeadless keeps cmd/bijou (#20) free of the UI: it must
+// build without internal/app, mygo or any package of ours with cgo, so it
+// runs where the app does not and starts at once.
+func TestBijouCLIStaysHeadless(t *testing.T) {
+	out, err := exec.Command("go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}} {{len .CgoFiles}}{{end}}", "./cmd/bijou").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list ./cmd/bijou: %v\n%s", err, out)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		pkg, cgo, _ := strings.Cut(line, " ")
+		switch {
+		case pkg == "douyin/internal/app" || strings.HasPrefix(pkg, "github.com/egoist/mygo"):
+			t.Errorf("cmd/bijou imports %s", pkg)
+		case cgo != "0":
+			t.Errorf("cmd/bijou imports %s, which has cgo", pkg)
+		}
 	}
 }

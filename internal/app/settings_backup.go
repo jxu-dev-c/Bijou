@@ -44,7 +44,8 @@ type backupFile struct {
 }
 
 // keepLocal puts into s from's fields that belong to one computer: secrets,
-// the mode it is in, and what fits only its network, GPU and LAN. A backup
+// the mode it is in, what fits only its network, GPU and LAN, and what it
+// lets a local agent do. A backup
 // takes them from the zero settings, so it carries none of them; a restore
 // takes them from this computer's, so it changes none of them.
 func (s *settings) keepLocal(from settings) {
@@ -57,6 +58,7 @@ func (s *settings) keepLocal(from settings) {
 	s.ExtPlayerPath = from.ExtPlayerPath
 	s.ProxyURL = from.ProxyURL
 	s.Companion = from.Companion
+	s.AgentRead, s.AgentControl = from.AgentRead, from.AgentControl // what a local agent may do is each computer's to allow (#20)
 	var cfg, local aisub.Config
 	if s.AISub != nil {
 		cfg = *s.AISub

@@ -391,6 +391,32 @@ func (l *Live) Duration() time.Duration {
 	return 0
 }
 
+// StallState says, for a log line about a video that stands still while
+// it should play, what AVPlayer is doing: its timeControlStatus, the
+// reason it waits when it does, and whether the item's buffer is empty or
+// likely to keep up.
+func (l *Live) StallState() string {
+	defer autorelease()()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
+		return "closed"
+	}
+	status := "paused"
+	switch objc.Send[int](l.player, sel("timeControlStatus")) {
+	case waitingToPlay:
+		status = "waiting"
+		if r := objc.ID(l.player.Send(sel("reasonForWaitingToPlay"))); r != 0 {
+			status += " " + objc.Send[string](r, sel("UTF8String"))
+		}
+	case 2:
+		status = "playing"
+	}
+	return fmt.Sprintf("%s rate=%g item=%d keepUp=%v empty=%v", status, objc.Send[float32](l.player, sel("rate")),
+		objc.Send[int](l.item, sel("status")),
+		objc.Send[bool](l.item, sel("isPlaybackLikelyToKeepUp")), objc.Send[bool](l.item, sel("isPlaybackBufferEmpty")))
+}
+
 func (l *Live) Seeking() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
