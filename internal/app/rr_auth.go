@@ -1090,16 +1090,16 @@ func (a *app) rrLoginQRBody(c *ui.Context, r *rrApp) {
 		FontSize(11).TextColor(pal.faint).TextAlign(ui.Center)
 }
 
-// rrAccountPage shows the signed-in Renren Video profile, VIP status, library
+// rrAccountDialog shows the signed-in Renren Video profile, VIP status, library
 // shortcuts, and logout action.
-func (a *app) rrAccountPage(c *ui.Context) {
+func (a *app) rrAccountDialog(c *ui.Context) {
 	r := a.rr
 	if r == nil {
 		return
 	}
 	acc := r.account
-	a.pageBody(c, "rr-acc", "人人视频账号", 560, func(panel ui.Element) {
-		formScroll(c).Children(func() {
+	a.actionDialog(c, "rr-acc", "人人视频账号", 398, func() {
+		dialogScroll(c).Children(func() {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				a.rrAvatar(c, r, acc.Avatar, acc.Nickname, 48)
 				ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {

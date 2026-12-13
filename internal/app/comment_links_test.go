@@ -52,7 +52,7 @@ func TestCommentInlineLinkClickAndGroupEscape(t *testing.T) {
 	a.pushPage(pageGroup)
 	a.group.group.Owner.Name, a.group.group.Owner.SecUID = "小王", "owner-id"
 	tt.Frame()
-	if !tt.HasText("群主 · 小王") || !tt.HasText("车友群 · 12 人") {
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "群聊邀请"); !ok || !tt.HasText("，后面还有正文") || !tt.HasText("群主 · 小王") || !tt.HasText("车友群 · 12 人") {
 		t.Fatalf("group preview: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)

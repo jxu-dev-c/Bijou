@@ -74,7 +74,7 @@ func (a *app) confirmLiveGift(chat *liveRoomView) {
 	}()
 }
 
-func (a *app) liveGiftPage(c *ui.Context) {
+func (a *app) liveGiftDialog(c *ui.Context) {
 	chat := a.liveChat
 	if chat == nil || !a.isShortVideo() {
 		a.dropPage(pageGifts)
@@ -86,8 +86,7 @@ func (a *app) liveGiftPage(c *ui.Context) {
 		return
 	}
 	p := &chat.gifts
-	a.pageBody(c, "live-gifts", "送礼给 "+cur.list[cur.idx].v.Author, 560, func(panel ui.Element) {
-		panel.Padding(20).Gap(12)
+	a.actionDialog(c, "live-gifts", "送礼给 "+cur.list[cur.idx].v.Author, 360, func() {
 		if p.loading {
 			ui.Text(c, tl("正在读取礼物…")).TextColor(pal.muted)
 			return
@@ -116,7 +115,7 @@ func (a *app) liveGiftPage(c *ui.Context) {
 			}
 			return
 		}
-		ui.Scroll(c.Key("list")).TrackScroll(&p.scroll).Grow(1).MinHeight(0).Children(func() {
+		ui.Scroll(c.Key("list")).TrackScroll(&p.scroll).MaxHeight(300).Shrink(1).MinHeight(0).Children(func() {
 			for _, gift := range p.items {
 				label := fmt.Sprintf("%s · %d 钻", gift.Name, gift.Price)
 				if ui.Button(c.Key(fmt.Sprint(gift.ID)), tl(label)).Height(32).Margin(0, 0, 4, 0).Disabled(p.send == nil).Clicked() {

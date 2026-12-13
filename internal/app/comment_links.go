@@ -201,10 +201,9 @@ func (a *app) openCommentGroup(sh *sheet, cid, label, target string) {
 	}()
 }
 
-func (a *app) commentGroupPage(c *ui.Context) {
+func (a *app) commentGroupDialog(c *ui.Context) {
 	d := a.group
-	a.pageBody(c, "comment-group", "群聊邀请", 560, func(panel ui.Element) {
-		panel.Padding(24, 20).Gap(12)
+	a.actionDialog(c, "comment-group", "群聊邀请", 380, func() {
 		switch {
 		case d.loading:
 			ui.Text(c, tl("正在加载群聊…")).TextColor(pal.muted)

@@ -32,6 +32,9 @@ type collectFolderMenu struct {
 }
 
 func (a *app) collectFolderPicker(c *ui.Context, anchor ui.Element, s *slot, active bool) {
+	if a.hasPage(pageCollectFolders) {
+		return
+	}
 	if !active || a.onPage(pageShare) || a.moreOpen || a.onPage(pageLogin) {
 		a.collectFolders = nil
 		return
@@ -97,11 +100,10 @@ func (a *app) loadCollectFolders(m *collectFolderMenu) {
 	}()
 }
 
-func (a *app) collectFoldersPage(c *ui.Context) {
+func (a *app) collectFoldersDialog(c *ui.Context) {
 	m := a.collectFolders
 	if a.onPage(pageNewCollectFolder) {
-		a.pageBody(c, "new-collect-folder", "新建收藏夹", 560, func(panel ui.Element) {
-			panel.Padding(20).Gap(12)
+		a.actionDialog(c, "new-collect-folder", "新建收藏夹", 360, func() {
 			a.collectFolderCreateForm(c, m)
 		})
 		return
@@ -110,8 +112,7 @@ func (a *app) collectFoldersPage(c *ui.Context) {
 	if a.signedIn && !m.loading && m.choices == nil {
 		a.loadCollectFolders(m)
 	}
-	a.pageBody(c, "collect-folders", "选择收藏夹", 560, func(panel ui.Element) {
-		panel.Padding(20).Gap(12)
+	a.actionDialog(c, "collect-folders", "选择收藏夹", 360, func() {
 		if !a.signedIn || errors.Is(m.loadErr, dy.ErrNeedLogin) {
 			if ui.Button(c.Key("login"), tl("登录抖音后选择收藏夹")).Clicked() {
 				m.choices, m.loadErr = nil, nil
@@ -122,10 +123,6 @@ func (a *app) collectFoldersPage(c *ui.Context) {
 				}
 			}
 			return
-		}
-		if ui.Button(c.Key("new"), tl("新建")).AlignSelf(ui.End).Disabled(m.loading || m.loadErr != nil || m.saving || m.creating).Clicked() {
-			m.name, m.public, m.createError = "", true, ""
-			a.pushPage(pageNewCollectFolder)
 		}
 		switch {
 		case m.loading:
@@ -139,7 +136,7 @@ func (a *app) collectFoldersPage(c *ui.Context) {
 		case len(m.choices) == 0:
 			ui.Text(c, tl("还没有自建收藏夹")).FontSize(13).TextColor(pal.muted)
 		default:
-			ui.Scroll(c.Key("folders")).TrackScroll(&m.scroll).Grow(1).MinHeight(0).Gap(4).FocusGroup(ui.Vertical).Children(func() {
+			ui.Scroll(c.Key("folders")).TrackScroll(&m.scroll).MaxHeight(260).Shrink(1).MinHeight(0).Gap(4).FocusGroup(ui.Vertical).Children(func() {
 				for i := range m.choices {
 					a.collectFolderRow(c, &m.choices[i], m.saving || s.saving)
 				}
@@ -148,11 +145,20 @@ func (a *app) collectFoldersPage(c *ui.Context) {
 		if m.saveError != "" {
 			ui.Text(c, tl(m.saveError)).FontSize(12).TextColor(pal.text).MaxLines(2)
 		}
-		selected := m.selected()
-		if collectFolderSubmit(c.Key("save"), onOff(m.saving, "保存中…", "保存"),
-			m.loading || m.saving || s.saving || m.creating || len(selected) == 0 && s.v.Saved) {
-			a.collectInto(m, selected)
-		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			busy := m.loading || m.saving || m.creating
+			if ui.Button(c.Key("new"), tl("新建")).Height(36).Disabled(busy).Clicked() {
+				m.name, m.public, m.createError = "", true, ""
+				a.pushPage(pageNewCollectFolder)
+			}
+			ui.Column(c).Grow(1).Children(func() {
+				selected := m.selected()
+				if collectFolderSubmit(c.Key("save"), onOff(m.saving, "保存中…", "保存"),
+					busy || s.saving || len(selected) == 0 && s.v.Saved) {
+					a.collectInto(m, selected)
+				}
+			})
+		})
 	})
 }
 

@@ -1927,6 +1927,12 @@ func TestSharePanel(t *testing.T) {
 	if len(sent) != 3 || sent[2] != "42 甲" {
 		t.Fatalf("tried again: sent %q", sent)
 	}
+	p.list = append(p.list, &slot{v: dy.Video{ID: "43"}, loading: true})
+	p.idx++
+	tt.Frame()
+	if a.shareSlot != nil || tt.HasText("分享给朋友") {
+		t.Fatal("sharing the previous post is still possible after autoplay advanced")
+	}
 }
 
 // Seeking a video's decoder ends what it decodes, as a loop's end does, and

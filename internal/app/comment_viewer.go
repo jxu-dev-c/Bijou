@@ -69,7 +69,7 @@ func (v *picViewer) setZoom(z float32) {
 	v.zoom = z
 }
 
-func (a *app) picViewerPage(c *ui.Context) {
+func (a *app) picViewerDialog(c *ui.Context) {
 	v := &a.picViewer
 	if len(v.pics) == 0 || v.img == nil {
 		a.dropPage(pagePictures)
@@ -104,27 +104,29 @@ func (a *app) picViewerPage(c *ui.Context) {
 	stageW := max(float32(320), winW-140)
 	stageH := max(float32(260), winH-150)
 
-	title := v.label
-	if title == "" {
-		title = "查看评论图片"
-	}
-	a.pageBody(c, "comment-pic-viewer", title, winW, func(panel ui.Element) {
-		if c.Shortcut(0, ui.KeyLeft) {
+	a.dialog(c, "comment-pic-viewer", func(back, panel ui.Element) {
+		if panel.OverlayShortcut(0, ui.KeyLeft) {
 			v.step(-1)
 		}
-		if c.Shortcut(0, ui.KeyRight) {
+		if panel.OverlayShortcut(0, ui.KeyRight) {
 			v.step(1)
 		}
-		if c.Shortcut(0, ui.KeyEqual) {
+		if panel.OverlayShortcut(0, ui.KeyEqual) {
 			v.setZoom(v.zoom + 0.25)
 		}
-		if c.Shortcut(0, ui.KeyMinus) {
+		if panel.OverlayShortcut(0, ui.KeyMinus) {
 			v.setZoom(v.zoom - 0.25)
 		}
-		if c.Shortcut(0, ui.Key0) {
+		if panel.OverlayShortcut(0, ui.Key0) {
 			v.zoom = 1
 		}
-		panel.Gap(10).Padding(12, 16, 16, 16).Background(vid.bg)
+		back.Background(ui.RGBA(0, 0, 0, 0.78))
+		dialogLabel := v.label
+		if dialogLabel == "" {
+			dialogLabel = "查看评论图片"
+		}
+		panel.Gap(10).Padding(12, 16, 16, 16).Radius(14).Background(ui.RGBA(18, 20, 28, 0.94)).Label(tl(dialogLabel))
+
 		ui.Row(c.Key("bar")).Gap(8).AlignItems(ui.Center).Children(func() {
 			title := "图片预览"
 			if len(v.pics) > 1 {
@@ -164,10 +166,12 @@ func (a *app) picViewerPage(c *ui.Context) {
 			if toolBtn("save-pic", iconDownload, "保存图片") {
 				a.saveCommentPic(fullURL)
 			}
-
+			if toolBtn("close-pic", iconClose, "关闭图片预览") {
+				a.dropPage(pagePictures)
+			}
 		})
 
-		ui.Row(c.Key("stage-row")).Grow(1).Justify(ui.Center).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("stage-row")).Gap(10).AlignItems(ui.Center).Children(func() {
 			if len(v.pics) > 1 {
 				nav := ui.ButtonBase(c.Key("prev-pic")).Size(34, 34).Radius(17).Center().FocusRing(false).Label(tl("上一张"))
 				nav.Background(onOff(nav.Hovered(), ui.RGBA(255, 255, 255, 0.22), ui.RGBA(255, 255, 255, 0.1)))

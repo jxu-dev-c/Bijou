@@ -655,7 +655,7 @@ func (a *app) platformKeys(c *ui.Context) {
 		on(0, ui.KeyEqual, func() { a.nudgeSpeed(1) })
 		if bp.video.BVID != "" && bp.video.AID > 0 {
 			on(0, ui.KeyQ, func() { a.biliToggleLike(bp) })
-			on(0, ui.KeyE, func() { a.biliOpenFavPage(bp) })
+			on(0, ui.KeyE, func() { a.biliOpenFavDialog(bp) })
 		}
 		if bp.pgc == nil && bp.video.Owner.MID > 0 {
 			on(0, ui.KeyG, func() { a.biliToggleFollow(bp) })

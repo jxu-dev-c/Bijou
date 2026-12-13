@@ -571,7 +571,7 @@ func (a *app) sidePane(c *ui.Context, sp sidePlay, playing bool, sideW float32) 
 	surface := &a.splitVideo
 	surface.begin(a.win)
 	defer surface.end()
-	surface.off = a.pageBlocked()
+	surface.off = a.hideVideo()
 	side := a.split.side
 	book := side == modeFanqie // no player: the pane reads, opaque over no picture
 	button := func(icon *ui.SVG, label string) bool {

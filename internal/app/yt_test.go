@@ -1596,12 +1596,23 @@ func TestYTDownloadOptionsAndResumeFromList(t *testing.T) {
 	}
 	a.ytChooseDownload(a.yt.player)
 	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "下载选项"); !ok || !tt.HasText("下载测试") || a.mainVideo.off {
+		t.Fatalf("download options should overlay the video: %q", tt.Texts())
+	}
 	click(tt, "画质")
 	click(tt, "720p")
 	click(tt, "同时下载封面")
 	click(tt, "字幕")
 	click(tt, "1. 中文")
 	click(tt, "开始下载")
+	if a.currentPage() != 0 || a.yt.downloadOptions != nil || !tt.HasText("下载测试") {
+		t.Fatalf("starting a download should leave the player in place: %q", tt.Texts())
+	}
+	a.openActiveDownloads()
+	tt.Frame()
+	if !a.onPage(pageYTDownloads) || !a.mainVideo.off {
+		t.Fatal("opening the download list should replace the player view")
+	}
 	waitYTPost(t, a, tt, func() bool { return tt.HasText("下载中 50%") })
 	click(tt, "暂停")
 	waitYTPost(t, a, tt, func() bool { return tt.HasText("待续传") })

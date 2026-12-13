@@ -330,14 +330,14 @@ func (a *app) ytLoginPage(c *ui.Context) {
 	})
 }
 
-func (a *app) ytAccountPage(c *ui.Context) {
+func (a *app) ytAccountDialog(c *ui.Context) {
 	y := a.yt
 	if y == nil {
 		return
 	}
 	acc := y.account
-	a.pageBody(c, "yt-acc", "YouTube 账号", 560, func(panel ui.Element) {
-		formScroll(c).Children(func() {
+	a.actionDialog(c, "yt-acc", "YouTube 账号", 374, func() {
+		dialogScroll(c).Children(func() {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				a.ytAvatar(c, y, acc.Avatar, acc.Name, 48)
 				ui.Column(c).Gap(3).Grow(1).Shrink(1).MinWidth(0).Children(func() {

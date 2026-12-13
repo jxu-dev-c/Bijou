@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Secondary pages sit on top of the active mode's navigation stack. They
+// Pages and dialogs sit on top of the active mode's navigation stack. They
 // share a stack because settings can open another service's pages without
 // switching modes. The mode's top() still identifies the playing item.
 type secondaryPage uint8
@@ -128,7 +128,58 @@ func (a *app) backPage() {
 }
 
 func (a *app) pageBlocked() bool {
-	return a.currentPage() != 0 || a.brandMenuOpen || a.tvPromptOpen() || a.isShortVideo() && a.lv.confirm != nil
+	return a.currentPage() != 0 || a.overlayOpen()
+}
+
+func (a *app) overlayOpen() bool {
+	return a.brandMenuOpen || a.tvPromptOpen() || a.isShortVideo() && a.lv.confirm != nil
+}
+
+// A dialog acts on the item or account in the view underneath it. Only the
+// top dialog is drawn, so creating a folder replaces the picker in place.
+func (p secondaryPage) dialog() func(*app, *ui.Context) {
+	switch p {
+	case pagePictures:
+		return (*app).picViewerDialog
+	case pageGroup:
+		return (*app).commentGroupDialog
+	case pageShare:
+		return (*app).shareDialog
+	case pageGifts:
+		return (*app).liveGiftDialog
+	case pageCollectFolders, pageNewCollectFolder:
+		return (*app).collectFoldersDialog
+	case pageHGAccount:
+		return (*app).hgAccountDialog
+	case pageBiliLogin:
+		return (*app).biliLoginDialog
+	case pageBiliAccount:
+		return (*app).biliAccountDialog
+	case pageBiliFav:
+		return (*app).biliFavDialog
+	case pageYTAccount:
+		return (*app).ytAccountDialog
+	case pageYTDownloadOptions:
+		return (*app).ytDownloadOptionsDialog
+	case pageRRAccount:
+		return (*app).rrAccountDialog
+	}
+	return nil
+}
+
+func (a *app) contentPage() secondaryPage {
+	for _, p := range slices.Backward(a.secondary) {
+		if p.dialog() == nil {
+			return p
+		}
+	}
+	return 0
+}
+
+// Dialogs block player input but keep the picture visible. The lightbox
+// takes over the picture, as do pages with their own native web views.
+func (a *app) hideVideo() bool {
+	return a.contentPage() != 0 || a.onPage(pagePictures) || a.overlayOpen()
 }
 
 func (a *app) secondaryView(c *ui.Context, p secondaryPage) {
@@ -141,50 +192,26 @@ func (a *app) secondaryView(c *ui.Context, p secondaryPage) {
 		a.hubPage(c)
 	case pageDownloads:
 		a.downloadsPage(c)
-	case pagePictures:
-		a.picViewerPage(c)
 	case pageLogin:
 		a.loginPanel(c)
 	case pageTikTokWeb:
 		a.tikTokWebPage(c)
 	case pageRelations:
 		a.relationsPage(c)
-	case pageGroup:
-		a.commentGroupPage(c)
-	case pageShare:
-		a.sharePage(c)
-	case pageGifts:
-		a.liveGiftPage(c)
-	case pageCollectFolders, pageNewCollectFolder:
-		a.collectFoldersPage(c)
 	case pageLocalManage:
 		a.localManagePage(c)
 	case pageHGLogin:
 		a.hgLoginPage(c)
-	case pageHGAccount:
-		a.hgAccountPage(c)
-	case pageBiliLogin:
-		a.biliLoginPage(c)
-	case pageBiliAccount:
-		a.biliAccountPage(c)
-	case pageBiliFav:
-		a.biliFavPage(c)
 	case pageYTLogin:
 		a.ytLoginPage(c)
-	case pageYTAccount:
-		a.ytAccountPage(c)
 	case pageYTVerify:
 		a.ytVerifyPage(c)
 	case pageYTDownloads:
 		a.ytDownloadsPage(c)
-	case pageYTDownloadOptions:
-		a.ytDownloadOptionsPage(c)
 	case pageRRLogin:
 		a.rrLoginPage(c)
 	case pageRRWebLogin:
 		a.rrWebLoginPage(c)
-	case pageRRAccount:
-		a.rrAccountPage(c)
 	case pageTVSites:
 		a.tvSitesPage(c)
 	case pageTVSubs:
@@ -247,4 +274,39 @@ func (a *app) pageBody(c *ui.Context, key, title string, maxWidth float32, body 
 
 func formScroll(c *ui.Context) ui.Element {
 	return ui.Scroll(c).Grow(1).MinHeight(0).Padding(28, 24).Gap(16).AlignItems(ui.Stretch)
+}
+
+func dialogScroll(c *ui.Context) ui.Element {
+	return ui.Scroll(c).Shrink(1).MinHeight(0).Gap(14).AlignItems(ui.Stretch)
+}
+
+func (a *app) dialog(c *ui.Context, key string, body func(back, panel ui.Element)) {
+	p, open := a.currentPage(), true
+	ui.DialogBase(c.Key(key), &open, func(back, panel ui.Element) {
+		if panel.OverlayShortcut(0, ui.KeyBack) {
+			open = false
+		}
+		body(back, panel)
+	})
+	if !open && a.onPage(p) {
+		a.backPage()
+	}
+}
+
+func (a *app) actionDialog(c *ui.Context, key, title string, width float32, body func()) {
+	w, h := c.Size()
+	a.dialog(c, key, func(back, panel ui.Element) {
+		back.Background(ui.RGBA(0, 0, 0, 0.45))
+		panel.Width(min(width, w-32)).MaxHeight(h-32).Padding(18, 20).Gap(12).Radius(16).
+			AlignItems(ui.Stretch).Background(pal.popover).Border(1, pal.popoverBd).
+			Shadow(0, 18, 44, -10, pal.cardShadow).Label(tl(title))
+		ui.Row(c).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, tl(title)).FontSize(15).FontWeight(700).TextColor(pal.strong).Grow(1).Shrink(1).MinWidth(0).SingleLine()
+			if iconButton(c.Key(key+"-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
+				a.backPage()
+			}
+		})
+		ui.Box(c).Height(1).Background(pal.hairline)
+		body()
+	})
 }

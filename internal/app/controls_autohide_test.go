@@ -106,15 +106,15 @@ func TestControlsAutoHideAndHoverReveal(t *testing.T) {
 	settle(controlsHideAfter + 500*time.Millisecond)
 	assertVisible("hovering author button", "第一条测试视频")
 
-	// Sharing replaces the stage. Its controls must not reappear after the HUD timeout.
+	// Keep the caption visible while choosing who to share this video with.
 	if err := tt.Click("分享"); err != nil {
 		t.Fatalf("click 分享: %v", err)
 	}
 	tt.Frame()
 	tt.Move(videoX, videoY)
 	settle(controlsHideAfter + 500*time.Millisecond)
-	if !tt.HasText("分享给朋友") || tt.HasText("第一条测试视频") {
-		t.Fatalf("share page: %q", tt.Texts())
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "分享"); !ok || !tt.HasText("分享给朋友") || !tt.HasText("第一条测试视频") || a.mainVideo.off {
+		t.Fatalf("share dialog: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()

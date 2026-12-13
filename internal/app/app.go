@@ -1365,7 +1365,7 @@ func (a *app) loadShareFriends() {
 	}()
 }
 
-// openShare opens the sharing page: whom to share to asked again, and v's
+// openShare opens the sharing dialog: whom to share to asked again, and v's
 // page loaded meanwhile, where the sharing goes, so a pick finds it up (#134).
 func (a *app) openShare(s *slot) {
 	a.shareSlot, a.shareQuery = s, ""

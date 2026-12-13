@@ -157,15 +157,15 @@ func (a *app) hgQRLoginBody(c *ui.Context, au *hgAuth) {
 	})
 }
 
-// hgAccountPage shows the signed-in account with refresh and logout.
-func (a *app) hgAccountPage(c *ui.Context) {
+// hgAccountDialog shows the signed-in account with refresh and logout.
+func (a *app) hgAccountDialog(c *ui.Context) {
 	h := a.hg
 	if h == nil {
 		return
 	}
 	au := &h.auth
-	a.pageBody(c, "hg-acc", "红果账号", 560, func(panel ui.Element) {
-		formScroll(c).Children(func() {
+	a.actionDialog(c, "hg-acc", "红果账号", 390, func() {
+		dialogScroll(c).Children(func() {
 			name := hgFirstNonEmpty(au.account.Name, "红果用户")
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				a.hgAvatar(c, h, au.account.AvatarURL, name, 48)

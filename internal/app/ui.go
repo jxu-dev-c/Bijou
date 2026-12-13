@@ -83,7 +83,12 @@ func (a *app) view(c *ui.Context) {
 		p = a.cur()
 		a.syncLiveRoom(p)
 	}
-	if m := a.collectFolders; m != nil && (a.mode != modeDouyin || !p.plays() || a.clear || p.idx >= len(p.list) || p.list[p.idx] != m.slot) {
+	// Autoplay can move on while a chooser is open. Never offer to act on
+	// the previous post under a new picture.
+	if a.shareSlot != nil && a.shareSlot != a.shownVideo() {
+		a.dropPage(pageShare)
+	}
+	if m := a.collectFolders; m != nil && (a.mode != modeDouyin || a.clear || a.shownVideo() != m.slot) {
 		a.collectFolders = nil
 		a.dropPage(pageNewCollectFolder)
 		a.dropPage(pageCollectFolders)
@@ -102,7 +107,7 @@ func (a *app) view(c *ui.Context) {
 	a.videoRotation.show(a.rotationVideo())
 	a.mainVideo.rotation = &a.videoRotation
 	defer a.mainVideo.end()
-	a.mainVideo.off = blocked || !a.showsPlayer()
+	a.mainVideo.off = a.hideVideo() || !a.showsPlayer()
 	if a.dragTrack.on && !a.split.on { // the drop zone goes over the picture, which would hide it
 		a.mainVideo.off = true
 	}
@@ -322,7 +327,7 @@ func (a *app) view(c *ui.Context) {
 				ui.WebView(c.Key("bg-web"), a.web.v).Absolute().Top(0).Left(0).Right(0).Bottom(0).ZIndex(-2)
 			}
 		}
-		if pageTop != 0 {
+		if contentPage := a.contentPage(); contentPage != 0 {
 			a.tickBehindPage(c, a.mode)
 			if a.split.on {
 				a.splitVideo.begin(a.win)
@@ -330,7 +335,7 @@ func (a *app) view(c *ui.Context) {
 				a.splitVideo.end()
 				a.tickBehindPage(c, a.split.side)
 			}
-			a.secondaryView(c, pageTop)
+			a.secondaryView(c, contentPage)
 			return
 		}
 		if a.split.on {
@@ -376,6 +381,8 @@ func (a *app) view(c *ui.Context) {
 		a.tvCompanionDialogOverlay(c, a.tv)
 	} else if a.isShortVideo() && a.lv.confirm != nil {
 		a.localTrashDialog(c)
+	} else if dialog := pageTop.dialog(); dialog != nil && a.onPage(pageTop) {
+		dialog(a, c)
 	}
 	if pageTop != a.currentPage() {
 		c.Invalidate()
@@ -1508,7 +1515,7 @@ func (a *app) stage(c *ui.Context, p *page) {
 		overOverlay := over && !a.clear && a.stageHUD.overlayHovered
 		pinned := (!a.clear && a.keepOverlay) || a.paused || a.dragging || a.listen || a.pipOn ||
 			a.qualityOpen || a.speedOpen || a.volumeOpen || a.dmSettingsOpen || a.subtitleOpen || a.moreOpen ||
-			a.collectFolders != nil && a.collectFolders.hint || a.lv.catOpen ||
+			a.collectFolders != nil && a.collectFolders.hint || a.currentPage().dialog() != nil || a.lv.catOpen ||
 			c.Focused(a.dmBox) || overBar || overOverlay
 		wantControls, hideIn := a.stageHUD.want(s, now, px, py, over, pinned, a.clear)
 		if hideIn > 0 {
@@ -3242,16 +3249,15 @@ func railAction(c *ui.Context, key string, ic *ui.SVG, icon float32, label, text
 	})
 }
 
-func (a *app) sharePage(c *ui.Context) {
+func (a *app) shareDialog(c *ui.Context) {
 	s := a.shareSlot
-	a.pageBody(c, "share", "分享", 640, func(panel ui.Element) {
-		panel.Padding(20, 12)
-		ui.Row(c).Height(38).Margin(0, 12, 8, 12).PaddingX(12).Gap(8).Radius(10).AlignItems(ui.Center).Background(pal.hover).Children(func() {
+	a.actionDialog(c, "share", "分享", 388, func() {
+		ui.Row(c).Height(38).PaddingX(12).Gap(8).Radius(10).AlignItems(ui.Center).Background(pal.hover).Children(func() {
 			ui.Icon(c, iconSearch).Size(iconMD, iconMD).TextColor(pal.faint)
 			ui.TextInputBase(c.Key("share-search"), &a.shareQuery).Grow(1).Placeholder(tl("搜索")).PlaceholderColor(pal.faint).TextColor(pal.text).FontSize(13.5).Label(tl("搜索朋友"))
 		})
-		ui.Text(c, tl("分享给朋友")).FontSize(12).TextColor(pal.faint).Margin(4, 16, 6, 16)
-		ui.Scroll(c.Key("share-list")).Grow(1).MinHeight(0).Children(func() {
+		ui.Text(c, tl("分享给朋友")).FontSize(12).TextColor(pal.faint)
+		ui.Scroll(c.Key("share-list")).MaxHeight(280).Shrink(1).MinHeight(0).Children(func() {
 			q := strings.ToLower(strings.TrimSpace(a.shareQuery))
 			shown := 0
 			for _, u := range a.shareFriends {
@@ -3260,8 +3266,8 @@ func (a *app) sharePage(c *ui.Context) {
 				}
 				shown++
 				state := a.shared[s.v.ID+"|"+u.ID]
-				ui.Row(c.Key("to:" + u.ID)).Height(56).PaddingX(16).Gap(12).AlignItems(ui.Center).Children(func() {
-					a.avatar(c, vid, u.Avatar, u.Name, 40)
+				ui.Row(c.Key("to:" + u.ID)).Height(56).Gap(12).AlignItems(ui.Center).Children(func() {
+					a.avatar(c, pal, u.Avatar, u.Name, 40)
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 						ui.Text(c, tl(u.Name)).FontSize(14).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0)
 						if u.Group {
@@ -3278,7 +3284,7 @@ func (a *app) sharePage(c *ui.Context) {
 						bg = pal.accent.Alpha(0.88)
 					}
 					b.Background(bg).Children(func() {
-						ui.Text(c, tl(label)).FontSize(13).FontWeight(600).TextColor(white)
+						ui.Text(c, tl(label)).FontSize(13).FontWeight(600).TextColor(onOff(state == "", white, pal.muted))
 					})
 					if state != "" {
 						b.Disabled(true)
@@ -3301,7 +3307,7 @@ func (a *app) sharePage(c *ui.Context) {
 				ui.Text(c, tl(text)).FontSize(12.5).TextColor(pal.faint).Margin(16, 16)
 			}
 		})
-		ui.Row(c).Padding(10, 12, 12, 12).Gap(8).AlignItems(ui.Center).BorderWidth(0.5, 0, 0, 0).BorderColor(pal.hairline).Children(func() {
+		ui.Row(c).Padding(12, 0, 0, 0).Gap(8).AlignItems(ui.Center).BorderWidth(0.5, 0, 0, 0).BorderColor(pal.hairline).Children(func() {
 			link := ui.ButtonBase(c.Key("copy")).Grow(1).Height(38).Radius(10).Gap(6).Center().FocusRing(false).Label(tl("复制链接"))
 			link.Background(onOff(link.Hovered(), pal.press, pal.hover)).Children(func() {
 				ui.Icon(c, iconLink).Size(iconMD, iconMD).TextColor(pal.text)

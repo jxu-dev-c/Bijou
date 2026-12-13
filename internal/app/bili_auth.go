@@ -267,13 +267,13 @@ func (a *app) biliLogout() {
 	}()
 }
 
-func (a *app) biliLoginPage(c *ui.Context) {
+func (a *app) biliLoginDialog(c *ui.Context) {
 	b := a.bili
 	if b == nil {
 		return
 	}
-	a.pageBody(c, "bili-login", "扫码登录 bilibili", 480, func(panel ui.Element) {
-		formScroll(c).AlignItems(ui.Center).Children(func() {
+	a.actionDialog(c, "bili-login", "扫码登录 bilibili", 380, func() {
+		dialogScroll(c).AlignItems(ui.Center).Children(func() {
 			brandBadge(c, biliLogo, badgeXL)
 			ui.Text(c, tl("登录后解锁 1080P+/4K DASH 高清画质、AI 字幕、云端进度及完整互动")).
 				FontSize(12).TextColor(pal.muted).TextAlign(ui.Center)
@@ -332,15 +332,15 @@ func (a *app) biliLoginPage(c *ui.Context) {
 	})
 }
 
-// biliAccountPage shows the signed-in Bilibili user profile and logout action.
-func (a *app) biliAccountPage(c *ui.Context) {
+// biliAccountDialog shows the signed-in Bilibili user profile and logout action.
+func (a *app) biliAccountDialog(c *ui.Context) {
 	b := a.bili
 	if b == nil {
 		return
 	}
 	acc := b.account
-	a.pageBody(c, "bili-acc", "B 站账号", 560, func(panel ui.Element) {
-		formScroll(c).Children(func() {
+	a.actionDialog(c, "bili-acc", "B 站账号", 374, func() {
+		dialogScroll(c).Children(func() {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				a.biliAvatar(c, b, acc.Avatar, acc.Name, 48)
 				ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {

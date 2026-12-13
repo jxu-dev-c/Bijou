@@ -479,6 +479,13 @@ func TestSplitSideHidesWhileLoginPageOpen(t *testing.T) {
 	if a.splitVideo.off {
 		t.Fatal("the side's picture is hidden with no dialog over it")
 	}
+	a.pushPage(pageHGAccount)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "红果账号"); !ok || a.splitVideo.off {
+		t.Fatal("opening an account summary should keep the side video visible")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
 	a.pushPage(pageHGLogin)
 	tt.Frame()
 	if !a.splitVideo.off {

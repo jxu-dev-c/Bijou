@@ -44,7 +44,7 @@ func TestCommentAndNoticeLinkHover(t *testing.T) {
 			a.group.group.Owner.SecUID = "owner"
 			group := ui.NewTester(func(c *ui.Context) {
 				pal = p
-				a.commentGroupPage(c)
+				a.commentGroupDialog(c)
 			}, 520, 480)
 			t.Run("群主", func(t *testing.T) {
 				checkHoverPixels(t, group, "群主 · Owner", p.bg)

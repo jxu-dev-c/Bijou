@@ -1648,6 +1648,23 @@ func TestBiliCommentersOpenTheirSpace(t *testing.T) {
 	}
 }
 
+func TestBiliLoginOverSettings(t *testing.T) {
+	t.Parallel()
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	a.openSettings(settingsChannels)
+	a.pushPage(pageBiliLogin)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "扫码登录 bilibili"); !ok || !tt.HasText("平台账号") || !a.mainVideo.off {
+		t.Fatalf("login should overlay settings, not the player: %q", tt.Texts())
+	}
+	gen := a.bili.qrGen
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !a.onPage(pageSettings) || a.bili.qrGen == gen || !tt.HasText("平台账号") {
+		t.Fatal("Esc should cancel QR polling and return to channel settings")
+	}
+}
+
 func TestBiliAccountAndFavoritesReturnToPlayer(t *testing.T) {
 	t.Parallel()
 	svc := &stubBiliService{}
@@ -1665,31 +1682,44 @@ func TestBiliAccountAndFavoritesReturnToPlayer(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("B 站账号") || tt.HasText("评论区测试片") {
-		t.Fatal("account did not replace the player view")
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "B 站账号"); !ok || !tt.HasText("评论区测试片") || a.mainVideo.off {
+		t.Fatal("the account summary should appear over the playing video")
 	}
-	if err := tt.Click("返回"); err != nil {
-		t.Fatal(err)
-	}
+	tt.ClickAt(50, 205)
 	tt.Frame()
-	if b.player != player || b.top() != top || !tt.HasText("评论区测试片") {
-		t.Fatal("back from the account did not restore the player")
+	if b.player != player || b.top() != top || player.paused || a.onPage(pageBiliAccount) {
+		t.Fatal("clicking the backdrop should only close the account summary")
 	}
 
+	titles := countText(tt, "评论区测试片")
 	tt.Key(0, ui.KeyE)
 	tt.Frame()
 	waitUntil(t, a, tt, "folders loaded", func() bool { return tt.HasText("默认收藏夹") })
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "添加到收藏夹"); !ok || a.mainVideo.off || titles == 0 || countText(tt, "评论区测试片") != titles {
+		t.Fatal("favorites should keep the original video visible without repeating its title")
+	}
 	if err := tt.Click("默认收藏夹"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !b.player.favSelected[501] {
-		t.Fatal("clicking a folder on the favorites page did not select it")
+	if row, ok := tt.AccessByRole(ui.RoleCheckBox, "默认收藏夹"); !ok || !row.Checked || !b.player.favSelected[501] {
+		t.Fatal("clicking a folder did not select it")
 	}
 	tt.Key(0, ui.KeyBack)
 	tt.Frame()
 	if b.player != player || b.top() != top || !tt.HasText("评论区测试片") || tt.HasText("默认收藏夹") {
 		t.Fatal("mouse back from favorites did not restore the player")
+	}
+	tt.Key(0, ui.KeyE)
+	waitUntil(t, a, tt, "folders reopened", func() bool { return tt.HasText("默认收藏夹") })
+	if row, ok := tt.Access("默认收藏夹"); !ok || row.Checked {
+		t.Fatal("back saved an unconfirmed change")
+	}
+	click(t, tt, "默认收藏夹")
+	click(t, tt, "确认")
+	waitUntil(t, a, tt, "favorite saved", func() bool { return player.rel.Favorited && !a.onPage(pageBiliFav) })
+	if b.player != player || b.top() != top || player.paused {
+		t.Fatal("saving a favorite interrupted playback")
 	}
 }
 

@@ -384,12 +384,17 @@ func (a *app) biliToggleFollow(bp *biliPlayer) {
 	}()
 }
 
-func (a *app) biliOpenFavPage(bp *biliPlayer) {
+func (a *app) biliOpenFavDialog(bp *biliPlayer) {
 	if !a.biliRequireLogin("请先扫码登录 B 站账号") || bp == nil || bp.video.AID <= 0 {
 		return
 	}
 	b := a.bili
 	a.pushPage(pageBiliFav)
+	// Reopening during a request should keep the existing selection until
+	// that request finishes, especially when a save is already in flight.
+	if bp.favLoading || bp.favSaving {
+		return
+	}
 	bp.favLoading = true
 	bp.favErr = ""
 	bp.favFolders = nil
@@ -402,10 +407,13 @@ func (a *app) biliOpenFavPage(bp *biliPlayer) {
 		folders, err := svc.FavFolders(ctx, aid)
 		cancel()
 		a.post(func() {
-			if a.bili != b || b.player != bp || !a.hasPage(pageBiliFav) {
+			if a.bili != b || b.player != bp {
 				return
 			}
 			bp.favLoading = false
+			if !a.hasPage(pageBiliFav) {
+				return
+			}
 			if err != nil {
 				bp.favErr = err.Error()
 				return
@@ -548,18 +556,13 @@ func (a *app) biliCopy(text, done string) {
 	a.toast = done
 }
 
-func (a *app) biliFavPage(c *ui.Context) {
+func (a *app) biliFavDialog(c *ui.Context) {
 	b := a.bili
 	if b == nil || b.player == nil {
 		return
 	}
 	bp := b.player
-	a.pageBody(c, "bili-fav", "添加到收藏夹", 600, func(panel ui.Element) {
-		panel.Padding(20, 24).Gap(14)
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			brandBadge(c, biliLogo, badgeMD)
-			rawText(c, biliFirstNonEmpty(bp.video.Title, bp.video.BVID)).FontSize(15).FontWeight(600).TextColor(pal.strong).Grow(1).MinWidth(0).MaxLines(2)
-		})
+	a.actionDialog(c, "bili-fav", "添加到收藏夹", 340, func() {
 		switch {
 		case bp.favLoading:
 			ui.Column(c).Height(120).Center().Children(func() {
@@ -572,11 +575,12 @@ func (a *app) biliFavPage(c *ui.Context) {
 				ui.Text(c, tl("暂无可用收藏夹")).FontSize(12.5).TextColor(pal.faint)
 			})
 		default:
-			ui.Scroll(c.Key("bili-fav-list")).Shrink(1).MinHeight(0).Gap(6).Children(func() {
+			ui.Scroll(c.Key("bili-fav-list")).MaxHeight(246).Shrink(1).MinHeight(0).Gap(6).Children(func() {
 				for _, f := range bp.favFolders {
 					sel := bp.favSelected[f.ID]
 					row := ui.ButtonBase(c.Key(fmt.Sprintf("bfav:%d", f.ID))).Row().FillWidth().Padding(9, 10).Gap(10).Radius(8).
-						AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(tl(f.Title))
+						AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(tl(f.Title)).
+						Role(ui.RoleCheckBox).Checked(sel).Disabled(bp.favSaving)
 					if sel {
 						row.Background(pal.accent.Alpha(0.12)).Border(1, pal.accent.Alpha(0.4))
 					} else if row.Hovered() {

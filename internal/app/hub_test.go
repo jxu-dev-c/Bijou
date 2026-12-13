@@ -303,7 +303,13 @@ func TestHubSearchSourcePicker(t *testing.T) {
 	click("结果来源")
 	click("选择全局")
 	check(2, 2, true, true)
+	if _, dialog := tt.AccessByRole(ui.RoleDialog, "在全部来源中搜索「猫」"); dialog || tt.HasText("继续观看") || !tt.HasText("在全部来源中搜索「猫」") {
+		t.Fatalf("home search should navigate to a results page: %q", tt.Texts())
+	}
 	click("返回")
+	if !a.bijouHomeOpen || a.bijouHomeQuery != "猫" || !tt.HasText("继续观看") {
+		t.Fatalf("return from search lost the home page or query: %q", tt.Texts())
+	}
 	// Hiding a source must also exclude a client that is already initialized.
 	click("设置")
 	click("频道与账号")

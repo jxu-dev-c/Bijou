@@ -159,7 +159,7 @@ func (a *app) ytQueueDownload(o *ytDownloadOptions) {
 	for _, old := range y.downloads {
 		if old.VideoID == job.VideoID && old.Video == job.Video && old.Audio == job.Audio &&
 			old.Cover == job.Cover && old.Caption == job.Caption && old.Auto == job.Auto && !old.Completed {
-			a.pushPage(pageYTDownloads)
+			a.toast = "已继续下载"
 			a.ytRunDownload(old, ws)
 			return
 		}
@@ -197,7 +197,7 @@ func (a *app) ytQueueDownload(o *ytDownloadOptions) {
 		a.toast = "无法保存下载任务：" + err.Error()
 		return
 	}
-	a.pushPage(pageYTDownloads)
+	a.toast = "已加入下载列表"
 	a.ytRunDownload(job, ws)
 }
 
@@ -339,15 +339,14 @@ func ytSRTTime(t time.Duration) string {
 	return fmt.Sprintf("%02d:%02d:%02d,%03d", ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
 }
 
-func (a *app) ytDownloadOptionsPage(c *ui.Context) {
+func (a *app) ytDownloadOptionsDialog(c *ui.Context) {
 	o := a.yt.downloadOptions
 	labels := make([]string, len(o.heights))
 	for i, height := range o.heights {
 		labels[i] = fmt.Sprintf("%dp", height)
 	}
-	a.pageBody(c, "yt-download-options", "下载选项", 560, func(panel ui.Element) {
-		formScroll(c).Children(func() {
-			ui.Text(c, tl(ytFirstNonEmpty(o.player.detail.Title, o.player.video.Title))).TextColor(pal.text).MaxLines(2)
+	a.actionDialog(c, "yt-download-options", "下载选项", 380, func() {
+		dialogScroll(c).Children(func() {
 			trSelect(c.Key("yt-download-quality"), &o.quality, labels).Label(tl("画质"))
 			ui.Checkbox(c, &o.cover, tl("同时下载封面"))
 			if len(o.subtitles) > 1 {

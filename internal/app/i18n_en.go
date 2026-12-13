@@ -2222,6 +2222,8 @@ var enText = map[string]string{
 	"已完成":                  "Done",
 	"待续传":                  "Can resume",
 	"继续下载":                 "Resume download",
+	"已继续下载":                "Download resumed",
+	"已加入下载列表":              "Added to Downloads",
 	// dy_download.go
 	"已在下载列表中":                    "Already in Downloads",
 	"直播不能下载":                     "Live streams can't be downloaded",

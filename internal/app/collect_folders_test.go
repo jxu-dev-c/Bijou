@@ -33,7 +33,7 @@ func TestCollectFolderHover(t *testing.T) {
 	}
 	tt.Advance(100 * time.Millisecond)
 	if !tt.HasText("选择收藏夹") || tt.HasText("登录抖音后选择收藏夹") {
-		t.Fatal("悬停应显示收藏夹入口，点击后才进入选择页")
+		t.Fatal("悬停应显示收藏夹入口，点击后才弹出选择框")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(1100 * time.Millisecond)
@@ -47,8 +47,8 @@ func TestCollectFolderHover(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("登录抖音后选择收藏夹") {
-		t.Fatalf("未进入收藏夹选择页 %q", tt.Texts())
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "选择收藏夹"); !ok || !tt.HasText("登录抖音后选择收藏夹") || a.mainVideo.off {
+		t.Fatalf("未在原视频上弹出收藏夹 %q", tt.Texts())
 	}
 	a.step(1)
 	tt.Frame()
@@ -86,8 +86,8 @@ func TestCollectFolderBackKeepsSelectionAndScroll(t *testing.T) {
 		}
 	}
 	tt.Frame()
-	if !tt.HasText("新建收藏夹") || tt.HasText("相册 12") {
-		t.Fatalf("未单独显示新建页 %q", tt.Texts())
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "新建收藏夹"); !ok || tt.HasText("相册 12") || tt.HasText("选择收藏夹") || a.mainVideo.off {
+		t.Fatalf("新建时应只显示一个弹窗并保留原视频 %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyBack)
 	tt.Frame()
@@ -148,7 +148,7 @@ func TestCollectIntoFolder(t *testing.T) {
 			tt.Move(500, 300)
 			tt.Advance(400 * time.Millisecond)
 			if !tt.HasText("选择收藏夹") || s.saving || !slices.Equal(web.requests, []string{"list:0", "list:20"}) {
-				t.Fatal("勾选过程中不应退出选择页或发出收藏请求")
+				t.Fatal("勾选过程中不应关闭弹窗或发出收藏请求")
 			}
 			if err := tt.Click("保存"); err != nil {
 				t.Fatal(err)
