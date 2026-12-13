@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"time"
@@ -352,11 +353,74 @@ func (s *seekWait) spinning(c *ui.Context, playing bool, pos time.Duration) bool
 	return true
 }
 
+const (
+	// stallSpinnerAfter is how long a playing video may stand still before
+	// the stage says it is buffering: well past a frame at any speed, so a
+	// start or a seek within the buffer never shows it.
+	stallSpinnerAfter = time.Second
+	// stallKickAfter is how long it may stand before it is sought where it
+	// stands, as a drag of the progress bar got it going (#14), and then how
+	// long more before the stage asks the viewer what to do.
+	stallKickAfter = 8 * time.Second
+)
+
+// stallWatch follows a video that plays and does not move on: waiting for
+// its data at the start or partway, or stuck until a seek gets it going
+// again (#14). seekWait covers the wait a seek asks for; this, the rest.
+type stallWatch struct {
+	pos    time.Duration // the position last seen
+	since  time.Time     // when it last moved on, began to play or was kicked
+	kicked bool          // sought where it stood for this stall
+	told   bool          // the stall that outlived the kick was logged
+}
+
+// stood tells how long the video has played without moving on, given
+// whether it plays and its position, and asks c to look again when that
+// reaches stallSpinnerAfter or stallKickAfter. A position that moves on
+// while it plays ends the stall; one a seek moves does not.
+func (w *stallWatch) stood(c *ui.Context, playing bool, pos time.Duration) time.Duration {
+	now := c.Now()
+	movedOn := playing && !w.since.IsZero() && pos > w.pos
+	w.pos = pos
+	if movedOn {
+		*w = stallWatch{pos: pos, since: now}
+		return 0
+	}
+	if !playing || w.since.IsZero() {
+		w.since = now
+		return 0
+	}
+	d := now.Sub(w.since)
+	for _, at := range []time.Duration{stallSpinnerAfter, stallKickAfter} {
+		if d < at {
+			c.After(at - d)
+			break
+		}
+	}
+	return d
+}
+
+// kick marks the seek in place made for this stall, which then has
+// stallKickAfter to get the video going.
+func (w *stallWatch) kick(now time.Time) { w.kicked, w.since = true, now }
+
+// stallState is, for a log line, what the player does while the app has it
+// play: AVPlayer's own state on macOS, the engine's elsewhere.
+func stallState(pl players) string {
+	if s, ok := any(pl.live).(interface{ StallState() string }); ok && pl.live != nil {
+		return s.StallState()
+	}
+	if sp, ok := pl.vp.(*streamPlayer); ok && sp.engine != nil {
+		return fmt.Sprintf("ready=%v buffering=%v", sp.engine.Ready(), sp.engine.Buffering())
+	}
+	return "unknown"
+}
+
 // seekSpinner shows, over a stage, that a seek waits for its data.
 func seekSpinner(c *ui.Context, key string) {
 	ui.Column(c.Key(key)).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().ZIndex(13).Children(func() {
 		ui.Box(c).Size(56, 56).Radius(28).Background(ui.RGBA(0, 0, 0, 0.55)).Center().PassThrough().Children(func() {
-			ui.Spinner(c).Size(26, 26).TextColor(white).Label(tl("正在缓冲"))
+			ui.Spinner(c).Size(26, 26).TextColor(white).Label(tl("正在缓冲")).PassThrough() // a click on it pauses, as on the picture
 		})
 	})
 }

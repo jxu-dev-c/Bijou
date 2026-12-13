@@ -180,6 +180,7 @@ type biliPlayer struct {
 	seekTo   time.Duration
 	seeking  bool
 	seekWait seekWait
+	stall    stallWatch
 	finished bool
 	dragging bool
 	dragAt   float32
@@ -861,6 +862,7 @@ func (a *app) biliLoadStream(bp *biliPlayer, cid int64, resume time.Duration) {
 	bp.loading = true
 	bp.loadGen++
 	bp.errMsg = ""
+	bp.stall = stallWatch{}
 
 	gen := bp.loadGen
 	pauseOnOpen := a.pauseOnOpen()
@@ -1790,8 +1792,12 @@ func (a *app) biliStageStatusOverlay(c *ui.Context, bp *biliPlayer) {
 		})
 		return
 	}
-	if bp.seekWait.spinning(c, bp.pl.vp != nil && !bp.paused && !bp.finished, bp.currentPos()) {
+	seekSpins := bp.seekWait.spinning(c, bp.pl.vp != nil && !bp.paused && !bp.finished, bp.currentPos())
+	if seekSpins {
 		seekSpinner(c, "bili-seek-wait")
+	}
+	if a.biliStallOverlay(c, bp) && !seekSpins {
+		seekSpinner(c, "bili-stall-wait")
 	}
 	if bp.loading || (bp.detailLoading && bp.pl.vp == nil) {
 		ui.Column(c.Key("bili-player-loading")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
@@ -1800,6 +1806,74 @@ func (a *app) biliStageStatusOverlay(c *ui.Context, bp *biliPlayer) {
 			})
 		})
 	}
+}
+
+// biliStallOverlay watches a playing video that stands still (#14) and
+// tells whether the stage shows it buffering. At stallKickAfter it seeks
+// where the video stands, as dragging the progress bar did, and logs what
+// played; if that does not get it going, it asks the viewer to reload the
+// stream or step down a quality.
+func (a *app) biliStallOverlay(c *ui.Context, bp *biliPlayer) bool {
+	at := bp.at()
+	playing := bp.pl.vp != nil && !bp.paused && !bp.finished && !bp.loading && !(bp.seeking && bp.isSeeking())
+	stood := bp.stall.stood(c, playing, at)
+	if stood < stallKickAfter {
+		return playing && (bp.stall.kicked || stood >= stallSpinnerAfter)
+	}
+	if !bp.stall.kicked {
+		log.Printf("bilibili: %s stood %v at %v while playing (%s, %s), seeking where it stands",
+			bp.video.BVID, stood.Round(time.Millisecond), at.Round(time.Millisecond), bp.streamDiag(), stallState(bp.pl))
+		bp.stall.kick(c.Now())
+		bp.seekMedia(at)
+		return true
+	}
+	if !bp.stall.told {
+		bp.stall.told = true
+		log.Printf("bilibili: %s still stands at %v after seeking (%s, %s)",
+			bp.video.BVID, at.Round(time.Millisecond), bp.streamDiag(), stallState(bp.pl))
+	}
+	lower, canLower := bp.lowerQuality()
+	ui.Column(c.Key("bili-stall")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Padding(24).Children(func() {
+		ui.Row(c).Padding(14, 16).Gap(12).Radius(10).AlignItems(ui.Center).
+			Background(pal.raised).Border(1, pal.accent.Alpha(0.32)).Children(func() {
+			ui.Text(c, tl("播放卡住了，自动重试没有恢复")).FontSize(13).TextColor(pal.text).MaxLines(2).Grow(1).Shrink(1).MinWidth(0)
+			if ui.Button(c.Key("bili-stall-retry"), tl("重试")).Clicked() {
+				pos := bp.currentPos()
+				bp.releasePlayer()
+				a.biliLoadStream(bp, bp.currentCID(), pos)
+			}
+			if canLower && ui.Button(c.Key("bili-stall-lower"), tl("换清晰度")).Clicked() {
+				a.biliPickQuality(lower)
+			}
+		})
+	})
+	return false
+}
+
+// streamDiag names, for a log line, what bp plays: its quality, DASH with
+// its codecs or a single file, and the CDN host.
+func (bp *biliPlayer) streamDiag() string {
+	kind := "durl"
+	if bp.pb.DASH != nil {
+		kind = "dash " + bp.pb.DASH.Video.Codecs
+	}
+	host := ""
+	if u, err := url.Parse(bp.pb.URL); err == nil {
+		host = u.Host
+	}
+	return fmt.Sprintf("qn=%d %s host=%s", bp.pb.Quality, kind, host)
+}
+
+// lowerQuality is the quality under the one playing that bp can step down
+// to, false at the lowest.
+func (bp *biliPlayer) lowerQuality() (bili.QualityOption, bool) {
+	best := bili.QualityOption{}
+	for _, opt := range bp.qualityOptions() {
+		if opt.QN < bp.pb.Quality && opt.QN > best.QN {
+			best = opt
+		}
+	}
+	return best, best.QN > 0
 }
 
 func (bp *biliPlayer) watchMenuOpen() bool {
