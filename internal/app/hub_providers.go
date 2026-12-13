@@ -35,6 +35,17 @@ func (a *app) hubEnsure(src hub.Source) {
 	}
 }
 
+// hubProvider is src's hub provider, its mode set up first.
+func (a *app) hubProvider(src hub.Source) hub.Provider {
+	a.hubEnsure(src)
+	for _, prov := range a.hubProviders() {
+		if prov.Source() == src {
+			return prov
+		}
+	}
+	return nil
+}
+
 // hubProviders are the modes that can answer right now: their client is up,
 // and for a history, signed in. Search works signed out on every site.
 func (a *app) hubProviders() []hub.Provider {

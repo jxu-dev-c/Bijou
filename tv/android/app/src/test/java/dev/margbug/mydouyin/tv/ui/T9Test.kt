@@ -1,5 +1,7 @@
 package dev.margbug.mydouyin.tv.ui
 
+import dev.margbug.mydouyin.tv.core.CoreEvent
+import dev.margbug.mydouyin.tv.core.Mode
 import dev.margbug.mydouyin.tv.core.SuggestResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,5 +75,34 @@ class SearchKeyboardTest {
         val typed = idle.press("7").pick("S").withSuggest(SuggestResponse(suggestions = listOf("三体动画", "三体"), recent = listOf("繁花")))
         assertEquals(listOf("三体动画", "三体"), typed.candidates())
         assertEquals(listOf("三体", "流浪地球", "狂飙"), typed.suggest.hot)
+    }
+
+    @Test
+    fun switchingSourcesSearchesTheCurrentTextAndDropsOldHotWords() {
+        val all = SearchUi().submit("三体").withSuggest(SuggestResponse(hot = listOf("三体动画")))
+        assertEquals(SearchSubmission("三体", null), all.submission)
+        val scoped = all.withText("  繁花 ").submit(source = Mode.YOUTUBE)
+        assertEquals(SearchSubmission("繁花", Mode.YOUTUBE), scoped.submission)
+        assertTrue(scoped.suggest.hot.isEmpty())
+
+        val empty = scoped.withText("").submit(source = Mode.BILI)
+        assertEquals(Mode.BILI, empty.source)
+        assertNull(empty.submission)
+        val picked = empty.submit("流浪地球")
+        assertEquals(SearchSubmission("流浪地球", Mode.BILI), picked.submission)
+        assertEquals(SearchSubmission("流浪地球", null), picked.submit(source = null).submission)
+    }
+
+    @Test
+    fun phoneSearchSynchronizesThePickerEvenWhenTheQueryIsUnchanged() {
+        val scoped = SearchUi().press("2").submit(CoreEvent.RemoteSearch("三体", "bili"))
+        assertNull(scoped.picking)
+        assertEquals(Mode.BILI, scoped.source)
+        assertEquals(SearchSubmission("三体", Mode.BILI), scoped.submission)
+        for (id in listOf("all", "unknown")) {
+            val all = scoped.submit(CoreEvent.RemoteSearch("三体", id))
+            assertNull(all.source)
+            assertEquals(SearchSubmission("三体", null), all.submission)
+        }
     }
 }

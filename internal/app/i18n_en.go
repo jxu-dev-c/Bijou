@@ -937,6 +937,10 @@ var enText = map[string]string{
 	"继续第 %d 集":     "Continue episode %d",
 	"已预约 · %s":     "Reminder set · %s",
 	// hub_ui.go
+	"全局":           "All",
+	"搜索来源":         "Search source",
+	"结果来源":         "Results source",
+	"选择%s":         "Choose %s",
 	"在所有来源中搜索":     "Search all sources",
 	"在所有来源中搜索「%s」": "Search all sources for \"%s\"",
 	"最近搜索":         "Recent searches",
