@@ -161,6 +161,7 @@ func TestCommentMovingPicturesPlay(t *testing.T) {
 	done := make(chan func(), 16)
 	a := withRoots(&app{pages: []*page{stub("推荐", 2)}})
 	a.img = newImages(func(u string) ([]byte, error) { return data[u], nil }, func(fn func()) { done <- fn })
+	t.Cleanup(a.img.clear)
 	a.sheet = &sheet{total: 1, done: true, items: []dy.Comment{{ID: "c1", Author: "甲", Text: "动图", Pics: []dy.CommentPic{
 		{Thumb: "webp", Origin: "webp"}, {Thumb: "still", Origin: "still"}, {Thumb: "gif", Origin: "gif", Sticker: true},
 	}}}}
@@ -187,7 +188,18 @@ func TestCommentMovingPicturesPlay(t *testing.T) {
 		r, g, b, _ := img.At(int(x*s), int(y*s)).RGBA()
 		return color.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8)}
 	}
-	green := func(c color.RGBA) bool { return c.G > 200 && c.R < 60 }
+	// Advance moves the UI clock, but each player decodes its next frame
+	// on a goroutine. Redraw at the same timestamp until that frame arrives.
+	checkNextFrame := func(name string, x, y float32, before color.RGBA) {
+		t.Helper()
+		waitUntil(t, a, tt, name+" to change frames", func() bool {
+			tt.Frame()
+			return at(x, y) != before
+		})
+		if now := at(x, y); now.G <= 200 || now.R >= 60 {
+			t.Errorf("%s: %v then %v, want green", name, before, now)
+		}
+	}
 	first, ok := tt.Find("查看评论图片")
 	if !ok {
 		t.Fatalf("no pictures: %q", tt.Texts())
@@ -201,12 +213,10 @@ func TestCommentMovingPicturesPlay(t *testing.T) {
 		before[i] = at(m[0], m[1])
 	}
 	tt.Advance(150 * time.Millisecond)
-	tt.Frame()
-	for i, name := range []string{"animated WebP", "still PNG", "GIF sticker"} {
-		now := at(mids[i][0], mids[i][1])
-		if moves := i != 1; moves != (now != before[i]) || moves && !green(now) {
-			t.Errorf("%s in the list: %v then %v", name, before[i], now)
-		}
+	checkNextFrame("animated WebP in the list", mids[0][0], mids[0][1], before[0])
+	checkNextFrame("GIF sticker in the list", mids[2][0], mids[2][1], before[2])
+	if now := at(mids[1][0], mids[1][1]); now != before[1] {
+		t.Errorf("still PNG in the list: %v then %v", before[1], now)
 	}
 
 	if err := tt.Click("查看评论图片"); err != nil {
@@ -220,8 +230,5 @@ func TestCommentMovingPicturesPlay(t *testing.T) {
 	cx, cy := canvas.X+canvas.W/2, canvas.Y+canvas.H/2
 	was := at(cx, cy)
 	tt.Advance(100 * time.Millisecond)
-	tt.Frame()
-	if now := at(cx, cy); now == was {
-		t.Errorf("the lightbox's animated WebP stays at %v", now)
-	}
+	checkNextFrame("animated WebP in the lightbox", cx, cy, was)
 }
