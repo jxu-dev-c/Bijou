@@ -24,13 +24,10 @@ func (a *app) tvView(c *ui.Context) {
 	}
 
 	_, winH := a.roomSize(c)
-	playing := a.tvPlaying() || a.tvLivePlaying()
 	ui.Box(c.Key("tv-root")).Fill().Children(func() {
 		a.mainVideo.background(c, pal.bg)
-		if a.theater && playing {
-			ui.Row(c.Key("tv-theater-row")).Fill().AlignItems(ui.Stretch).Children(func() {
-				a.tvPlayerView(c, t)
-			})
+		if a.tvPlaying() || a.tvLivePlaying() {
+			a.tvPlayerView(c, t)
 			a.tvCompanionDialogOverlay(c, t)
 			a.tvPanLoginOverlay(c, t)
 			return
@@ -43,8 +40,6 @@ func (a *app) tvView(c *ui.Context) {
 				if top := t.top(); top != nil {
 					if top.kind == tvPageSearch {
 						a.tvSearchView(c, t, top.search)
-					} else {
-						a.tvPlayerView(c, t)
 					}
 					return
 				}

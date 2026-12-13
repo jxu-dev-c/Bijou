@@ -1048,89 +1048,25 @@ func (a *app) biliSpaceView(c *ui.Context, b *biliApp, p *biliPage) {
 	if sp == nil {
 		return
 	}
-	prof := sp.profile
-
-	winW, _ := a.roomSize(c)
-	inset := biliFeedInset(winW)
-
-	// Authentic space.bilibili.com UP profile header card + underline sort tabs
-	ui.Column(c.Key(fmt.Sprintf("bili-space-head:%d", sp.mid))).Padding(12, inset+barGutter, 0, inset).Gap(10).Children(func() {
-		ui.Row(c).Padding(16, 20).Gap(16).Radius(10).AlignItems(ui.Center).
-			Background(pal.raised).Border(1, pal.cardBorder).Children(func() {
-			a.biliAvatar(c, b, prof.Avatar, prof.Name, 64)
-			ui.Column(c).Gap(5).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tl(biliFirstNonEmpty(prof.Name, fmt.Sprintf("UP %d", sp.mid)))).FontSize(18).FontWeight(700).TextColor(pal.strong).SingleLine()
-					if prof.Level > 0 {
-						ui.Row(c).Height(18).PaddingX(6).Radius(4).AlignItems(ui.Center).Background(pal.pillBg).Children(func() {
-							ui.Text(c, fmt.Sprintf("LV%d", prof.Level)).FontSize(10.5).FontWeight(700).TextColor(pal.text)
-						})
-					}
-					if prof.VIPLabel != "" {
-						ui.Row(c).Height(18).PaddingX(6).Radius(4).AlignItems(ui.Center).Background(pal.accent.Alpha(0.16)).Children(func() {
-							ui.Text(c, tl(prof.VIPLabel)).FontSize(10.5).FontWeight(600).TextColor(pal.accent)
-						})
-					}
-				})
-				if prof.Sign != "" {
-					ui.Text(c, tl(prof.Sign)).FontSize(12.5).TextColor(pal.muted).MaxLines(2)
-				}
-				ui.Row(c).Gap(18).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tl("粉丝 "+biliCount(prof.Fans))).FontSize(12.5).FontWeight(600).TextColor(pal.text)
-					if prof.Likes > 0 {
-						ui.Text(c, tl("获赞 "+biliCount(prof.Likes))).FontSize(12.5).TextColor(pal.muted)
-					}
-					if prof.ArchiveCount > 0 {
-						ui.Text(c, tl(fmt.Sprintf("投稿 %d", prof.ArchiveCount))).FontSize(12.5).TextColor(pal.muted)
-					}
-				})
-			})
-			label := "+ 关注"
-			if prof.IsFollowing {
-				label = "已关注"
-			}
-			fBtn := ui.ButtonBase(c.Key("bili-space-follow")).Height(34).PaddingX(18).Radius(6).
-				Center().FocusRing(false).Disabled(sp.followBusy).Label(tl(label))
-			if prof.IsFollowing {
-				fBtn.Background(onOff(fBtn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.hairline)
-			} else {
-				fBtn.Background(onOff(fBtn.Hovered(), pal.accent.Alpha(0.88), pal.accent))
-			}
-			fBtn.Children(func() {
-				ui.Text(c, tl(label)).FontSize(13).FontWeight(600).TextColor(onOff(prof.IsFollowing, pal.muted, white)).SingleLine()
-			})
-			if fBtn.Clicked() {
+	prof, l := sp.profile, sp.videos
+	v := videoCreator{
+		name: biliFirstNonEmpty(prof.Name, p.title), description: prof.Sign,
+		back: a.biliPop, list: &l.list,
+		avatar: func() { a.biliAvatar(c, b, prof.Avatar, prof.Name, 62) },
+		follow: func() {
+			if followPill(c, "creator-follow", onOff(prof.IsFollowing, "已关注", "+ 关注"), prof.IsFollowing, sp.followBusy) {
 				a.biliToggleSpaceFollow(sp)
 			}
-		})
-
-		ui.Column(c).Children(func() {
-			ui.Row(c).Height(40).Gap(22).AlignItems(ui.Center).Children(func() {
-				for _, ord := range []struct{ key, lbl string }{
-					{"pubdate", "最新发布"},
-					{"click", "最多播放"},
-					{"stow", "最多收藏"},
-				} {
-					if a.biliUnderlineTab(c, "bsp-ord:"+ord.key, ord.lbl, sp.order == ord.key) && sp.order != ord.key {
-						sp.order = ord.key
-						a.biliLoadSpaceVideos(sp, true)
-					}
-				}
-				if sp.guestFallback && !b.signedIn {
-					ui.Spacer(c)
-					ui.Text(c, tl("游客模式受风控限制，仅展示部分视频")).FontSize(11.5).TextColor(pal.faint)
-					if ui.Button(c.Key("bsp-login"), tl("登录看全部")).Clicked() {
-						a.biliOpenLogin()
-					}
-				}
-			})
-			ui.Box(c).FillWidth().Height(1).Background(pal.hairline)
-		})
-	})
-
-	a.biliVideoGrid(c, b, fmt.Sprintf("space:%d:%s", sp.mid, sp.order), sp.videos, "暂无投稿视频", func() {
-		a.biliLoadSpaceVideos(sp, false)
-	}, func() {
-		a.biliLoadSpaceVideos(sp, len(sp.videos.items) == 0)
-	})
+		},
+	}
+	if prof.Fans > 0 {
+		v.meta = "粉丝 " + biliCount(prof.Fans)
+	}
+	if sp.guestFallback && !b.signedIn {
+		v.meta = tvJoin(v.meta, tl("游客模式受风控限制，仅展示部分视频"))
+	}
+	v.batch.items = videoBiliItems(l.items)
+	v.batch.feedStatus(l.loading, l.loaded, l.hasMore, l.err, func() { a.biliLoadSpaceVideos(sp, false) })
+	v.batch.retry = func() { a.biliLoadSpaceVideos(sp, true) }
+	a.videoCreatorView(c, v)
 }

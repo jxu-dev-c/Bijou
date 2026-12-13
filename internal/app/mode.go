@@ -640,6 +640,7 @@ func (a *app) fqClose() {
 // MyYouTube, and MyRenren, releasing active media from the outgoing mode and
 // lazily initializing the target mode.
 func (a *app) switchMode(next appMode) {
+	a.videos.active = false
 	a.brandMenuOpen = false
 	a.bijouHomeOpen = false
 	if next == a.mode {
@@ -814,14 +815,16 @@ func parseModeLayout(order, hidden []string) modeLayout {
 // the one 分屏 plays beside it and any that cannot open now, as TikTok
 // without its client; from a mode they leave out, to their first.
 func (a *app) cycleMode() {
-	ms := a.modes.shown()
-	i := slices.Index(ms, a.mode)
+	ms := a.navigationModes()
+	i := slices.IndexFunc(ms, func(m appMode) bool {
+		return m == a.mode || !a.split.on && longVideoMode(m) && longVideoMode(a.mode)
+	})
 	for n := 1; n <= len(ms); n++ {
 		next := ms[(i+n)%len(ms)]
 		if a.split.on && next == a.split.side {
 			continue
 		}
-		if a.switchMode(next); a.mode == next {
+		if a.openChannel(next); a.mode == next {
 			return
 		}
 	}
@@ -993,14 +996,19 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 
 	ui.Column(c.Key("brand-menu")).Absolute().Top(50).Left(x).Width(272).Padding(6).Gap(4).Radius(14).
 		Background(pal.popover).Border(1, pal.popoverBd).Shadow(0, 14, 34, -6, pal.cardShadow).ZIndex(75).Children(func() {
-		for _, m := range a.modes.shown() {
+		for _, m := range a.navigationModes() {
+			videos := longVideoMode(m) && !a.split.on
 			active := a.mode == m
-			subtitle := modeAbout[m].sub
+			name, label, subtitle, badge := modeTitle(m), "切换到 "+modeTitle(m), modeAbout[m].sub, modeLogo(m)
+			if videos {
+				name, label, subtitle, badge = "长视频", "长视频", "影片与剧集", logo
+				active = longVideoMode(a.mode)
+			}
 			if a.split.on && m == a.split.side {
 				subtitle = "在副栏播放 · 点这里换到主栏"
 			}
 			b := ui.ButtonBase(c.Key("mode:"+m.String())).Row().Padding(9, 10).Gap(10).Radius(10).
-				AlignItems(ui.Center).FocusRing(false).Label(tl("切换到 " + modeTitle(m))).Drag(modeDrag{mode: m})
+				AlignItems(ui.Center).FocusRing(false).Label(tl(label)).Drag(modeDrag{mode: m})
 			switch {
 			case b.Hovered():
 				b.Background(pal.hover)
@@ -1008,14 +1016,16 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 				b.Background(pal.press)
 			}
 			b.Children(func() {
-				ui.Image(c, modeLogo(m)).Size(28, 28)
+				ui.Image(c, badge).Size(28, 28)
 				ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-					ui.Text(c, tl(modeTitle(m))).FontSize(13.5).FontWeight(onOff(active, 700, 600)).
+					ui.Text(c, tl(name)).FontSize(13.5).FontWeight(onOff(active, 700, 600)).
 						TextColor(onOff(active, pal.strong, pal.text)).SingleLine()
 					ui.Text(c, tl(subtitle)).FontSize(11.5).TextColor(pal.muted).SingleLine()
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tl(modeKeyName(m))).FontSize(11).TextColor(pal.faint).SingleLine()
+					if !videos {
+						ui.Text(c, tl(modeKeyName(m))).FontSize(11).TextColor(pal.faint).SingleLine()
+					}
 					ui.Box(c).Size(14, 14).Center().Children(func() {
 						if active {
 							ui.Icon(c, iconCheck).Size(14, 14).TextColor(pal.accent)
@@ -1024,7 +1034,7 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 				})
 			})
 			if b.Clicked() {
-				a.switchMode(m)
+				a.openChannel(m)
 			}
 			if b.Dragging() { // the menu and its backdrop go, for the drop targets under them
 				a.brandMenuOpen = false
@@ -1181,7 +1191,7 @@ func (a *app) dockItem(c *ui.Context, m appMode) {
 	})
 	if b.Clicked() {
 		a.edge = modeDock{}
-		a.switchMode(m)
+		a.openChannel(m)
 	}
 	if b.Dragging() {
 		a.edge = modeDock{}

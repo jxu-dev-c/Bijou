@@ -423,6 +423,7 @@ type app struct {
 
 	// Bijou Apple TV macOS shell state
 	sidebarCollapsed     bool
+	videos               videoLibrary
 	bijouHomeOpen        bool
 	bijouHomeFocusSearch bool
 	bijouHomeQuery       string
@@ -629,7 +630,9 @@ type app struct {
 	openHGStream         func(ctx context.Context, rawURL string, opts media.StreamOptions, native bool) (players, error)
 	newBiliService       func(bili.Config) bili.Service // test hook for lazy Bilibili service creation
 	openBiliStream       func(ctx context.Context, rawURL string, opts media.StreamOptions, native bool) (players, error)
-	biliGridDensity      string                     // "", "medium", or "compact" (MyBili wide feed grid density)
+	biliGridDensity      string // "", "medium", or "compact" (MyBili wide feed grid density)
+	biliBullets          bool   // opt-in for this session
+	rrBullets            bool
 	biliWatchLayout      string                     // "" (classic wide) or "immersive" (full-height player + integrated sidebar)
 	newYTService         func(yt.Config) yt.Service // test hook for lazy YouTube service creation
 	openYTStream         func(ctx context.Context, rawURL string, opts media.StreamOptions, native bool) (players, error)
@@ -2465,8 +2468,8 @@ func (a *app) escape() {
 				bp.favOpen = false
 				return
 			}
-			if bp.qualityOpen || bp.speedOpen || bp.volumeOpen || bp.dmSettingsOpen || bp.subtitleOpen || bp.coinOpen || bp.shareOpen {
-				bp.qualityOpen, bp.speedOpen, bp.volumeOpen, bp.dmSettingsOpen, bp.subtitleOpen, bp.coinOpen, bp.shareOpen = false, false, false, false, false, false, false
+			if bp.watchMenuOpen() {
+				bp.closeWatchMenus()
 				return
 			}
 		}
@@ -4366,6 +4369,7 @@ func Run() error {
 	a.ytWeb.a = a
 	c.SetWeb(&a.web)
 	a.loadSettings(settingsFile())
+	a.videos.active = longVideoMode(a.mode)
 	a.loadDyDownloads()
 	a.loadLocalVideos()
 	a.pages = []*page{a.launchRoot()}

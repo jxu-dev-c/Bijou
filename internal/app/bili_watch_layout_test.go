@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 
@@ -12,191 +11,44 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestBiliWatchImmersiveToggleAndDockHide(t *testing.T) {
+// A saved legacy layout must neither fork the shared UI nor get overwritten.
+func TestBiliLegacyLayoutUsesSharedWatchPage(t *testing.T) {
 	t.Parallel()
-	var (
-		mu        sync.Mutex
-		laterBVID string
-	)
-	svc := &stubBiliService{
-		loggedIn: true,
-		account:  bili.Account{MID: 1, Name: "测试号"},
-		addWatchLaterFn: func(_ context.Context, bvid string) error {
-			mu.Lock()
-			laterBVID = bvid
-			mu.Unlock()
-			return nil
-		},
-	}
-
-	dir := t.TempDir()
-	cfgPath := filepath.Join(dir, "settings.json")
+	svc := &stubBiliService{loggedIn: true, account: bili.Account{MID: 1, Name: "测试号"}}
+	added := make(chan string, 1)
+	svc.addWatchLaterFn = func(_ context.Context, id string) error { added <- id; return nil }
 	a, tt := newBiliPlayingApp(t, svc)
-	a.settingsFile = cfgPath
-	svc.detailFn = func(_ context.Context, bvid string) (bili.VideoDetail, error) {
-		v := bili.Video{
-			AID: 300, BVID: bvid, CID: 3001,
-			Title:    "沉浸布局测试片",
-			Desc:     "这是第一行简介\n这是第二行简介\n这是第三行简介\n这是第四行简介\n这是第五行简介",
-			Duration: 10 * time.Minute,
-			Owner:    bili.Author{MID: 9, Name: "央视新闻"},
-			Stat:     bili.Stat{View: 202000, Danmaku: 947, Like: 10000, Coin: 573, Favorite: 1709},
-		}
-		return bili.VideoDetail{
-			Video: v,
-			Pages: []bili.Page{{CID: 3001, Index: 1, Duration: 10 * time.Minute}},
-			Tags:  []string{"世界周刊", "国际观察"},
-		}, nil
-	}
-	a.biliLoadDetail(a.bili.player)
-	waitUntil(t, a, tt, "detail loaded", func() bool { return tt.HasText("沉浸布局测试片") && tt.HasText("世界周刊") })
-
-	// Wide 1920x1080 in default classic mode keeps dock visible and uses wide watch inset
-	// (no legacy 1500px centered wings), while leaving biliPageInset untouched.
-	if got := biliPageInset(2560); got <= 400 {
-		t.Fatalf("biliPageInset(2560) = %v, expected legacy cap preserved", got)
-	}
+	a.settingsFile = filepath.Join(t.TempDir(), "settings.json")
+	a.biliWatchLayout = "immersive"
 	tt.SetSize(1920, 1080)
 	tt.Frame()
 	tt.Frame()
-	if _, ok := tt.Access("首页"); !ok {
-		t.Fatalf("expected left dock visible in classic watch mode")
+	for _, label := range []string{"经典布局", "沉浸布局", "发弹幕", "投币", "一键三连", "清屏", "分屏", "旋转画面", "详情", "打开浏览器"} {
+		if _, ok := tt.Access(label); ok {
+			t.Fatalf("unexpected legacy control %s", label)
+		}
 	}
-	classicDm, ok := tt.Access("弹幕输入框")
-	if !ok {
-		t.Fatalf("classic danmaku input missing")
-	}
-	if classicDm.Bounds.X > 320 {
-		t.Fatalf("classic watch mode still overly inset at X=%v", classicDm.Bounds.X)
-	}
-
-	// Switch to immersive layout via top-bar segmented pill.
-	if err := tt.Click("沉浸布局"); err != nil {
-		t.Fatalf("click 沉浸布局: %v", err)
-	}
-	tt.Frame()
-	tt.Frame()
-	if !a.biliImmersiveWatch() {
-		t.Fatalf("biliWatchLayout = %q, want immersive", a.biliWatchLayout)
-	}
-	// Left dock is auto-hidden in immersive watch mode, letting the stage & danmaku bar
-	// reclaim the left edge and stretch taller down to the bottom of the window.
-	if _, ok := tt.Access("首页"); ok {
-		t.Fatalf("left dock should hide in immersive watch mode")
-	}
-	immDm, ok := tt.Access("弹幕输入框")
-	if !ok {
-		t.Fatalf("immersive danmaku input missing")
-	}
-	if immDm.Bounds.X >= classicDm.Bounds.X {
-		t.Fatalf("immersive mode should reclaim left dock space: immX=%v classicX=%v", immDm.Bounds.X, classicDm.Bounds.X)
-	}
-	if immDm.Bounds.Y <= classicDm.Bounds.Y+40 {
-		t.Fatalf("immersive stage should sit taller above bottom danmaku bar: immY=%v classicY=%v", immDm.Bounds.Y, classicDm.Bounds.Y)
-	}
-
-	// #295: the side panel opens on 评论 with no meta block over it; the title
-	// shows once, in the top bar. 详情 holds the actions, synopsis and tags.
-	if a.bili.player.drawerTab != biliDrawerTabComments {
-		t.Fatalf("immersive panel opens on tab %d, want 评论", a.bili.player.drawerTab)
-	}
-	if n := countText(tt, "沉浸布局测试片"); n != 1 {
-		t.Fatalf("immersive title shown %d times, want 1 (the top bar): %q", n, tt.Texts())
-	}
-	if _, ok := tt.Access("稍后再看"); ok {
-		t.Fatal("稍后再看 shows over the comments, want it in 详情")
-	}
-	if err := tt.Click("详情"); err != nil {
-		t.Fatalf("click 详情: %v", err)
-	}
-	tt.Frame()
-	if n := countText(tt, "沉浸布局测试片"); n != 2 {
-		t.Fatalf("详情 with the top bar shows the title %d times, want 2", n)
-	}
-	if !tt.HasText("世界周刊") {
-		t.Fatalf("详情 has no tags: %q", tt.Texts())
+	if a.bili.player.drawerTab != biliDrawerTabComments || countText(tt, "评论区测试片") != 1 {
+		t.Fatalf("watch page: %q", tt.Texts())
 	}
 	if err := tt.Click("稍后再看"); err != nil {
-		t.Fatalf("immersive sidebar 稍后再看 click failed: %v", err)
+		t.Fatal(err)
 	}
-	waitUntil(t, a, tt, "watch later added from immersive sidebar", func() bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return laterBVID != ""
-	})
-	if err := tt.Click("展开"); err != nil {
-		t.Fatalf("immersive 展开 click failed: %v", err)
+	select {
+	case id := <-added:
+		if id != a.bili.player.video.BVID {
+			t.Fatalf("watch later received %s", id)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("watch later was not called")
 	}
-	tt.Frame()
-	if !a.bili.player.descOpen {
-		t.Fatalf("expected immersive 简介 to expand on click")
-	}
-
-	// Portrait / commentsBelow (#207) hides the layout toggle and preserves the left dock.
-	a.commentsBelow = true
-	tt.Frame()
-	tt.Frame()
-	if _, ok := tt.Access("沉浸布局"); ok {
-		t.Fatalf("expected layout toggle hidden when commentsBelow is enabled")
-	}
-	if _, ok := tt.Access("首页"); !ok {
-		t.Fatalf("expected left dock kept visible when commentsBelow is enabled")
-	}
-	a.commentsBelow = false
-	tt.Frame()
-	tt.Frame()
-
-	// Closing the sidebar keeps the title accessible in the top bar and exposes 展开侧栏 in the danmaku bar.
-	if err := tt.Click("收起侧栏"); err != nil {
-		t.Fatalf("收起侧栏 failed: %v", err)
-	}
-	tt.Frame()
-	tt.Frame()
-	if a.bili.player.drawerOpen {
-		t.Fatalf("expected sidebar closed")
-	}
-	if !tt.HasText("沉浸布局测试片") {
-		t.Fatalf("expected top bar fallback title when immersive sidebar is closed")
-	}
-	if err := tt.Click("展开侧栏"); err != nil {
-		t.Fatalf("展开侧栏 from danmaku bar failed: %v", err)
-	}
-	tt.Frame()
-	if !a.bili.player.drawerOpen {
-		t.Fatalf("expected sidebar reopened")
-	}
-
-	// Layout choice persists through settings save/reload.
 	if err := a.flushSettings(); err != nil {
-		t.Fatalf("flushSettings: %v", err)
+		t.Fatal(err)
 	}
-	reloaded := withRoots(&app{pages: []*page{stub("推荐", 1)}, posted: make(chan func(), 16)})
-	reloaded.loadSettings(cfgPath)
-	if !reloaded.biliImmersiveWatch() {
-		t.Fatalf("reloaded biliWatchLayout = %q, want immersive", reloaded.biliWatchLayout)
-	}
-
-	// Clicking 经典布局 restores classic mode and brings back the left dock.
-	if err := tt.Click("经典布局"); err != nil {
-		t.Fatalf("click 经典布局: %v", err)
-	}
-	tt.Frame()
-	tt.Frame()
-	if a.biliImmersiveWatch() {
-		t.Fatalf("expected classic layout restored")
-	}
-	if _, ok := tt.Access("首页"); !ok {
-		t.Fatalf("expected left dock restored in classic mode")
-	}
-	// Classic has no 详情: the panel left on it falls back to 评论, under the UP card.
-	if a.bili.player.drawerTab != biliDrawerTabComments {
-		t.Fatalf("classic panel on tab %d, want 评论", a.bili.player.drawerTab)
-	}
-	if _, ok := tt.Access("详情"); ok {
-		t.Fatal("classic panel shows 详情")
-	}
-	if _, ok := tt.Access("相关推荐"); !ok {
-		t.Fatalf("classic panel lost 相关推荐: %q", tt.Texts())
+	next := withRoots(&app{pages: []*page{stub("推荐", 1)}, posted: make(chan func(), 16)})
+	next.loadSettings(a.settingsFile)
+	if !next.biliImmersiveWatch() {
+		t.Fatal("saved legacy preference lost")
 	}
 }
 
@@ -210,9 +62,8 @@ func countText(tt interface{ Texts() []string }, want string) int {
 	return n
 }
 
-// #295: in 沉浸 the panel's five tabs and its × sit on one line inside the
-// narrowest panel, 选集 among them for a video in parts.
-func TestBiliImmersiveTabsFitThePanel(t *testing.T) {
+// Tabs and close stay on one line on the narrowest panel.
+func TestBiliWatchTabsFitThePanel(t *testing.T) {
 	t.Parallel()
 	svc := &stubBiliService{}
 	a, tt := newBiliPlayingApp(t, svc)
@@ -231,13 +82,13 @@ func TestBiliImmersiveTabsFitThePanel(t *testing.T) {
 	left, right := float32(winW-14-sideW(winW)), float32(winW-14) // the row's right padding
 	close, ok := tt.Access("收起侧栏")
 	if !ok {
-		t.Fatalf("no × on the immersive tabs: %q", tt.Texts())
+		t.Fatalf("no × on the watch tabs: %q", tt.Texts())
 	}
 	lineY := close.Bounds.Y + close.Bounds.H/2
-	for _, name := range []string{"详情", "选集 2", "评论 1.2万", "推荐", "弹幕", "收起侧栏"} {
+	for _, name := range []string{"选集", "评论 1.2万", "相关推荐", "收起侧栏"} {
 		ai, ok := tt.Access(name)
 		if !ok {
-			t.Fatalf("%s missing from the immersive tabs: %q", name, tt.Texts())
+			t.Fatalf("%s missing from the watch tabs: %q", name, tt.Texts())
 		}
 		b := ai.Bounds
 		if b.X < left || b.X+b.W > right+0.5 || b.Y > lineY || b.Y+b.H < lineY {
@@ -253,55 +104,37 @@ func TestBiliImmersiveTabsFitThePanel(t *testing.T) {
 	}
 }
 
-// #296: out of 网页全屏 the bar under the video has no 收起栏 / 展开栏 (the
-// panel's × and 展开侧栏 under the video do that); in it, the bar keeps it.
-func TestBiliBarDrawerToggleOnlyInTheater(t *testing.T) {
+func TestWatchPanelToggleInWindowAndTheater(t *testing.T) {
 	t.Parallel()
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})
-	waitUntil(t, a, tt, "stream", func() bool { return a.bili.player.pl.vp != nil })
-	a.bili.player.paused = true // the bar stays
-	tt.SetSize(1400, 860)
-	for _, immersive := range []string{"", "immersive"} {
-		a.biliWatchLayout = immersive
-		a.bili.player.drawerOpen = true
-		tt.Frame()
-		tt.Frame()
-		if _, ok := tt.Access("切换侧栏"); ok {
-			t.Fatalf("layout %q: the bar has 收起栏 beside the panel's ×", immersive)
-		}
-		if err := tt.Click("收起侧栏"); err != nil {
-			t.Fatalf("layout %q: %v", immersive, err)
-		}
-		tt.Frame()
-		if _, ok := tt.Access("切换侧栏"); ok {
-			t.Fatalf("layout %q: the bar has 展开栏 with the panel closed", immersive)
-		}
-		openBtn, ok := tt.Access("展开侧栏")
-		if !ok {
-			t.Fatalf("layout %q: 展开侧栏 missing", immersive)
-		}
-		dmIn, ok := tt.Access("弹幕输入框")
-		if !ok {
-			t.Fatalf("layout %q: 弹幕输入框 missing", immersive)
-		}
-		openMid := openBtn.Bounds.Y + openBtn.Bounds.H/2
-		dmMid := dmIn.Bounds.Y + dmIn.Bounds.H/2
-		if dy := openMid - dmMid; dy < -4 || dy > 4 || openBtn.Bounds.X <= dmIn.Bounds.X {
-			t.Fatalf("layout %q: 展开侧栏 (%+v) should sit beside 弹幕输入框 (%+v) in the danmaku bar", immersive, openBtn.Bounds, dmIn.Bounds)
-		}
-		if err := tt.Click("展开侧栏"); err != nil {
-			t.Fatalf("layout %q: %v", immersive, err)
-		}
-		tt.Frame()
-		if !a.bili.player.drawerOpen {
-			t.Fatalf("layout %q: 展开侧栏 left the panel closed", immersive)
-		}
+	bp := a.bili.player
+	bp.paused = true
+	tt.Frame()
+	if _, ok := tt.Access("切换侧栏"); ok {
+		t.Fatal("duplicate toggle in playback controls")
+	}
+	if err := tt.Click("收起侧栏"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if bp.drawerOpen {
+		t.Fatal("panel stayed open")
+	}
+	if err := tt.Click("展开侧栏"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !bp.drawerOpen {
+		t.Fatal("panel did not reopen")
 	}
 	a.theater = true
 	tt.Frame()
 	tt.Frame()
-	if _, ok := tt.Access("切换侧栏"); !ok {
-		t.Fatal("网页全屏's bar lost 收起栏")
+	if err := tt.Click("切换侧栏"); err != nil {
+		t.Fatal(err)
+	}
+	if !bp.drawerOpen {
+		t.Fatal("panel did not open in theater")
 	}
 }
 
@@ -363,6 +196,13 @@ func TestBiliPipPlaysTheVideo(t *testing.T) {
 
 	pt := newPipTester(a, 480, 270)
 	pt.Move(240, 100)
+	pt.Frame()
+	if len(bp.dm.lane) != 0 {
+		t.Fatal("PiP ignored the disabled danmaku switch")
+	}
+	if err := tt.Click("弹幕开关"); err != nil {
+		t.Fatal(err)
+	}
 	pt.Frame()
 	if n := len(bp.dm.lane); n != 2 {
 		t.Fatalf("小窗 flies %d comments, want 2", n)
@@ -507,5 +347,78 @@ func TestBiliLivePip(t *testing.T) {
 	a.biliPop()
 	if a.pipOn {
 		t.Fatal("left the live room, 小窗 stays")
+	}
+}
+
+func TestBiliDanmakuComposerKeyboard(t *testing.T) {
+	sent := make(chan string, 2)
+	svc := &stubBiliService{loggedIn: true, account: bili.Account{MID: 1, Name: "测试号"}}
+	svc.sendDanmakuFn = func(_ context.Context, _, _ int64, _ time.Duration, text string, _ uint32, _ int) (int64, error) {
+		sent <- text
+		return 1, nil
+	}
+	a, tt := newBiliPlayingApp(t, svc)
+	bp := a.bili.player
+	waitUntil(t, a, tt, "playing", func() bool { return bp.pl.vp != nil && !bp.loading })
+	bp.paused, a.dmOff = true, true
+	tt.SetSize(960, 620)
+	tt.Frame()
+	tt.Frame()
+	for _, label := range []string{"弹幕开关", "弹幕输入框"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	if !a.biliBullets || !a.dmOff || a.rrBullets {
+		t.Fatal("Bilibili switch leaked to other providers")
+	}
+	if b, ok := tt.Access("发送弹幕"); !ok || !b.Disabled {
+		t.Fatal("empty message should not submit")
+	}
+	tt.Type("hello")
+	tt.Key(0, ui.KeySpace)
+	tt.Type("world")
+	tt.Frame()
+	draft := bp.dmDraft
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !bp.paused || a.bili.player != bp || draft == "" || bp.dmDraft != draft || len(sent) > 0 {
+		t.Fatalf("Esc/space affected playback or sent a draft: %q", draft)
+	}
+	if err := tt.Click("弹幕输入框"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	waitUntil(t, a, tt, "send with return", func() bool { return !bp.dmSending && bp.dmDraft == "" && len(sent) > 0 })
+	if got := <-sent; len(sent) != 0 || got != draft || !bp.paused {
+		t.Fatalf("Return sent %q (draft %q), %d duplicates, paused=%v", got, draft, len(sent), bp.paused)
+	}
+}
+
+func TestBiliDanmakuInputPinsControls(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	waitUntil(t, a, tt, "playing", func() bool { return a.bili.player.pl.vp != nil })
+	if err := tt.Click("弹幕输入框"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("未发送")
+	tt.Move(12, 12)
+	idle := func() {
+		tt.Frame()
+		tt.Advance(controlsHideAfter + time.Second)
+		tt.Frame()
+		tt.Advance(250 * time.Millisecond)
+		tt.Frame()
+	}
+	idle()
+	if _, ok := tt.Access("弹幕输入框"); !ok {
+		t.Fatal("player controls disappeared during editing")
+	}
+	tt.Key(0, ui.KeyEscape)
+	idle()
+	if _, ok := tt.Access("弹幕输入框"); ok || !a.biliPlaying() || a.bili.player.dmDraft != "未发送" {
+		t.Fatal("Esc should release focus, allow the controls to hide and retain the draft")
 	}
 }

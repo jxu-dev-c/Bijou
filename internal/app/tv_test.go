@@ -819,7 +819,18 @@ func TestTVExternalPlayerHandoff(t *testing.T) {
 	if a.tvHandoffLabel() != "用 IINA 打开" {
 		t.Fatalf("label = %q", a.tvHandoffLabel())
 	}
-	a.tvHandoff(tp, false)
+	tt.SetSize(1440, 900)
+	tt.Move(500, 400)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Access("用 IINA 打开"); ok {
+		t.Fatal("MyTV shows the external player shortcut by default")
+	}
+	a.ext.showInVideos = true
+	tt.Frame()
+	if err := tt.Click("用 IINA 打开"); err != nil {
+		t.Fatal(err)
+	}
 	var got launch
 	select {
 	case got = <-launched:
@@ -2168,7 +2179,7 @@ func TestTVSkipIntroOutro(t *testing.T) {
 	a.tvOpenVod(tvbox.Vod{SiteKey: "alist", ID: "v1", Title: "漫长的季节"})
 	waitTV(t, a, tt, "playing", func() bool { return a.tv.player != nil && a.tv.player.pl.vp != nil })
 	_, _, _, fp := opened.last()
-	for _, label := range []string{"切换侧栏", "片头片尾", "片头 90s", "片尾 120s"} {
+	for _, label := range []string{"详情", "片头片尾", "片头 90s", "片尾 120s"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatalf("click %q: %v", label, err)
 		}
@@ -2311,6 +2322,10 @@ func TestTVCastSession(t *testing.T) {
 	waitTV(t, a, tt, "playing", func() bool { return a.tv.player != nil && a.tv.player.pl.vp != nil })
 	tp := a.tv.player
 	_, _, _, fp := opened.last()
+	if err := tt.Click("详情"); err != nil {
+		t.Fatal(err)
+	}
+	tvFrames(a, tt, 2)
 	if err := tt.Click("投屏"); err != nil {
 		t.Fatal(err)
 	}

@@ -344,7 +344,7 @@ func (a *app) biliOpenPGCAt(seasonID, epID int64, title, cover string, resume ti
 	bp := &biliPlayer{
 		video:         v,
 		detail:        bili.VideoDetail{Video: v},
-		drawerTab:     biliDrawerTabParts,
+		drawerTab:     biliDrawerTabComments,
 		activeSubIdx:  -1,
 		resume:        max(0, resume),
 		comments:      newBiliCommentFeed(0),
@@ -398,7 +398,6 @@ func (a *app) biliLoadPGCDetail(bp *biliPlayer) {
 			bp.detailLoaded = true
 			bp.pgc = &season
 			bp.epGridInit = false
-			bp.drawerTab = biliDrawerTabParts
 			bp.video.Title = biliFirstNonEmpty(season.Title, bp.video.Title)
 			bp.video.Cover = biliFirstNonEmpty(season.Cover, bp.video.Cover)
 			bp.video.Desc = season.Evaluate

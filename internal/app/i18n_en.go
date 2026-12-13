@@ -4,6 +4,14 @@ package app
 // A line with verbs is a template: tl fills in the values it finds there.
 // go test -run TestEnglishHasEveryString lists the strings it lacks.
 var enText = map[string]string{
+	// Unified video library and watch page
+	"%s次观看": "%s views",
+	"章节":    "Chapters",
+	"长视频":   "Videos",
+	"搜索长视频": "Search videos",
+	"影片与剧集": "Movies and series",
+	"加载失败":  "Couldn’t load videos",
+
 	// aisub_ui.go
 	"自动检测":              "Auto detect",
 	"英语 (en)":           "English (en)",
@@ -301,6 +309,8 @@ var enText = map[string]string{
 	"弹幕 %s":      "Danmaku %s",
 	"已装填 %d 条弹幕": "Loaded %d danmaku",
 	"正在装填弹幕…":    "Loading danmaku…",
+	"播放设置":       "Playback settings",
+	"发弹幕…":       "Send danmaku…",
 	"弹幕开关":       "Danmaku toggle",
 	"弹 开":        "Danmaku on",
 	"弹 关":        "Danmaku off",
@@ -678,11 +688,14 @@ var enText = map[string]string{
 	"外部播放器（4K 超分 / 插帧）":  "External player (4K super resolution / frame interpolation)",
 	"红果、B 站、YouTube 和人人播放栏的「外部播放」用它打开，从内置播放器停下的地方接着播": "\"External playback\" in the Hongguo, Bilibili, YouTube and Renren player bars opens with it, picking up where the built-in player stopped",
 	"没找到 mpv、PotPlayer、IINA 或 VLC。装在别处的点「选择程序」指定":     "No mpv, PotPlayer, IINA or VLC found. If it's installed elsewhere, click \"Choose program\" to pick it",
-	"播放器":   "Player",
-	"选择程序":  "Choose program",
-	"重新检测":  "Detect again",
-	"外部播放器": "External player",
-	"启动参数":  "Launch options",
+	"播放器":      "Player",
+	"选择程序":     "Choose program",
+	"重新检测":     "Detect again",
+	"外部播放器":    "External player",
+	"显示外部播放按钮": "Show external player button",
+	"在 B 站、YouTube、人人视频和 MyTV 的播放栏显示": "Show in the playback controls for Bilibili, YouTube, Renren and MyTV",
+	"显示外部播放按钮开关":                      "Show external player button toggle",
+	"启动参数":                            "Launch options",
 	"交给播放器的选项，对 mpv、VLC、PotPlayer 和自选的程序有效": "Options passed to the player; work with mpv, VLC, PotPlayer and custom programs",
 	"例如 --fullscreen": "e.g. --fullscreen",
 	"外部播放器启动参数":       "External player launch options",
@@ -1571,7 +1584,7 @@ var enText = map[string]string{
 	"这部影片没有可播放的剧集":         "This title has no playable episodes",
 	"正在连接直播源…":             "Connecting to live source…",
 	"线路 %d 不可用，正在切换线路 %d…": "Source %d isn't working, switching to source %d…",
-	"内置播放器暂不支持此片源（%s），请点击「%s」使用外部播放器": "The built-in player can't play this source yet (%s). Click \"%s\" to use an external player",
+	"内置播放器暂不支持此片源（%s），请尝试使用外部播放器": "The built-in player can't play this source yet (%s). Try an external player",
 	"播放失败：%s":              "Playback failed: %s",
 	"已跳过片头 %s":             "Skipped intro %s",
 	"当前客户端不支持 4K 海外源":      "This client doesn't support 4K overseas sources",

@@ -1018,7 +1018,9 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer, attac
 			// 收起栏 / 展开栏 only in 网页全屏 and 全屏, as the video's (#296): elsewhere the
 			// chat's × closes it and 展开互动 over the video opens it again.
 			show := fitBar(bounds.W-fit.width(), biliLiveBarBase, []float32{
-				biliLiveBarDrawer: onOff(a.theater, float32(63), 0), biliLiveBarSplit: 38, biliLiveBarPip: 38, biliLiveBarExt: 38, biliLiveBarDanmaku: 38, biliLiveBarQuality: 82, biliLiveBarSubtitle: 49, biliLiveBarReload: 37, biliLiveBarDanmakuSet: 36, biliLiveBarClear: 75,
+				biliLiveBarDrawer: onOff(a.theater, float32(63), 0), biliLiveBarSplit: 38, biliLiveBarPip: 38,
+				biliLiveBarExt: onOff(a.ext.showInVideos, float32(38), 0), biliLiveBarDanmaku: 38, biliLiveBarQuality: 82,
+				biliLiveBarSubtitle: 49, biliLiveBarReload: 37, biliLiveBarDanmakuSet: 36, biliLiveBarClear: 75,
 			})
 			bar.Children(func() {
 				if iconButton(c.Key("blive-toggle"), onOff(lp.paused, iconPlay, iconPause), 16, white, onOff(lp.paused, "继续", "暂停")).Clicked() {
@@ -1066,7 +1068,7 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer, attac
 				if show[biliLiveBarPip] && iconButton(c.Key("blive-pip"), iconPip, 16, onOff(a.pipOn, vid.accent, white), onOff(a.pipOn, "关闭小窗", "小窗")).Clicked() {
 					a.setPip(!a.pipOn)
 				}
-				if show[biliLiveBarExt] {
+				if a.ext.showInVideos && show[biliLiveBarExt] {
 					a.extPlayerButton(c, "blive-ext", a.biliLiveHandoff)
 				}
 				if show[biliLiveBarSplit] {

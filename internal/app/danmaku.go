@@ -1087,6 +1087,12 @@ func (a *app) danmakuLayer(c *ui.Context, key string, moving bool, fly func(w, h
 		a.clearDanmakuCanvases()
 		return
 	}
+	a.drawDanmakuLayer(c, key, moving, fly)
+}
+
+// Bilibili has its own on-screen switch. Rendering its layer must not
+// change the saved toggle used by the short-video players.
+func (a *app) drawDanmakuLayer(c *ui.Context, key string, moving bool, fly func(w, h float32, late time.Duration, pt dmPointer) ([]dmFlying, time.Duration)) {
 	st := a.danmakuStyle()
 	var tint ui.Color
 	if st.Opacity < 0.999 {

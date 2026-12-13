@@ -27,6 +27,7 @@ import (
 // stream extension on; on macOS AVPlayerLayer draws the frames itself.
 type extPlayback struct {
 	id, path, args string // kept in the settings: the player chosen, one picked by hand, its options
+	showInVideos   bool   // long-video shortcut only, independent of MyTV's automatic handoff
 	players        []tvbox.ExternalPlayer
 	scanned        bool
 	argsBox        ui.Handle

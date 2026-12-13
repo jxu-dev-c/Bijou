@@ -783,10 +783,13 @@ func TestBiliModeSwitchLazyInitAndPersistence(t *testing.T) {
 		t.Fatalf("expected lazy bili init in Douyin mode, got initCalls=%d", initCalls)
 	}
 
-	// Cmd+4 enters MyBili mode.
+	// This fixture has only one video service. Its shortcut opens Videos.
+	for _, m := range []appMode{modeYouTube, modeRenren, modeTVBox} {
+		a.modes.hide(m, true)
+	}
 	tt.Key(ui.Cmd, ui.Key4)
 	tt.Frame()
-	if a.mode != modeBili || a.windowTitle() != brandName || a.brandLogo() != biliLogo {
+	if !a.videoRoot() || a.mode != modeBili || a.windowTitle() != brandName || a.brandLogo() != biliLogo {
 		t.Fatalf("mode=%v title=%q logo=%v", a.mode, a.windowTitle(), a.brandLogo())
 	}
 	if p := paletteFor(false, modeBili); p.accent != bijouAccentLight {
@@ -1035,12 +1038,11 @@ func TestBiliPlayerMultiPartDanmakuCommentsAndRelated(t *testing.T) {
 		t.Fatal("expected part 1 player closed on part switch")
 	}
 
-	// Danmaku drawer click seeks to bullet timestamp.
-	a.bili.player.drawerTab = biliDrawerTabDanmaku
-	tt.Frame()
-	if err := tt.Click("00:25 第二章打卡"); err != nil {
-		t.Fatal(err)
+	// The timed comments stay available to playback without a separate drawer tab.
+	if _, ok := tt.Access("弹幕"); ok {
+		t.Fatal("legacy danmaku tab is visible")
 	}
+	a.biliSeek(a.bili.player, a.bili.player.danmaku[0].At)
 	tt.Frame()
 	if got := opened.at(1).Position(); got != 25*time.Second {
 		t.Fatalf("danmaku click seek pos = %v, want 25s", got)
@@ -1261,8 +1263,18 @@ func TestBiliSubtitlesChaptersAndInteractions(t *testing.T) {
 		return bp != nil && bp.pl.vp != nil && bp.infoLoaded && bp.comments != nil && bp.comments.loaded
 	})
 
-	// Select subtitle track -> verify subtitle cue renders on stage!
-	a.biliSelectSubtitle(a.bili.player, 0)
+	// The settings gear exposes both quality and subtitle options.
+	a.bili.player.paused = true
+	tt.Frame()
+	if _, ok := tt.Access("字幕"); ok {
+		t.Fatal("standalone caption button on Bilibili")
+	}
+	for _, label := range []string{"播放设置", "字幕", "中文（自动生成）"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
 	waitUntil(t, a, tt, "subtitle cue visible", func() bool {
 		return len(a.bili.player.subCues) == 1 && tt.HasText("这里是字幕测试文本")
 	})
@@ -1286,9 +1298,16 @@ func TestBiliSubtitlesChaptersAndInteractions(t *testing.T) {
 		return len(a.bili.player.comments.items) == 2 && a.bili.player.comments.items[0].Content == "做得很棒"
 	})
 
-	// Send danmaku -> optimistically inserted into bp.danmaku!
-	a.bili.player.dmDraft = "弹幕打卡"
-	a.biliSendDanmaku(a.bili.player)
+	// Exercise the real composer through the UI, with a local write service.
+	if err := tt.Click("弹幕输入框"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Type("弹幕打卡")
+	tt.Frame()
+	if err := tt.Click("发送弹幕"); err != nil {
+		t.Fatal(err)
+	}
 	waitUntil(t, a, tt, "danmaku sent and inserted", func() bool {
 		return len(a.bili.player.danmaku) == 1 && a.bili.player.danmaku[0].Text == "弹幕打卡"
 	})
@@ -1398,6 +1417,10 @@ func TestBiliPhase3DynamicMineSpacePGCAndLive(t *testing.T) {
 	waitUntil(t, a, tt, "pgc ep1 playing", func() bool {
 		return a.bili.player != nil && a.bili.player.pgc != nil && a.bili.player.pl.vp != nil && opened.len() == 1
 	})
+	if err := tt.Click("选集"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("第2话  激战"); err != nil {
 		t.Fatal(err)
 	}
@@ -1680,6 +1703,7 @@ func TestBiliTheaterStageMovesWindowAndKeepsCommentsOnPicture(t *testing.T) {
 		return ok && bp.dmLoaded
 	})
 	bp := a.bili.player
+	a.biliBullets = true
 	bp.drawerOpen, a.theater = false, true
 	tt.SetSize(800, 800)
 	tt.Frame()
@@ -1726,37 +1750,32 @@ func TestBiliTheaterStageMovesWindowAndKeepsCommentsOnPicture(t *testing.T) {
 	}
 }
 
-// The watch page names the video once, reads 简介 before the actions under
-// the player, and lists bullet comments under the side panel's 弹幕 tab.
-func TestBiliWatchPageDescFirstAndDanmakuTab(t *testing.T) {
+func TestBiliWatchPageActionsBeforeDescription(t *testing.T) {
 	t.Parallel()
-	svc := &stubBiliService{}
-	svc.danmakuFn = func(context.Context, int64, time.Duration) ([]bili.Danmaku, error) {
-		return []bili.Danmaku{{At: 12 * time.Second, Text: "前排打卡"}}, nil
-	}
-	a, tt := newBiliPlayingApp(t, svc)
-	a.bili.player.video.Desc = "这一期讲评论区"
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	bp := a.bili.player
+	bp.video.Desc = "这一期讲评论区"
 	tt.Frame()
-
-	titles := 0
-	for _, s := range tt.Texts() {
-		if s == "评论区测试片" {
-			titles++
-		}
-	}
-	if titles != 1 {
-		t.Fatalf("title shown %d times, want once: %q", titles, tt.Texts())
+	tt.Frame()
+	if countText(tt, "评论区测试片") != 1 {
+		t.Fatalf("expected one title: %q", tt.Texts())
 	}
 	desc, ok := tt.Access("简介")
 	later, ok2 := tt.Access("稍后再看")
-	if !ok || !ok2 || desc.Bounds.Y >= later.Bounds.Y {
-		t.Fatalf("简介 at %+v (%v) should sit above the actions at %+v (%v)", desc.Bounds, ok, later.Bounds, ok2)
+	if !ok || !ok2 || desc.Bounds.Y <= later.Bounds.Y {
+		t.Fatalf("description %+v should follow the actions %+v", desc, later)
 	}
-
-	if err := tt.Click("弹幕"); err != nil {
+	if a.biliBullets {
+		t.Fatal("timed comments should be opt-in")
+	}
+	bp.paused = true
+	tt.Frame()
+	if err := tt.Click("弹幕开关"); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, a, tt, "danmaku tab lists bullets", func() bool { return tt.HasText("前排打卡") })
+	if !a.biliBullets {
+		t.Fatal("timed comments did not turn on")
+	}
 }
 
 // 网页全屏 keeps the window's own buttons over the player's top edge: the
@@ -1832,10 +1851,8 @@ func TestBiliCommentPictureOpensInApp(t *testing.T) {
 	}
 }
 
-// The watch page's player takes the height the window has, as YouTube's:
-// a tall window leaves no empty band under 简介 and the actions, and a short
-// one still shows them whole.
-func TestBiliWatchPlayerFillsHeight(t *testing.T) {
+// A wide stage leaves the actions visible below it, even in a short window.
+func TestBiliWatchPlayerFitsWindow(t *testing.T) {
 	t.Parallel()
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})
 	open := a.openBiliStream
@@ -1859,8 +1876,8 @@ func TestBiliWatchPlayerFillsHeight(t *testing.T) {
 		if !ok {
 			t.Fatalf("%v: actions not shown", sz)
 		}
-		if bottom := acts.Bounds.Y + acts.Bounds.H; bottom > float32(sz[1]) || bottom < float32(sz[1])-80 {
-			t.Fatalf("%v: actions end at %v, want within 80 of the window's foot", sz, bottom)
+		if bottom := acts.Bounds.Y + acts.Bounds.H; bottom > float32(sz[1]) || bottom < float32(sz[1])*0.65 {
+			t.Fatalf("%v: actions end at %v, expected the actions visible under the widescreen stage", sz, bottom)
 		}
 	}
 }
@@ -2129,29 +2146,21 @@ func TestBiliCommentSearchWordAndBVID(t *testing.T) {
 	waitUntil(t, a, tt, "BV link plays it", func() bool { bp := a.bili.player; return bp != nil && bp.video.BVID == "BV1Lk0000009" })
 }
 
-// A video's tags show under it; clicking one searches for it over the
-// video, which stays to come back to.
-func TestBiliVideoTagSearches(t *testing.T) {
+// Search over a video remains available for links, even though topic chips
+// are gone from the unified watch page.
+func TestBiliSearchWordPreservesPlayer(t *testing.T) {
 	t.Parallel()
-	svc := &stubBiliService{}
-	a, tt := newBiliPlayingApp(t, svc)
-	svc.detailFn = func(_ context.Context, bvid string) (bili.VideoDetail, error) {
-		v := bili.Video{AID: 300, BVID: bvid, CID: 3001, Title: "评论区测试片", Duration: time.Minute}
-		return bili.VideoDetail{Video: v, Pages: []bili.Page{{CID: 3001, Index: 1, Duration: time.Minute}}, Tags: []string{"原神", "游戏攻略"}}, nil
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	a.bili.player.detail.Tags = []string{"游戏攻略"}
+	tt.Frame()
+	if _, ok := tt.Access("标签 游戏攻略"); ok {
+		t.Fatal("unexpected topic toolbar")
 	}
-	a.biliLoadDetail(a.bili.player)
-	waitUntil(t, a, tt, "tags shown", func() bool { return tt.HasText("游戏攻略") })
-
-	if err := tt.Click("标签 游戏攻略"); err != nil {
-		t.Fatal(err)
-	}
+	a.biliSearchWord("游戏攻略")
 	tt.Frame()
 	b := a.bili
-	if top := b.top(); top == nil || top.kind != biliPageSearch || top.query != "游戏攻略" {
-		t.Fatalf("tag opened %+v", top)
-	}
-	if len(b.stack) < 2 || b.stack[len(b.stack)-2].kind != biliPagePlayer {
-		t.Fatal("the video was closed for the tag search")
+	if top := b.top(); top == nil || top.kind != biliPageSearch || top.query != "游戏攻略" || len(b.stack) < 2 || b.stack[len(b.stack)-2].kind != biliPagePlayer {
+		t.Fatalf("expected search over player: %+v", top)
 	}
 }
 
@@ -2550,6 +2559,9 @@ func TestBiliUGCSeasonAutoNextAndStep(t *testing.T) {
 		if a.bili.player != bp || bp.partIdx != 1 || bp.currentCID() != 302 {
 			t.Fatalf("same-BVID step +1: samePlayer=%v partIdx=%d cid=%d, want true/1/302", a.bili.player == bp, bp.partIdx, bp.currentCID())
 		}
+		if err := tt.Click("选集"); err != nil {
+			t.Fatal(err)
+		}
 		// Sidebar highlights only the active season CID (not both) and clicking
 		// another same-BVID season row switches part in-place without reloading.
 		tt.Frame()
@@ -2593,7 +2605,7 @@ func TestBiliFullScreenPreservedAcrossNavigation(t *testing.T) {
 		a.theater = false
 
 		// Opening a UGC video in OS fullscreen keeps window fullscreen and stays
-		// in the normal two-column shell (dock visible, not theater row).
+		// in the normal two-column shell with a home button.
 		a.biliOpenVideo(bili.Video{AID: 1, BVID: "BV1fs000001", Title: "全屏测试视频"})
 		if !a.fullScreen() || a.theater {
 			t.Fatalf("after biliOpenVideo: fullScreen=%v theater=%v, want true/false", a.fullScreen(), a.theater)
@@ -2603,7 +2615,7 @@ func TestBiliFullScreenPreservedAcrossNavigation(t *testing.T) {
 			t.Fatal("OS fullscreen without theater unexpectedly rendered bili-theater-row")
 		}
 		if _, ok := tt.Find("首页"); !ok {
-			t.Fatal("OS fullscreen without theater should keep normal MyBili dock visible")
+			t.Fatal("OS fullscreen without theater should keep the home button visible")
 		}
 
 		// Opening a PGC season keeps OS fullscreen.

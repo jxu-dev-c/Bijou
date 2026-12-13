@@ -967,6 +967,15 @@ func TestRRQualityGatingVIPPreRollAndWebRestriction(t *testing.T) {
 		})
 		rp := a.rr.player
 		opened.at(0).setPos(40 * time.Second)
+		for _, label := range []string{"播放设置", "字幕", "关闭字幕"} {
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+		}
+		if rp.settings.open || a.aiSub.on {
+			t.Fatal("subtitle selection did not close settings")
+		}
 
 		// Login-gated quality while signed out opens login modal instead of calling ResolvePlay.
 		a.rrSetQuality(rp, qLogin)
@@ -1195,16 +1204,18 @@ func TestRREpisodeStepDanmakuCommentsAndCheckpoint(t *testing.T) {
 		return rp.dmLoaded && !rp.dmChoiceOnly && len(rp.danmaku) == 2
 	})
 
-	// Comments loaded with default sort "likeCount"; switch to "createTime" via drawer UI and expand replies.
+	// Comments loaded with default sort "likeCount"; reload by date and expand replies.
 	if rp.comments.sort != "likeCount" || len(rp.comments.items) != 1 || rp.comments.items[0].ID != "c-hot-1" {
 		t.Fatalf("initial comments = sort:%q items:%+v", rp.comments.sort, rp.comments.items)
 	}
 	rp.drawerOpen = true
 	rp.drawerTab = rrPlayerTabComments
 	tt.Frame()
-	if err := tt.Click("最新"); err != nil {
-		t.Fatalf("click 最新 sort: %v, texts=%q", err, tt.Texts())
+	if _, ok := tt.Access("最新"); ok {
+		t.Fatal("watch panel still includes a sort toolbar")
 	}
+	rp.comments.sort = "createTime"
+	a.rrLoadComments(rp.comments, true)
 	waitRRPost(t, a, tt, func() bool {
 		return rp.comments.loaded && rp.comments.sort == "createTime" && len(rp.comments.items) == 1 && rp.comments.items[0].ID == "c-new-1"
 	})

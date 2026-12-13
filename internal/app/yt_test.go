@@ -393,12 +393,15 @@ func TestYTModeSwitchLazyInitAndPersistence(t *testing.T) {
 		t.Fatalf("expected lazy YT init in Douyin mode, got yt=%v calls=%d", a.yt, initCalls)
 	}
 
-	// Cmd+5 enters MyYouTube mode.
+	// This fixture has only one video service. Its shortcut opens Videos.
+	for _, m := range []appMode{modeBili, modeRenren, modeTVBox} {
+		a.modes.hide(m, true)
+	}
 	tt.Key(ui.Cmd, ui.Key5)
 	waitYTPost(t, a, tt, func() bool {
 		return a.yt != nil && a.yt.home.loaded && len(a.yt.home.items) == 1
 	})
-	if a.mode != modeYouTube || a.windowTitle() != brandName || a.brandLogo() != youtubeLogo {
+	if !a.videoRoot() || a.mode != modeYouTube || a.windowTitle() != brandName || a.brandLogo() != youtubeLogo {
 		t.Fatalf("mode=%v title=%q logo=%v", a.mode, a.windowTitle(), a.brandLogo())
 	}
 	if p := paletteFor(true, modeYouTube); p.accent != bijouAccentDark {
@@ -1528,7 +1531,11 @@ func TestYTDownloadOptionsAndResumeFromList(t *testing.T) {
 		}
 		tt.Frame()
 	}
-	click(tt, "下载")
+	if _, ok := tt.Access("下载"); ok {
+		t.Fatal("download shortcut should not be on the watch page")
+	}
+	a.ytChooseDownload(a.yt.player)
+	tt.Frame()
 	click(tt, "画质")
 	click(tt, "720p")
 	click(tt, "同时下载封面")
@@ -1615,7 +1622,7 @@ func TestYTDefaultTheaterOpensWithoutSidePanel(t *testing.T) {
 	if _, ok := tt.Find("收起侧栏"); ok {
 		t.Fatal("剧场 should open with the side panel shut")
 	}
-	if err := tt.Click("展开栏"); err != nil {
+	if err := tt.Click("切换侧栏"); err != nil {
 		t.Fatalf("剧场 needs a way to the side panel: %v (texts %q)", err, tt.Texts())
 	}
 	tt.Frame()

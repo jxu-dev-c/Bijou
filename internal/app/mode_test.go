@@ -540,12 +540,12 @@ func allModesApp(t *testing.T) (*app, *ui.Tester) {
 func TestCycleModeKey(t *testing.T) {
 	a, tt := allModesApp(t)
 	var got []appMode
-	for range modeCount {
+	for range a.navigationModes() {
 		tt.Key(0, ui.KeyM)
 		tt.Frame()
 		got = append(got, a.mode)
 	}
-	if want := append(modeLayout{}.ordered()[1:], modeDouyin); !slices.Equal(got, want) {
+	if want := []appMode{modeHongguo, modeTikTok, modeBili, modeFanqie, modeDouyin}; !slices.Equal(got, want) {
 		t.Fatalf("M went %v, want %v", got, want)
 	}
 
@@ -615,7 +615,7 @@ func TestModeListsFollowLayout(t *testing.T) {
 	tt.Frame()
 	hgItem, okHG := tt.Find("切换到 MyHongguo")
 	dyItem, okDY := tt.Find("切换到 MyDouyin")
-	if _, bili := tt.Find("切换到 MyBili"); !okHG || !okDY || bili || hgItem.Y >= dyItem.Y {
+	if _, bili := tt.Find("长视频"); !okHG || !okDY || bili || hgItem.Y >= dyItem.Y {
 		t.Fatalf("menu: 红果 %v at %v, 抖音 %v at %v, B站 listed %v", okHG, hgItem.Y, okDY, dyItem.Y, bili)
 	}
 	tt.Key(0, ui.KeyEscape)

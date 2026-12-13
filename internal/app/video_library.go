@@ -1,0 +1,589 @@
+package app
+
+import (
+	"context"
+	"strings"
+
+	"douyin/internal/bili"
+	"douyin/internal/hub"
+	"douyin/internal/yt"
+	"github.com/egoist/mygo/ui"
+)
+
+// videoLibrary is presentation state only. Each source owns its feed, login,
+// pagination and player, including while another source is being watched.
+type videoLibrary struct {
+	active  bool
+	search  ui.Handle
+	list    ui.ListState
+	results ui.ListState
+}
+
+func longVideoMode(m appMode) bool {
+	return m == modeBili || m == modeYouTube || m == modeRenren || m == modeTVBox
+}
+
+// navigationModes folds the enabled video providers into one destination.
+// Keep modeLayout intact for accounts, keyboard shortcuts and split view.
+func (a *app) navigationModes() []appMode {
+	ms := a.modes.shown()
+	if a.split.on {
+		return ms
+	}
+	out := ms[:0]
+	added := false
+	for _, m := range ms {
+		if longVideoMode(m) {
+			if added {
+				continue
+			}
+			added = true
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func (a *app) videoRoot() bool {
+	if !a.videos.active || a.split.on || a.bijouHomeOpen {
+		return false
+	}
+	switch a.mode {
+	case modeBili:
+		return a.bili != nil && a.bili.top() == nil && a.bili.root == biliRootHome
+	case modeYouTube:
+		return a.yt != nil && a.yt.top() == nil && a.yt.root == ytRootHome
+	case modeRenren:
+		return a.rr != nil && a.rr.top() == nil && a.rr.root == rrRootHome
+	case modeTVBox:
+		return a.tv != nil && a.tv.top() == nil && (a.tv.root == tvRootVod || a.tv.root == tvRootDiscover || a.tv.root == tvRootLive)
+	}
+	return false
+}
+
+// openChannel is a user navigation action. Keep switchMode available to
+// specific playback, account and split-view flows that own their own stack.
+func (a *app) openChannel(m appMode) {
+	if !longVideoMode(m) || a.split.on {
+		a.switchMode(m)
+		return
+	}
+	a.openVideos(m)
+}
+
+func (a *app) openVideos(m appMode) {
+	a.hubUI.open = false
+	a.switchMode(m)
+	a.videos.active = true
+	if a.videoRoot() {
+		return
+	}
+	switch m {
+	case modeBili:
+		a.biliSelectRoot(biliRootHome)
+	case modeYouTube:
+		a.ytSelectRoot(ytRootHome)
+	case modeRenren:
+		a.rrSelectRoot(rrRootHome)
+	case modeTVBox:
+		a.tvSelectRoot(tvRootVod)
+	}
+}
+
+type videoBatch struct {
+	items           []hub.Item
+	loading, failed bool
+	more            []func()
+	retry           func()
+}
+
+func (b *videoBatch) feedStatus(loading, loaded, hasMore bool, err string, loadMore func()) {
+	b.loading = b.loading || loading
+	b.failed = b.failed || err != ""
+	if loaded && hasMore && !loading && loadMore != nil {
+		b.more = append(b.more, loadMore)
+	}
+}
+
+// Only opening Videos or searching here requests the enabled long-form
+// providers. Up Next still renders from the local log alone.
+func (a *app) videoFeed(refresh bool) videoBatch {
+	var groups [][]hub.Item
+	var batch videoBatch
+	for _, m := range a.modes.shown() {
+		var items []hub.Item
+		switch m {
+		case modeBili:
+			b := a.ensureBili()
+			l := b.homeList(0)
+			if refresh && !l.loading {
+				a.biliRefreshHome(0)
+			} else if !l.loading && !l.loaded && l.err == "" {
+				a.biliLoadHome(0, false)
+			}
+			batch.feedStatus(l.loading, l.loaded, l.hasMore, l.err, func() { a.biliLoadHome(0, false) })
+			items = videoBiliItems(l.items)
+		case modeYouTube:
+			y := a.ensureYT()
+			l := y.home
+			if !l.loading && (refresh || !l.loaded && l.err == "") {
+				a.ytLoadHome(true)
+			}
+			batch.feedStatus(l.loading, l.loaded, l.hasMore, l.err, func() { a.ytLoadHome(false) })
+			items = videoYTItems(l.items)
+		case modeRenren:
+			r := a.ensureRR()
+			if !r.chanLoading && !r.chanLoaded && (r.chanErr == "" || refresh) {
+				a.rrLoadChannels()
+			}
+			batch.feedStatus(r.chanLoading, r.chanLoaded, false, r.chanErr, nil)
+			if ch, ok := r.activeChannel(); ok {
+				l := r.homeFeed(rrChannelFeedKey(ch))
+				if !l.loading && (refresh || !l.loaded && l.err == "") {
+					a.rrLoadHome(ch, refresh)
+				}
+				batch.feedStatus(l.loading, l.loaded, l.hasMore, l.err, func() { a.rrLoadHome(ch, false) })
+				for _, section := range l.shelves() {
+					for _, d := range section.Items {
+						items = append(items, hub.Item{Source: hub.Renren, ID: d.ID, Title: d.Title, Cover: d.CoverURL, Author: tvJoin(d.Year, d.Area, d.DramaTypeLabel())})
+					}
+				}
+			}
+		case modeTVBox:
+			t := a.ensureTV()
+			if sub, ok := t.initialSub(); ok && t.loaded == nil && !t.configLoading && (t.configErr == "" || refresh) {
+				a.tvActivateSub(sub)
+			}
+			if t.activeSiteKey != "" && !t.homeLoading && (refresh || !t.homeLoaded && t.homeErr == "") {
+				a.tvLoadHome()
+			}
+			batch.feedStatus(t.configLoading || t.homeLoading, t.homeLoaded, false, tvFirst(t.configErr, t.homeErr), nil)
+			vs := t.homeItems
+			if len(vs) == 0 && t.vodList != nil {
+				vs = t.vodList.items
+				l := t.vodList
+				batch.feedStatus(l.loading, l.loaded, l.hasMore, l.err, func() { a.tvLoadCategory(false) })
+			}
+			for _, v := range vs {
+				if !v.Folder && v.Action == "" && v.ID != "" && v.SiteKey != "" {
+					items = append(items, hub.Item{Source: hub.TVBox, ID: tvHubEncodeID(v.SiteKey, v.ID), Title: v.Title, Cover: v.CoverURL, Author: tvJoin(v.Year, v.TypeName, v.Remarks)})
+				}
+			}
+			// A playlist-only subscription switches the native root to Live.
+			// Keep its channels in the same grid, including after a restart.
+			if t.loaded != nil && t.liveSrc < len(t.loaded.Lives) {
+				if !t.liveLoading && (refresh || !t.liveLoaded && t.liveErr == "") {
+					a.tvLoadLive(t.liveSrc)
+				}
+				batch.feedStatus(t.liveLoading, t.liveLoaded, false, t.liveErr, nil)
+				for _, group := range t.liveGroups {
+					for _, ch := range group.Channels {
+						items = append(items, hub.Item{
+							Source: hub.TVBox, Live: true, ID: tvHubEncodeID("live:"+group.Name, ch.Name),
+							Title: ch.Name, Author: group.Name, Cover: ch.Logo,
+						})
+					}
+				}
+			}
+		default:
+			continue
+		}
+		groups = append(groups, items)
+	}
+	batch.items = mixVideos(groups)
+	return batch
+}
+
+// Preserve the recommendation order within a feed, while giving small feeds
+// a place in the first row. A series can occur on several shelves.
+func mixVideos(groups [][]hub.Item) []hub.Item {
+	var out []hub.Item
+	seen := map[string]bool{}
+	for i := 0; ; i++ {
+		done := true
+		for _, group := range groups {
+			if i >= len(group) {
+				continue
+			}
+			done = false
+			v := group[i]
+			if v.ID != "" && !seen[v.Key()] {
+				seen[v.Key()] = true
+				out = append(out, v)
+			}
+		}
+		if done {
+			return out
+		}
+	}
+}
+
+func (a *app) videoSearch(c *ui.Context, center, width float32) {
+	v := &a.videos
+	w := min(float32(420), width)
+	if w < 155 {
+		return
+	}
+	focused := c.Focused(v.search)
+	ui.Row(c.Key("video-search")).Absolute().Left(center-w/2).Top(11).Width(w).Height(34).Gap(8).PaddingX(12).Radius(17).AlignItems(ui.Center).
+		Background(onOff(focused, pal.searchFocus, pal.searchTint)).Border(1, onOff(focused, pal.focusBorder, pal.searchBorder)).Children(func() {
+		ui.Icon(c, iconSearch).Size(16, 16).TextColor(pal.muted)
+		in := ui.TextInputBase(c.Key("video-query"), &a.query).Bind(&v.search).Grow(1).MinWidth(0).Label(tl("搜索长视频")).Placeholder(tl("搜索长视频")).FontSize(13)
+		if in.Submitted() {
+			a.searchVideos(strings.TrimSpace(a.query))
+		}
+		if a.query != "" && iconButton(c.Key("video-clear"), iconClose, 11, pal.muted, "清空搜索").Clicked() {
+			a.query = ""
+		}
+	})
+}
+
+func videoBiliItems(videos []bili.Video) []hub.Item {
+	items := make([]hub.Item, 0, len(videos))
+	for _, v := range videos {
+		if v.BVID != "" {
+			items = append(items, hub.Item{Source: hub.Bili, ID: v.BVID, Title: v.Title, Author: v.Owner.Name, Cover: v.Cover, Duration: v.Duration})
+		}
+	}
+	return items
+}
+
+// Filter before projecting into the shared hub format, which deliberately
+// carries no Shorts flag. The all-source search and history are unaffected.
+func videoYTItems(videos []yt.Video) []hub.Item {
+	long := make([]yt.Video, 0, len(videos))
+	for _, v := range videos {
+		if !v.IsShort {
+			long = append(long, v)
+		}
+	}
+	return ytHubItems(long)
+}
+
+type videoYTSearch struct{ ytHubProvider }
+
+func (p videoYTSearch) Search(ctx context.Context, q string) ([]hub.Item, error) {
+	page, err := p.y.svc.Search(ctx, q, "")
+	if err != nil {
+		return nil, err
+	}
+	return videoYTItems(page.Items), nil
+}
+
+func (a *app) searchVideos(q string) {
+	if q == "" {
+		return
+	}
+	if !a.modes.hidden[modeBili] && (bili.ExtractBVID(q) != "" || bili.IsShortLink(q) || strings.Contains(q, "bilibili.com/")) {
+		a.switchMode(modeBili)
+		a.videos.active = true
+		a.biliSearch(q)
+		return
+	}
+	if !a.modes.hidden[modeYouTube] && strings.Contains(q, "/") && yt.ExtractVideoID(q) != "" {
+		a.switchMode(modeYouTube)
+		a.videos.active = true
+		a.ytSearch(q)
+		return
+	}
+	for _, m := range a.modes.shown() {
+		if longVideoMode(m) {
+			a.hubEnsure(modeHubSource(m))
+		}
+	}
+	var providers []hub.Provider
+	for _, p := range a.hubProviders() {
+		m := hubSourceMode(p.Source())
+		if longVideoMode(m) && !a.modes.hidden[m] {
+			if y, ok := p.(ytHubProvider); ok {
+				p = videoYTSearch{y}
+			}
+			providers = append(providers, p)
+		}
+	}
+	a.hubUI.open, a.hubUI.mode, a.hubUI.query = true, hubPanelSearch, q
+	a.hubUI.videosOnly = true
+	a.hubUI.searchGen++
+	a.hubUI.sections, a.hubUI.pending = nil, map[hub.Source]bool{}
+	a.videos.results = ui.ListState{}
+	if a.hub != nil {
+		a.hub.RecordSearch(q, a.currentHubSource())
+	}
+	a.runHubSearch(providers)
+}
+
+func (a *app) videoLibraryView(c *ui.Context) {
+	w, h := a.roomSize(c)
+	a.mainVideo.background(c, pal.bg)
+	a.renderSideNav(c, "video-nav", h, 2, 0, func(look dockLook) {
+		if dockRow(c, "video-history", iconHistory, "历史", a.hubUI.open, pal.accent, look, "") {
+			a.openHubHistory()
+		}
+		if dockRow(c, "video-settings", iconSettings, "设置", a.settingsOpen, pal.accent, look, "") {
+			a.settingsOpen = true
+		}
+	}, nil)
+	left := a.contentBarLeft()
+	room := w - left
+	ui.Column(c.Key("videos")).Fill().Children(func() {
+		refresh := false
+		ui.Row(c.Key("video-toolbar")).Height(topBarHeight).Padding(0, 18+windowTitleBarRight(c), 0, left).AlignItems(ui.Center).Gap(6).DragWindow().Children(func() {
+			if !a.sidebarExpanded() {
+				if iconButton(c.Key("videos-menu"), iconSidebar, 18, pal.text, "切换模式").Clicked() {
+					a.brandMenuOpen = !a.brandMenuOpen
+				}
+			}
+			ui.Text(c, tl("长视频")).FontSize(18).FontWeight(700).TextColor(pal.strong)
+			a.videoSearch(c, left+room/2, room-2*(110+windowTitleBarRight(c)))
+			ui.Spacer(c)
+			if !a.modes.hidden[modeTVBox] && iconButton(c.Key("videos-sources"), iconLayers, 16, pal.muted, "片源").Tooltip(tl("片源")).Clicked() {
+				a.openVideos(modeTVBox)
+				a.tvOpenSubDialog()
+			}
+			if refreshIconButton(c.Key("videos-refresh"), 16, pal.muted, "刷新").Clicked() {
+				refresh = true
+				a.videos.list = ui.ListState{}
+			}
+		})
+		batch := a.videoFeed(refresh)
+		ui.Column(c).Grow(1).MinHeight(0).PaddingStart(a.pageLeft()).Children(func() {
+			a.videoGrid(c, batch, &a.videos.list, w-a.pageLeft())
+		})
+	})
+	if a.mode == modeTVBox && a.tv != nil {
+		a.tvCompanionDialogOverlay(c, a.tv)
+		a.tvPanLoginOverlay(c, a.tv)
+	}
+}
+
+func (a *app) videoMatches() videoBatch {
+	var groups [][]hub.Item
+	failed, loading := false, false
+	for _, s := range a.hubUI.sections {
+		if m := hubSourceMode(s.Source); longVideoMode(m) && !a.modes.hidden[m] {
+			loading = loading || a.hubUI.pending[s.Source]
+			groups = append(groups, s.Items)
+			failed = failed || s.Err != ""
+		}
+	}
+	return videoBatch{items: mixVideos(groups), loading: loading, failed: failed}
+}
+
+func (a *app) videoSearchBody(c *ui.Context, width float32) {
+	a.videoGrid(c, a.videoMatches(), &a.videos.results, width)
+}
+
+// The global search keeps the short-video and reader sections. The video
+// providers share one horizontal shelf, with a single route to the full grid.
+func (a *app) hubVideoShelf(c *ui.Context) bool {
+	batch := a.videoMatches()
+	if len(batch.items) == 0 && !batch.loading && !batch.failed {
+		return false
+	}
+	ui.Column(c.Key("hub-videos")).Padding(6, 20).Gap(8).Children(func() {
+		ui.Row(c).Height(32).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Text(c, tl("长视频")).FontSize(14).FontWeight(700).TextColor(pal.strong)
+			if batch.loading {
+				ui.Text(c, tl("搜索中…")).FontSize(12).TextColor(pal.muted)
+			}
+			ui.Spacer(c)
+			label := onOff(batch.failed && len(batch.items) == 0, "重试", "全部视频")
+			if hubTextButton(c, "hub-video-more", label, label) {
+				a.searchVideos(a.hubUI.query)
+			}
+		})
+		if len(batch.items) > 0 {
+			ui.ScrollHorizontal(c.Key("hub-video-row")).Gap(14).Padding(0, 0, 10, 0).Children(func() {
+				for _, it := range batch.items {
+					ui.Row(c.Key(it.Key())).Width(235).AlignItems(ui.Start).Children(func() { a.videoCard(c, it) })
+				}
+			})
+		}
+	})
+	return len(batch.items) > 0
+}
+
+func (a *app) videoGrid(c *ui.Context, batch videoBatch, list *ui.ListState, width float32) {
+	items, loading, failed := batch.items, batch.loading, batch.failed
+	results := list == &a.videos.results
+	if len(items) == 0 {
+		ui.Column(c.Key("video-empty")).Grow(1).Gap(14).Center().Children(func() {
+			text := "暂无推荐视频"
+			if results {
+				text = "没有找到相关内容"
+			}
+			if loading {
+				text = "正在载入…"
+			} else if failed {
+				text = "加载失败"
+			}
+			ui.Text(c, tl(text)).FontSize(14).TextColor(pal.muted)
+			if failed && !loading && ui.Button(c.Key("video-retry"), tl("重试")).Clicked() {
+				if batch.retry != nil {
+					batch.retry()
+				} else if results {
+					a.searchVideos(a.hubUI.query)
+				} else {
+					a.videoFeed(true)
+				}
+			}
+		})
+		return
+	}
+	cols := max(1, min(7, int((width-24)/254)))
+	n := (len(items) + cols - 1) / cols
+	list.KeepOffset = true
+	rows := n
+	if len(batch.more) > 0 || loading {
+		rows++
+	}
+	ui.List(c.Key(onOff(results, "video-results", "video-grid")), list, rows, func(row int) {
+		if row == n {
+			ui.Box(c).Height(64).Center().Children(func() {
+				if loading {
+					ui.Text(c, tl("正在载入…")).FontSize(13).TextColor(pal.muted)
+				} else if bijouCapsuleButton(c, "video-more", iconChevronDown, "加载更多", false).Clicked() {
+					for _, load := range batch.more {
+						load()
+					}
+				}
+			})
+			return
+		}
+		ui.Row(c).Padding(8, 20, 16, 16).Gap(16).AlignItems(ui.Start).Children(func() {
+			for j := range cols {
+				i := row*cols + j
+				if i >= len(items) {
+					ui.Box(c).Grow(1).Basis(0)
+					continue
+				}
+				a.videoCard(c, items[i])
+			}
+		})
+	}).Grow(1)
+}
+
+func videoCardSource(c *ui.Context, m appMode, site string) {
+	name := sourceLabel(m)
+	if m == modeTVBox {
+		name = tvFirst(site, "MyTV")
+	}
+	ui.Row(c.Key("video-card-source")).Absolute().Top(16).Left(16).Height(26).PaddingX(9).Gap(6).Radius(13).
+		Background(ui.RGBA(16, 16, 20, 0.68)).Border(0.5, ui.RGBA(255, 255, 255, 0.16)).AlignItems(ui.Center).PassThrough().ZIndex(15).Children(func() {
+		ui.Image(c, modeLogo(m)).Size(15, 15)
+		ui.Text(c, tl(name)).FontSize(12).FontWeight(600).TextColor(white).SingleLine().MaxWidth(180)
+	})
+}
+
+func (a *app) videoCard(c *ui.Context, it hub.Item) {
+	m := hubSourceMode(it.Source)
+	if saved, ok := a.hub.Get(it.Source, it.ID); ok && saved.Unfinished() && !it.Live {
+		it.Progress, it.Duration = saved.Progress, saved.Duration
+		it.Episode, it.Ref = saved.Episode, saved.Ref
+	}
+	title := hubItemTitle(it)
+	site := ""
+	channel := it.Source == hub.TVBox && it.Live
+	if it.Source == hub.TVBox && !channel {
+		if key, _, ok := tvHubDecodeID(it.ID); ok {
+			if s, ok := a.tv.site(key); ok {
+				site = s.Name
+				it.Author = strings.TrimPrefix(it.Author, site+" · ")
+				if it.Author == site {
+					it.Author = ""
+				}
+			}
+		}
+	}
+	btn := ui.ButtonBase(c.Key("video:" + it.Key())).Column().Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch).Gap(8).Label(rawStr(title))
+	btn.Children(func() {
+		ui.Box(c).AspectRatio(16.0/9.0).Radius(13).Clip().Background(pal.well).AnimatePose(bijouCardPose(c, btn.Hovered(), btn.Pressed()), ui.Snappy).Children(func() {
+			bmp := a.hubCover(it.Source, it.Cover, coverEdge)
+			if channel {
+				ui.Box(c).Fill().Center().Children(func() {
+					if bmp != nil {
+						ui.Image(c, bmp).Size(76, 76).Fit(ui.Contain)
+					} else {
+						ui.Icon(c, iconLive).Size(32, 32).TextColor(pal.muted)
+					}
+				})
+			} else if bmp != nil {
+				ui.Image(c, bmp).Fill().Fit(ui.Cover)
+			}
+			videoCardSource(c, m, site)
+			if it.Duration > 0 || it.Live {
+				ui.Box(c).Absolute().Right(9).Bottom(9).Padding(3, 6).Radius(5).Background(ui.RGBA(0, 0, 0, 0.72)).Children(func() {
+					ui.Text(c, tl(onOff(it.Live, "直播", formatClock(it.Duration)))).FontSize(11.5).FontWeight(600).TextColor(white)
+				})
+			}
+			bijouProgressHairline(c, hubItemProgressFrac(it))
+		})
+		ui.Column(c).Gap(4).Children(func() {
+			rawText(c, title).FontSize(14).FontWeight(600).TextColor(pal.strong).MaxLines(2)
+			if it.Author != "" {
+				author := it.Author
+				if channel {
+					author = tvChannelGroup(author)
+				}
+				rawText(c, author).FontSize(12).TextColor(pal.muted).SingleLine()
+			}
+		})
+	})
+	if btn.Clicked() {
+		a.openVideoCard(it)
+	}
+}
+
+func (a *app) openVideoCard(it hub.Item) {
+	if it.Source != hub.TVBox || !it.Live {
+		a.hubOpenItem(it)
+		return
+	}
+	// Resolve the channel at click time. Stream URLs stay in the subscription.
+	t := a.tv
+	for i, group := range t.liveGroups {
+		if group.Name != it.Author {
+			continue
+		}
+		for _, ch := range group.Channels {
+			if ch.Name == it.Title {
+				a.openVideos(modeTVBox)
+				t.liveGroupIdx, t.liveFilter = i, ""
+				a.tvOpenLive(ch)
+				return
+			}
+		}
+	}
+}
+
+// A creator opens over the watch page, keeping the same search field, back
+// button, card layout and source tags. The provider still owns subscriptions.
+type videoCreator struct {
+	name, meta, description string
+	back, avatar, follow    func()
+	batch                   videoBatch
+	list                    *ui.ListState
+}
+
+func (a *app) videoCreatorView(c *ui.Context, v videoCreator) {
+	w, _ := a.roomSize(c)
+	ui.Column(c.Key("video-creator")).Fill().Children(func() {
+		if a.watchToolbar(c, v.back, nil) {
+			return
+		}
+		ui.Row(c).Padding(18, 24, 24, 20).Gap(16).AlignItems(ui.Center).Children(func() {
+			v.avatar()
+			ui.Column(c).Gap(4).Grow(1).MinWidth(0).Children(func() {
+				rawText(c, v.name).FontSize(22).FontWeight(700).TextColor(pal.strong).SingleLine()
+				if v.meta != "" {
+					ui.Text(c, tl(v.meta)).FontSize(13).TextColor(pal.muted).SingleLine()
+				}
+				if v.description != "" {
+					rawText(c, v.description).FontSize(13).TextColor(pal.muted).MaxLines(2)
+				}
+			})
+			v.follow()
+		})
+		a.videoGrid(c, v.batch, v.list, w)
+	})
+}

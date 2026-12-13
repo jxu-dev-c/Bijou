@@ -47,10 +47,8 @@ func (a *app) rrView(c *ui.Context) {
 	_, winH := a.roomSize(c)
 	ui.Box(c.Key("rr-root")).Fill().Children(func() {
 		a.mainVideo.background(c, pal.bg)
-		if a.theater && a.rrPlaying() {
-			ui.Row(c.Key("rr-theater-row")).Fill().AlignItems(ui.Stretch).Children(func() {
-				a.rrPlayerView(c, r, r.top())
-			})
+		if a.rrPlaying() {
+			a.rrPlayerView(c, r, r.top())
 			return
 		}
 		a.rrDock(c, r, winH)
@@ -62,8 +60,6 @@ func (a *app) rrView(c *ui.Context) {
 					switch top.kind {
 					case rrPageSearch:
 						a.rrSearchView(c, r, top)
-					case rrPagePlayer:
-						a.rrPlayerView(c, r, top)
 					}
 					return
 				}

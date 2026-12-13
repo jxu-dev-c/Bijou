@@ -65,6 +65,7 @@ type settings struct {
 	ExtPlayer      string        `json:"extPlayer,omitempty"`      // 外部播放器's ID, "" for the first found (#185)
 	ExtPlayerPath  string        `json:"extPlayerPath,omitempty"`  // the player program picked by hand
 	ExtPlayerArgs  string        `json:"extPlayerArgs,omitempty"`  // the options it starts with: 超分, 插帧
+	VideoExtButton bool          `json:"videoExtButton,omitempty"`
 	ProxyURL       string        `json:"proxyUrl,omitempty"`       // TikTok's proxy, http(s):// or socks5://; "" finds the system's
 	TikTokRegion   string        `json:"tiktokRegion,omitempty"`   // e.g. "US", "JP", "GB"
 	Subtitles      *bool         `json:"subtitles,omitempty"`      // nil or true shows WebVTT subtitles on TikTok
@@ -194,6 +195,7 @@ func (s settings) equal(other settings) bool {
 		s.HGSourceReader == other.HGSourceReader &&
 		s.HGDenseGrid == other.HGDenseGrid &&
 		s.ExtPlayer == other.ExtPlayer && s.ExtPlayerPath == other.ExtPlayerPath && s.ExtPlayerArgs == other.ExtPlayerArgs &&
+		s.VideoExtButton == other.VideoExtButton &&
 		s.ProxyURL == other.ProxyURL &&
 		s.TikTokRegion == other.TikTokRegion &&
 		eqBoolPtr(s.Subtitles, other.Subtitles, true) &&
@@ -301,6 +303,7 @@ func (a *app) loadSettings(file string) {
 	a.hgSourceReader = s.HGSourceReader
 	a.hgDenseGrid = s.HGDenseGrid
 	a.ext.id, a.ext.path, a.ext.args = s.ExtPlayer, s.ExtPlayerPath, s.ExtPlayerArgs
+	a.ext.showInVideos = s.VideoExtButton
 	a.applyThemeSource()
 	a.loudnessNorm = s.LoudnessNorm
 	loudnessNormNow.Store(a.loudnessNorm)
@@ -457,6 +460,7 @@ func (a *app) current() settings {
 		ExtPlayer:      a.ext.id,
 		ExtPlayerPath:  a.ext.path,
 		ExtPlayerArgs:  a.ext.args,
+		VideoExtButton: a.ext.showInVideos,
 		ProxyURL:       a.proxyURL,
 		TikTokRegion:   region,
 		Subtitles:      subs,
@@ -1239,6 +1243,9 @@ func (a *app) settingsBody(c *ui.Context) {
 				})
 			})
 			a.extPlayerRow(c, row)
+			row("显示外部播放按钮", "在 B 站、YouTube、人人视频和 MyTV 的播放栏显示", func() {
+				ui.Switch(c.Key("videoExtButton"), &a.ext.showInVideos).Label(tl("显示外部播放按钮开关"))
+			})
 			disclosure("ext-adv", "外部播放器高级选项（4K 超分 / 插帧）", "MyTV 默认外部打开、mpv 启动参数预设", "", false, &a.settingsExtAdvOpen, func() {
 				a.extPlayerAdvRows(c, row)
 			})
