@@ -1158,9 +1158,9 @@ func ytLang() string { return onOff(uiEnglish.Load(), "en", "zh") }
 func ytHL() string { return onOff(uiEnglish.Load(), "en", "zh-CN") }
 
 // pickYTSubtitleTrack is the caption track a video starts with for a viewer
-// reading lang, "en" or "zh": captions written in lang, then ones generated
-// from speech in lang, then, for Chinese, English ones (cleanest to
-// translate), then any written ones, then the first. -1 is none.
+// reading lang, "en" or "zh": written captions in lang, then English captions
+// (written before auto-generated), then any written captions, then auto-
+// generated captions in lang, then the first. -1 is none.
 func pickYTSubtitleTrack(tracks []yt.SubtitleTrack, lang string) int {
 	if len(tracks) == 0 {
 		return -1
@@ -1171,9 +1171,10 @@ func pickYTSubtitleTrack(tracks []yt.SubtitleTrack, lang string) int {
 	}
 	for _, want := range []func(yt.SubtitleTrack) bool{
 		func(tr yt.SubtitleTrack) bool { return !tr.Auto && in(tr, lang) },
-		func(tr yt.SubtitleTrack) bool { return tr.Auto && in(tr, lang) },
-		func(tr yt.SubtitleTrack) bool { return !tr.Auto && lang == "zh" && in(tr, "en") },
+		func(tr yt.SubtitleTrack) bool { return !tr.Auto && in(tr, "en") },
+		func(tr yt.SubtitleTrack) bool { return tr.Auto && in(tr, "en") },
 		func(tr yt.SubtitleTrack) bool { return !tr.Auto },
+		func(tr yt.SubtitleTrack) bool { return tr.Auto && in(tr, lang) },
 	} {
 		if i := slices.IndexFunc(tracks, want); i >= 0 {
 			return i
@@ -1196,11 +1197,26 @@ func ytSubtitleOrder(tracks []yt.SubtitleTrack) []int {
 	return order
 }
 
-// ytTranslates is whether captions in lang are shown translated: for a
-// viewer reading Chinese, unless they are Chinese already or translation is
-// off. A viewer reading English reads them as they are (#16).
+// ytTranslates is whether captions in lang are shown translated to Chinese:
+// only when the viewer explicitly enabled subtitle translation in the player
+// or global settings, and the track is not Chinese already (#16).
 func (a *app) ytTranslates(lang string) bool {
-	return !a.subTranslateOff && !uiEnglish.Load() && !isChineseSubtitleLang(lang)
+	return a.subTranslate && !isChineseSubtitleLang(lang)
+}
+
+// ytRefreshSubtitleTranslation ensures the active subtitle track has
+// translated cues after the viewer enables subtitle translation.
+func (a *app) ytRefreshSubtitleTranslation(yp *ytPlayer) {
+	if yp == nil || yp.subHidden || yp.activeSubIdx < 0 || yp.activeSubIdx >= len(yp.subtitles) {
+		return
+	}
+	if !a.ytTranslates(yp.subtitles[yp.activeSubIdx].Lang) {
+		return
+	}
+	if !yp.subLoading && slices.ContainsFunc(yp.subCues, func(c yt.SubtitleCue) bool { return c.Translated != "" }) {
+		return
+	}
+	a.ytSelectSubtitle(yp, yp.activeSubIdx)
 }
 
 func (a *app) ytToggleCaptions(yp *ytPlayer) {
@@ -1587,7 +1603,8 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 						size := a.subtitleFont(bounds.H)
 						ui.Column(c).Padding(size*0.38, size*0.85).Gap(3).Radius(8).AlignItems(ui.Center).
 							Background(ui.RGBA(0, 0, 0, 0.72)).PassThrough().Children(func() {
-							if cue.Translated != "" && cue.Translated != cue.Text {
+							showTrans := yp.activeSubIdx >= 0 && yp.activeSubIdx < len(yp.subtitles) && a.ytTranslates(yp.subtitles[yp.activeSubIdx].Lang)
+							if showTrans && cue.Translated != "" && cue.Translated != cue.Text {
 								ui.Text(c, tl(cue.Translated)).FontSize(size).FontWeight(600).TextColor(white)
 								if yp.subBilingual { // the original, smaller under it
 									ui.Text(c, tl(cue.Text)).FontSize(size * 0.78).TextColor(ui.RGBA(255, 255, 255, 0.78))
@@ -1748,7 +1765,7 @@ func (a *app) ytSetAudioTrack(t yt.AudioTrack) {
 	if yp == nil || yp.audioTrack == t.ID {
 		return
 	}
-	a.ytAudioLang = onOff(t.Default, "", t.Lang())
+	a.ytAudioLang = onOff(t.ID == yt.PickAudioTrack(yp.audioTracks, "", ""), "", t.Lang())
 	yp.audioTrack = t.ID
 	a.ytLoadWatchAndPlay(yp, yp.at())
 }
@@ -1779,6 +1796,34 @@ func (a *app) ytSubtitleMenu(c *ui.Context, yp *ytPlayer) {
 		}
 
 		if len(yp.subtitles) > 0 {
+			trOn := !a.aiSub.on && a.subTranslate
+			trBtn := ui.ButtonBase(c.Key("ytsub:trans")).Height(28).PaddingX(10).Radius(6).Justify(ui.Start).AlignItems(ui.Center).FocusRing(false).Label(tl("自动译为中文"))
+			if trOn {
+				trBtn.Background(pal.accent.Alpha(0.25))
+			} else if trBtn.Hovered() {
+				trBtn.Background(ui.RGBA(255, 255, 255, 0.10))
+			}
+			trBtn.Children(func() {
+				ui.Text(c, tl("自动译为中文")).FontSize(12).TextColor(onOff(trOn, pal.accent, ui.RGBA(255, 255, 255, 0.85)))
+			})
+			if trBtn.Clicked() {
+				yp.subtitleOpen = false
+				a.setAISubEnabled(false, key)
+				a.subTranslate = !a.subTranslate
+				if a.subTranslate {
+					if yp.activeSubIdx < 0 || yp.subHidden {
+						yp.subChosen, a.subtitlesOff, yp.subHidden = true, false, false
+						if yp.activeSubIdx < 0 {
+							a.ytSelectSubtitle(yp, pickYTSubtitleTrack(yp.subtitles, ytLang()))
+						} else {
+							a.ytRefreshSubtitleTranslation(yp)
+						}
+					} else {
+						a.ytRefreshSubtitleTranslation(yp)
+					}
+				}
+			}
+
 			// Two lines only when the track shows translated.
 			if i := yp.activeSubIdx; i >= 0 && i < len(yp.subtitles) && a.ytTranslates(yp.subtitles[i].Lang) {
 				biBtn := ui.ButtonBase(c.Key("ytsub:bi")).Height(28).PaddingX(10).Radius(6).Justify(ui.Start).AlignItems(ui.Center).FocusRing(false).Label(tl("双语显示"))

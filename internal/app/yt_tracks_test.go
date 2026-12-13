@@ -117,7 +117,9 @@ func TestYTCaptionChoiceOutlivesReload(t *testing.T) {
 
 func TestPickYTSubtitleTrack(t *testing.T) {
 	t.Parallel()
-	tr := func(lang string, auto bool) yt.SubtitleTrack { return yt.SubtitleTrack{Lang: lang, Name: lang, Auto: auto} }
+	tr := func(lang string, auto bool) yt.SubtitleTrack {
+		return yt.SubtitleTrack{Lang: lang, Name: lang, Auto: auto}
+	}
 	for _, tc := range []struct {
 		name   string
 		tracks []yt.SubtitleTrack
@@ -125,8 +127,11 @@ func TestPickYTSubtitleTrack(t *testing.T) {
 		want   int
 	}{
 		{"Chinese written", []yt.SubtitleTrack{tr("en", false), tr("zh-Hans", false)}, "zh", 1},
-		{"English written, for Chinese to translate", []yt.SubtitleTrack{tr("ja", false), tr("en-GB", false)}, "zh", 1},
-		{"Chinese speech over English writing", []yt.SubtitleTrack{tr("en", false), tr("zh", true)}, "zh", 1},
+		{"English written over Chinese speech", []yt.SubtitleTrack{tr("zh", true), tr("en", false)}, "zh", 1},
+		{"English speech over Chinese speech", []yt.SubtitleTrack{tr("zh", true), tr("en", true)}, "zh", 1},
+		{"English speech over other writing", []yt.SubtitleTrack{tr("ja", false), tr("en", true)}, "zh", 1},
+		{"English written over other writing", []yt.SubtitleTrack{tr("ja", false), tr("en-GB", false)}, "zh", 1},
+		{"Chinese speech when only non-English auto tracks", []yt.SubtitleTrack{tr("ar", true), tr("zh", true)}, "zh", 1},
 		{"English written", []yt.SubtitleTrack{tr("zh-Hans", false), tr("ar", false), tr("en", false)}, "en", 2},
 		{"English speech over other writing", []yt.SubtitleTrack{tr("zh-Hans", false), tr("ar", true), tr("en", true)}, "en", 2},
 		{"any writing over other speech", []yt.SubtitleTrack{tr("ar", true), tr("ja", false)}, "en", 1},
@@ -263,6 +268,89 @@ func TestYTAudioTrack(t *testing.T) {
 	tt.Frame()
 	if tt.HasText("音轨") {
 		t.Fatal("a video with one sound offers no track")
+	}
+}
+
+// Without manual Chinese captions, Chinese UI picks English captions and
+// original audio without auto-translating; translation turns on only when the
+// viewer enables it in the player menu or global settings (#16).
+func TestYTSubtitleTranslationOptIn(t *testing.T) {
+	t.Parallel()
+	tracks := []yt.SubtitleTrack{
+		{Lang: "zh-Hans", Name: "中文（自动生成）", BaseURL: "https://example.test/zh", Auto: true},
+		{Lang: "en", Name: "英语", BaseURL: "https://example.test/en"},
+	}
+	video := yt.Format{Itag: 137, IsVideo: true, MimeType: "video/mp4", Codecs: "avc1", Height: 1080, Width: 1920}
+	fmts := []yt.Format{
+		video,
+		{Itag: 140, IsAudio: true, MimeType: "audio/mp4", Codecs: "mp4a.40.2", AudioChannels: 2, Bitrate: 131000,
+			AudioTrackID: "zh-CN.3", AudioTrackName: "中文（自动配音）", AudioDefault: true},
+		{Itag: 140, IsAudio: true, MimeType: "audio/mp4", Codecs: "mp4a.40.2", AudioChannels: 2, Bitrate: 129000,
+			AudioTrackID: "en-US.4", AudioTrackName: "英语（美国）原声", AudioDefault: false},
+	}
+	a, tt, opened, translations := ytTrackHarness(t, map[string][]yt.SubtitleTrack{"v": tracks}, map[string][]yt.Format{"v": fmts})
+
+	yp := ytOpenAndWait(t, a, tt, "v")
+	waitYTPost(t, a, tt, func() bool { return len(yp.subCues) == 1 && !yp.subLoading })
+	tt.Frame()
+
+	if got := opened.at(opened.len() - 1).opts.SABR.Audio.AudioTrackID; got != "en-US.4" {
+		t.Fatalf("expected original audio en-US.4 over auto-dubbed default, played %q", got)
+	}
+	if yp.subtitles[yp.activeSubIdx].Lang != "en" {
+		t.Fatalf("expected English subtitle over auto Chinese, picked %q", yp.subtitles[yp.activeSubIdx].Lang)
+	}
+	if n := translations.Load(); n != 0 || tt.HasText("你好") || !tt.HasText("Hello en") {
+		t.Fatalf("should not auto-translate by default: translations=%d, texts=%q", n, tt.Texts())
+	}
+	if a.aiSub.on {
+		t.Fatal("AI subtitles should stay off by default")
+	}
+
+	// Player subtitle menu toggles translation on and immediately translates.
+	yp.subtitleOpen = true
+	tt.Frame()
+	if tt.HasText("✓ 双语字幕") {
+		t.Fatal("bilingual toggle should stay hidden while translation is off")
+	}
+	if err := tt.Click("自动译为中文"); err != nil {
+		t.Fatal(err)
+	}
+	waitYTPost(t, a, tt, func() bool { return len(yp.subCues) == 1 && yp.subCues[0].Translated == "你好" })
+	tt.Frame()
+	if !a.subTranslate || translations.Load() != 1 || !tt.HasText("你好") || !tt.HasText("Hello en") {
+		t.Fatalf("expected bilingual translation after player toggle: on=%v n=%d texts=%q", a.subTranslate, translations.Load(), tt.Texts())
+	}
+
+	// Toggling off in player immediately restores raw English subtitles.
+	yp.subtitleOpen = true
+	tt.Frame()
+	if !tt.HasText("✓ 双语字幕") {
+		t.Fatalf("expected bilingual toggle while translation is on, texts=%q", tt.Texts())
+	}
+	if err := tt.Click("自动译为中文"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.subTranslate || tt.HasText("你好") || !tt.HasText("Hello en") {
+		t.Fatalf("expected raw English after turning translation off: on=%v texts=%q", a.subTranslate, tt.Texts())
+	}
+
+	// Global settings switch enables translation and persists across restarts.
+	a.settingsOpen = true
+	a.settingsPage = settingsWatch
+	tt.Frame()
+	tvClickScrolled(t, a, tt, "字幕自动译为中文开关")
+	a.settingsOpen = false
+	tt.Frame()
+	if !a.subTranslate || !tt.HasText("你好") {
+		t.Fatalf("expected global settings switch to enable translation: on=%v texts=%q", a.subTranslate, tt.Texts())
+	}
+	flushTestSettings(t, a)
+	a2 := &app{}
+	a2.loadSettings(a.settingsFile)
+	if !a2.subTranslate {
+		t.Fatal("expected subTranslate=true to persist in settings")
 	}
 }
 

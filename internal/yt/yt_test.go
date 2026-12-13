@@ -110,6 +110,10 @@ func TestPickFormatsAudioTrack(t *testing.T) {
 		{"the viewer's language wins over the original", want, "es", "en", "es-419.3"},
 		{"an exact ID", want, "ar.3", "", "ar.3"},
 		{"without a choice, the original", want, "", "ar", "en-US.4"},
+		{"original wins over auto-dub marked default", []AudioTrack{
+			{ID: "zh-CN.3", Name: "中文（自动配音）", Default: true},
+			{ID: "en-US.4", Name: "英语（美国）原声", Default: false},
+		}, "", "zh", "en-US.4"},
 		{"without a default, the viewer's language", []AudioTrack{{ID: "de.3"}, {ID: "en.3"}}, "", "en", "en.3"},
 		{"without either, the first", []AudioTrack{{ID: "de.3"}, {ID: "fr.3"}}, "", "en", "de.3"},
 		{"one sound only", nil, "es", "en", ""},

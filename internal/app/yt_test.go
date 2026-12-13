@@ -571,6 +571,7 @@ func TestYTDirectVideoURLOpensSABRPlayerWithSubtitlesAndChapters(t *testing.T) {
 		posted:       make(chan func(), 128),
 		settingsFile: filepath.Join(dir, "settings.json"),
 		volume:       1,
+		subTranslate: true,
 		newYTService: func(yt.Config) yt.Service { return svc },
 		prepareYTSABR: func(_ context.Context, _ yt.Service, ws *yt.WatchSession) (string, []byte, error) {
 			return strings.Replace(ws.ServerABRURL, "rawN", "solvedN", 1), []byte("po-token-bytes"), nil

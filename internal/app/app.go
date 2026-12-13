@@ -603,7 +603,7 @@ type app struct {
 	ttSnap               *platformSnapshot
 	subtitlesOff         bool
 	subSize              float32 // 字幕大小, a scale of subSizes; 0 for 标准
-	subTranslateOff      bool
+	subTranslate         bool    // 外语字幕自动译为中文; off unless enabled in player or settings
 	subtitleLang         string
 	subtitleOpen         bool
 	aiSub                aiSubState

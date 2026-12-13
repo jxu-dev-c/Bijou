@@ -424,13 +424,27 @@ func AvailableHeights(formats []Format, allowAV1 bool) []int {
 type AudioTrack struct {
 	ID      string // as "en.4" or "es-419.3"
 	Name    string // as YouTube names it in Config.Lang
-	Default bool   // the track YouTube plays unless asked: the original
+	Default bool   // the track YouTube plays unless asked
 }
 
 // Lang is the language the track is in, as "en" or "es-419".
 func (t AudioTrack) Lang() string {
 	lang, _, _ := strings.Cut(t.ID, ".")
 	return lang
+}
+
+// IsOriginal reports whether YouTube marks this track as the video's original
+// audio rather than a dub. Auto-dubbed videos may mark the viewer-language dub
+// as Default (e.g. "zh-CN.3"), while the original carries ".4" or "original"/
+// "原声"/"原始" in its name.
+func (t AudioTrack) IsOriginal() bool {
+	if _, kind, ok := strings.Cut(t.ID, "."); ok && kind == "4" {
+		return true
+	}
+	low := strings.ToLower(t.Name)
+	return strings.Contains(low, "original") ||
+		strings.Contains(t.Name, "原声") ||
+		strings.Contains(t.Name, "原始")
 }
 
 // AudioTracks lists the sound tracks of formats in the order YouTube gives
@@ -456,9 +470,9 @@ func AudioTracks(formats []Format) []AudioTrack {
 }
 
 // PickAudioTrack is the ID of the track to play among tracks: the one want
-// names, by ID or language, when the video has it; then YouTube's default,
-// the original; then the first in lang; then the first. It is "" without
-// tracks to choose from.
+// names, by ID or language, when the video has it; then the video's original
+// audio; then YouTube's default; then the first in lang; then the first. It is
+// "" without tracks to choose from.
 func PickAudioTrack(tracks []AudioTrack, want, lang string) string {
 	if len(tracks) == 0 {
 		return ""
@@ -473,6 +487,11 @@ func PickAudioTrack(tracks []AudioTrack, want, lang string) string {
 			if sameLang(t.Lang(), want) {
 				return t.ID
 			}
+		}
+	}
+	for _, t := range tracks {
+		if t.IsOriginal() {
+			return t.ID
 		}
 	}
 	for _, t := range tracks {
