@@ -1,3 +1,7 @@
+// The source badges of the platforms are their official app icons, which are
+// their owners' trademarks and not under this project's license; see
+// docs/brand-icons.md. 人人视频 and MyTV keep this project's drawings.
+
 package app
 
 import (
@@ -21,8 +25,8 @@ var logo = func() *ui.Bitmap {
 	return b
 }()
 
-// douyin_logo.png is the Douyin source rounded-square badge at 128 pixels,
-// drawn from resources/douyin-icon.svg.
+// douyin_logo.png is 抖音's official app icon as a 128-pixel badge, rendered
+// by scripts/brand-icons.py.
 //
 //go:embed douyin_logo.png
 var douyinLogoPNG []byte
@@ -36,7 +40,8 @@ var douyinLogo = func() *ui.Bitmap {
 	return b
 }()
 
-// hongguo_logo.png is the MyHongguo rounded-square badge at 128 pixels.
+// hongguo_logo.png is 红果短剧's official app icon as a 128-pixel badge,
+// rendered by scripts/brand-icons.py.
 //
 //go:embed hongguo_logo.png
 var hongguoLogoPNG []byte
@@ -51,8 +56,8 @@ var hongguoLogo = func() *ui.Bitmap {
 	return b
 }()
 
-// tiktok_logo.png is the MyTikTok rounded-square badge at 128 pixels, drawn
-// from resources/tiktok-icon.svg.
+// tiktok_logo.png is TikTok's official app icon as a 128-pixel badge,
+// rendered by scripts/brand-icons.py.
 //
 //go:embed tiktok_logo.png
 var tiktokLogoPNG []byte
@@ -67,8 +72,8 @@ var tiktokLogo = func() *ui.Bitmap {
 	return b
 }()
 
-// bili_logo.png is the MyBili rounded-square badge at 128 pixels, drawn from
-// resources/bilibili-icon.svg.
+// bili_logo.png is 哔哩哔哩's official app icon as a 128-pixel badge,
+// rendered by scripts/brand-icons.py.
 //
 //go:embed bili_logo.png
 var biliLogoPNG []byte
@@ -83,8 +88,8 @@ var biliLogo = func() *ui.Bitmap {
 	return b
 }()
 
-// youtube_logo.png is the MyYouTube rounded-square badge at 128 pixels, drawn
-// from resources/youtube-icon.svg.
+// youtube_logo.png is YouTube's official app icon as a 128-pixel badge,
+// rendered by scripts/brand-icons.py.
 //
 //go:embed youtube_logo.png
 var youtubeLogoPNG []byte
@@ -131,8 +136,8 @@ var tvboxLogo = func() *ui.Bitmap {
 	return b
 }()
 
-// fanqie_logo.png is the MyFanqie rounded-square badge at 128 pixels, drawn
-// from resources/fanqie-icon.svg.
+// fanqie_logo.png is 番茄小说's official app icon as a 128-pixel badge,
+// rendered by scripts/brand-icons.py.
 //
 //go:embed fanqie_logo.png
 var fanqieLogoPNG []byte
