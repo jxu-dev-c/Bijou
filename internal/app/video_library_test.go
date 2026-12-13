@@ -237,7 +237,7 @@ func TestVideoCreatorAndBack(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
-	if y.player == nil || y.player.video.ID != v.ID || y.player.resume != time.Minute || !tt.HasText("正在播放 · Feature") {
+	if y.player == nil || y.player.video.ID != v.ID || y.player.resume != time.Minute || !tt.HasText("Feature") {
 		t.Fatalf("back did not restore video and position: %q", tt.Texts())
 	}
 }
@@ -327,11 +327,11 @@ func TestSharedWatchGeometry(t *testing.T) {
 				}
 				back, hasBack := tt.Find("返回")
 				home, hasHome := tt.Find("首页")
-				heading, hasHeading := tt.Find("正在播放 · " + title)
 				search, hasSearch := tt.Find("搜索长视频")
-				if !hasBack || !hasHome || !hasHeading || !hasSearch || tt.HasText(brandName) ||
-					home.X < back.X+back.W || heading.X < home.X+home.W || heading.X+heading.W > search.X {
-					t.Fatalf("%v: back %+v, Home %+v, heading %+v, search %+v", size, back, home, heading, search)
+				// #15: the bar names nothing; the title is under the video alone.
+				if !hasBack || !hasHome || !hasSearch || tt.HasText(brandName) || tt.HasText("正在播放") ||
+					home.X < back.X+back.W || search.X < home.X+home.W {
+					t.Fatalf("%v: back %+v, Home %+v, search %+v, texts %v", size, back, home, search, tt.Texts())
 				}
 				bar, ok := tt.Find("进度")
 				text, hasTitle := tt.Find(title)

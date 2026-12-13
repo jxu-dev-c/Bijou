@@ -1956,10 +1956,7 @@ func (a *app) biliDrawer(c *ui.Context, b *biliApp, bp *biliPlayer, width float3
 // title; the one playing tinted, its title in the accent.
 func (a *app) biliEpisodeRow(c *ui.Context, b *biliApp, bp *biliPlayer, key, title, cover string, dur time.Duration, active bool) bool {
 	return a.biliSideRow(c, b, bp, key, title, cover, dur, active, func() {
-		switch {
-		case active:
-			ui.Text(c, tl("正在播放")).FontSize(12).TextColor(pal.accent).SingleLine()
-		case cover == "" && dur > 0:
+		if cover == "" && dur > 0 {
 			ui.Text(c, tl(biliClock(dur))).FontSize(12).TextColor(pal.faint).SingleLine()
 		}
 	}) && !active

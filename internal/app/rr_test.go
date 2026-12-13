@@ -1245,6 +1245,15 @@ func TestRREpisodeStepDanmakuCommentsAndCheckpoint(t *testing.T) {
 	if len(rCalls) != 1 || rCalls[0].dramaID != "58458" || rCalls[0].episodeSID != "438435" {
 		t.Fatalf("ResolvePlay calls after rrStepEpisode(1) = %+v", rCalls)
 	}
+	// #15: the episode playing is tinted and marked current for screen
+	// readers, with no 正在播放 label beside it.
+	rp.drawerTab = rrPlayerTabEpisodes
+	rp.epGridMode = false
+	tt.Frame()
+	tt.Frame()
+	if ep, ok := tt.AccessByRole(ui.RoleButton, rrPlayerEpisodeLabel(rp.detail.Episodes[1], 1)); !ok || ep.Current != ui.CurrentItem || tt.HasText("正在播放") {
+		t.Fatalf("episode playing = %+v (found %v), texts=%q", ep, ok, tt.Texts())
+	}
 
 	// Checkpoint while signed out: writes hub.Renren locally, does NOT call SaveHistory.
 	fp2 := opened.at(1)

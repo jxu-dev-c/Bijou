@@ -74,8 +74,8 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 	}
 	gutter := onOff(w >= 1200, float32(20), 14)
 	ui.Column(c.Key("watch")).Fill().Children(func() {
-		title := tvJoin(tl(onOff(a.tvLivePlaying(), "直播", "正在播放")), v.title)
-		if a.watchToolbar(c, title, v.back, v.open) {
+		// The title is under the video; the bar repeats nothing of it.
+		if a.watchToolbar(c, "", v.back, v.open) {
 			return
 		}
 		main := func() {
@@ -122,13 +122,17 @@ func (a *app) watchToolbar(c *ui.Context, title string, back func(), open *bool)
 			return
 		}
 		a.playerHomeButton(c, pal.strong)
-		name := rawText(c, title).FontSize(15).FontWeight(700).TextColor(pal.strong).
-			SingleLine().Shrink(1).MinWidth(0).Tooltip(rawStr(title))
+		if title != "" {
+			name := rawText(c, title).FontSize(15).FontWeight(700).TextColor(pal.strong).
+				SingleLine().Shrink(1).MinWidth(0).Tooltip(rawStr(title))
+			if searchW > 0 {
+				// Give the name more room without losing search in a narrow split pane.
+				searchW = min(searchW, max(videoSearchMinW, w-2*(left+240)))
+				// Two 35px buttons and their gaps precede the title.
+				name.MaxWidth((w-searchW)/2 - left - 2*(35+6) - topGap)
+			}
+		}
 		if searchW > 0 {
-			// Give the name more room without losing search in a narrow split pane.
-			searchW = min(searchW, max(videoSearchMinW, w-2*(left+240)))
-			// Two 35px buttons and their gaps precede the title.
-			name.MaxWidth((w-searchW)/2 - left - 2*(35+6) - topGap)
 			a.videoSearch(c, w/2, searchW)
 		}
 		ui.Spacer(c)

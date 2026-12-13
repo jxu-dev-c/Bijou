@@ -2587,13 +2587,14 @@ func TestBiliUGCSeasonAutoNextAndStep(t *testing.T) {
 		// another same-BVID season row switches part in-place without reloading.
 		tt.Frame()
 		playingCount := 0
-		for _, txt := range tt.Texts() {
-			if txt == "正在播放" {
+		for _, n := range tt.AccessAll() {
+			if n.Current == ui.CurrentItem {
 				playingCount++
 			}
 		}
-		// One for P2 in 视频选集 + one for 同BV-2 in 合集 = 2 (never 3).
-		if playingCount != 2 {
+		// One for P2 in 视频选集 + one for 同BV-2 in 合集 = 2 (never 3), marked
+		// for screen readers rather than with a 正在播放 label (#15).
+		if playingCount != 2 || tt.HasText("正在播放") {
 			t.Fatalf("same-BVID multi-CID active markers = %d, want 2 (1 page + 1 season row); texts=%q", playingCount, tt.Texts())
 		}
 		if err := tt.Click("同BV-1"); err != nil {

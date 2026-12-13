@@ -2046,7 +2046,7 @@ func (a *app) rrEpisodesDrawerBody(c *ui.Context, rp *rrPlayer) {
 			FocusRing(false).Label(tl(title))
 		switch {
 		case active:
-			btn.Background(pal.accent.Alpha(0.12))
+			btn.Background(pal.accent.Alpha(0.12)).Current(ui.CurrentItem)
 		case btn.Hovered():
 			btn.Background(pal.hover)
 		}
@@ -2063,9 +2063,6 @@ func (a *app) rrEpisodesDrawerBody(c *ui.Context, rp *rrPlayer) {
 				ui.Row(c).Height(18).PaddingX(5).Radius(4).AlignItems(ui.Center).Background(ui.Hex("#f59e0b").Alpha(0.18)).Children(func() {
 					ui.Text(c, "VIP").FontSize(10).FontWeight(700).TextColor(ui.Hex("#f59e0b")).SingleLine()
 				})
-			}
-			if active {
-				ui.Text(c, tl("正在播放")).FontSize(11.5).FontWeight(600).TextColor(pal.accent).SingleLine()
 			}
 		})
 		if btn.Clicked() && !active {
