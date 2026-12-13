@@ -1,0 +1,193 @@
+package agentapi
+
+import (
+	"fmt"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"douyin/internal/hub"
+	"douyin/internal/sharelink"
+)
+
+// Slots a target may name instead of a video: the one in focus, the main
+// stage, the split screen's side and the floating window.
+const (
+	SlotFocus = "focus"
+	SlotMain  = "main"
+	SlotSide  = "side"
+	SlotPIP   = "pip"
+)
+
+// Target is what a command acts on: a slot, or a video by source and id
+// (with its part, for a Bilibili video of several), or a link the app
+// resolves (a short link).
+type Target struct {
+	Slot   string     `json:"slot,omitempty"`
+	Source hub.Source `json:"source,omitempty"`
+	ID     string     `json:"id,omitempty"`
+	Part   int        `json:"part,omitempty"`
+	URL    string     `json:"url,omitempty"`
+}
+
+var (
+	reBV   = regexp.MustCompile(`^BV[0-9A-Za-z]{10}$`)
+	reAV   = regexp.MustCompile(`^(?i:av)\d+$`)
+	reYTID = regexp.MustCompile(`^[0-9A-Za-z_-]{11}$`)
+	// reClock is seconds, m:ss or h:mm:ss, the last part with a fraction.
+	reClock = regexp.MustCompile(`^(\d+:){0,2}\d+(\.\d+)?$`)
+)
+
+// ParseTarget reads --target: "" or focus, main, side, pip; bili:BV…
+// (or bili:av…) with an optional ?p=2; youtube:<videoId>; or a link or
+// share text sharelink reads, a Bilibili link's p= its part.
+func ParseTarget(s string) (Target, error) {
+	s = strings.TrimSpace(s)
+	switch strings.ToLower(s) {
+	case "", SlotFocus:
+		return Target{Slot: SlotFocus}, nil
+	case SlotMain, SlotSide, SlotPIP:
+		return Target{Slot: strings.ToLower(s)}, nil
+	}
+	if src, rest, ok := strings.Cut(s, ":"); ok && !strings.HasPrefix(rest, "//") {
+		id, query, _ := strings.Cut(rest, "?")
+		switch hub.Source(strings.ToLower(src)) {
+		case hub.Bili:
+			if !reBV.MatchString(id) && !reAV.MatchString(id) {
+				return Target{}, NewError(CodeBadRequest, fmt.Sprintf("%q 不是 BV 号或 av 号", id))
+			}
+			t := Target{Source: hub.Bili, ID: id}
+			q, err := url.ParseQuery(query)
+			if err != nil {
+				return Target{}, NewError(CodeBadRequest, fmt.Sprintf("目标 %q 的参数读不出来", s))
+			}
+			if t.Part, err = parsePart(q.Get("p")); err != nil {
+				return Target{}, err
+			}
+			return t, nil
+		case hub.YouTube:
+			if !reYTID.MatchString(id) || query != "" {
+				return Target{}, NewError(CodeBadRequest, fmt.Sprintf("%q 不是 YouTube 视频 ID", rest))
+			}
+			return Target{Source: hub.YouTube, ID: id}, nil
+		}
+	}
+	l, ok := sharelink.Parse(s)
+	if !ok {
+		return Target{}, NewError(CodeBadRequest, fmt.Sprintf("看不出 %q 指的是哪个视频", s))
+	}
+	t := Target{Source: l.Source, ID: l.ID, URL: l.URL}
+	if l.Source == hub.Bili {
+		if u, err := url.Parse(strings.TrimSpace(s)); err == nil && u.Host != "" {
+			p, err := parsePart(u.Query().Get("p"))
+			if err != nil {
+				return Target{}, err
+			}
+			t.Part = p
+		}
+	}
+	return t, nil
+}
+
+func parsePart(p string) (int, error) {
+	if p == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(p)
+	if err != nil || n < 1 {
+		return 0, NewError(CodeBadRequest, fmt.Sprintf("分 P %q 不是正整数", p))
+	}
+	return n, nil
+}
+
+// Time is a time argument: seconds into the video, or from where it plays
+// now (Now), which Resolve turns into seconds into it.
+type Time struct {
+	Now bool    `json:"now,omitempty"`
+	Sec float64 `json:"sec"`
+}
+
+// Resolve is t's seconds into a video that plays at pos.
+func (t Time) Resolve(pos float64) float64 {
+	if t.Now {
+		return pos + t.Sec
+	}
+	return t.Sec
+}
+
+// ParseTime reads a time argument: 754, 754.5, 12:34, 1:02:03, now, and
+// from now +30s, -10s, +1m30s, +90 or +1:30.
+func ParseTime(s string) (Time, error) {
+	s = strings.TrimSpace(s)
+	bad := NewError(CodeBadRequest, fmt.Sprintf("时间 %q 读不出来：可以写 754、12:34、1:02:03、now、+30s 或 -10s", s))
+	if strings.EqualFold(s, "now") {
+		return Time{Now: true}, nil
+	}
+	if s != "" && (s[0] == '+' || s[0] == '-') {
+		sign := float64(1)
+		if s[0] == '-' {
+			sign = -1
+		}
+		rest := s[1:]
+		if d, err := time.ParseDuration(rest); err == nil && d >= 0 {
+			return Time{Now: true, Sec: sign * d.Seconds()}, nil
+		}
+		sec, ok := clock(rest)
+		if !ok {
+			return Time{}, bad
+		}
+		return Time{Now: true, Sec: sign * sec}, nil
+	}
+	sec, ok := clock(s)
+	if !ok {
+		return Time{}, bad
+	}
+	return Time{Sec: sec}, nil
+}
+
+// clock reads seconds, m:ss or h:mm:ss, the last part with a fraction;
+// each part after the first is under 60.
+func clock(s string) (float64, bool) {
+	if !reClock.MatchString(s) {
+		return 0, false
+	}
+	var sec float64
+	for i, p := range strings.Split(s, ":") {
+		v, _ := strconv.ParseFloat(p, 64)
+		if i > 0 && v >= 60 {
+			return 0, false
+		}
+		sec = sec*60 + v
+	}
+	return sec, true
+}
+
+// Item is one video in any list bijou gives (history, library, search),
+// as hub.Item keeps it, its times in seconds.
+type Item struct {
+	Source  hub.Source `json:"src"`
+	ID      string     `json:"id"`
+	Episode int        `json:"ep,omitempty"`
+	Ref     int64      `json:"ref,omitempty"`
+	Title   string     `json:"title,omitempty"`
+	Author  string     `json:"author,omitempty"`
+	Dur     float64    `json:"dur,omitempty"` // seconds
+	Pos     float64    `json:"pos,omitempty"` // seconds; where playback stopped
+	At      *time.Time `json:"at,omitempty"`  // when it was watched
+}
+
+// ItemOf is it as bijou gives it.
+func ItemOf(it hub.Item) Item {
+	out := Item{
+		Source: it.Source, ID: it.ID, Episode: it.Episode, Ref: it.Ref,
+		Title: it.Title, Author: it.Author,
+		Dur: it.Duration.Seconds(), Pos: it.Progress.Seconds(),
+	}
+	if !it.WatchedAt.IsZero() {
+		at := it.WatchedAt
+		out.At = &at
+	}
+	return out
+}

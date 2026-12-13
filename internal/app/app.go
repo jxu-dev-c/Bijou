@@ -396,6 +396,7 @@ type app struct {
 	skipAds        bool          // 跳过广告带货: skip Douyin's ads in 推荐 (#183)
 	loudnessNorm   bool          // 音量均衡: level every stream's loudness
 	comp           companionSvc  // 客厅伴侣服务 (companion.go)
+	agent          agentBridge   // 本机 Agent: the bijou CLI's socket (agent_bridge.go)
 	dmOff          bool          // bullet comments hidden
 	dmStyle        danmakuStyle  // bullet-comment speed, font size, stroke, opacity
 	dmMergeOff     bool          // repeats each shown, rather than folded into one as 来了×12
@@ -4378,6 +4379,7 @@ func Run() error {
 	a.follow.next = a.follow.restart() // in the order the settings keep
 	a.openHubLog()
 	a.setCompanion(a.comp.on, false)
+	a.startAgent()
 	os.RemoveAll(a.dir) // leftovers of a crashed run
 	if os.Getenv("DY_LIVE_WRITE") != "" {
 		mygo.App.SetActivationPolicy(mygo.ActivationPolicyProhibited)
@@ -4464,6 +4466,7 @@ func Run() error {
 			a.tvClose()
 			a.fqClose()
 			a.stopCompanion()
+			a.agent.close()
 			a.keepWatched()
 			if a.hub != nil {
 				_ = a.hub.Flush()
