@@ -35,16 +35,6 @@ type ytDownloadJob struct {
 	status string
 }
 
-type ytDownloadOptions struct {
-	player    *ytPlayer
-	session   *yt.WatchSession
-	heights   []int
-	quality   string
-	cover     bool
-	subtitles []string
-	subtitle  string
-}
-
 func (y *ytApp) loadDownloads() {
 	if y.cfg.ProfileDir == "" {
 		return
@@ -81,11 +71,11 @@ func (y *ytApp) downloading(videoID string) bool {
 	})
 }
 
-func (a *app) ytChooseDownload(yp *ytPlayer) {
+// The diagnostic download uses the current quality, with no extras.
+func (a *app) ytCheckDownload(yp *ytPlayer) {
 	y := a.yt
 	ws := yp.session
 	if y.downloading(yp.video.ID) {
-		a.pushPage(pageYTDownloads)
 		return
 	}
 	if ws == nil {
@@ -101,14 +91,6 @@ func (a *app) ytChooseDownload(yp *ytPlayer) {
 		a.toast = "这个视频没有可下载的画质"
 		return
 	}
-	options := &ytDownloadOptions{player: yp, session: ws, heights: heights, subtitles: []string{"不下载字幕"}, subtitle: "不下载字幕"}
-	for i, sub := range ws.Subtitles {
-		label := ytFirstNonEmpty(sub.Name, sub.Lang)
-		if sub.Auto {
-			label += "（自动生成）"
-		}
-		options.subtitles = append(options.subtitles, fmt.Sprintf("%d. %s", i+1, label))
-	}
 	want := yp.curHeight
 	if want <= 0 {
 		want = 1080
@@ -120,41 +102,25 @@ func (a *app) ytChooseDownload(yp *ytPlayer) {
 			break
 		}
 	}
-	options.quality = fmt.Sprintf("%dp", best)
-	y.downloadOptions = options
-	a.pushPage(pageYTDownloadOptions)
+	a.ytQueueDownload(yp, best, false, nil)
 }
 
-func (a *app) ytCloseDownloadOptions() {
-	a.dropPage(pageYTDownloadOptions)
-	if a.yt != nil {
-		a.yt.downloadOptions = nil
-	}
-}
-
-func (a *app) ytQueueDownload(o *ytDownloadOptions) {
-	a.ytCloseDownloadOptions()
-	y := a.yt
-	yp, ws := o.player, o.session
+func (a *app) ytQueueDownload(yp *ytPlayer, h int, cover bool, sub *yt.SubtitleTrack) {
+	y, ws := a.yt, yp.session
 	if ws == nil || y.downloading(yp.video.ID) {
 		return
 	}
-	i := slices.IndexFunc(o.heights, func(h int) bool { return fmt.Sprintf("%dp", h) == o.quality })
-	if i < 0 {
-		return
-	}
-	h := o.heights[i]
 	v, audio := yt.PickFormats(ws.Formats, h, h <= 1080, true, "")
 	if v == nil || v.Res() != h {
 		a.toast = "这个视频没有可下载的画质"
 		return
 	}
-	job := &ytDownloadJob{VideoID: ws.VideoID, Title: ytFirstNonEmpty(ws.Detail.Title, yp.video.Title, ws.VideoID), Video: ytFormatToSABR(*v), Cover: o.cover}
+	job := &ytDownloadJob{VideoID: ws.VideoID, Title: ytFirstNonEmpty(ws.Detail.Title, yp.video.Title, ws.VideoID), Video: ytFormatToSABR(*v), Cover: cover}
 	if audio != nil {
 		job.Audio = ytFormatToSABR(*audio)
 	}
-	if i := slices.Index(o.subtitles, o.subtitle) - 1; i >= 0 && i < len(ws.Subtitles) {
-		job.Caption, job.Auto = ws.Subtitles[i].Lang, ws.Subtitles[i].Auto
+	if sub != nil {
+		job.Caption, job.Auto = sub.Lang, sub.Auto
 	}
 	for _, old := range y.downloads {
 		if old.VideoID == job.VideoID && old.Video == job.Video && old.Audio == job.Audio &&
@@ -337,31 +303,6 @@ func (j ytDownloadJob) saveExtras(ctx context.Context, svc yt.Service, ws *yt.Wa
 func ytSRTTime(t time.Duration) string {
 	ms := max(0, t.Milliseconds())
 	return fmt.Sprintf("%02d:%02d:%02d,%03d", ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
-}
-
-func (a *app) ytDownloadOptionsDialog(c *ui.Context) {
-	o := a.yt.downloadOptions
-	labels := make([]string, len(o.heights))
-	for i, height := range o.heights {
-		labels[i] = fmt.Sprintf("%dp", height)
-	}
-	a.actionDialog(c, "yt-download-options", "下载选项", 380, func() {
-		dialogScroll(c).Children(func() {
-			trSelect(c.Key("yt-download-quality"), &o.quality, labels).Label(tl("画质"))
-			ui.Checkbox(c, &o.cover, tl("同时下载封面"))
-			if len(o.subtitles) > 1 {
-				trSelect(c.Key("yt-download-subtitle"), &o.subtitle, o.subtitles).Label(tl("字幕"))
-			}
-			ui.Row(c.Key("yt-download-options-actions")).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("yt-download-cancel"), tl("取消")).Clicked() {
-					a.ytCloseDownloadOptions()
-				}
-				if ui.Button(c.Key("yt-download-start"), tl("开始下载")).Clicked() {
-					a.ytQueueDownload(o)
-				}
-			})
-		})
-	})
 }
 
 func (a *app) ytDownloadsPage(c *ui.Context) {

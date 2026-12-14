@@ -20,7 +20,7 @@ func (a *app) ytView(c *ui.Context) {
 	ui.Box(c.Key("yt-root")).Fill().Children(func() {
 		a.mainVideo.background(c, pal.bg)
 		if a.ytPlaying() {
-			a.ytPlayerView(c, y, y.top())
+			a.ytPlayerView(c, y)
 			return
 		}
 		if top := y.top(); top != nil && top.kind == ytPageChannel {
@@ -111,7 +111,7 @@ func (a *app) ytTopBar(c *ui.Context, y *ytApp) {
 		a.topLeft(c, "yt-top-left", func() {
 			if top := y.top(); top != nil {
 				if iconButton(c.Key("yt-back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
-					a.ytPop()
+					a.videoBack()
 				}
 				ui.Text(c, tl(top.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(240)
 			} else {
@@ -263,8 +263,7 @@ func (a *app) ytNeedLoginCard(c *ui.Context, y *ytApp, title, desc string) {
 }
 
 func (a *app) ytHomeView(c *ui.Context, y *ytApp) {
-	winW, _ := a.roomSize(c)
-	inset := biliPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	ui.Row(c.Key("yt-home-bar")).Height(48).Padding(4, inset+barGutter, 4, inset).Gap(12).AlignItems(ui.Center).Children(func() {
 		title := onOff(y.signedIn, "为你推荐", "精选发现")
 		sub := onOff(y.signedIn, "基于你的 YouTube 账号推荐", "登录 YouTube 账号可同步个性化首页与订阅")
@@ -288,8 +287,7 @@ func (a *app) ytHomeView(c *ui.Context, y *ytApp) {
 }
 
 func (a *app) ytExploreView(c *ui.Context, y *ytApp) {
-	winW, _ := a.roomSize(c)
-	inset := biliPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	ui.Row(c.Key("yt-explore-bar")).Height(48).Padding(4, inset+barGutter, 4, inset).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.ScrollHorizontal(c.Key("yt-explore-pills")).TrackScroll(&y.exploreTabs).Grow(1).Height(38).Gap(8).AlignItems(ui.Center).Children(func() {
 			for i, ch := range yt.ExploreChannels {
@@ -321,8 +319,7 @@ func (a *app) ytSubsView(c *ui.Context, y *ytApp) {
 		a.ytNeedLoginCard(c, y, "登录查看订阅更新", "一键授权或扫码登录 YouTube，即可同步你订阅的全部频道动态")
 		return
 	}
-	winW, _ := a.roomSize(c)
-	inset := biliPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	ui.Row(c.Key("yt-subs-bar")).Height(48).Padding(4, inset+barGutter, 4, inset).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, tl("订阅更新")).FontSize(17).FontWeight(700).TextColor(pal.strong)
 		ui.Text(c, tl("你订阅频道的最新投稿")).FontSize(12.5).TextColor(pal.faint).Grow(1).SingleLine()
@@ -338,8 +335,7 @@ func (a *app) ytSubsView(c *ui.Context, y *ytApp) {
 }
 
 func (a *app) ytLiveView(c *ui.Context, y *ytApp) {
-	winW, _ := a.roomSize(c)
-	inset := biliPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	ui.Row(c.Key("yt-live-bar")).Height(48).Padding(4, inset+barGutter, 4, inset).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, tl("YouTube 直播")).FontSize(17).FontWeight(700).TextColor(pal.strong)
 		ui.Text(c, tl("全球正在进行的实时直播（原生 HLS 播放）")).FontSize(12.5).TextColor(pal.faint).Grow(1).SingleLine()
@@ -359,8 +355,7 @@ func (a *app) ytMineView(c *ui.Context, y *ytApp) {
 		a.ytNeedLoginCard(c, y, "登录同步个人片库", "查看你在 YouTube 的观看历史、稍后观看列表以及赞过的视频")
 		return
 	}
-	winW, _ := a.roomSize(c)
-	inset := biliPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	tabs := []string{"观看历史", "稍后观看", "赞过的视频"}
 	ui.Column(c.Key("yt-mine-head-wrap")).FillWidth().Children(func() {
 		ui.Row(c.Key("yt-mine-head")).Height(44).Padding(0, inset+barGutter, 0, inset).Gap(22).AlignItems(ui.Center).Children(func() {
@@ -391,8 +386,7 @@ func (a *app) ytMineView(c *ui.Context, y *ytApp) {
 }
 
 func (a *app) ytSearchView(c *ui.Context, y *ytApp, p *ytPage) {
-	winW, _ := a.roomSize(c)
-	inset := biliPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	ui.Row(c.Key("yt-search-head")).Height(44).Padding(0, inset+barGutter, 0, inset).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, tl(fmt.Sprintf("「%s」的搜索结果", p.query))).FontSize(15).FontWeight(600).TextColor(pal.strong).Grow(1).SingleLine()
 		a.ytRefreshBtn(c, "yt-search-refresh", p.results.loading && len(p.results.items) == 0, func() {
@@ -420,7 +414,7 @@ func (a *app) ytChannelView(c *ui.Context, y *ytApp, p *ytPage) {
 	info, l := st.info, st.videos
 	v := videoCreator{
 		name: ytFirstNonEmpty(info.Name, info.ID), meta: tvJoin(info.Handle, info.SubCountText), description: info.Description,
-		back: a.ytPop, list: &l.list,
+		list:   &l.list,
 		avatar: func() { a.ytAvatar(c, y, info.Avatar, info.Name, 62) },
 		follow: func() {
 			if followPill(c, "creator-follow", onOff(info.Subscribed, "已订阅", "+ 订阅"), info.Subscribed, st.subBusy) {
@@ -438,60 +432,12 @@ func (a *app) ytVideoGrid(c *ui.Context, y *ytApp, key string, l *ytVideoList, e
 	if l == nil {
 		return
 	}
-	w, _ := a.roomSize(c)
-	inset := biliPageInset(w)
-	inner := max(480, w-a.pageLeft()-inset*2-barGutter)
-	cols := max(3, min(5, int((inner+20)/(260+20))))
-	nCardRows := 0
-	if len(l.items) > 0 {
-		nCardRows = (len(l.items) + cols - 1) / cols
-	}
-	totalRows := nCardRows + 1
-	l.list.KeepOffset = true
-	l.list.Key = func(row int) any {
-		if row == nCardRows {
-			return "yt-foot"
-		}
-		return row
-	}
-
-	ui.List(c.Key("yt-grid:"+key), &l.list, totalRows, func(row int) {
-		if row >= nCardRows-2 && l.hasMore && !l.loading && l.err == "" && onMore != nil {
-			onMore()
-		}
-		if row == nCardRows {
-			ui.Column(c.Key("yt-grid-foot")).Padding(16, inset, 32, inset).AlignItems(ui.Center).Children(func() {
-				if l.err != "" {
-					a.ytErrorBanner(c, key, l.err, onRetry)
-					return
-				}
-				text := ""
-				switch {
-				case l.loading:
-					text = "载入中…"
-				case l.loaded && len(l.items) == 0:
-					text = emptyText
-				case l.loaded && !l.hasMore:
-					text = "没有更多了"
-				}
-				if text != "" {
-					ui.Text(c, tl(text)).FontSize(12.5).TextColor(pal.faint)
-				}
-			})
-			return
-		}
-		start := row * cols
-		ui.Row(c).Padding(0, inset+barGutter, 22, inset).Gap(20).AlignItems(ui.Start).Children(func() {
-			for j := range cols {
-				idx := start + j
-				if idx < len(l.items) {
-					a.ytVideoCard(c.Key(fmt.Sprintf("%d:%s", idx, l.items[idx].ID)), y, l.items[idx]).Grow(1).Basis(0).MinWidth(0)
-				} else {
-					ui.Box(c).Grow(1).Basis(0).MinWidth(0)
-				}
-			}
-		})
-	}).Grow(1).Padding(6, 0, 0, 0)
+	videoPageGrid(a.gridWidth(c)).feed(c, "yt-grid:"+key, &l.list, len(l.items), gridFeed{
+		loading: l.loading, loaded: l.loaded, hasMore: l.hasMore, more: onMore,
+		err: l.err, empty: emptyText, showError: func() { a.ytErrorBanner(c, key, l.err, onRetry) },
+	}, func(i int) ui.Element {
+		return a.ytVideoCard(c.Key(l.items[i].ID), y, l.items[i])
+	})
 }
 
 func (a *app) ytVideoCard(c *ui.Context, y *ytApp, v yt.Video) ui.Element {

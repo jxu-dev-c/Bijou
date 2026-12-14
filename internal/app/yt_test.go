@@ -1558,7 +1558,7 @@ func (s downloadYTService) FetchSubtitles(context.Context, yt.SubtitleTrack) ([]
 	return []yt.SubtitleCue{{Start: time.Second + 234*time.Millisecond, End: 3 * time.Second, Text: "字幕内容"}}, nil
 }
 
-func TestYTDownloadOptionsAndResumeFromList(t *testing.T) {
+func TestYTDownloadAndResumeFromList(t *testing.T) {
 	dir := t.TempDir()
 	old := downloadsDir
 	downloadsDir = func() (string, error) { return dir, nil }
@@ -1595,18 +1595,11 @@ func TestYTDownloadOptionsAndResumeFromList(t *testing.T) {
 	if _, ok := tt.Access("下载"); ok {
 		t.Fatal("download shortcut should not be on the watch page")
 	}
-	a.ytChooseDownload(a.yt.player)
+	// Only the download queue has a user-facing page. A background job
+	// must not cover the watch page with a second options dialog.
+	a.ytQueueDownload(a.yt.player, 720, true, &ws.Subtitles[0])
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "下载选项"); !ok || !tt.HasText("下载测试") || a.mainVideo.off {
-		t.Fatalf("download options should overlay the video: %q", tt.Texts())
-	}
-	click(tt, "画质")
-	click(tt, "720p")
-	click(tt, "同时下载封面")
-	click(tt, "字幕")
-	click(tt, "1. 中文")
-	click(tt, "开始下载")
-	if a.currentPage() != 0 || a.yt.downloadOptions != nil || !tt.HasText("下载测试") {
+	if a.currentPage() != 0 || !tt.HasText("下载测试") {
 		t.Fatalf("starting a download should leave the player in place: %q", tt.Texts())
 	}
 	a.openActiveDownloads()

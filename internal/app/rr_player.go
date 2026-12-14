@@ -451,21 +451,28 @@ func (a *app) rrApplySpeed(speed float64) {
 	}
 }
 
-func (a *app) rrStopPlayer() {
+func (a *app) rrReleasePlayer() {
 	if a.rr != nil && a.rr.player != nil {
 		a.rrCheckpoint(true)
 		rp := a.rr.player
+		rp.resume = rp.currentPos()
+		rp.detailLoading, rp.dmLoading, rp.recLoading = false, false, false
 		rp.releasePlayer()
 		rp.detailGen++
 		rp.dmGen++
 		rp.recGen++
 		if rp.comments != nil {
+			rp.comments.loading = false
 			rp.comments.gen++
 		}
 		a.rr.player = nil
 	}
 	a.clearDanmakuCanvases()
 	a.dropPicture(modeRenren)
+}
+
+func (a *app) rrStopPlayer() {
+	a.rrReleasePlayer()
 	if a.theater || a.fullScreen() {
 		a.setFullScreen(false)
 	}
@@ -668,24 +675,9 @@ func (a *app) rrOpenDramaAt(d rr.Drama, epSID string, epNo int, resume time.Dura
 		return
 	}
 
-	replacingPlayer := false
-	if top := r.top(); top != nil && top.kind == rrPagePlayer {
-		replacingPlayer = true
-	}
-	if replacingPlayer {
-		if r.player != nil {
-			a.rrCheckpoint(true)
-			old := r.player
-			old.releasePlayer()
-			old.detailGen++
-			old.dmGen++
-			old.recGen++
-			if old.comments != nil {
-				old.comments.gen++
-			}
-			r.player = nil
-		}
-		a.dropPicture(modeRenren)
+	top := r.top()
+	if top != nil && top.kind == rrPagePlayer {
+		a.rrReleasePlayer()
 	} else {
 		a.rrStopPlayer()
 	}
@@ -705,7 +697,9 @@ func (a *app) rrOpenDramaAt(d rr.Drama, epSID string, epNo int, resume time.Dura
 		title:  rrFirstNonEmpty(d.Title, d.ID),
 		player: rp,
 	}
-	if replacingPlayer {
+	pg.from = a.videos.opening
+	if top != nil && top.kind == rrPagePlayer && pg.from == nil {
+		pg.from = top.from
 		r.stack[len(r.stack)-1] = pg
 	} else {
 		r.push(pg)
@@ -1549,7 +1543,7 @@ func (a *app) rrPlayerView(c *ui.Context, r *rrApp, pg *rrPage) {
 		meta:    tvJoin(d.Year, d.Area, d.DramaTypeLabel(), d.PlotType),
 		creator: d.EnName, byline: rrFirstNonEmpty(d.StatusText, d.SerialStatus),
 		open: &rp.drawerOpen, initialized: &rp.drawerInit, full: &rp.drawerFull, expanded: &rp.descOpen, scroll: &rp.footScroll,
-		stage: func() { a.rrStage(c, r, rp) }, back: a.rrPop,
+		stage: func() { a.rrStage(c, r, rp) },
 		panel: func(width float32) { a.rrDrawer(c, r, rp, width) },
 		actions: func() {
 			if watchAction(c, "watch-save", iconBookmark, "追剧收藏", onOff(rp.detail.Favorite, "已收藏", "收藏"), rp.detail.Favorite, rp.favBusy).Clicked() {

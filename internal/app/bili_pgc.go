@@ -358,11 +358,7 @@ func (a *app) biliOpenPGCAt(seasonID, epID int64, title, cover string, resume ti
 		title: v.Title,
 		video: v,
 	}
-	if top := b.top(); top != nil && top.kind == biliPagePlayer {
-		b.stack[len(b.stack)-1] = p
-	} else {
-		b.stack = append(b.stack, p)
-	}
+	a.biliPushPlayback(p)
 	b.player = bp
 	a.biliLoadPGCDetail(bp)
 }
@@ -687,8 +683,7 @@ func (a *app) biliPGCView(c *ui.Context, b *biliApp) {
 	if b.pgcType == 0 {
 		b.pgcType = 1
 	}
-	winW, _ := a.roomSize(c)
-	inset := biliFeedInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	ui.Column(c.Key("bili-pgc-header")).Padding(8, inset+barGutter, 0, inset).Children(func() {
 		ui.Row(c.Key("bili-pgc-cats")).Height(42).Gap(22).AlignItems(ui.Center).Children(func() {
 			for _, pc := range bili.PGCCategories {
@@ -717,66 +712,17 @@ func (a *app) biliPGCView(c *ui.Context, b *biliApp) {
 	})
 }
 
-// biliPGCGrid renders a responsive 4..6 column 3:4 portrait poster grid for
-// Bangumi / Guochuang / Documentary / Movies.
+// biliPGCGrid uses the same poster layout as films and series.
 func (a *app) biliPGCGrid(c *ui.Context, b *biliApp, key string, l *biliPGCList, emptyText string, onMore, onRetry func()) {
 	if l == nil {
 		return
 	}
-	w, _ := a.roomSize(c)
-	inset := biliFeedInset(w)
-	inner := max(480, w-a.pageLeft()-inset*2-barGutter)
-	cols := max(4, min(6, int((inner+18)/(178+18))))
-	nRows := 0
-	if len(l.items) > 0 {
-		nRows = (len(l.items) + cols - 1) / cols
-	}
-	totalRows := nRows + 1
-	l.list.KeepOffset = true
-	l.list.Key = func(row int) any {
-		if row == nRows {
-			return "pgc-foot"
-		}
-		return row
-	}
-
-	ui.List(c.Key("bili-pgc-grid:"+key), &l.list, totalRows, func(row int) {
-		if row >= nRows-2 && l.hasMore && !l.loading && l.err == "" && onMore != nil {
-			onMore()
-		}
-		if row == nRows {
-			ui.Column(c.Key("bpgc-foot")).Padding(16, inset, 32, inset).AlignItems(ui.Center).Children(func() {
-				if l.err != "" {
-					a.biliErrorBanner(c, key, l.err, onRetry)
-					return
-				}
-				txt := ""
-				switch {
-				case l.loading:
-					txt = "载入中…"
-				case l.loaded && len(l.items) == 0:
-					txt = emptyText
-				case l.loaded && !l.hasMore:
-					txt = "没有更多了"
-				}
-				if txt != "" {
-					ui.Text(c, tl(txt)).FontSize(12.5).TextColor(pal.faint)
-				}
-			})
-			return
-		}
-		start := row * cols
-		ui.Row(c).Padding(0, barGutter+inset, 22, inset).Gap(18).AlignItems(ui.Start).Children(func() {
-			for j := range cols {
-				idx := start + j
-				if idx < len(l.items) {
-					a.biliPGCCard(c.Key(fmt.Sprintf("pgcc:%d:%d", idx, l.items[idx].SeasonID)), b, l.items[idx]).Grow(1).Basis(0).MinWidth(0)
-				} else {
-					ui.Box(c).Grow(1).Basis(0).MinWidth(0)
-				}
-			}
-		})
-	}).Grow(1).Padding(12, 0, 0, 0)
+	a.posterGrid(c).feed(c, "bili-pgc-grid:"+key, &l.list, len(l.items), gridFeed{
+		loading: l.loading, loaded: l.loaded, hasMore: l.hasMore, more: onMore,
+		err: l.err, empty: emptyText, showError: func() { a.biliErrorBanner(c, key, l.err, onRetry) },
+	}, func(i int) ui.Element {
+		return a.biliPGCCard(c.Key(l.items[i].SeasonID), b, l.items[i])
+	})
 }
 
 func (a *app) biliPGCCard(c *ui.Context, b *biliApp, s bili.PGCSeason) ui.Element {

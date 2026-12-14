@@ -35,7 +35,6 @@ const (
 	pageYTAccount
 	pageYTVerify
 	pageYTDownloads
-	pageYTDownloadOptions
 	pageRRLogin
 	pageRRWebLogin
 	pageRRAccount
@@ -87,6 +86,9 @@ func (a *app) dropPage(p secondaryPage) {
 	case pageShare:
 		a.shareSlot = nil
 	case pageHub:
+		if a.tv != nil && !a.split.on {
+			a.tv.pendingOpen = nil
+		}
 		a.hubUI.picker = searchPicker{}
 		a.hubUI.hubSearchResults = nil
 	case pageTikTokWeb:
@@ -115,8 +117,6 @@ func (a *app) backPage() {
 		a.ytCloseLogin()
 	case pageYTVerify:
 		a.ytCloseVerify()
-	case pageYTDownloadOptions:
-		a.ytCloseDownloadOptions()
 	case pageRRWebLogin:
 		a.rrCloseWebLogin()
 	case pageRRLogin:
@@ -166,8 +166,6 @@ func (p secondaryPage) dialog() func(*app, *ui.Context) {
 		return (*app).biliFavDialog
 	case pageYTAccount:
 		return (*app).ytAccountDialog
-	case pageYTDownloadOptions:
-		return (*app).ytDownloadOptionsDialog
 	case pageRRAccount:
 		return (*app).rrAccountDialog
 	}

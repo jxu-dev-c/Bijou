@@ -159,18 +159,20 @@ func (l *biliUserList) appendUnique(items []bili.SearchUser) {
 
 // biliPage is one pushed sub-page in MyBili (search, video/PGC player, UP space, live room).
 type biliPage struct {
-	fromSearch  *hubSearchResults
-	kind        biliPageKind
-	title       string
-	query       string
-	searchTab   int
-	results     *biliVideoList
-	pgcResults  *biliPGCList
-	liveResults *biliLiveList
-	userResults *biliUserList
-	video       bili.Video
-	space       *biliSpaceState
-	live        bili.LiveRoom
+	from                *videoOrigin
+	kind                biliPageKind
+	title               string
+	query               string
+	searchTab           int
+	results             *biliVideoList
+	pgcResults          *biliPGCList
+	liveResults         *biliLiveList
+	userResults         *biliUserList
+	video               bili.Video
+	resume              time.Duration
+	seasonID, episodeID int64
+	space               *biliSpaceState
+	live                bili.LiveRoom
 }
 
 // biliApp holds lazily initialized MyBili state, caches, and services.
@@ -321,8 +323,21 @@ func (a *app) biliEnsureActiveLoaded() {
 	}
 	a.biliLoadHotSearch()
 	if top := b.top(); top != nil {
-		if top.kind == biliPagePlayer {
-			a.biliEnsurePlayerResumed()
+		switch top.kind {
+		case biliPagePlayer:
+			// A creator or search may have played something else while this
+			// page was hidden. Reopen the original video, including its parts.
+			if b.player != nil {
+				a.biliEnsurePlayerResumed()
+			} else if top.seasonID > 0 || top.episodeID > 0 {
+				a.biliOpenPGCAt(top.seasonID, top.episodeID, top.title, top.video.Cover, top.resume)
+			} else {
+				a.biliOpenVideoAt(top.video, top.resume)
+			}
+		case biliPageLive:
+			if b.live == nil {
+				a.biliOpenLive(top.live)
+			}
 		}
 		return
 	}
@@ -397,43 +412,6 @@ func (a *app) biliSelectRoot(root biliRootKind) {
 	}
 	b.root = root
 	a.biliEnsureActiveLoaded()
-}
-
-// biliOpenMineTab navigates directly to a specific personal library tab
-// (history, favorites, or watch later) from the Bilibili Web top header.
-func (a *app) biliOpenMineTab(tab int) {
-	b := a.ensureBili()
-	if b == nil {
-		return
-	}
-	if b.mine == nil {
-		b.mine = newBiliMineState()
-	}
-	sameTab := len(b.stack) == 0 && b.root == biliRootMine && b.mine.tab == tab
-	if len(b.stack) > 0 {
-		a.biliStopPlayer()
-		a.biliStopLive()
-		b.stack = nil
-	}
-	b.root = biliRootMine
-	b.mine.tab = tab
-	if sameTab {
-		switch tab {
-		case biliMineTabHistory:
-			a.biliLoadHistory(true)
-		case biliMineTabFavorites:
-			b.mine.foldersLoaded = false
-			if b.mine.activeFolderID > 0 {
-				a.biliLoadFavFolderVideos(b.mine.activeFolderID, true)
-			} else {
-				a.biliLoadMineFolders()
-			}
-		case biliMineTabWatchLater:
-			a.biliLoadWatchLater()
-		}
-		return
-	}
-	a.biliEnsureMineLoaded()
 }
 
 func (a *app) biliSelectPartition(tid int) {
@@ -727,21 +705,37 @@ func (a *app) biliFollowLink(raw string) {
 	if a.biliOpenLink(raw) {
 		return
 	}
+	a.biliResolveShortLink(raw, false)
+}
+
+func (a *app) biliResolveShortLink(raw string, fromVideos bool) {
 	b := a.ensureBili()
 	if !bili.IsShortLink(raw) || b == nil || b.svc == nil {
 		a.openInBrowser(raw)
 		return
 	}
+	origin, page := *a.videoOrigin(), b.top()
 	svc := b.svc
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
 		to, err := svc.ResolveShortLink(ctx, raw)
 		a.post(func() {
-			if err != nil || to == "" {
-				to = raw
+			if a.bili != b || b.top() != page || *a.videoOrigin() != origin || a.currentPage() != 0 {
+				return
 			}
-			if !a.biliOpenLink(to) {
+			if err != nil || to == "" {
+				a.openInBrowser(raw)
+				return
+			}
+			if fromVideos {
+				a.openVideoDestination(modeBili, func() {
+					if !a.biliOpenLink(to) {
+						a.restoreVideoOrigin(a.videos.opening)
+						a.openInBrowser(to)
+					}
+				})
+			} else if !a.biliOpenLink(to) {
 				a.openInBrowser(to)
 			}
 		})
@@ -785,10 +779,9 @@ func (a *app) biliSearch(raw string) {
 		a.hub.RecordSearch(q, hub.Bili)
 	}
 
-	if top := b.top(); top != nil && (top.kind == biliPagePlayer || top.kind == biliPageLive) {
-		a.biliStopPlayer()
-		a.biliStopLive()
-		b.stack = b.stack[:len(b.stack)-1]
+	if a.videos.opening != nil || a.biliPlaying() || a.biliLivePlaying() {
+		a.biliSearchWord(q)
+		return
 	}
 	if top := b.top(); top != nil && top.kind == biliPageSearch {
 		top.query = q
@@ -832,6 +825,7 @@ func (a *app) biliSearchWord(q string) {
 func (a *app) biliPushSearch(b *biliApp, q string) {
 	p := &biliPage{
 		kind:        biliPageSearch,
+		from:        a.videos.opening,
 		title:       "搜索 · " + q,
 		query:       q,
 		results:     newBiliVideoList(),
@@ -1008,6 +1002,17 @@ func (a *app) biliLoadSearch(p *biliPage, reset bool) {
 	}()
 }
 
+func (a *app) biliPushPlayback(p *biliPage) {
+	b := a.bili
+	p.from = a.videos.opening
+	if top := b.top(); top != nil && top.kind == p.kind && p.from == nil {
+		p.from = top.from
+		b.stack[len(b.stack)-1] = p
+	} else {
+		b.stack = append(b.stack, p)
+	}
+}
+
 func (a *app) biliPop() {
 	b := a.bili
 	if b == nil || len(b.stack) == 0 {
@@ -1019,9 +1024,10 @@ func (a *app) biliPop() {
 	} else if top.kind == biliPageLive {
 		a.biliStopLive()
 	}
+	b.stack[len(b.stack)-1] = nil
 	b.stack = b.stack[:len(b.stack)-1]
-	if top.fromSearch != nil {
-		a.restoreSearch(top.fromSearch)
+	if top.from != nil {
+		a.restoreVideoOrigin(top.from)
 		return
 	}
 	a.biliEnsureActiveLoaded()

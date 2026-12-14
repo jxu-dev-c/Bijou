@@ -156,7 +156,7 @@ func (a *app) sidebarToggleButton(c *ui.Context, key string) {
 // windows, collapsed state, or dockAway playback).
 func (a *app) renderSideNav(c *ui.Context, key string, winH float32, rows, divs int, railBody func(dockLook), channelRoots func(dockLook)) {
 	if !a.sidebarExpanded() {
-		addUpNext := !a.bijouHomeOpen
+		addUpNext := !a.bijouHomeOpen && !a.split.on
 		totalRows := rows
 		if addUpNext {
 			totalRows++

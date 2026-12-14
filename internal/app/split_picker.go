@@ -65,6 +65,25 @@ func (a *app) splitPlay(it hub.Item) {
 	a.hubResume(it)
 }
 
+func (p *splitPicker) clearSearch() {
+	p.gen++
+	p.query, p.searched, p.results, p.searching, p.searchErr = "", "", nil, false, ""
+}
+
+func (a *app) splitPickerBack() bool {
+	p := &a.split.picker
+	if !p.open && (p.searched == "" || p.query == "") {
+		return false
+	}
+	if _, playing := a.sidePlayback(); !playing {
+		p.clearSearch()
+	} else if !p.open {
+		return false
+	}
+	p.open, a.split.search = false, false
+	return true
+}
+
 // splitPickerSearch searches the side's mode for the picker's query.
 func (a *app) splitPickerSearch() {
 	p := &a.split.picker
@@ -242,8 +261,8 @@ func (a *app) sidePicker(c *ui.Context, playing bool, w float32) {
 	m := a.split.side
 	p := &a.split.picker
 	if p.mode != m { // another mode beside: its search starts afresh
-		p.gen++
-		p.mode, p.query, p.searched, p.results, p.searching, p.searchErr = m, "", "", nil, false, ""
+		p.mode = m
+		p.clearSearch()
 	}
 	ui.Column(c.Key("split-picker")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(pal.bg).Children(func() {
 		ui.Row(c.Key("split-picker-head")).Padding(10, 10, 6, 10).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -257,7 +276,7 @@ func (a *app) sidePicker(c *ui.Context, playing bool, w float32) {
 					a.splitPickerSearch()
 				}
 				if p.query != "" && iconButton(c.Key("split-picker-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
-					p.query = ""
+					p.clearSearch()
 				}
 				ui.Box(c).Width(1).Height(16).Background(pal.hairline)
 				if searchButton(c, "split-picker-go", 0).Clicked() {

@@ -189,8 +189,6 @@ type biliPlayer struct {
 	settings   watchSettings
 	speedOpen  bool
 	volumeOpen bool
-	coinOpen   bool
-	shareOpen  bool // 分享's menu (#309)
 
 	drawerOpen bool
 	drawerW    float32 // the side panel's width as last drawn, which sizes its covers
@@ -233,8 +231,6 @@ type biliPlayer struct {
 	ownerFans   int64
 	followBusy  bool
 	likeBusy    bool
-	coinBusy    bool
-	tripleBusy  bool
 	favLoading  bool
 	favSaving   bool
 	favErr      string
@@ -634,11 +630,7 @@ func (a *app) biliOpenVideoAt(v bili.Video, resume time.Duration) {
 		title: biliFirstNonEmpty(v.Title, v.BVID),
 		video: v,
 	}
-	if top := b.top(); top != nil && top.kind == biliPagePlayer {
-		b.stack[len(b.stack)-1] = p
-	} else {
-		b.stack = append(b.stack, p)
-	}
+	a.biliPushPlayback(p)
 	b.player = bp
 
 	a.biliLoadDetail(bp)
@@ -1113,7 +1105,21 @@ func (a *app) biliReleasePlayer() {
 	a.dropPage(pageBiliFav)
 	if a.bili != nil && a.bili.player != nil {
 		bp := a.bili.player
-		a.biliReportProgress(bp, bp.currentPos(), true)
+		pos := bp.currentPos()
+		a.biliReportProgress(bp, pos, true)
+		// A hidden watch page may sit underneath a search or an UP space.
+		for i := len(a.bili.stack) - 1; i >= 0; i-- {
+			p := a.bili.stack[i]
+			if p.kind == biliPagePlayer {
+				p.video, p.resume = bp.video, pos
+				p.video.CID = bp.currentCID()
+				p.seasonID, p.episodeID = bp.pgcSeasonID, bp.pgcWantEPID
+				if ep, ok := bp.currentPGCEpisode(); ok {
+					p.episodeID = ep.EPID
+				}
+				break
+			}
+		}
 		bp.releasePlayer()
 		bp.detailGen++
 		bp.dmGen++
@@ -1541,7 +1547,7 @@ func (a *app) biliPlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 	v := watchPage{
 		key: bp.stageKey(), title: biliFirstNonEmpty(bp.video.Title, bp.video.BVID), description: bp.video.Desc,
 		open: &bp.drawerOpen, initialized: &bp.drawerInit, full: &bp.drawerFull, expanded: &bp.descOpen, scroll: &bp.footScroll,
-		stage: func() { a.biliStage(c, b, bp) }, back: a.biliPop,
+		stage: func() { a.biliStage(c, b, bp) },
 		panel: func(width float32) { a.biliDrawer(c, b, bp, width) },
 	}
 	if bp.pgc != nil {
@@ -1877,12 +1883,11 @@ func (bp *biliPlayer) lowerQuality() (bili.QualityOption, bool) {
 }
 
 func (bp *biliPlayer) watchMenuOpen() bool {
-	return bp.settings.open || bp.speedOpen || bp.volumeOpen || bp.coinOpen || bp.shareOpen
+	return bp.settings.open || bp.speedOpen || bp.volumeOpen
 }
 
 func (bp *biliPlayer) closeWatchMenus() {
 	bp.settings.open, bp.speedOpen, bp.volumeOpen = false, false, false
-	bp.coinOpen, bp.shareOpen = false, false
 }
 
 func (a *app) biliControls(c *ui.Context, bp *biliPlayer, dur time.Duration, w, alpha float32, active bool) {

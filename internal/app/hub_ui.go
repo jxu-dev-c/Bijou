@@ -561,20 +561,24 @@ func (a *app) hubOpenItem(it hub.Item) {
 	if it.ID == "" {
 		return
 	}
+	if it.Source == hub.TVBox && !a.tvHubReady(it) {
+		return
+	}
+	mode := hubSourceMode(it.Source)
+	if longVideoMode(mode) {
+		a.openVideoDestination(mode, func() { a.hubResume(it) })
+		return
+	}
 	var from *hubSearchResults
 	if a.onPage(pageHub) && a.hubUI.mode == hubPanelSearch && !a.split.on {
 		from = a.hubUI.hubSearchResults
 		from.origin, from.home, from.videos = a.mode, a.bijouHomeOpen, a.videos.active
 	}
-	mode := hubSourceMode(it.Source)
 	// Resolve short videos before leaving results. A failed or late lookup
 	// must not strand the user on the feed or interrupt a newer search.
 	if from == nil || it.Source != hub.Douyin && it.Source != hub.TikTok {
 		a.dropPage(pageHub)
 		a.switchMode(mode)
-		if longVideoMode(mode) && !a.split.on {
-			a.videos.active = true
-		}
 	}
 	switch it.Source {
 	case hub.TikTok:
@@ -620,28 +624,16 @@ func (a *app) hubResumeFrom(it hub.Item, from *hubSearchResults) {
 		} else {
 			a.biliOpenVideoAt(bili.Video{BVID: it.ID, Title: it.Title, Cover: it.Cover, Duration: it.Duration}, it.Progress)
 		}
-		if p := a.bili.top(); from != nil && p != nil && p.kind == biliPagePlayer {
-			p.fromSearch = from
-		}
 	case hub.YouTube:
 		a.ytOpenVideoAt(yt.Video{ID: it.ID, Title: it.Title, Author: it.Author, Cover: it.Cover}, it.Progress)
-		if p := a.yt.top(); from != nil && p != nil && p.kind == ytPagePlayer {
-			p.fromSearch = from
-		}
 	case hub.Renren:
 		epSID := ""
 		if it.Ref > 0 {
 			epSID = strconv.FormatInt(it.Ref, 10)
 		}
 		a.rrOpenDramaAt(rr.Drama{ID: it.ID, Title: it.Title, CoverURL: it.Cover}, epSID, it.Episode, it.Progress)
-		if p := a.rr.top(); from != nil && p != nil && p.kind == rrPagePlayer {
-			p.fromSearch = from
-		}
 	case hub.TVBox:
 		a.tvHubOpen(it)
-		if p := a.tv.top(); from != nil && p != nil && p.kind == tvPagePlayer {
-			p.fromSearch = from
-		}
 	case hub.Fanqie:
 		a.fqHubOpen(it, from)
 	}
@@ -650,6 +642,9 @@ func (a *app) hubResumeFrom(it hub.Item, from *hubSearchResults) {
 func (a *app) hubPage(c *ui.Context) {
 	w, _ := c.Size()
 	panelW := min(hubPanelMaxW, w)
+	if a.hubUI.mode == hubPanelSearch && (a.hubUI.searchSource == hubVideos || a.hubUI.videoGrid()) {
+		panelW = w
+	}
 	cols := 1
 	if panelW >= hubTwoColMinW {
 		cols = 2
@@ -922,6 +917,7 @@ func (a *app) hubHistoryBody(c *ui.Context, panelW float32, cols int) {
 		})
 		return
 	}
+	a.hubUI.list.KeepOffset = true
 	a.hubUI.list.Key = func(row int) any {
 		if row >= len(lines) {
 			return "hub-foot"
@@ -950,6 +946,10 @@ func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 	colW := hubColW(panelW, cols)
 	noWhen := func(hub.Item) string { return "" }
 	ui.Scroll(c.Key("hub-search")).TrackScroll(&r.searchScroll).Grow(1).Padding(0, 0, 14, 0).Children(func() {
+		inset := float32(22)
+		if r.searchSource == hubVideos {
+			inset = pageGridInset(panelW)
+		}
 		found, videosShown := false, false
 		for _, sec := range r.sections {
 			if r.searchSource == "" && r.grouped() && longVideoMode(hubSourceMode(sec.Source)) {
@@ -963,7 +963,7 @@ func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 			}
 			pending := r.pending[sec.Source]
 			found = found || len(sec.Items) > 0
-			ui.Row(c.Key("hub-sec:"+string(sec.Source))).Height(40).Padding(8, 22, 0, 22).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("hub-sec:"+string(sec.Source))).Height(40).Padding(8, inset, 0, inset).Gap(8).AlignItems(ui.Center).Children(func() {
 				hubSourceDot(c, sec.Source)
 				ui.Text(c, tl(sec.Source.Label())).FontSize(13.5).FontWeight(700).TextColor(pal.strong)
 				switch {
@@ -997,6 +997,12 @@ func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 					}
 				}
 			})
+			if r.searchSource == hubVideos {
+				videoPageGrid(panelW).rows(c, "hub-hits:"+string(sec.Source), len(sec.Items), func(i int) ui.Element {
+					return a.videoCard(c, sec.Items[i])
+				})
+				continue
+			}
 			for i := 0; i < len(sec.Items); i += cols {
 				line := sec.Items[i:min(i+cols, len(sec.Items))]
 				a.hubEntries(c, "hub-hits:"+line[0].Key(), line, colW, noWhen, nil)

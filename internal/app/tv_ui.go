@@ -276,7 +276,7 @@ func (a *app) tvTopBar(c *ui.Context, t *tvApp) {
 		a.topLeft(c, "tv-top-left", func() {
 			if top := t.top(); top != nil {
 				if iconButton(c.Key("tv-back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
-					a.tvPop()
+					a.videoBack()
 				}
 				if top.title != "" {
 					ui.Text(c, tl(top.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(240)
@@ -604,8 +604,7 @@ func (a *app) tvDiagBanner(c *ui.Context, t *tvApp) {
 	if msg == "" {
 		msg = fmt.Sprintf("有 %d 个安卓站点（JAR / 脚本，type 3）暂时用不了，装好安卓源引擎就能用", d.SkippedType3)
 	}
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	ui.Row(c.Key("tv-diag")).Margin(8, inset+barGutter, 0, inset).Padding(8, 8, 8, 14).Gap(10).Radius(12).AlignItems(ui.Center).
 		Background(pal.accent.Alpha(0.08)).Border(1, pal.accent.Alpha(0.24)).Children(func() {
 		ui.Icon(c, iconInfo).Size(iconMD, iconMD).TextColor(pal.accent)
@@ -625,8 +624,7 @@ func (a *app) tvDiagBanner(c *ui.Context, t *tvApp) {
 // --- 片库 ---
 
 func (a *app) tvVodView(c *ui.Context, t *tvApp) {
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	if len(t.sites()) == 0 {
 		a.tvEmpty(c, "这个订阅没有桌面端可用的点播站点", "可以去「直播」看看，或在片源管理里换一个仓库")
 		return
@@ -760,8 +758,7 @@ func (a *app) tvEmpty(c *ui.Context, title, desc string) {
 // list is the grid's scroll state, kept where it outlives the frame: the
 // wheel moves it between frames.
 func (a *app) tvVodGrid(c *ui.Context, t *tvApp, key string, l *tvVodList, list *ui.ListState, emptyText string, onMore, onRetry func()) {
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	if l.err != "" && len(l.items) == 0 {
 		ui.Column(c.Key("tv-grid-err:"+key)).Padding(18, inset+barGutter, 32, inset).Gap(10).AlignItems(ui.Center).Children(func() {
 			a.rrErrorBanner(c, "tv-"+key, l.err, onRetry)
@@ -786,55 +783,16 @@ func (a *app) tvVodGrid(c *ui.Context, t *tvApp, key string, l *tvVodList, list 
 		})
 		return
 	}
-	cols := rrPosterCols(winW, inset)
-	nRows := (len(l.items) + cols - 1) / cols
-	list.KeepOffset = true
-	list.Key = func(row int) any {
-		if row == nRows {
-			return "tv-grid-foot"
-		}
-		return fmt.Sprintf("%d:%d", cols, row)
+	var retry func()
+	if onRetry != nil {
+		retry = func() { a.post(onRetry) }
 	}
-	ui.List(c.Key("tv-grid:"+key), list, nRows+1, func(row int) {
-		if row >= nRows-2 && l.hasMore && !l.loading && l.err == "" && onMore != nil {
-			onMore()
-		}
-		if row == nRows {
-			ui.Column(c.Key("tv-grid-foot")).Padding(18, inset, 32, inset).AlignItems(ui.Center).Children(func() {
-				if l.err != "" {
-					var deferred func()
-					if onRetry != nil {
-						deferred = func() { a.post(onRetry) }
-					}
-					a.rrErrorBanner(c, "tv-"+key, l.err, deferred)
-					return
-				}
-				txt := ""
-				switch {
-				case l.loading:
-					txt = "载入中…"
-				case l.loaded && len(l.items) == 0:
-					txt = emptyText
-				case l.loaded && !l.hasMore && len(l.items) > 0:
-					txt = "没有更多了"
-				}
-				if txt != "" {
-					ui.Text(c, tl(txt)).FontSize(12.5).TextColor(pal.faint)
-				}
-			})
-			return
-		}
-		ui.Row(c).Padding(0, inset+barGutter, 24, inset).Gap(rrPosterGap).AlignItems(ui.Start).Children(func() {
-			for j := range cols {
-				if idx := row*cols + j; idx < len(l.items) {
-					v := l.items[idx]
-					a.tvVodCard(c.Key(fmt.Sprintf("%d:%s", idx, tvVodKey(v))), t, v, false).Grow(1).Basis(0).MinWidth(0)
-				} else {
-					ui.Box(c).Grow(1).Basis(0).MinWidth(0)
-				}
-			}
-		})
-	}).Grow(1).Padding(12, 0, 0, 0)
+	a.posterGrid(c).feed(c, "tv-grid:"+key, list, len(l.items), gridFeed{
+		loading: l.loading, loaded: l.loaded, hasMore: l.hasMore, more: onMore,
+		err: l.err, empty: emptyText, showError: func() { a.rrErrorBanner(c, "tv-"+key, l.err, retry) },
+	}, func(i int) ui.Element {
+		return a.tvVodCard(c.Key(tvVodKey(l.items[i])), t, l.items[i], false)
+	})
 }
 
 // tvVodCard is one 2:3 poster with its remarks badge, title and meta; with
@@ -855,8 +813,7 @@ func (a *app) tvVodCardBody(c *ui.Context, t *tvApp, v tvbox.Vod, siteBadge bool
 // --- 聚合搜索 ---
 
 func (a *app) tvSearchView(c *ui.Context, t *tvApp, s *tvSearchState) {
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	hits := s.allHits()
 	n := 0
 	for _, h := range hits {
@@ -931,34 +888,16 @@ func (a *app) tvNoSources(c *ui.Context, title, desc string) {
 // tvMergedGrid is 同片归并: one poster per title, badged with its source count.
 func (a *app) tvMergedGrid(c *ui.Context, t *tvApp, s *tvSearchState) {
 	ms := s.merged()
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
-	cols := rrPosterCols(winW, inset)
-	nRows := (len(ms) + cols - 1) / cols
-	s.list.KeepOffset = true
-	ui.List(c.Key("tv-merged-grid"), &s.list, nRows+1, func(row int) {
-		if row == nRows {
-			ui.Column(c.Key("tv-merged-foot")).Padding(18, inset, 32, inset).AlignItems(ui.Center).Children(func() {
-				switch {
-				case s.running && len(ms) == 0:
-					ui.Text(c, tl("搜索中…")).FontSize(12.5).TextColor(pal.faint)
-				case !s.running && len(ms) == 0:
-					ui.Text(c, tl("没有找到相关影片")).FontSize(12.5).TextColor(pal.faint)
-					a.tvSearchHistory(c, t, s.query)
-				}
-			})
-			return
-		}
-		ui.Row(c).Padding(0, inset+barGutter, 24, inset).Gap(rrPosterGap).AlignItems(ui.Start).Children(func() {
-			for j := range cols {
-				if idx := row*cols + j; idx < len(ms) {
-					a.tvMergedCard(c.Key(fmt.Sprintf("m%d:%s", idx, ms[idx].Key)), t, ms[idx]).Grow(1).Basis(0).MinWidth(0)
-				} else {
-					ui.Box(c).Grow(1).Basis(0).MinWidth(0)
-				}
+	a.posterGrid(c).list(c, "tv-merged-grid", &s.list, len(ms), func(i int) ui.Element {
+		return a.tvMergedCard(c.Key(ms[i].Key), t, ms[i])
+	}, nil, func() {
+		if len(ms) == 0 {
+			ui.Text(c, tl(onOff(s.running, "搜索中…", "没有找到相关影片"))).FontSize(12.5).TextColor(pal.faint)
+			if !s.running {
+				a.tvSearchHistory(c, t, s.query)
 			}
-		})
-	}).Grow(1).Padding(8, 0, 0, 0)
+		}
+	})
 }
 
 func (a *app) tvMergedCard(c *ui.Context, t *tvApp, m tvbox.MergedVod) ui.Element {
@@ -1033,78 +972,22 @@ func (a *app) tvPosterButton(c *ui.Context, t *tvApp, p tvPoster, onClick func()
 			ui.Text(c, tl(p.meta)).FontSize(11.5).TextColor(pal.faint).SingleLine()
 		}
 	})
-	// A long press or a right click searches every source for the title; the
-	// click that ends a long press opens nothing.
-	clicked := btn.Clicked()
-	id := p.title + "\x00" + p.cover
-	if lp := &t.posterPress; btn.Pressed() {
-		if lp.id != id {
-			*lp = tvLongPress{id: id, since: c.Now()}
-		}
-		if !lp.fired {
-			remaining := tvLongPressDelay - c.Now().Sub(lp.since)
-			if remaining <= 0 {
-				lp.fired = true
-				a.tvSearch(p.title)
-			} else {
-				c.After(remaining)
-			}
-		}
-	} else if lp.id == id {
-		if lp.fired {
-			clicked = false
-		}
-		*lp = tvLongPress{}
-	}
-	if clicked {
+	if btn.Clicked() {
 		onClick()
 	}
-	if btn.RightClicked() {
-		a.tvSearch(p.title)
-	}
 }
-
-// tvLongPress tracks the one poster the mouse holds down.
-type tvLongPress struct {
-	id    string
-	since time.Time
-	fired bool
-}
-
-const tvLongPressDelay = 500 * time.Millisecond
 
 var tvViolet = ui.Hex("#7c5cff")
 
 // tvVodGridMixed is tvVodGrid for search, its cards tagged with their site.
 func (a *app) tvVodGridMixed(c *ui.Context, t *tvApp, l *tvVodList, list *ui.ListState) {
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
-	cols := rrPosterCols(winW, inset)
-	nRows := (len(l.items) + cols - 1) / cols
-	list.KeepOffset = true
-	ui.List(c.Key("tv-search-grid"), list, nRows+1, func(row int) {
-		if row == nRows {
-			ui.Column(c.Key("tv-search-foot")).Padding(18, inset, 32, inset).AlignItems(ui.Center).Children(func() {
-				switch {
-				case l.loading:
-					ui.Text(c, tl("搜索中…")).FontSize(12.5).TextColor(pal.faint)
-				case l.loaded && len(l.items) == 0:
-					ui.Text(c, tl("没有找到相关影片")).FontSize(12.5).TextColor(pal.faint)
-				}
-			})
-			return
+	a.posterGrid(c).list(c, "tv-search-grid", list, len(l.items), func(i int) ui.Element {
+		return a.tvVodCard(c.Key(tvVodKey(l.items[i])), t, l.items[i], true)
+	}, nil, func() {
+		if l.loading || l.loaded && len(l.items) == 0 {
+			ui.Text(c, tl(onOff(l.loading, "搜索中…", "没有找到相关影片"))).FontSize(12.5).TextColor(pal.faint)
 		}
-		ui.Row(c).Padding(0, inset+barGutter, 24, inset).Gap(rrPosterGap).AlignItems(ui.Start).Children(func() {
-			for j := range cols {
-				if idx := row*cols + j; idx < len(l.items) {
-					v := l.items[idx]
-					a.tvVodCard(c.Key(fmt.Sprintf("s%d:%s", idx, tvVodKey(v))), t, v, true).Grow(1).Basis(0).MinWidth(0)
-				} else {
-					ui.Box(c).Grow(1).Basis(0).MinWidth(0)
-				}
-			}
-		})
-	}).Grow(1).Padding(8, 0, 0, 0)
+	})
 }
 
 // --- 发现 ---
@@ -1117,8 +1000,7 @@ func tvDiscoverSource(src string) string {
 }
 
 func (a *app) tvDiscoverView(c *ui.Context, t *tvApp) {
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	if !t.hasSources() && !t.discHintGone {
 		ui.Row(c.Key("tv-disc-hint")).Margin(8, inset+barGutter, 0, inset).Padding(7, 8, 7, 14).Gap(10).Radius(12).AlignItems(ui.Center).
 			Background(pal.accent.Alpha(0.08)).Border(1, pal.accent.Alpha(0.24)).Children(func() {
@@ -1162,46 +1044,20 @@ func (a *app) tvDiscoverView(c *ui.Context, t *tvApp) {
 		})
 	}
 	items := t.discItems
-	cols := rrPosterCols(winW, inset)
-	nRows := (len(items) + cols - 1) / cols
-	t.discList.KeepOffset = true
-	ui.List(c.Key("tv-disc-grid:"+t.discCatID+":"+t.discMood), &t.discList, nRows+1, func(row int) {
-		if row >= nRows-2 && t.discHasMore && t.discLoaded && !t.discLoading && t.discErr == "" {
-			a.tvLoadDiscover(false)
-		}
-		if row == nRows {
-			ui.Column(c.Key("tv-disc-foot")).Padding(18, inset, 32, inset).AlignItems(ui.Center).Children(func() {
-				switch {
-				case t.discErr != "":
-					a.rrErrorBanner(c, "tv-disc", t.discErr, func() { a.tvLoadDiscover(len(t.discItems) == 0) })
-				case t.discLoading:
-					ui.Text(c, tl("载入片单中…")).FontSize(12.5).TextColor(pal.faint)
-				case t.discLoaded && len(items) == 0:
-					ui.Text(c, tl("这个片单暂时没有内容")).FontSize(12.5).TextColor(pal.faint)
-				case t.discLoaded && !t.discHasMore:
-					ui.Text(c, tl("没有更多了")).FontSize(12.5).TextColor(pal.faint)
-				}
-			})
-			return
-		}
-		ui.Row(c).Padding(0, inset+barGutter, 24, inset).Gap(rrPosterGap).AlignItems(ui.Start).Children(func() {
-			for j := range cols {
-				idx := row*cols + j
-				if idx >= len(items) {
-					ui.Box(c).Grow(1).Basis(0).MinWidth(0)
-					continue
-				}
-				it := items[idx]
-				genres := it.Genres[:min(len(it.Genres), 2)]
-				ui.Column(c.Key(fmt.Sprintf("d%d:%s", idx, tvDiscoverKey(it)))).AlignItems(ui.Stretch).Grow(1).Basis(0).MinWidth(0).Children(func() {
-					a.tvPosterButton(c, t, tvPoster{
-						title: it.Title, cover: it.CoverURL, badge: tvJoin(tvDiscoverSource(it.Source), onOff(it.IsTV, "剧集", "")),
-						score: it.Score, meta: tvJoin(append([]string{it.Year, it.Area}, genres...)...),
-					}, func() { a.tvOpenDiscoverItem(it) })
-				})
-			}
+	a.posterGrid(c).feed(c, "tv-disc-grid:"+t.discCatID+":"+t.discMood, &t.discList, len(items), gridFeed{
+		loading: t.discLoading, loaded: t.discLoaded, hasMore: t.discLoaded && t.discHasMore,
+		more: func() { a.tvLoadDiscover(false) }, err: t.discErr, empty: "这个片单暂时没有内容",
+		showError: func() { a.rrErrorBanner(c, "tv-disc", t.discErr, func() { a.tvLoadDiscover(len(t.discItems) == 0) }) },
+	}, func(i int) ui.Element {
+		it := items[i]
+		genres := it.Genres[:min(len(it.Genres), 2)]
+		return ui.Column(c.Key(tvDiscoverKey(it))).AlignItems(ui.Stretch).Children(func() {
+			a.tvPosterButton(c, t, tvPoster{
+				title: it.Title, cover: it.CoverURL, badge: tvJoin(tvDiscoverSource(it.Source), onOff(it.IsTV, "剧集", "")),
+				score: it.Score, meta: tvJoin(append([]string{it.Year, it.Area}, genres...)...),
+			}, func() { a.tvOpenDiscoverItem(it) })
 		})
-	}).Grow(1).Padding(10, 0, 0, 0)
+	})
 }
 
 const tvSearchHistoryShown = 12
@@ -1257,8 +1113,7 @@ func (a *app) tvSearchHistory(c *ui.Context, t *tvApp, skip string) {
 // --- 网盘 ---
 
 func (a *app) tvRemoteView(c *ui.Context, t *tvApp) {
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	lib, ok := t.remoteLib()
 	if !ok {
 		ui.Column(c.Key("tv-remote-empty")).Grow(1).Center().Padding(32).Children(func() {
@@ -1731,8 +1586,7 @@ func (a *app) tvLiveView(c *ui.Context, t *tvApp) {
 		a.tvEmpty(c, "这个订阅没有直播源", "在片源管理里添加一个 M3U / TXT 直播地址即可")
 		return
 	}
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	if len(t.loaded.Lives) > 1 {
 		ui.ScrollHorizontal(c.Key("tv-live-srcs")).TrackScroll(&t.liveSources).Height(38+barGutter).Padding(6, inset+barGutter, barGutter, inset).Gap(16).AlignItems(ui.Center).Children(func() {
 			for i, src := range t.loaded.Lives {
@@ -1767,88 +1621,75 @@ func (a *app) tvLiveView(c *ui.Context, t *tvApp) {
 		tvField(c, "tv-live-filter", &t.liveFilter, &t.liveFilterBx, "筛选频道").Width(180).Shrink(0)
 	})
 	chs := t.liveChannels()
-	cols := max(2, min(6, int((winW-a.pageLeft()-inset*2-barGutter+12)/(220+12))))
-	nRows := (len(chs) + cols - 1) / cols
-	t.liveList.KeepOffset = true
-	ui.List(c.Key(fmt.Sprintf("tv-live-grid:%d:%d", t.liveSrc, t.liveGroupIdx)), &t.liveList, nRows, func(row int) {
-		ui.Row(c).Padding(0, inset+barGutter, 12, inset).Gap(12).AlignItems(ui.Stretch).Children(func() {
-			for j := range cols {
-				idx := row*cols + j
-				if idx >= len(chs) {
-					ui.Box(c).Grow(1).Basis(0).MinWidth(0)
-					continue
-				}
-				ch := chs[idx]
-				b := ui.ButtonBase(c.Key(fmt.Sprintf("tv-ch:%d:%s", idx, ch.Name))).Row().Height(56).PaddingX(14).Gap(10).Radius(12).
-					Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Center).FocusRing(false).Label(tl(ch.Name))
-				b.Background(onOff(b.Hovered(), pal.pillHoverBg, pal.raised)).Border(1, onOff(b.Hovered(), pal.cardHoverBd, pal.cardBorder))
-				b.Children(func() {
-					ui.Box(c).Size(32, 32).Radius(8).Clip().Background(pal.accent.Alpha(0.12)).Center().Shrink(0).Children(func() {
-						if ch.Logo != "" && t.img != nil {
-							if bmp := t.img.getSized(ch.Logo, thumbEdge); bmp != nil {
-								ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain)
-								return
-							}
-						}
-						ui.Icon(c, iconLive).Size(iconMD, iconMD).TextColor(pal.accent)
-					})
-					ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-						ui.Text(c, tl(ch.Name)).FontSize(13.5).FontWeight(600).TextColor(onOff(b.Hovered(), pal.accent, pal.text)).SingleLine()
-						if t.liveFilter != "" && ch.Group != "" {
-							ui.Text(c, tl(ch.Group)).FontSize(11).TextColor(pal.faint).SingleLine()
-						}
-					})
-					if len(ch.URLs) > 1 {
-						ui.Row(c).Height(18).PaddingX(6).Radius(9).AlignItems(ui.Center).Background(pal.pillBg).Shrink(0).Children(func() {
-							ui.Text(c, tl(fmt.Sprintf("%d 线", len(ch.URLs)))).FontSize(10.5).FontWeight(600).TextColor(pal.muted).SingleLine()
-						})
+	videoPageGrid(a.gridWidth(c)).list(c, fmt.Sprintf("tv-live-grid:%d:%d", t.liveSrc, t.liveGroupIdx), &t.liveList, len(chs), func(idx int) ui.Element {
+		ch := chs[idx]
+		b := ui.ButtonBase(c.Key(fmt.Sprintf("tv-ch:%d:%s", idx, ch.Name))).Row().Height(56).PaddingX(14).Gap(10).Radius(12).
+			Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Center).FocusRing(false).Label(tl(ch.Name))
+		b.Background(onOff(b.Hovered(), pal.pillHoverBg, pal.raised)).Border(1, onOff(b.Hovered(), pal.cardHoverBd, pal.cardBorder))
+		b.Children(func() {
+			ui.Box(c).Size(32, 32).Radius(8).Clip().Background(pal.accent.Alpha(0.12)).Center().Shrink(0).Children(func() {
+				if ch.Logo != "" && t.img != nil {
+					if bmp := t.img.getSized(ch.Logo, thumbEdge); bmp != nil {
+						ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain)
+						return
 					}
-				})
-				if b.Clicked() {
-					a.tvOpenLive(ch)
 				}
+				ui.Icon(c, iconLive).Size(iconMD, iconMD).TextColor(pal.accent)
+			})
+			ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+				ui.Text(c, tl(ch.Name)).FontSize(13.5).FontWeight(600).TextColor(onOff(b.Hovered(), pal.accent, pal.text)).SingleLine()
+				if t.liveFilter != "" && ch.Group != "" {
+					ui.Text(c, tl(ch.Group)).FontSize(11).TextColor(pal.faint).SingleLine()
+				}
+			})
+			if len(ch.URLs) > 1 {
+				ui.Row(c).Height(18).PaddingX(6).Radius(9).AlignItems(ui.Center).Background(pal.pillBg).Shrink(0).Children(func() {
+					ui.Text(c, tl(fmt.Sprintf("%d 线", len(ch.URLs)))).FontSize(10.5).FontWeight(600).TextColor(pal.muted).SingleLine()
+				})
 			}
 		})
-	}).Grow(1).Padding(8, 0, 16, 0)
+		if b.Clicked() {
+			a.tvOpenLive(ch)
+		}
+		return b
+	}, nil, nil)
 }
 
 // --- 我的 ---
 
 func (a *app) tvMineView(c *ui.Context, t *tvApp) {
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
-	cols := rrPosterCols(winW, inset)
+	grid := a.posterGrid(c)
 	var hist []tvbox.HistoryEntry
 	var favs []tvbox.FavoriteEntry
 	if t.store != nil {
 		hist, favs = t.store.History(), t.store.Favorites()
 	}
-	ui.Scroll(c.Key("tv-mine")).Grow(1).TrackScroll(&t.mineScroll).Padding(14, inset+barGutter, 32, inset).Gap(26).Children(func() {
+	ui.Scroll(c.Key("tv-mine")).Grow(1).TrackScroll(&t.mineScroll).Padding(14, 0, 32, 0).Gap(26).Children(func() {
 		a.tvShelfHead(c, "继续观看", len(hist), func() {
 			if t.store != nil {
 				_ = t.store.ClearHistory()
 			}
 		})
 		if len(hist) == 0 {
-			ui.Text(c, tl("看过的影片会出现在这里")).FontSize(12.5).TextColor(pal.faint)
+			ui.Text(c, tl("看过的影片会出现在这里")).Margin(0, grid.inset).FontSize(12.5).TextColor(pal.faint)
 		} else {
-			a.tvCardRows(c, "hist", len(hist), cols, func(i int) {
+			grid.rows(c, "hist", len(hist), func(i int) ui.Element {
 				h := hist[i]
-				a.tvHistoryCard(c.Key("h:"+h.SiteKey+":"+h.VodID), t, h).Grow(1).Basis(0).MinWidth(0)
+				return a.tvHistoryCard(c.Key("h:"+h.SiteKey+":"+h.VodID), t, h)
 			})
 		}
 		a.tvShelfHead(c, "我的收藏", len(favs), nil)
 		if len(favs) == 0 {
-			ui.Text(c, tl("在播放页点「收藏」，影片会留在这里")).FontSize(12.5).TextColor(pal.faint)
+			ui.Text(c, tl("在播放页点「收藏」，影片会留在这里")).Margin(0, grid.inset).FontSize(12.5).TextColor(pal.faint)
 		} else {
-			a.tvCardRows(c, "fav", len(favs), cols, func(i int) {
+			grid.rows(c, "fav", len(favs), func(i int) ui.Element {
 				f := favs[i]
 				v := tvbox.Vod{SiteKey: f.SiteKey, SiteName: f.SiteName, ID: f.VodID, Title: f.Title, CoverURL: f.CoverURL, Remarks: f.Remarks}
-				a.tvVodCard(c.Key("f:"+f.SiteKey+":"+f.VodID), t, v, false).Grow(1).Basis(0).MinWidth(0)
+				return a.tvVodCard(c.Key("f:"+f.SiteKey+":"+f.VodID), t, v, false)
 			})
 		}
 		a.tvShelfHead(c, "设置", 0, nil)
-		ui.Row(c.Key("tv-mine-settings")).Gap(8).Children(func() {
+		ui.Row(c.Key("tv-mine-settings")).PaddingX(grid.inset).Gap(8).Children(func() {
 			if a.rrPill(c, "tv-mine-subs", "管理片源", false) {
 				a.tvOpenSubPage()
 			}
@@ -1860,7 +1701,8 @@ func (a *app) tvMineView(c *ui.Context, t *tvApp) {
 }
 
 func (a *app) tvShelfHead(c *ui.Context, title string, n int, onClear func()) {
-	ui.Row(c.Key("tv-shelf:"+title)).Gap(8).AlignItems(ui.Center).Margin(0, 0, -12, 0).Children(func() {
+	inset := pageGridInset(a.gridWidth(c))
+	ui.Row(c.Key("tv-shelf:"+title)).Padding(0, inset+barGutter, 0, inset).Gap(8).AlignItems(ui.Center).Margin(0, 0, -12, 0).Children(func() {
 		ui.Text(c, tl(title)).FontSize(16).FontWeight(700).TextColor(pal.strong)
 		if n > 0 {
 			ui.Text(c, tl(fmt.Sprint(n))).FontSize(12).TextColor(pal.faint)
@@ -1874,22 +1716,6 @@ func (a *app) tvShelfHead(c *ui.Context, title string, n int, onClear func()) {
 			if b.Clicked() {
 				onClear()
 			}
-		}
-	})
-}
-
-func (a *app) tvCardRows(c *ui.Context, key string, n, cols int, card func(int)) {
-	ui.Column(c.Key("tv-rows:" + key)).Gap(22).Children(func() {
-		for start := 0; start < n; start += cols {
-			ui.Row(c).Gap(rrPosterGap).AlignItems(ui.Start).Children(func() {
-				for j := range cols {
-					if i := start + j; i < n {
-						card(i)
-					} else {
-						ui.Box(c).Grow(1).Basis(0).MinWidth(0)
-					}
-				}
-			})
 		}
 	})
 }

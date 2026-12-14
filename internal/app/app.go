@@ -2411,10 +2411,6 @@ func (a *app) escape() {
 		a.backPage()
 		return
 	}
-	if a.bijouHomeOpen {
-		a.bijouHomeOpen = false
-		return
-	}
 	if a.brandMenuOpen {
 		a.brandMenuOpen = false
 		return
@@ -2423,12 +2419,26 @@ func (a *app) escape() {
 		a.edge = modeDock{}
 		return
 	}
+	if a.bijouHomeOpen {
+		if a.tv != nil {
+			a.tv.pendingOpen = nil
+		}
+		a.bijouHomeOpen = false
+		return
+	}
 	if a.split.on && a.split.menu != sideMenuNone { // the side bar's menu, before the side's full screen
 		a.split.menu = sideMenuNone
 		return
 	}
+	if a.split.on && a.splitPickerBack() {
+		return
+	}
 	if a.split.zoomed {
 		a.split.zoomed = false
+		return
+	}
+	if longVideoMode(a.mode) {
+		a.videoBack()
 		return
 	}
 	if a.mode == modeHongguo {
@@ -2448,58 +2458,6 @@ func (a *app) escape() {
 			return
 		}
 		a.hgPop()
-		return
-	}
-	if a.mode == modeBili {
-		if a.theater || a.fullScreen() {
-			a.setFullScreen(false)
-			return
-		}
-		if a.bili != nil && a.bili.player != nil {
-			bp := a.bili.player
-			if bp.watchMenuOpen() {
-				bp.closeWatchMenus()
-				return
-			}
-		}
-		if a.bili != nil && a.bili.live != nil {
-			lp := a.bili.live
-			if lp.qualityOpen || lp.volumeOpen || lp.dmSettingsOpen {
-				lp.qualityOpen, lp.volumeOpen, lp.dmSettingsOpen = false, false, false
-				return
-			}
-		}
-		a.biliPop()
-		return
-	}
-	if a.mode == modeYouTube {
-		if a.theater || a.fullScreen() {
-			a.setFullScreen(false)
-			return
-		}
-		if a.yt != nil && a.yt.player != nil {
-			yp := a.yt.player
-			if yp.qualityOpen || yp.speedOpen || yp.volumeOpen || yp.subtitleOpen {
-				yp.qualityOpen, yp.speedOpen, yp.volumeOpen, yp.subtitleOpen = false, false, false, false
-				return
-			}
-		}
-		a.ytPop()
-		return
-	}
-	if a.mode == modeRenren {
-		if a.theater || a.fullScreen() {
-			a.setFullScreen(false)
-			return
-		}
-		if a.rrPlayerEscape() {
-			return
-		}
-		a.rrPop()
-		return
-	}
-	if a.mode == modeTVBox {
-		a.tvEscape()
 		return
 	}
 	if a.mode == modeFanqie {
@@ -4132,7 +4090,7 @@ func (a *app) selfCheck(dir string) {
 // would, logs when its picture first shows, then seeks to 60% (DY_YT_SEEK=s
 // to that second) as the progress bar does and logs when the picture plays
 // on from there, or with DY_YT_PLAY=s plays on to that second unseeked, and
-// quits. DY_YT_SAVE=1 downloads each instead, as the 下载 button does
+// quits. DY_YT_SAVE=1 downloads each at the current quality
 // (#58). DY_YT_SHOT=file.png saves the home first, once its avatars are in. Run it with HOME pointed at a copy holding youtube-session.json and
 // settings in the YouTube mode, so the user's own logins are not touched.
 func (a *app) ytCheck(ids []string) {
@@ -4194,12 +4152,7 @@ func (a *app) ytCheck(ids []string) {
 		}
 		if os.Getenv("DY_YT_SAVE") != "" {
 			start := time.Now()
-			a.call(func() {
-				a.ytChooseDownload(a.yt.player)
-				if a.onPage(pageYTDownloadOptions) {
-					a.ytQueueDownload(a.yt.downloadOptions)
-				}
-			})
+			a.call(func() { a.ytCheckDownload(a.yt.player) })
 			for saving := true; saving && time.Since(start) < time.Hour; time.Sleep(200 * time.Millisecond) {
 				a.call(func() { saving = a.yt.downloading(id) })
 			}

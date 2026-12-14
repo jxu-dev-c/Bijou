@@ -10,33 +10,6 @@ import (
 	"douyin/internal/rr"
 )
 
-const (
-	rrMaxContentW  = 1500
-	rrPosterMinW   = 168
-	rrPosterGap    = 18
-	rrWideCardMinW = 480
-)
-
-func rrPageInset(winW float32) float32 {
-	avail := winW - contentLeft
-	if avail > rrMaxContentW+40 {
-		return (avail - rrMaxContentW) / 2
-	}
-	return 16
-}
-
-func rrPosterCols(winW, inset float32) int {
-	inner := max(360, winW-contentLeft-inset*2-barGutter)
-	return max(3, min(7, int((inner+rrPosterGap)/(rrPosterMinW+rrPosterGap))))
-}
-
-func rrWideCols(winW, inset float32) int {
-	if winW-contentLeft-inset*2-barGutter >= 2*rrWideCardMinW+rrPosterGap {
-		return 2
-	}
-	return 1
-}
-
 // rrView renders MyRenren with the app's floating glass left Dock, clean top
 // bar, responsive 2:3 movie/drama poster shelves and grids, leaderboards, and
 // native watch page.
@@ -114,7 +87,7 @@ func (a *app) rrTopBar(c *ui.Context, r *rrApp) {
 		a.topLeft(c, "rr-top-left", func() {
 			if top := r.top(); top != nil {
 				if iconButton(c.Key("rr-back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
-					a.rrPop()
+					a.videoBack()
 				}
 				if top.kind != rrPagePlayer && top.title != "" {
 					ui.Text(c, tl(top.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(240)
@@ -389,8 +362,7 @@ func (a *app) rrAvatar(c *ui.Context, r *rrApp, url, name string, size float32) 
 // --- Home view: channel tabs + hero banner strip + curated shelves ---
 
 func (a *app) rrHomeView(c *ui.Context, r *rrApp) {
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 
 	// Channel navigation bar
 	ui.Column(c.Key("rr-home-head-wrap")).FillWidth().Children(func() {
@@ -449,7 +421,8 @@ func (a *app) rrHomeView(c *ui.Context, r *rrApp) {
 	feedKey := rrChannelFeedKey(ch)
 	feed := r.homeFeed(feedKey)
 	shelves := feed.shelves()
-	cols := rrPosterCols(winW, inset)
+	grid := a.posterGrid(c)
+	cols := grid.cols
 
 	type shelfRow struct{ section, start int } // start < 0 is the heading
 	rows := make([]shelfRow, 0, len(shelves)*2)
@@ -500,16 +473,8 @@ func (a *app) rrHomeView(c *ui.Context, r *rrApp) {
 				})
 				return
 			}
-			ui.Row(c).Padding(0, inset+barGutter, 14, inset).Gap(rrPosterGap).AlignItems(ui.Start).Children(func() {
-				for j := range cols {
-					idx := line.start + j
-					if idx < len(sec.Items) {
-						d := sec.Items[idx]
-						a.rrDramaCard(c.Key(idx), r, d, nil).Grow(1).Basis(0).MinWidth(0)
-					} else {
-						ui.Box(c).Grow(1).Basis(0).MinWidth(0)
-					}
-				}
+			grid.row(c, line.start, len(sec.Items), func(i int) ui.Element {
+				return a.rrDramaCard(c.Key(sec.Items[i].ID), r, sec.Items[i], nil)
 			})
 			return
 		}
@@ -595,8 +560,7 @@ func (a *app) rrBannerStrip(c *ui.Context, r *rrApp, feedKey string, feed *rrHom
 // --- Category filter view (分类) ---
 
 func (a *app) rrFilterView(c *ui.Context, r *rrApp) {
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 
 	if r.filterErr != "" && len(r.filterRows) == 0 {
 		ui.Column(c.Key("rr-filter-panel-err")).Padding(16, inset+barGutter, 12, inset).Children(func() {
@@ -660,8 +624,7 @@ func (a *app) rrFilterView(c *ui.Context, r *rrApp) {
 // --- Two-level leaderboard view (榜单) ---
 
 func (a *app) rrRankView(c *ui.Context, r *rrApp) {
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 
 	if r.rankErr != "" && len(r.rankContainers) == 0 {
 		ui.Column(c.Key("rr-rank-err-wrap")).Grow(1).Padding(24, inset+barGutter, 24, inset).Children(func() {
@@ -729,53 +692,13 @@ func (a *app) rrRankView(c *ui.Context, r *rrApp) {
 	}
 
 	l := r.rankList(bd.ID)
-	nItems := len(l.items)
-	cols := rrWideCols(winW, inset)
-	nRows := (nItems + cols - 1) / cols
-	l.list.KeepOffset = true
-	l.list.Key = func(row int) any {
-		if row == nRows {
-			return "rr-rank-foot"
-		}
-		return fmt.Sprintf("%d:%d:%s", bd.ID, cols, l.items[row*cols].ID)
-	}
-	ui.List(c.Key(fmt.Sprintf("rr-rank-list:%d", bd.ID)), &l.list, nRows+1, func(row int) {
-		if row >= nRows-2 && l.hasMore && !l.loading && l.err == "" {
-			a.rrLoadRankList(bd.ID, false)
-		}
-		if row == nRows {
-			ui.Column(c.Key("rr-rank-foot")).Padding(16, inset, 32, inset).AlignItems(ui.Center).Children(func() {
-				if l.err != "" {
-					a.rrErrorBanner(c, fmt.Sprintf("rank:%d", bd.ID), l.err, func() {
-						a.rrLoadRankList(bd.ID, nItems == 0)
-					})
-					return
-				}
-				txt := ""
-				switch {
-				case l.loading:
-					txt = "载入榜单中…"
-				case l.loaded && nItems == 0:
-					txt = "该榜单暂无上榜剧集"
-				case l.loaded && !l.hasMore:
-					txt = fmt.Sprintf("已展示全部 %d 部上榜作品", nItems)
-				}
-				if txt != "" {
-					ui.Text(c, tl(txt)).FontSize(12.5).TextColor(pal.faint)
-				}
-			})
-			return
-		}
-		ui.Row(c).Padding(0, inset+barGutter, 16, inset).Gap(rrPosterGap).AlignItems(ui.Stretch).Children(func() {
-			for j := range cols {
-				if idx := row*cols + j; idx < nItems {
-					a.rrRankCard(c, r, idx, l.items[idx])
-				} else {
-					ui.Box(c).Grow(1).Basis(0).MinWidth(0)
-				}
-			}
-		})
-	}).Grow(1).Padding(6, 0, 0, 0)
+	a.wideGrid(c).feed(c, fmt.Sprintf("rr-rank-list:%d", bd.ID), &l.list, len(l.items), gridFeed{
+		loading: l.loading, loaded: l.loaded, hasMore: l.hasMore, more: func() { a.rrLoadRankList(bd.ID, false) },
+		err: l.err, empty: "该榜单暂无上榜剧集",
+		showError: func() { a.rrErrorBanner(c, "rank", l.err, func() { a.rrLoadRankList(bd.ID, len(l.items) == 0) }) },
+	}, func(i int) ui.Element {
+		return a.rrRankCard(c, r, i, l.items[i])
+	})
 }
 
 func rrRankMedalColor(idx int) ui.Color {
@@ -791,9 +714,9 @@ func rrRankMedalColor(idx int) ui.Color {
 	}
 }
 
-func (a *app) rrRankCard(c *ui.Context, r *rrApp, idx int, d rr.Drama) {
+func (a *app) rrRankCard(c *ui.Context, r *rrApp, idx int, d rr.Drama) ui.Element {
 	btn := ui.ButtonBase(c.Key(fmt.Sprintf("rr-rank-card:%d:%s", idx, d.ID))).Row().
-		Grow(1).Basis(0).MinWidth(0).Padding(12).Gap(14).Radius(14).
+		Padding(12).Gap(14).Radius(14).
 		AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(tl(d.Title))
 	hovered := btn.Hovered()
 	btn.Background(onOff(hovered, pal.hover, pal.raised)).
@@ -860,13 +783,13 @@ func (a *app) rrRankCard(c *ui.Context, r *rrApp, idx int, d rr.Drama) {
 	if btn.Clicked() {
 		a.rrOpenDrama(d)
 	}
+	return btn
 }
 
 // --- Search results view ---
 
 func (a *app) rrSearchView(c *ui.Context, r *rrApp, p *rrPage) {
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	ui.Column(c.Key("rr-search-head-wrap")).FillWidth().Children(func() {
 		ui.Row(c.Key("rr-search-head")).Height(44).Padding(0, inset+barGutter, 0, inset).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tl(fmt.Sprintf("「%s」的搜索结果", p.query))).FontSize(15).FontWeight(700).TextColor(pal.strong).SingleLine()
@@ -896,8 +819,7 @@ func (a *app) rrMineView(c *ui.Context, r *rrApp) {
 		return
 	}
 
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	tabs := []string{"观看历史", "我的收藏"}
 
 	ui.Column(c.Key("rr-mine-head-wrap")).FillWidth().Children(func() {
@@ -950,62 +872,18 @@ func (a *app) rrMineView(c *ui.Context, r *rrApp) {
 		return
 	}
 
-	a.rrHistoryListView(c, r, winW, inset)
+	a.wideGrid(c).feed(c, "rr-history-list", &r.historyList, len(r.historyItems), gridFeed{
+		loading: r.historyLoading, loaded: r.historyLoaded, hasMore: r.historyHasMore, more: func() { a.rrLoadHistory(false) },
+		err: r.historyErr, empty: "暂无观看历史",
+		showError: func() {
+			a.rrErrorBanner(c, "history", r.historyErr, func() { a.rrLoadHistory(len(r.historyItems) == 0) })
+		},
+	}, func(i int) ui.Element {
+		return a.rrHistoryCard(c, r, i, r.historyItems[i])
+	})
 }
 
-func (a *app) rrHistoryListView(c *ui.Context, r *rrApp, winW, inset float32) {
-	nItems := len(r.historyItems)
-	cols := rrWideCols(winW, inset)
-	nRows := (nItems + cols - 1) / cols
-	r.historyList.KeepOffset = true
-	r.historyList.Key = func(row int) any {
-		if row == nRows {
-			return "rr-hist-foot"
-		}
-		it := r.historyItems[row*cols]
-		return fmt.Sprintf("%d:%s:%s", cols, it.DramaID, it.EpisodeSID)
-	}
-
-	ui.List(c.Key("rr-history-list"), &r.historyList, nRows+1, func(row int) {
-		if row >= nRows-2 && r.historyHasMore && !r.historyLoading && r.historyErr == "" {
-			a.rrLoadHistory(false)
-		}
-		if row == nRows {
-			ui.Column(c.Key("rr-hist-foot")).Padding(18, inset, 32, inset).AlignItems(ui.Center).Children(func() {
-				if r.historyErr != "" {
-					a.rrErrorBanner(c, "history", r.historyErr, func() {
-						a.rrLoadHistory(nItems == 0)
-					})
-					return
-				}
-				txt := ""
-				switch {
-				case r.historyLoading:
-					txt = "载入观看历史中…"
-				case r.historyLoaded && nItems == 0:
-					txt = "暂无观看历史"
-				case r.historyLoaded && !r.historyHasMore:
-					txt = "已展示全部观看历史"
-				}
-				if txt != "" {
-					ui.Text(c, tl(txt)).FontSize(12.5).TextColor(pal.faint)
-				}
-			})
-			return
-		}
-		ui.Row(c).Padding(0, inset+barGutter, 14, inset).Gap(rrPosterGap).AlignItems(ui.Stretch).Children(func() {
-			for j := range cols {
-				if idx := row*cols + j; idx < nItems {
-					a.rrHistoryCard(c, r, idx, r.historyItems[idx])
-				} else {
-					ui.Box(c).Grow(1).Basis(0).MinWidth(0)
-				}
-			}
-		})
-	}).Grow(1).Padding(12, 0, 0, 0)
-}
-
-func (a *app) rrHistoryCard(c *ui.Context, r *rrApp, idx int, it rr.HistoryItem) {
+func (a *app) rrHistoryCard(c *ui.Context, r *rrApp, idx int, it rr.HistoryItem) ui.Element {
 	openDrama := func() {
 		resume := it.Position
 		if it.Finished {
@@ -1020,7 +898,7 @@ func (a *app) rrHistoryCard(c *ui.Context, r *rrApp, idx int, it rr.HistoryItem)
 	}
 
 	btn := ui.ButtonBase(c.Key(fmt.Sprintf("rr-hist:%d:%s:%s", idx, it.DramaID, it.EpisodeSID))).Row().
-		Grow(1).Basis(0).MinWidth(0).Padding(12, 14).Gap(14).Radius(14).
+		Padding(12, 14).Gap(14).Radius(14).
 		AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(tl(it.Title))
 	hovered := btn.Hovered()
 	btn.Background(onOff(hovered, pal.hover, pal.raised)).
@@ -1082,6 +960,7 @@ func (a *app) rrHistoryCard(c *ui.Context, r *rrApp, idx int, it rr.HistoryItem)
 	if btn.Clicked() {
 		openDrama()
 	}
+	return btn
 }
 
 func rrHistoryProgressText(it rr.HistoryItem) string {
@@ -1120,61 +999,12 @@ func (a *app) rrDramaGrid(c *ui.Context, r *rrApp, key string, l *rrDramaList, e
 	if l == nil {
 		return
 	}
-	winW, _ := a.roomSize(c)
-	inset := rrPageInset(winW)
-	cols := rrPosterCols(winW, inset)
-
-	nCardRows := 0
-	if len(l.items) > 0 {
-		nCardRows = (len(l.items) + cols - 1) / cols
-	}
-	totalRows := nCardRows + 1
-	l.list.KeepOffset = true
-	l.list.Key = func(row int) any {
-		if row == nCardRows {
-			return "rr-grid-foot"
-		}
-		return fmt.Sprintf("%d:%d", cols, row)
-	}
-
-	ui.List(c.Key("rr-grid:"+key), &l.list, totalRows, func(row int) {
-		if row >= nCardRows-2 && l.hasMore && !l.loading && l.err == "" && onMore != nil {
-			onMore()
-		}
-		if row == nCardRows {
-			ui.Column(c.Key("rr-grid-foot")).Padding(18, inset, 32, inset).AlignItems(ui.Center).Children(func() {
-				if l.err != "" {
-					a.rrErrorBanner(c, key, l.err, onRetry)
-					return
-				}
-				txt := ""
-				switch {
-				case l.loading:
-					txt = "载入中…"
-				case l.loaded && len(l.items) == 0:
-					txt = emptyText
-				case l.loaded && !l.hasMore:
-					txt = "没有更多了"
-				}
-				if txt != "" {
-					ui.Text(c, tl(txt)).FontSize(12.5).TextColor(pal.faint)
-				}
-			})
-			return
-		}
-		start := row * cols
-		ui.Row(c).Padding(0, inset+barGutter, 24, inset).Gap(rrPosterGap).AlignItems(ui.Start).Children(func() {
-			for j := range cols {
-				idx := start + j
-				if idx < len(l.items) {
-					d := l.items[idx]
-					a.rrDramaCard(c.Key(fmt.Sprintf("%d:%s", idx, d.ID)), r, d, onRemove).Grow(1).Basis(0).MinWidth(0)
-				} else {
-					ui.Box(c).Grow(1).Basis(0).MinWidth(0)
-				}
-			}
-		})
-	}).Grow(1).Padding(12, 0, 0, 0)
+	a.posterGrid(c).feed(c, "rr-grid:"+key, &l.list, len(l.items), gridFeed{
+		loading: l.loading, loaded: l.loaded, hasMore: l.hasMore, more: onMore,
+		err: l.err, empty: emptyText, showError: func() { a.rrErrorBanner(c, key, l.err, onRetry) },
+	}, func(i int) ui.Element {
+		return a.rrDramaCard(c.Key(l.items[i].ID), r, l.items[i], onRemove)
+	})
 }
 
 func (a *app) rrDramaCard(c *ui.Context, r *rrApp, d rr.Drama, onRemove func(rr.Drama)) ui.Element {

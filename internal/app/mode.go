@@ -330,7 +330,7 @@ func (a *app) biliSuspend() {
 			bp.releasePlayer()
 		}
 		if a.bili.live != nil {
-			a.bili.live.closeAll()
+			a.biliReleaseLive()
 		}
 		a.bili.img.clear()
 	}
@@ -391,7 +391,6 @@ func (a *app) ytSuspend() {
 		a.yt.prefetch.close()
 		a.ytCloseLogin()
 		a.ytCloseVerify()
-		a.ytCloseDownloadOptions()
 		a.ytCheckpoint()
 		if a.yt.player != nil {
 			yp := a.yt.player
