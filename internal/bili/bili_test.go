@@ -44,6 +44,30 @@ func TestWBISignAndMixinKey(t *testing.T) {
 	}
 }
 
+func TestVideoSearchOrder(t *testing.T) {
+	t.Parallel()
+	const path = "/x/web-interface/wbi/search/type"
+	c, request := pgcTestServer(t, map[string]string{path: `{"code":0,"data":{"result":[]}}`})
+	c.buvid3, c.wbiKey, c.wbiAt = "device", "ea1db124af3c7062474693fa704f4ff8", time.Now()
+	for _, tc := range []struct {
+		order SearchOrder
+		want  string
+	}{
+		{SearchDefault, ""},
+		{SearchMostPlayed, "click"},
+		{SearchLatest, "pubdate"},
+		{SearchMostDanmaku, "dm"},
+	} {
+		if _, _, err := c.Search(context.Background(), " 星球 ", 2, tc.order); err != nil {
+			t.Fatal(err)
+		}
+		q := request(path)
+		if q.Get("order") != tc.want || q.Get("keyword") != "星球" || q.Get("page") != "2" || q.Get("search_type") != "video" || q.Get("w_rid") == "" {
+			t.Errorf("order %q: query = %v", tc.want, q)
+		}
+	}
+}
+
 func TestBuvidSingleflightPersistenceAndNavGuest(t *testing.T) {
 	var spiCalls atomic.Int32
 	var navCalls atomic.Int32
@@ -256,7 +280,7 @@ func TestRateLimitRetryRegionFeedSearchPlayURLComments(t *testing.T) {
 		t.Fatalf("RegionFeed 62013 end = (%+v, more=%v, err=%v)", regEnd, moreEnd, err)
 	}
 
-	sr, smore, err := c.Search(context.Background(), "Go", 1)
+	sr, smore, err := c.Search(context.Background(), "Go", 1, SearchDefault)
 	if err != nil || !smore || len(sr) != 1 {
 		t.Fatalf("Search = (%+v, more=%v, err=%v)", sr, smore, err)
 	}
@@ -383,7 +407,7 @@ func TestLiveBiliSmoke(t *testing.T) {
 	}
 	t.Logf("Suggest: %d terms, [0]=%q", len(sug), sug[0])
 
-	sr, smore, err := c.Search(ctx, "golang", 1)
+	sr, smore, err := c.Search(ctx, "golang", 1, SearchDefault)
 	if err != nil || len(sr) == 0 {
 		t.Fatalf("Search failed: len=%d err=%v", len(sr), err)
 	}

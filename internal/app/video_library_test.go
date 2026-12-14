@@ -116,7 +116,7 @@ func TestVideoSearchEnabledSources(t *testing.T) {
 	a, tt := allModesApp(t)
 	a.modes.hide(modeRenren, true)
 	a.modes.hide(modeTVBox, true)
-	a.ensureBili().svc.(*stubBiliService).searchFn = func(_ context.Context, q string, _ int) ([]bili.Video, bool, error) {
+	a.ensureBili().svc.(*stubBiliService).searchFn = func(_ context.Context, q string, _ int, _ bili.SearchOrder) ([]bili.Video, bool, error) {
 		return []bili.Video{{BVID: "BV1", Title: q + " first"}}, false, nil
 	}
 	a.ensureYT().svc.(*stubYTService).searchFn = func(_ context.Context, q, _ string) (yt.FeedPage, error) {

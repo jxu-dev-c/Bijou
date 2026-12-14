@@ -95,6 +95,18 @@ class SearchKeyboardTest {
     }
 
     @Test
+    fun sortingOnlyChangesTheSubmittedBiliResults() {
+        val scoped = SearchUi().submit("三体", Mode.BILI).withText("草稿")
+        val sorted = scoped.sortBili(BiliSearchOrder.MOST_PLAYED)
+        assertEquals("草稿", sorted.text)
+        assertEquals(SearchSubmission("三体", Mode.BILI, order = BiliSearchOrder.MOST_PLAYED), sorted.submission)
+        assertTrue(sorted.sortBili(BiliSearchOrder.MOST_PLAYED) === sorted)
+        assertEquals(BiliSearchOrder.DEFAULT, sorted.submit("月球").submission?.order)
+        val all = sorted.submit(source = null)
+        assertEquals(SearchSubmission("草稿", null), all.sortBili(BiliSearchOrder.LATEST).submission)
+    }
+
+    @Test
     fun reopeningSearchKeepsTheTextButDropsTheFilterAndItsResults() {
         val scoped = SearchUi().toggleLayout().submit("月球", Mode.BILI)
             .withSuggest(SuggestResponse(hot = listOf("旧热搜")))

@@ -407,6 +407,7 @@ var enText = map[string]string{
 	"投稿 %d":     "Uploads %d",
 	"最新发布":      "Latest",
 	"最多播放":      "Most played",
+	"最多弹幕":      "Most danmaku",
 	"最多收藏":      "Most favorited",
 	"游客模式受风控限制，仅展示部分视频": "Guest mode is rate-limited, so only some videos are shown",
 	"登录看全部":  "Sign in to see all",

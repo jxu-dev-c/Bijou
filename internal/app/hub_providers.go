@@ -62,7 +62,7 @@ func (a *app) hubProviders() []hub.Provider {
 		ps = append(ps, hgHubProvider{a: a, h: a.hg})
 	}
 	if a.bili != nil && a.bili.svc != nil {
-		ps = append(ps, biliHubProvider{a: a, b: a.bili})
+		ps = append(ps, biliHubProvider{b: a.bili})
 	}
 	if a.yt != nil && a.yt.svc != nil {
 		ps = append(ps, ytHubProvider{a: a, y: a.yt})
@@ -228,8 +228,8 @@ func hgHubItems(series []hg.Series) []hub.Item {
 // A Bangumi episode goes on the timeline as its season, with the episode in
 // Ref, so the card reopens it in the Bangumi player.
 type biliHubProvider struct {
-	a *app
-	b *biliApp
+	b     *biliApp
+	order bili.SearchOrder
 }
 
 func (p biliHubProvider) Source() hub.Source { return hub.Bili }
@@ -292,7 +292,7 @@ func (p biliHubProvider) Search(ctx context.Context, q string) ([]hub.Item, erro
 
 func (p biliHubProvider) searchPages(q string) hub.SearchPage {
 	return hubPages(1, func(ctx context.Context, page int) ([]hub.Item, int, bool, error) {
-		vs, more, err := p.b.svc.Search(ctx, q, page)
+		vs, more, err := p.b.svc.Search(ctx, q, page, p.order)
 		return videoBiliItems(vs), page + 1, more, err
 	})
 }

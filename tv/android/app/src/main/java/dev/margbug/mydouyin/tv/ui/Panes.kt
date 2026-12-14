@@ -133,6 +133,7 @@ fun SearchPane(vm: AppViewModel) {
         }
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val submission = s.submission
+            if (submission?.mode == Mode.BILI) BiliSearchOrderBar(vm, submission.order)
             if (submission == null) {
                 StatusMessage("挑一个词，或者用手机扫码输入")
             } else when (val r = submission.load) {
@@ -144,6 +145,18 @@ fun SearchPane(vm: AppViewModel) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BiliSearchOrderBar(vm: AppViewModel, current: BiliSearchOrder) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(4.dp),
+    ) {
+        items(BiliSearchOrder.entries) { order ->
+            PillButton(order.label, { vm.sortBiliSearch(order) }, selected = order == current)
         }
     }
 }
@@ -334,6 +347,7 @@ private fun TouchSearchPane(vm: AppViewModel) {
                 item { SearchWords("猜你想搜", state.suggest.suggestions, ::submit) }
             }
             val submission = state.submission
+            if (submission?.mode == Mode.BILI) item { BiliSearchOrderBar(vm, submission.order) }
             if (submission != null) when (val result = submission.load) {
                 Load.Loading -> item { StatusMessage("正在搜索「${submission.query}」…") }
                 is Load.Failed -> item { ErrorPane(vm, result.error, retry = vm::retrySearch) }

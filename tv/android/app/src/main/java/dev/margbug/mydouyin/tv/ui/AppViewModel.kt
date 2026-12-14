@@ -163,6 +163,12 @@ data class SearchUi(
         return submit(event.query, modes.firstOrNull { it.id == requested }?.id)
     }
 
+    fun sortBili(order: BiliSearchOrder): SearchUi {
+        val current = submission ?: return this
+        if (current.mode != Mode.BILI || current.order == order) return this
+        return copy(submission = current.copy(order = order, load = Load.Loading))
+    }
+
     /** Switching layouts keeps what was typed: both type the same characters. */
     fun toggleLayout() = copy(layout = if (layout == KeyboardLayout.T9) KeyboardLayout.LETTERS else KeyboardLayout.T9, picking = null)
 
@@ -174,10 +180,18 @@ data class SearchUi(
         (suggest.suggestions + (suggest.recent + suggest.hot).filter { T9.matches(text, it) }).distinct()
 }
 
+enum class BiliSearchOrder(val value: String, val label: String) {
+    DEFAULT("", "综合排序"),
+    MOST_PLAYED("click", "最多播放"),
+    LATEST("pubdate", "最新发布"),
+    MOST_DANMAKU("dm", "最多弹幕"),
+}
+
 data class SearchSubmission(
     val query: String,
     val mode: Mode?,
     val load: Load<SearchResponse> = Load.Loading,
+    val order: BiliSearchOrder = BiliSearchOrder.DEFAULT,
 )
 
 data class LoginUi(val mode: Mode, val start: Load<QrStart> = Load.Loading, val message: String = "", val retry: Boolean = false)
@@ -983,6 +997,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (source != search.source) runSearch(search.submit(source = source))
     }
 
+    fun sortBiliSearch(order: BiliSearchOrder) {
+        val next = search.sortBili(order)
+        if (next !== search) runSearch(next)
+    }
+
     fun retrySearch() {
         search.submission?.let { runSearch(search.copy(submission = it.copy(load = Load.Loading))) }
     }
@@ -993,7 +1012,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val submission = next.submission ?: return
         val c = client ?: return
         searchJob = viewModelScope.launch {
-            val result = runCatching { c.search(submission.query, submission.mode) }
+            val result = runCatching { c.search(submission.query, submission.mode, order = submission.order.value) }
             ensureActive()
             val load = result.fold({ Load.Ready(it) }, { Load.Failed(errorOf(it)) })
             search = search.copy(submission = submission.copy(load = load))

@@ -87,6 +87,17 @@ class CoreClientTest {
     }
 
     @Test
+    fun searchSendsOrderWithTheQueryAndCursor() = runBlocking {
+        server.enqueue(json("""{"sections":[]}"""))
+        client.search("三体", Mode.BILI, cursor = "2", order = "dm")
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("三体", url.queryParameter("q"))
+        assertEquals("bili", url.queryParameter("mode"))
+        assertEquals("2", url.queryParameter("cursor"))
+        assertEquals("dm", url.queryParameter("order"))
+    }
+
+    @Test
     fun playPostsTheRequestAndParsesTheSession() = runBlocking {
         server.enqueue(json("""{"sessionId":"s1","source":"bili","id":"BV1","streamUrl":"http://127.0.0.1:1/s/x/stream.mpd","streamType":"dash","audioUrl":"http://127.0.0.1:1/a.m4s"}"""))
         val session = client.play(PlayRequest(Mode.BILI, "BV1", episodeIndex = 2))

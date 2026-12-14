@@ -668,6 +668,42 @@ func (a *app) biliRankCard(c *ui.Context, b *biliApp, idx int, v bili.Video) ui.
 	})
 }
 
+// Both the channel and the full Bilibili results in global search use this row.
+func biliSearchOrderBar(c *ui.Context, current bili.SearchOrder) bili.SearchOrder {
+	next := current
+	ui.ScrollHorizontal(c.Key("bili-search-order")).Role(ui.RoleRadioGroup).Label(tl("排序")).
+		Grow(1).MinWidth(0).Height(44).Gap(10).AlignItems(ui.Center).Children(func() {
+		for _, option := range []struct {
+			order bili.SearchOrder
+			label string
+		}{
+			{bili.SearchDefault, "综合排序"},
+			{bili.SearchMostPlayed, "最多播放"},
+			{bili.SearchLatest, "最新发布"},
+			{bili.SearchMostDanmaku, "最多弹幕"},
+		} {
+			active := option.order == current
+			btn := ui.ButtonBase(c.Key(option.label)).Height(32).MinWidth(100).PaddingX(12).Shrink(0).
+				Radius(8).Center().Role(ui.RoleRadio).Label(tl(option.label)).Checked(active)
+			color := pal.muted
+			if active {
+				color = pal.accent
+				btn.Background(pal.accent.Alpha(0.12))
+			} else if btn.Hovered() {
+				color = pal.text
+				btn.Background(pal.hover)
+			}
+			btn.Children(func() {
+				ui.Text(c, tl(option.label)).FontSize(14).FontWeight(500).TextColor(color).SingleLine()
+			})
+			if btn.Clicked() {
+				next = option.order
+			}
+		}
+	})
+	return next
+}
+
 func (a *app) biliSearchView(c *ui.Context, b *biliApp, p *biliPage) {
 	inset := pageGridInset(a.gridWidth(c))
 	ui.Column(c.Key("bili-search-head-wrap")).FillWidth().Children(func() {
@@ -695,6 +731,14 @@ func (a *app) biliSearchView(c *ui.Context, b *biliApp, p *biliPage) {
 			}
 		})
 		ui.Box(c).FillWidth().Height(1).Background(pal.hairline)
+		if p.searchTab == biliSearchTabVideo {
+			ui.Row(c.Key("bsrch-sort")).PaddingX(inset).Children(func() {
+				if order := biliSearchOrderBar(c, p.searchOrder); order != p.searchOrder {
+					p.searchOrder = order
+					a.biliLoadSearch(p, true)
+				}
+			})
+		}
 	})
 
 	switch p.searchTab {

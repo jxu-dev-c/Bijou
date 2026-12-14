@@ -26,7 +26,7 @@ type stubBiliService struct {
 	regionFn    func(ctx context.Context, tid int, page int) ([]bili.Video, bool, error)
 	popularFn   func(ctx context.Context, page int) ([]bili.Video, bool, error)
 	rankingFn   func(ctx context.Context, rid int) ([]bili.Video, error)
-	searchFn    func(ctx context.Context, keyword string, page int) ([]bili.Video, bool, error)
+	searchFn    func(ctx context.Context, keyword string, page int, order bili.SearchOrder) ([]bili.Video, bool, error)
 	suggestFn   func(ctx context.Context, term string) ([]string, error)
 	hotSearchFn func(ctx context.Context) ([]bili.HotWord, error)
 	detailFn    func(ctx context.Context, bvid string) (bili.VideoDetail, error)
@@ -133,12 +133,12 @@ func (s *stubBiliService) Ranking(ctx context.Context, rid int) ([]bili.Video, e
 	return nil, nil
 }
 
-func (s *stubBiliService) Search(ctx context.Context, keyword string, page int) ([]bili.Video, bool, error) {
+func (s *stubBiliService) Search(ctx context.Context, keyword string, page int, order bili.SearchOrder) ([]bili.Video, bool, error) {
 	s.mu.Lock()
 	fn := s.searchFn
 	s.mu.Unlock()
 	if fn != nil {
-		return fn(ctx, keyword, page)
+		return fn(ctx, keyword, page, order)
 	}
 	return nil, false, nil
 }
@@ -808,6 +808,51 @@ func TestBiliModeSwitchLazyInitAndPersistence(t *testing.T) {
 	}
 }
 
+func TestBiliSearchOrder(t *testing.T) {
+	t.Parallel()
+	svc := &stubBiliService{searchFn: func(_ context.Context, q string, page int, order bili.SearchOrder) ([]bili.Video, bool, error) {
+		title := fmt.Sprintf("%s/%s/%d", q, order, page)
+		return []bili.Video{{BVID: fmt.Sprint(page), Title: title}}, order == bili.SearchMostPlayed && page == 1, nil
+	}}
+	a, tt, _ := newBiliTestApp(t, svc)
+	a.orbit.theme = "dark"
+	a.switchMode(modeBili)
+	a.biliSearch("星球")
+	p := a.bili.top()
+	check := func(label, first string, count int) {
+		t.Helper()
+		waitUntil(t, a, tt, label, func() bool { return p.results.loaded && !p.results.hasMore })
+		tt.Frame()
+		if btn, ok := tt.Access(label); !ok || !btn.Checked || len(p.results.items) != count || p.results.items[0].Title != first {
+			t.Fatalf("%s: selected=%t, results=%+v, texts=%q", label, btn.Checked, p.results.items, tt.Texts())
+		}
+	}
+	check("综合排序", "星球//1", 1)
+	shot(t, tt, "bili-search-order.png")
+	click(t, tt, "最多播放")
+	check("最多播放", "星球/click/1", 2)
+	if p.results.items[1].Title != "星球/click/2" {
+		t.Fatalf("lost order while paging: %+v", p.results.items)
+	}
+	gen := p.results.gen
+	click(t, tt, "最多播放")
+	if p.results.gen != gen {
+		t.Fatal("selecting the current order restarted search")
+	}
+	click(t, tt, "最新发布")
+	check("最新发布", "星球/pubdate/1", 1)
+	click(t, tt, "番剧/影视")
+	if tt.HasText("最多播放") {
+		t.Fatal("video sort shown on the season tab")
+	}
+	click(t, tt, "视频")
+	check("最新发布", "星球/pubdate/1", 1)
+	click(t, tt, "最多弹幕")
+	check("最多弹幕", "星球/dm/1", 1)
+	a.biliSearch("宇宙")
+	check("综合排序", "宇宙//1", 1)
+}
+
 func TestBiliOriginalHomepagePartitionsRefreshPopularRankSearch(t *testing.T) {
 	t.Parallel()
 	svc := &stubBiliService{
@@ -850,7 +895,7 @@ func TestBiliOriginalHomepagePartitionsRefreshPopularRankSearch(t *testing.T) {
 		hotSearchFn: func(context.Context) ([]bili.HotWord, error) {
 			return []bili.HotWord{{Keyword: "黑神话", ShowName: "黑神话新实机"}}, nil
 		},
-		searchFn: func(_ context.Context, kw string, _ int) ([]bili.Video, bool, error) {
+		searchFn: func(_ context.Context, kw string, _ int, _ bili.SearchOrder) ([]bili.Video, bool, error) {
 			return []bili.Video{{AID: 50, BVID: "BV1srch00001", CID: 501, Title: "搜索结果：" + kw, Owner: bili.Author{Name: "搜索UP"}}}, false, nil
 		},
 	}

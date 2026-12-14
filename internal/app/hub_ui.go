@@ -224,6 +224,7 @@ type hubUIState struct {
 type hubSearchResults struct {
 	query                     string
 	searchSource              hub.Source
+	biliOrder                 bili.SearchOrder
 	sections                  []hub.Section
 	pending                   map[hub.Source]bool
 	searchScroll, videoScroll ui.ScrollState
@@ -412,6 +413,10 @@ func (a *app) runHubSearch(ps []hub.Provider) {
 	}
 	if !r.grouped() {
 		for _, p := range ps {
+			if b, ok := p.(biliHubProvider); ok {
+				b.order = r.biliOrder
+				p = b
+			}
 			a.loadHubPage(hub.Section{Source: p.Source(), Next: a.fullSearch(p, r.query)})
 		}
 		return
@@ -657,7 +662,7 @@ func (a *app) hubPage(c *ui.Context) {
 		}
 	}
 	a.pageBody(c, "hub", title, panelW, func(panel ui.Element) {
-		ui.Row(c.Key("hub-head")).Height(48).PaddingX(22).Gap(10).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+		ui.Row(c.Key("hub-head")).Height(48).Padding(0, 22, 0, pageGridInset(panelW)).Gap(10).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 			if a.hubUI.mode == hubPanelHistory {
 				if a.hubUI.loading {
 					ui.Text(c, tl("正在同步各站历史…")).FontSize(12).TextColor(pal.faint).SingleLine()
@@ -666,7 +671,19 @@ func (a *app) hubPage(c *ui.Context) {
 				if refreshIconButton(c.Key("hub-reload"), iconMD, pal.muted, "刷新历史").Clicked() {
 					a.refreshHubHistory()
 				}
-			} else if a.hubSourceSelect(c, "结果来源", &a.hubUI.searchSource, false) {
+				return
+			}
+			if r := a.hubUI.hubSearchResults; r.videoGrid() && r.sections[0].Source == hub.Bili {
+				if order := biliSearchOrderBar(c, r.biliOrder); order != r.biliOrder {
+					// Keep the back path, but let outstanding pages finish on the old results.
+					a.hubUI.hubSearchResults = &hubSearchResults{
+						query: r.query, searchSource: r.searchSource, parent: r.parent,
+						biliOrder: order, pending: map[hub.Source]bool{},
+					}
+					a.searchHubSource(hub.Bili)
+				}
+			}
+			if a.hubSourceSelect(c, "结果来源", &a.hubUI.searchSource, false) {
 				a.openScopedSearch(a.hubUI.query, a.hubUI.searchSource)
 			}
 		})
