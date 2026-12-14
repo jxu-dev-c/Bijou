@@ -193,7 +193,7 @@ func (a *app) biliTopBar(c *ui.Context, b *biliApp) {
 		a.topLeft(c, "bili-top-left", func() {
 			if top := b.top(); top != nil {
 				if iconButton(c.Key("bili-back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
-					a.videoBack()
+					a.videoBack(false)
 				}
 				if top.kind == biliPageLive {
 					a.playerHomeButton(c, pal.strong)
@@ -812,7 +812,7 @@ func (a *app) biliVideoGrid(c *ui.Context, b *biliApp, key string, l *biliVideoL
 		err: l.err, empty: emptyText, showError: func() { a.biliErrorBanner(c, key, l.err, onRetry) },
 	}, func(i int) ui.Element {
 		v := l.items[i]
-		return a.biliVideoCard(c.Key(v.BVID), b, v, spec)
+		return a.biliVideoCard(c.Key(gridCardKey{i, biliFirstNonEmpty(v.BVID, v.Link)}), b, v, spec)
 	})
 }
 

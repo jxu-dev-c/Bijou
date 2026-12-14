@@ -2682,10 +2682,12 @@ func TestBiliFullScreenPreservedAcrossNavigation(t *testing.T) {
 			t.Fatalf("after biliOpenLive: fullScreen=%v theater=%v, want true/false", a.fullScreen(), a.theater)
 		}
 
-		// Leaving the live room via pop keeps OS fullscreen.
-		a.biliPop()
-		if !a.fullScreen() || a.theater {
-			t.Fatalf("after biliPop from live: fullScreen=%v theater=%v, want true/false", a.fullScreen(), a.theater)
+		// One toolbar click leaves the room without leaving OS fullscreen.
+		tt.Frame()
+		tt.Frame()
+		click(t, tt, "返回")
+		if a.biliLivePlaying() || !a.fullScreen() || a.theater {
+			t.Fatalf("after Back from live: live=%v fullScreen=%v theater=%v", a.biliLivePlaying(), a.fullScreen(), a.theater)
 		}
 
 		// Opening UP space hides the player (keeping it for resume) without leaving OS fullscreen.

@@ -415,7 +415,7 @@ func (a *app) tvReleasePlayer() {
 
 func (a *app) tvStopPlayer() {
 	a.tvReleasePlayer()
-	if a.theater || a.fullScreen() {
+	if a.theater {
 		a.setFullScreen(false)
 	}
 }

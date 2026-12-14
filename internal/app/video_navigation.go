@@ -2,20 +2,19 @@ package app
 
 import "douyin/internal/hub"
 
-// The provider stack owns the player. Remember the screen that opened it
-// separately, since search, history and Up Next can all span providers.
-type videoOrigin struct {
+// Pending opens follow the visible page. Edits to the search field don't
+// change that page, but a new search or a different history filter does.
+type videoLocation struct {
 	mode         appMode
 	home, videos bool
-	query        string
 	search       *hubSearchResults
 	history      bool
 	filter       hub.Source
 	unfinished   bool
 }
 
-func (a *app) videoOrigin() *videoOrigin {
-	from := &videoOrigin{mode: a.mode, home: a.bijouHomeOpen, videos: a.videos.active, query: a.query}
+func (a *app) videoLocation() videoLocation {
+	from := videoLocation{mode: a.mode, home: a.bijouHomeOpen, videos: a.videos.active}
 	if a.onPage(pageHub) {
 		if a.hubUI.mode == hubPanelSearch {
 			from.search = a.hubUI.hubSearchResults
@@ -26,12 +25,29 @@ func (a *app) videoOrigin() *videoOrigin {
 	return from
 }
 
+// The provider stack owns the player. Keep the state needed to return to
+// the list separately, including the library beneath Up Next.
+type videoOrigin struct {
+	videoLocation
+	query  string
+	parent *videoOrigin
+}
+
+func (a *app) videoOrigin() *videoOrigin {
+	from := &videoOrigin{videoLocation: a.videoLocation(), query: a.query}
+	if from.videos {
+		from.parent = a.videos.parent
+	}
+	return from
+}
+
 func (a *app) restoreVideoOrigin(from *videoOrigin) {
 	if from == nil {
 		return
 	}
 	a.switchMode(from.mode)
 	a.bijouHomeOpen, a.videos.active, a.query = from.home, from.videos, from.query
+	a.videos.parent = from.parent
 	switch {
 	case from.search != nil:
 		a.hubUI.mode, a.hubUI.hubSearchResults = hubPanelSearch, from.search
@@ -55,9 +71,9 @@ func (a *app) openVideoDestination(m appMode, open func()) {
 	open()
 }
 
-// Dismiss only the top visible layer. A hidden player's menus must not
-// intercept Back on a creator page or in search.
-func (a *app) videoBack() {
+// Dismiss only the top visible layer. Escape can leave OS window fullscreen,
+// while the toolbar's Back button always navigates within the window.
+func (a *app) videoBack(escape bool) {
 	switch {
 	case a.biliPlaying() && a.bili.player != nil && a.bili.player.watchMenuOpen():
 		a.bili.player.closeWatchMenus()
@@ -83,14 +99,12 @@ func (a *app) videoBack() {
 			return
 		}
 	}
-	if a.theater || a.fullScreen() {
+	if a.theater || escape && a.fullScreen() {
 		a.setFullScreen(false)
 		return
 	}
 	if a.videoRoot() {
-		from := a.videos.parent
-		a.videos.parent = nil
-		a.restoreVideoOrigin(from)
+		a.restoreVideoOrigin(a.videos.parent)
 		return
 	}
 	switch {

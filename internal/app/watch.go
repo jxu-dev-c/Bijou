@@ -121,7 +121,7 @@ func (a *app) watchToolbar(c *ui.Context, title string, open *bool) bool {
 	searchW := videoSearchWidth(w - left - right - 2*(watchBarButton+6) - 240 - 4*(watchBarButton+6) - 12)
 	ui.Row(c.Key("watch-toolbar")).Height(topBarHeight).Padding(0, right, 0, left).Gap(6).AlignItems(ui.Center).DragWindow().Children(func() {
 		if iconButton(c.Key("watch-back"), iconBack, iconLG, pal.strong, "返回").Tooltip(tl("返回")).Clicked() {
-			a.videoBack()
+			a.videoBack(false)
 			leftPage = true
 			return
 		}

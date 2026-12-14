@@ -32,10 +32,11 @@ func TestVideoOriginAcrossSources(t *testing.T) {
 				sections: []hub.Section{{Source: src, Items: []hub.Item{it}}}}
 			a.hubUI.mode, a.hubUI.hubSearchResults = hubPanelSearch, results
 			a.pushPage(pageHub)
+			a.winFS = true // macOS window fullscreen, without player theater
 			tt.Frame()
 			tt.Frame()
 			click(t, tt, it.Title)
-			if !a.longVideoPlaying() || a.onPage(pageHub) {
+			if !a.longVideoPlaying() || a.onPage(pageHub) || !a.fullScreen() || a.theater {
 				t.Fatalf("did not open %s: %q", src, tt.Texts())
 			}
 			// These actions change the video within the current player.
@@ -53,9 +54,13 @@ func TestVideoOriginAcrossSources(t *testing.T) {
 			tt.Frame()
 			click(t, tt, "返回")
 			tt.Frame()
+			if !a.fullScreen() || a.theater {
+				t.Fatal("toolbar Back changed window fullscreen")
+			}
 			if a.mode != modeBili || !a.onPage(pageHub) || a.hubUI.hubSearchResults != results || !tt.HasText("Ocean") {
 				t.Fatalf("lost results after changing playback: %q", tt.Texts())
 			}
+			a.winFS = false
 			tt.Key(0, ui.KeyEscape)
 			tt.Frame()
 			if a.hubUI.hubSearchResults != parent {
@@ -73,6 +78,131 @@ func TestVideoOriginAcrossSources(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestVideoLibraryBackThroughUpNext(t *testing.T) {
+	a, tt := allModesApp(t)
+	a.pages[0].grid = true
+	a.openVideos(modeBili)
+	tt.SetSize(1440, 900)
+	tt.Frame()
+	tt.Frame()
+	click(t, tt, "继续观看")
+	tt.Frame()
+	click(t, tt, "长视频")
+	if !a.videoRoot() {
+		t.Fatal("did not reopen the library")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !a.bijouHomeOpen {
+		t.Fatal("skipped Up Next when returning from the library")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !a.videoRoot() {
+		t.Fatal("lost the original library beneath Up Next")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.mode != modeDouyin {
+		t.Fatal("lost the channel beneath the original library")
+	}
+}
+
+func TestVideoYTChannelOverTheater(t *testing.T) {
+	a, tt := allModesApp(t)
+	a.openVideos(modeYouTube)
+	a.ytTheater = true
+	a.ytOpenVideo(yt.Video{ID: "first"})
+	a.setFullScreen(true)
+	a.ytOpenVideo(yt.Video{ID: "second"})
+	if !a.theater || !a.fullScreen() {
+		t.Fatal("changing videos left player fullscreen")
+	}
+	a.ytOpenChannel("channel", "Creator", "")
+	if a.theater || a.fullScreen() || a.yt.player != nil {
+		t.Error("the channel inherited the player's theater mode")
+	}
+	tt.Frame()
+	tt.Frame()
+	click(t, tt, "返回")
+	if !a.ytPlaying() || a.yt.player == nil || a.yt.player.video.ID != "second" || !a.theater || a.fullScreen() {
+		t.Fatal("one click should restore the player and its default theater mode")
+	}
+}
+
+func TestVideoGridDynamicPosts(t *testing.T) {
+	a, tt := allModesApp(t)
+	a.switchMode(modeBili)
+	b := a.bili
+	b.root, b.signedIn = biliRootDynamic, true
+	b.dynamic = &biliDynamicState{all: true, loaded: true, upsLoaded: true, items: []bili.Video{
+		{Link: "https://t.bilibili.com/1", Title: "First post"},
+		{Link: "https://t.bilibili.com/2", Title: "Second post"},
+	}}
+	tt.SetSize(1440, 900)
+	tt.Frame()
+	tt.Frame()
+	first, ok := tt.AccessByRole(ui.RoleButton, "First post")
+	second, ok2 := tt.AccessByRole(ui.RoleButton, "Second post")
+	if !ok || !ok2 || first.Bounds.Y != second.Bounds.Y || first.Bounds.X >= second.Bounds.X {
+		t.Fatalf("expected two posts in one row: %+v, %+v", first, second)
+	}
+}
+
+func TestVideoGridRepeatedIDs(t *testing.T) {
+	a, tt := allModesApp(t)
+	a.openVideos(modeBili)
+	sec := hub.Section{Source: hub.Bili, Items: []hub.Item{
+		{Source: hub.Bili, ID: "same", Title: "First hit"},
+		{Source: hub.Bili, ID: "same", Title: "Second hit"},
+	}}
+	a.hubUI.mode = hubPanelSearch
+	a.pushPage(pageHub)
+	for _, src := range []hub.Source{hubVideos, hub.Bili} {
+		r := &hubSearchResults{query: "hit", searchSource: src, sections: []hub.Section{sec}}
+		if src == hubVideos {
+			r.sections = append(r.sections, hub.Section{Source: hub.YouTube})
+		}
+		a.hubUI.hubSearchResults = r
+		tt.Frame()
+		tt.Frame()
+		if !tt.HasText("First hit") || !tt.HasText("Second hit") {
+			t.Fatalf("missing %s results: %q", src, tt.Texts())
+		}
+	}
+}
+
+func TestVideoPosterGridsRepeatedIDs(t *testing.T) {
+	a, tt := allModesApp(t)
+	check := func(page string) {
+		t.Helper()
+		tt.Frame()
+		tt.Frame()
+		if !tt.HasText("First") || !tt.HasText("Second") {
+			t.Fatalf("missing posters on %s: %q", page, tt.Texts())
+		}
+	}
+	r := a.ensureRR()
+	r.chanLoaded, r.channels = true, []rr.Channel{{ID: "rec"}}
+	f := r.homeFeed("rec")
+	f.loaded, f.hasMore = true, false
+	f.sections = []rr.Section{{Items: []rr.Drama{{ID: "same", Title: "First"}, {ID: "same", Title: "Second"}}}}
+	a.switchMode(modeRenren)
+	check("Renren home")
+
+	tv := a.ensureTV()
+	tv.root, tv.discLoaded = tvRootDiscover, true
+	tv.discItems = []tvbox.DiscoverItem{{ID: "same", Title: "First"}, {ID: "same", Title: "Second"}}
+	a.switchMode(modeTVBox)
+	check("TVBox discovery")
+	hit := tvbox.SearchHit{SiteKey: "site", Items: []tvbox.Vod{
+		{SiteKey: "site", ID: "same", Title: "First"},
+		{SiteKey: "site", ID: "same", Title: "Second"},
+	}}
+	tv.stack = []*tvPage{{kind: tvPageSearch, search: &tvSearchState{total: 1, hits: []tvbox.SearchHit{hit}}}}
+	check("TVBox by site")
 }
 
 func TestVideoHistoryOverPlayerAndUpNext(t *testing.T) {
@@ -161,6 +291,11 @@ func TestVideoBackDismissesTopLayer(t *testing.T) {
 	a.escape()
 	if a.theater || !a.ytPlaying() {
 		t.Fatal("closing theater left the player")
+	}
+	a.winFS = true
+	a.escape()
+	if a.fullScreen() || !a.ytPlaying() {
+		t.Fatal("Escape should leave window fullscreen before popping the player")
 	}
 	a.split.on, a.split.side, a.split.picker.open = true, modeBili, true
 	a.escape()
@@ -278,6 +413,7 @@ func TestVideoTVHistoryRequiresSource(t *testing.T) {
 
 	tv.loaded, tv.configLoading = nil, true
 	a.hubOpenItem(it)
+	a.query = "edited while loading"
 	a.tvApplyConfig(&tvbox.LoadedConfig{Sites: tvTestSites}, false)
 	if !a.tvPlaying() {
 		t.Fatal("a valid selection should play once the site is ready")
@@ -317,11 +453,38 @@ func TestVideoShortLinkOverPlayer(t *testing.T) {
 	first := a.bili.player.video.BVID
 	a.query = "https://b23.tv/AbCd12"
 	a.searchVideos(a.query)
+	a.query = "" // clearing the field doesn't cancel an already submitted link
 	waitUntil(t, a, tt, "short link", func() bool { return a.bili.player != nil && a.bili.player.video.BVID == "BV1nVs16tESg" })
 	a.escape()
 	tt.Frame()
-	if !a.biliPlaying() || a.bili.player == nil || a.bili.player.video.BVID != first {
+	if !a.biliPlaying() || a.bili.player == nil || a.bili.player.video.BVID != first || a.query != "" {
 		t.Fatal("searching a short link replaced the original player")
+	}
+}
+
+func TestVideoShortLinkSuperseded(t *testing.T) {
+	a := &app{mode: modeBili, posted: make(chan func(), 2)}
+	a.bili = &biliApp{svc: &stubBiliService{}}
+	var opened []string
+	a.openExternalURL = func(url string) error {
+		opened = append(opened, url)
+		return nil
+	}
+	a.biliFollowLink("https://b23.tv/first")
+	a.biliFollowLink("https://b23.tv/second")
+	drainPost(t, a)
+	drainPost(t, a)
+	if len(opened) != 1 || opened[0] != "https://b23.tv/second" {
+		t.Fatalf("only the last submitted link should open: %q", opened)
+	}
+	a.biliFollowLink("https://b23.tv/third")
+	a.bili.root = biliRootPopular
+	drainPost(t, a)
+	a.biliFollowLink("https://b23.tv/fourth")
+	a.bili.stack = append(a.bili.stack, &biliPage{kind: biliPageSpace})
+	drainPost(t, a)
+	if len(opened) != 1 {
+		t.Fatalf("link opened after leaving its page: %q", opened)
 	}
 }
 
@@ -359,6 +522,9 @@ func TestVideoNativeSearchPreservesPlayback(t *testing.T) {
 				t.Fatal("did not enter the provider search")
 			}
 			a.escape()
+			if src == hub.YouTube && a.yt.player == nil {
+				t.Fatal("YouTube did not restore the player before the next frame")
+			}
 			tt.Frame()
 			if !a.longVideoPlaying() {
 				t.Fatal("provider search discarded the player")

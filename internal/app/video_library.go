@@ -72,7 +72,7 @@ func (a *app) openChannel(m appMode) {
 }
 
 func (a *app) openVideos(m appMode) {
-	if !a.split.on && !longVideoMode(a.mode) {
+	if !a.split.on && (a.bijouHomeOpen || !longVideoMode(a.mode)) {
 		a.videos.parent = a.videoOrigin()
 	}
 	a.dropPage(pageHub)
@@ -466,7 +466,7 @@ func (a *app) videoGrid(c *ui.Context, batch videoBatch, list *ui.ListState, wid
 		}
 	}
 	videoPageGrid(width).list(c, onOff(results, "video-results", "video-grid"), list, len(items), func(i int) ui.Element {
-		return a.videoCard(c, items[i])
+		return a.videoCard(c.Key(gridCardKey{i, items[i].Key()}), items[i])
 	}, nil, footer)
 }
 
@@ -505,7 +505,7 @@ func (a *app) videoCard(c *ui.Context, it hub.Item) ui.Element {
 			}
 		}
 	}
-	btn := ui.ButtonBase(c.Key("video:" + it.Key())).Column().Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch).Gap(8).Label(rawStr(title))
+	btn := ui.ButtonBase(c).Column().Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch).Gap(8).Label(rawStr(title))
 	source := videoCardSourceName(m, site)
 	btn.Description(tl(source))
 	btn.Children(func() {

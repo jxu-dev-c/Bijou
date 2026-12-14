@@ -473,7 +473,7 @@ func (a *app) rrReleasePlayer() {
 
 func (a *app) rrStopPlayer() {
 	a.rrReleasePlayer()
-	if a.theater || a.fullScreen() {
+	if a.theater {
 		a.setFullScreen(false)
 	}
 }

@@ -87,7 +87,7 @@ func (a *app) rrTopBar(c *ui.Context, r *rrApp) {
 		a.topLeft(c, "rr-top-left", func() {
 			if top := r.top(); top != nil {
 				if iconButton(c.Key("rr-back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
-					a.videoBack()
+					a.videoBack(false)
 				}
 				if top.kind != rrPagePlayer && top.title != "" {
 					ui.Text(c, tl(top.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(240)
@@ -474,7 +474,7 @@ func (a *app) rrHomeView(c *ui.Context, r *rrApp) {
 				return
 			}
 			grid.row(c, line.start, len(sec.Items), func(i int) ui.Element {
-				return a.rrDramaCard(c.Key(sec.Items[i].ID), r, sec.Items[i], nil)
+				return a.rrDramaCard(c.Key(gridCardKey{i, sec.Items[i].ID}), r, sec.Items[i], nil)
 			})
 			return
 		}

@@ -829,8 +829,8 @@ func hubTimeline(items []hub.Item, filter hub.Source, unfinished bool, now time.
 // short of entries keeps them under the columns above.
 func (a *app) hubEntries(c *ui.Context, key string, items []hub.Item, colW float32, when func(hub.Item) string, onForget func(hub.Item)) {
 	ui.Row(c.Key(key)).PaddingX(12).Gap(hubColGap).AlignItems(ui.Start).Children(func() {
-		for _, it := range items {
-			ui.Column(c.Key("cell:" + it.Key())).Width(colW).Children(func() {
+		for i, it := range items {
+			ui.Column(c.Key(gridCardKey{i, it.Key()})).Width(colW).Children(func() {
 				a.hubRow(c, "hub-item:"+it.Key(), it, when(it), onForget)
 			})
 		}
@@ -999,13 +999,13 @@ func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 			})
 			if r.searchSource == hubVideos {
 				videoPageGrid(panelW).rows(c, "hub-hits:"+string(sec.Source), len(sec.Items), func(i int) ui.Element {
-					return a.videoCard(c, sec.Items[i])
+					return a.videoCard(c.Key(gridCardKey{i, sec.Items[i].Key()}), sec.Items[i])
 				})
 				continue
 			}
 			for i := 0; i < len(sec.Items); i += cols {
 				line := sec.Items[i:min(i+cols, len(sec.Items))]
-				a.hubEntries(c, "hub-hits:"+line[0].Key(), line, colW, noWhen, nil)
+				a.hubEntries(c, fmt.Sprintf("hub-hits:%s:%d", sec.Source, i), line, colW, noWhen, nil)
 			}
 			if sec.Next != nil && !pending && sec.Err == "" {
 				ui.Box(c).Height(58).Center().Children(func() {

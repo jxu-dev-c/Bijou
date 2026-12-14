@@ -10,6 +10,13 @@ type pageGrid struct {
 	stretch bool
 }
 
+// A feed can repeat an ID in one row. Include the item as well as its
+// position so a replacement at the same position gets fresh control state.
+type gridCardKey struct {
+	index int
+	id    string
+}
+
 const gridGap = 16
 
 // The same inset aligns section headings with their cards on wide displays.

@@ -276,7 +276,7 @@ func (a *app) tvTopBar(c *ui.Context, t *tvApp) {
 		a.topLeft(c, "tv-top-left", func() {
 			if top := t.top(); top != nil {
 				if iconButton(c.Key("tv-back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
-					a.videoBack()
+					a.videoBack(false)
 				}
 				if top.title != "" {
 					ui.Text(c, tl(top.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(240)
@@ -791,7 +791,7 @@ func (a *app) tvVodGrid(c *ui.Context, t *tvApp, key string, l *tvVodList, list 
 		loading: l.loading, loaded: l.loaded, hasMore: l.hasMore, more: onMore,
 		err: l.err, empty: emptyText, showError: func() { a.rrErrorBanner(c, "tv-"+key, l.err, retry) },
 	}, func(i int) ui.Element {
-		return a.tvVodCard(c.Key(tvVodKey(l.items[i])), t, l.items[i], false)
+		return a.tvVodCard(c.Key(gridCardKey{i, tvVodKey(l.items[i])}), t, l.items[i], false)
 	})
 }
 
@@ -982,7 +982,7 @@ var tvViolet = ui.Hex("#7c5cff")
 // tvVodGridMixed is tvVodGrid for search, its cards tagged with their site.
 func (a *app) tvVodGridMixed(c *ui.Context, t *tvApp, l *tvVodList, list *ui.ListState) {
 	a.posterGrid(c).list(c, "tv-search-grid", list, len(l.items), func(i int) ui.Element {
-		return a.tvVodCard(c.Key(tvVodKey(l.items[i])), t, l.items[i], true)
+		return a.tvVodCard(c.Key(gridCardKey{i, tvVodKey(l.items[i])}), t, l.items[i], true)
 	}, nil, func() {
 		if l.loading || l.loaded && len(l.items) == 0 {
 			ui.Text(c, tl(onOff(l.loading, "搜索中…", "没有找到相关影片"))).FontSize(12.5).TextColor(pal.faint)
@@ -1051,7 +1051,7 @@ func (a *app) tvDiscoverView(c *ui.Context, t *tvApp) {
 	}, func(i int) ui.Element {
 		it := items[i]
 		genres := it.Genres[:min(len(it.Genres), 2)]
-		return ui.Column(c.Key(tvDiscoverKey(it))).AlignItems(ui.Stretch).Children(func() {
+		return ui.Column(c.Key(gridCardKey{i, tvDiscoverKey(it)})).AlignItems(ui.Stretch).Children(func() {
 			a.tvPosterButton(c, t, tvPoster{
 				title: it.Title, cover: it.CoverURL, badge: tvJoin(tvDiscoverSource(it.Source), onOff(it.IsTV, "剧集", "")),
 				score: it.Score, meta: tvJoin(append([]string{it.Year, it.Area}, genres...)...),

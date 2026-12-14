@@ -111,7 +111,7 @@ func (a *app) ytTopBar(c *ui.Context, y *ytApp) {
 		a.topLeft(c, "yt-top-left", func() {
 			if top := y.top(); top != nil {
 				if iconButton(c.Key("yt-back"), iconBack, iconLG, pal.muted, "返回").Clicked() {
-					a.videoBack()
+					a.videoBack(false)
 				}
 				ui.Text(c, tl(top.title)).FontSize(15).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(240)
 			} else {

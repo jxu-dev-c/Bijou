@@ -632,7 +632,7 @@ func (a *app) switchMode(next appMode) {
 	}
 	a.moreOpen, a.qualityOpen, a.speedOpen, a.volumeOpen, a.dmSettingsOpen = false, false, false, false, false
 	a.orbit.hotOpen = false
-	if a.theater || a.fullScreen() {
+	if a.theater {
 		a.setFullScreen(false)
 	}
 

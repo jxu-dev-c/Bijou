@@ -553,6 +553,14 @@ func (a *app) ytApplySpeed(speed float64) {
 }
 
 func (a *app) ytStopPlayer() {
+	a.ytReleasePlayer()
+	if a.mode == modeYouTube && a.theater {
+		a.setFullScreen(false)
+	}
+}
+
+// Replacing the current video keeps the player's presentation mode.
+func (a *app) ytReleasePlayer() {
 	a.ytCheckpoint()
 	if a.yt != nil && a.yt.player != nil {
 		if p := a.yt.top(); p != nil && p.kind == ytPagePlayer {
@@ -693,7 +701,7 @@ func (a *app) ytOpenVideoAt(v yt.Video, resume time.Duration) {
 	if y == nil {
 		return
 	}
-	a.ytStopPlayer()
+	a.ytReleasePlayer()
 
 	if a.ytTheater && a.mode == modeYouTube && !a.theater && !a.fullScreen() { // 网页全屏 is the main pane's, not 分屏's side
 		a.theater = true

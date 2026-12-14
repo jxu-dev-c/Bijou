@@ -2665,9 +2665,9 @@ func (a *app) tvHubReady(it hub.Item) bool {
 		}
 		a.tvActivateSub(sub)
 	}
-	from := *a.videoOrigin()
+	from := a.videoLocation()
 	t.pendingOpen = func() {
-		if *a.videoOrigin() == from && (a.onPage(pageHub) || a.currentPage() == 0) {
+		if a.videoLocation() == from && (a.onPage(pageHub) || a.currentPage() == 0) {
 			a.hubOpenItem(it)
 		}
 	}

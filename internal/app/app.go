@@ -2438,7 +2438,7 @@ func (a *app) escape() {
 		return
 	}
 	if longVideoMode(a.mode) {
-		a.videoBack()
+		a.videoBack(true)
 		return
 	}
 	if a.mode == modeHongguo {

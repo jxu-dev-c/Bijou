@@ -221,6 +221,7 @@ type biliApp struct {
 	// Search & suggest & hot words
 	searchBox     ui.Handle
 	searchFieldEl ui.Element
+	shortLinkSeq  int
 	sugs          []string
 	sugFor        string
 	sugSeq        int
@@ -714,14 +715,17 @@ func (a *app) biliResolveShortLink(raw string, fromVideos bool) {
 		a.openInBrowser(raw)
 		return
 	}
-	origin, page := *a.videoOrigin(), b.top()
+	b.shortLinkSeq++
+	seq, root, page := b.shortLinkSeq, b.root, b.top()
+	origin := a.videoLocation()
 	svc := b.svc
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
 		to, err := svc.ResolveShortLink(ctx, raw)
 		a.post(func() {
-			if a.bili != b || b.top() != page || *a.videoOrigin() != origin || a.currentPage() != 0 {
+			if a.bili != b || b.shortLinkSeq != seq || b.root != root || b.top() != page ||
+				a.videoLocation() != origin || a.currentPage() != 0 {
 				return
 			}
 			if err != nil || to == "" {
@@ -784,6 +788,7 @@ func (a *app) biliSearch(raw string) {
 		return
 	}
 	if top := b.top(); top != nil && top.kind == biliPageSearch {
+		b.shortLinkSeq++ // a new submission reuses this page
 		top.query = q
 		top.title = "搜索 · " + q
 		top.results.reset()

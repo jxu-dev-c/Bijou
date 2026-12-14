@@ -258,7 +258,11 @@ func (a *app) ytPop() {
 	}
 	y.stack[len(y.stack)-1] = nil
 	y.stack = y.stack[:len(y.stack)-1]
-	a.restoreVideoOrigin(top.from)
+	if top.from != nil {
+		a.restoreVideoOrigin(top.from)
+		return
+	}
+	a.ytEnsureActiveLoaded()
 }
 
 func (a *app) ytEnsureActiveLoaded() {
