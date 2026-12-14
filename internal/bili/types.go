@@ -680,6 +680,17 @@ type WatchProgress struct {
 	Duration       time.Duration
 }
 
+// SearchOrder selects the server ranking for video searches. Omitting order
+// keeps Bilibili's default (totalrank).
+type SearchOrder string
+
+const (
+	SearchDefault     SearchOrder = ""
+	SearchMostPlayed  SearchOrder = "click"
+	SearchLatest      SearchOrder = "pubdate"
+	SearchMostDanmaku SearchOrder = "dm"
+)
+
 // Service defines the Bilibili operations consumed by the UI layer.
 type Service interface {
 	// Read feeds & metadata
@@ -687,7 +698,7 @@ type Service interface {
 	RegionFeed(ctx context.Context, tid int, page int) ([]Video, bool, error)
 	Popular(ctx context.Context, page int) ([]Video, bool, error)
 	Ranking(ctx context.Context, rid int) ([]Video, error)
-	Search(ctx context.Context, keyword string, page int) ([]Video, bool, error)
+	Search(ctx context.Context, keyword string, page int, order SearchOrder) ([]Video, bool, error)
 	Suggest(ctx context.Context, term string) ([]string, error)
 	HotSearch(ctx context.Context) ([]HotWord, error)
 	VideoDetail(ctx context.Context, bvid string) (VideoDetail, error)

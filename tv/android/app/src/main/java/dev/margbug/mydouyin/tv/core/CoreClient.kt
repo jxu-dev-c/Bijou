@@ -111,11 +111,12 @@ class CoreClient(
 
     // --- search ---
 
-    suspend fun search(query: String, mode: Mode?, cursor: String = ""): SearchResponse =
+    suspend fun search(query: String, mode: Mode?, cursor: String = "", order: String = ""): SearchResponse =
         get(
             v1("search").addQueryParameter("q", query)
                 .addQueryParameter("mode", mode?.id ?: "all")
-                .addQueryParameter("cursor", cursor),
+                .addQueryParameter("cursor", cursor)
+                .apply { if (order.isNotEmpty()) addQueryParameter("order", order) },
         )
 
     suspend fun suggest(query: String, mode: Mode): SuggestResponse =

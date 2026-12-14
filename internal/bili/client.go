@@ -538,7 +538,7 @@ func (c *Client) Ranking(ctx context.Context, rid int) ([]Video, error) {
 }
 
 // Search queries Bilibili videos by keyword.
-func (c *Client) Search(ctx context.Context, keyword string, page int) ([]Video, bool, error) {
+func (c *Client) Search(ctx context.Context, keyword string, page int, order SearchOrder) ([]Video, bool, error) {
 	keyword = strings.TrimSpace(keyword)
 	if keyword == "" {
 		return nil, false, nil
@@ -550,6 +550,9 @@ func (c *Client) Search(ctx context.Context, keyword string, page int) ([]Video,
 		"search_type": "video",
 		"keyword":     keyword,
 		"page":        itoa(page),
+	}
+	if order != SearchDefault {
+		params["order"] = string(order)
 	}
 	data, _, err := c.getAPI(ctx, "/x/web-interface/wbi/search/type", params, true, searchReferer)
 	if err != nil {

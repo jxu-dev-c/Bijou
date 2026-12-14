@@ -759,7 +759,7 @@ func (c *Client) spaceVideosGuestFallback(ctx context.Context, mid int64, page i
 
 	// 3. Supplement with video search filtered strictly to Owner.MID == mid.
 	if strings.TrimSpace(authorName) != "" && len(out) < 12 {
-		if sr, _, err := c.Search(ctx, authorName, 1); err == nil {
+		if sr, _, err := c.Search(ctx, authorName, 1, SearchDefault); err == nil {
 			for _, v := range sr {
 				if v.Owner.MID == mid {
 					add(v)

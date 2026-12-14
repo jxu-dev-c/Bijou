@@ -215,7 +215,7 @@ func TestHubSearchReachesModesNeverEntered(t *testing.T) {
 	a := newHubApp(t)
 	a.modes.hide(modeTikTok, false)
 	a.newBiliService = func(bili.Config) bili.Service {
-		return &stubBiliService{searchFn: func(context.Context, string, int) ([]bili.Video, bool, error) {
+		return &stubBiliService{searchFn: func(context.Context, string, int, bili.SearchOrder) ([]bili.Video, bool, error) {
 			return []bili.Video{{BVID: "BV1cat", Title: "B站的猫"}}, false, nil
 		}}
 	}
@@ -250,7 +250,7 @@ func TestHubSearchSourcePicker(t *testing.T) {
 	a := newHubApp(t)
 	a.bijouHomeOpen = true
 	var biliCalls, ytCalls atomic.Int32
-	a.ensureBili().svc.(*stubBiliService).searchFn = func(_ context.Context, q string, _ int) ([]bili.Video, bool, error) {
+	a.ensureBili().svc.(*stubBiliService).searchFn = func(_ context.Context, q string, _ int, _ bili.SearchOrder) ([]bili.Video, bool, error) {
 		biliCalls.Add(1)
 		return []bili.Video{{BVID: "BVcat", Title: "B站的" + q}}, false, nil
 	}

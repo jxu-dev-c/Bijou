@@ -261,6 +261,12 @@ func (c *Core) comments(r *http.Request) (any, error) {
 
 const searchTimeout = 12 * time.Second
 
+// Sorting applies to a single source's full results. Mixed previews keep
+// each source's normal ranking.
+type orderedSearcher interface {
+	SearchOrdered(ctx context.Context, q, cursor, order string) (SearchSection, error)
+}
+
 func (c *Core) search(r *http.Request) (any, error) {
 	q := r.URL.Query()
 	text := strings.TrimSpace(q.Get("q"))
@@ -269,12 +275,14 @@ func (c *Core) search(r *http.Request) (any, error) {
 	}
 	mode := q.Get("mode")
 	targets := modes
+	order := ""
 	if mode != "" && mode != "all" {
 		m, ok := parseMode(mode)
 		if !ok {
 			return nil, errNotFound("未知模式：" + mode)
 		}
 		targets = []Mode{m}
+		order = q.Get("order")
 	}
 	c.env.hub.RecordSearch(text, searchSource(mode))
 	ctx, cancel := context.WithTimeout(r.Context(), searchTimeout)
@@ -285,7 +293,7 @@ func (c *Core) search(r *http.Request) (any, error) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			out[i] = c.searchMode(ctx, m, text, q.Get("cursor"))
+			out[i] = c.searchMode(ctx, m, text, q.Get("cursor"), order)
 		}()
 	}
 	wg.Wait()
@@ -301,7 +309,7 @@ func searchSource(mode string) hub.Source {
 	return ""
 }
 
-func (c *Core) searchMode(ctx context.Context, m Mode, q, cursor string) SearchSection {
+func (c *Core) searchMode(ctx context.Context, m Mode, q, cursor, order string) SearchSection {
 	sec := SearchSection{Source: m, Label: modeMeta[m].Label}
 	c.profileMu.RLock()
 	a, err := c.modeLocked(m)
@@ -317,8 +325,13 @@ func (c *Core) searchMode(ctx context.Context, m Mode, q, cursor string) SearchS
 	got := make(chan answer, 1)
 	go func() {
 		defer c.profileMu.RUnlock() // Search can outlive the request timeout.
-		s, err := a.Search(ctx, q, cursor)
-		got <- answer{s, err}
+		var res answer
+		if sorted, ok := a.(orderedSearcher); ok && order != "" {
+			res.s, res.err = sorted.SearchOrdered(ctx, q, cursor, order)
+		} else {
+			res.s, res.err = a.Search(ctx, q, cursor)
+		}
+		got <- res
 	}()
 	select {
 	case ans := <-got:

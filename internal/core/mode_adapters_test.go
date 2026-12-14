@@ -127,8 +127,8 @@ func (f *fakeBili) DanmakuSegment(_ context.Context, _ int64, segment int) ([]bi
 		return nil, nil
 	}
 }
-func (f *fakeBili) Search(context.Context, string, int) ([]bili.Video, bool, error) {
-	return []bili.Video{{BVID: fakeBV, Title: "搜到的"}}, false, nil
+func (f *fakeBili) Search(_ context.Context, _ string, page int, order bili.SearchOrder) ([]bili.Video, bool, error) {
+	return []bili.Video{{BVID: fakeBV, Title: fmt.Sprintf("搜到的%s-%d", order, page)}}, page == 1, nil
 }
 func (f *fakeBili) SearchPGC(context.Context, string, int) ([]bili.PGCSeason, bool, error) {
 	return []bili.PGCSeason{{SeasonID: 33, Title: "番剧"}}, false, nil
@@ -179,6 +179,14 @@ func TestBiliFeedDetailPlayDanmakuSearch(t *testing.T) {
 	call(t, c, "GET", "/api/v1/search?mode=bili&q="+url.QueryEscape("测试"), nil, &sr)
 	if len(sr.Sections) != 1 || len(sr.Sections[0].Items) != 2 || sr.Sections[0].Items[0].ID != "ss33" {
 		t.Fatalf("search = %+v", sr.Sections)
+	}
+	for _, order := range []string{"click", "pubdate", "dm"} {
+		for page := 1; page <= 2; page++ {
+			call(t, c, "GET", fmt.Sprintf("/api/v1/search?mode=bili&q=Go&order=%s&cursor=%d", order, page), nil, &sr)
+			if len(sr.Sections) != 1 || len(sr.Sections[0].Items) != 1 || sr.Sections[0].Items[0].Title != fmt.Sprintf("搜到的%s-%d", order, page) {
+				t.Fatalf("order %s page %d = %+v", order, page, sr.Sections)
+			}
+		}
 	}
 }
 

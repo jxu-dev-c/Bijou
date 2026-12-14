@@ -22,7 +22,7 @@ func TestVideoSearchPickerAndPaging(t *testing.T) {
 		a.modes.hide(m, true)
 	}
 	var biliCalls, ytCalls atomic.Int32
-	a.ensureBili().svc.(*stubBiliService).searchFn = func(_ context.Context, q string, page int) ([]bili.Video, bool, error) {
+	a.ensureBili().svc.(*stubBiliService).searchFn = func(_ context.Context, q string, page int, _ bili.SearchOrder) ([]bili.Video, bool, error) {
 		n := biliCalls.Add(1)
 		if page == 2 && n == 2 {
 			return nil, false, errors.New("offline")
@@ -132,6 +132,43 @@ func TestVideoSearchPickerAndPaging(t *testing.T) {
 	}
 }
 
+func TestHubBiliSearchOrder(t *testing.T) {
+	a, tt := allModesApp(t)
+	var attempts atomic.Int32
+	a.ensureBili().svc.(*stubBiliService).searchFn = func(_ context.Context, q string, page int, order bili.SearchOrder) ([]bili.Video, bool, error) {
+		if order == bili.SearchMostDanmaku && attempts.Add(1) == 1 {
+			return nil, false, errors.New("offline")
+		}
+		title := fmt.Sprintf("%s/%s/%d", q, order, page)
+		return []bili.Video{{BVID: fmt.Sprint(page), Title: title}}, page == 1, nil
+	}
+	a.openScopedSearch("星球", hubVideos)
+	tt.Frame()
+	parent := a.hubUI.hubSearchResults
+	if tt.HasText("最多弹幕") {
+		t.Fatal("video sort shown on mixed previews")
+	}
+	a.expandHubSearch(hub.Bili)
+	tt.Frame()
+	old := a.hubUI.hubSearchResults
+	// Change order before consuming the initial response.
+	click(t, tt, "最多弹幕")
+	waitUntil(t, a, tt, "sorted request failed", func() bool {
+		return len(old.pending) == 0 && len(a.hubUI.pending) == 0
+	})
+	if tt.HasText("星球//1") || !tt.HasText("重试") {
+		t.Fatalf("old results replaced the sorted search: %q", tt.Texts())
+	}
+	click(t, tt, "重试")
+	waitUntil(t, a, tt, "sorted retry", func() bool { return tt.HasText("星球/dm/1") })
+	click(t, tt, "加载更多")
+	waitUntil(t, a, tt, "sorted second page", func() bool { return tt.HasText("星球/dm/2") })
+	click(t, tt, "返回")
+	if a.hubUI.hubSearchResults != parent {
+		t.Fatal("sorting changed the back path")
+	}
+}
+
 func TestChannelSearchPickerUsesSelectedSource(t *testing.T) {
 	for _, mode := range []appMode{modeDouyin, modeHongguo, modeBili, modeYouTube, modeRenren, modeTVBox, modeFanqie} {
 		t.Run(mode.String(), func(t *testing.T) {
@@ -168,7 +205,7 @@ func TestHubSearchOneVisibleProviderSkipsPreview(t *testing.T) {
 			a.modes.hide(m, true)
 		}
 	}
-	a.ensureBili().svc.(*stubBiliService).searchFn = func(context.Context, string, int) ([]bili.Video, bool, error) {
+	a.ensureBili().svc.(*stubBiliService).searchFn = func(context.Context, string, int, bili.SearchOrder) ([]bili.Video, bool, error) {
 		var items []bili.Video
 		for i := range 8 {
 			items = append(items, bili.Video{BVID: fmt.Sprint(i), Title: fmt.Sprintf("Full %d", i)})
@@ -243,7 +280,7 @@ func TestHubExpandKeepsScrollAndLateResponses(t *testing.T) {
 			close(ready)
 		}
 	}()
-	a.ensureBili().svc.(*stubBiliService).searchFn = func(context.Context, string, int) ([]bili.Video, bool, error) {
+	a.ensureBili().svc.(*stubBiliService).searchFn = func(context.Context, string, int, bili.SearchOrder) ([]bili.Video, bool, error) {
 		<-ready
 		return []bili.Video{{BVID: "BVcat", Title: "来自 B 站"}}, false, nil
 	}

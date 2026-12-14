@@ -382,7 +382,9 @@ func (a *app) videoSearchBody(c *ui.Context, width float32) {
 	sec := r.sections[0] // Only single-source results use the full grid.
 	batch := videoBatch{items: sec.Items, loading: r.pending[sec.Source], failed: sec.Err != ""}
 	if sec.Next != nil && !batch.loading {
-		batch.more = append(batch.more, func() { a.loadHubPage(sec) })
+		load := func() { a.loadHubPage(sec) }
+		batch.more = append(batch.more, load)
+		batch.retry = load
 	}
 	a.videoGrid(c, batch, &r.videoList, width)
 }

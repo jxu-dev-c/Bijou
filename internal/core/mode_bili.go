@@ -544,17 +544,28 @@ func (b *biliMode) Comments(ctx context.Context, id, cursor string) (CommentPage
 }
 
 func (b *biliMode) Search(ctx context.Context, q, cursor string) (SearchSection, error) {
+	return b.SearchOrdered(ctx, q, cursor, "")
+}
+
+func (b *biliMode) SearchOrdered(ctx context.Context, q, cursor, rawOrder string) (SearchSection, error) {
+	order := bili.SearchOrder(rawOrder)
+	switch order {
+	case bili.SearchMostPlayed, bili.SearchLatest, bili.SearchMostDanmaku:
+	default:
+		order = bili.SearchDefault
+	}
 	svc := b.service()
 	page := max(1, adaptAtoi(cursor))
 	var (
 		seasons []bili.PGCSeason
 		wg      sync.WaitGroup
 	)
-	if page == 1 {
+	// Only the default search mixes in seasons. Other ranks apply to videos.
+	if page == 1 && order == bili.SearchDefault {
 		wg.Add(1)
 		go func() { defer wg.Done(); seasons, _, _ = svc.SearchPGC(ctx, q, 1) }()
 	}
-	vs, more, err := svc.Search(ctx, q, page)
+	vs, more, err := svc.Search(ctx, q, page, order)
 	wg.Wait()
 	if err != nil {
 		return SearchSection{}, err
