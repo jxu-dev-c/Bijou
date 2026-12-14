@@ -328,7 +328,7 @@ func TestSharedWatchGeometry(t *testing.T) {
 				view = func(c *ui.Context) { a.biliPlayerView(c, a.bili, nil) }
 			case modeYouTube:
 				a.yt = &ytApp{player: &ytPlayer{paused: true, video: yt.Video{ID: "id", Title: title}, comments: newYTCommentFeed(), drawerTab: ytDrawerTabComments}}
-				view = func(c *ui.Context) { a.ytPlayerView(c, a.yt, nil) }
+				view = func(c *ui.Context) { a.ytPlayerView(c, a.yt) }
 			case modeRenren:
 				a.rr = &rrApp{player: &rrPlayer{paused: true, drama: rr.Drama{ID: "id", Title: title}, comments: newRRCommentFeed("id"), drawerTab: rrPlayerTabComments}}
 				view = func(c *ui.Context) { a.rrPlayerView(c, a.rr, nil) }

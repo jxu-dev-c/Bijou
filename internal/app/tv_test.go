@@ -582,40 +582,30 @@ func TestTVFolderBrowsing(t *testing.T) {
 	}
 }
 
-// Holding a poster down, or right-clicking it, searches its title across
-// sources instead of opening it, as TVBox does on Android.
-func TestTVPosterLongPressSearchesTitle(t *testing.T) {
+// Holding a desktop poster should not unexpectedly start a search.
+func TestTVPosterHoldKeepsNormalClick(t *testing.T) {
 	t.Parallel()
-	for _, right := range []bool{false, true} {
-		svc := newFakeTVService()
-		a, tt, _ := newTVTestApp(t, svc)
-		a.switchMode(modeTVBox)
-		a.tvAddSubscription("", "http://nas/t4/tok")
-		tv := a.tv
-		waitTV(t, a, tt, "home", func() bool { _, ok := tt.Find("首页推荐"); return ok })
-		if right {
-			if err := tt.RightClick("首页推荐"); err != nil {
-				t.Fatal(err)
-			}
-		} else {
-			r, _ := tt.Find("首页推荐")
-			x, y := r.X+r.W/2, r.Y+r.H/2
-			tt.Press(x, y)
-			tvFrames(a, tt, 1)
-			tt.Advance(tvLongPressDelay)
-			tvFrames(a, tt, 1)
-			tt.Release(x, y)
-		}
-		tvFrames(a, tt, 2)
-		if top := tv.top(); top == nil || top.kind != tvPageSearch || top.search.query != "首页推荐" || tv.player != nil {
-			t.Fatalf("right=%v: top=%+v player=%v", right, top, tv.player != nil)
-		}
+	a, tt, _ := newTVTestApp(t, newFakeTVService())
+	a.switchMode(modeTVBox)
+	a.tvAddSubscription("", "http://nas/t4/tok")
+	waitTV(t, a, tt, "home", func() bool { _, ok := tt.Find("首页推荐"); return ok })
+	r, _ := tt.Find("首页推荐")
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.Press(x, y)
+	tvFrames(a, tt, 1)
+	tt.Advance(time.Second)
+	tvFrames(a, tt, 1)
+	if a.tv.top() != nil {
+		t.Fatal("holding a poster navigated before release")
+	}
+	tt.Release(x, y)
+	tvFrames(a, tt, 2)
+	if !a.tvPlaying() {
+		t.Fatal("release did not open the video")
 	}
 }
 
-// Right-clicking a poster in the search results searches again from inside
-// the results list, which must not tear down the list mid-frame.
-func TestTVRightClickInSearchResultsSearchesAgain(t *testing.T) {
+func TestTVRightClickKeepsSearchResults(t *testing.T) {
 	t.Parallel()
 	svc := newFakeTVService()
 	svc.hits = []tvbox.SearchHit{{SiteKey: "cms", SiteName: "量子CMS", Items: []tvbox.Vod{{ID: "c1", Title: "复仇者联盟"}, {ID: "c2", Title: "复仇者联盟2"}}}}
@@ -632,7 +622,7 @@ func TestTVRightClickInSearchResultsSearchesAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 		tvFrames(a, tt, 2)
-		if top := a.tv.top(); top.kind != tvPageSearch || top.search.query != "复仇者联盟2" {
+		if top := a.tv.top(); top.kind != tvPageSearch || top.search != s || top.search.query != "复仇者" {
 			t.Fatalf("merged=%v: query=%q", merged, top.search.query)
 		}
 	}
@@ -996,7 +986,7 @@ func TestTVLivePlaybackFailover(t *testing.T) {
 	if !a.tvLivePlaying() || url != "http://good/1.m3u8" || vod || a.tv.player.lineIdx != 1 {
 		t.Fatalf("live url=%s vod=%v line=%d", url, vod, a.tv.player.lineIdx)
 	}
-	a.tvEscape()
+	a.escape()
 	if a.tvLivePlaying() || a.tv.player != nil {
 		t.Fatal("escape did not leave the live page")
 	}

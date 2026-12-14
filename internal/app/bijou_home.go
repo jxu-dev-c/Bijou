@@ -255,14 +255,12 @@ func (a *app) bijouHeroStage(c *ui.Context, it hub.Item, winH float32) {
 					playLabel = fmt.Sprintf("继续播放 第%d集", it.Episode)
 				}
 				if bijouCapsuleButton(c, "hero-resume", iconPlay, playLabel, true).Clicked() {
-					a.bijouHomeOpen = false
 					a.hubOpenItem(it)
 				}
 				if it.Progress > 0 {
 					if bijouCapsuleButton(c, "hero-restart", iconRestart, "从头播放", false).Clicked() {
 						fresh := it
 						fresh.Progress = 0
-						a.bijouHomeOpen = false
 						a.hubOpenItem(fresh)
 					}
 				}
@@ -289,7 +287,6 @@ func (a *app) bijouWelcomeHero(c *ui.Context, winH float32) {
 				TextColor(ui.RGBA(255, 255, 255, 0.72)).TextAlign(ui.Center).MaxWidth(480)
 			ui.Box(c).Height(4)
 			if bijouCapsuleButton(c, "welcome-explore", iconPlay, "探索频道", true).Clicked() {
-				a.bijouHomeOpen = false
 				if shown := a.modes.shown(); len(shown) > 0 {
 					a.openChannel(shown[0])
 				}
@@ -362,7 +359,6 @@ func (a *app) bijouShelfCard(c *ui.Context, key string, it hub.Item, showProgres
 		})
 	})
 	if b.Clicked() {
-		a.bijouHomeOpen = false
 		a.hubOpenItem(it)
 	}
 }
@@ -396,7 +392,6 @@ func (a *app) bijouChannelsShelf(c *ui.Context) {
 					})
 				})
 				if b.Clicked() {
-					a.bijouHomeOpen = false
 					a.openChannel(m)
 				}
 			}

@@ -218,12 +218,12 @@ func (f *rrHomeFeed) shelves() []rr.Section {
 
 // rrPage is one pushed sub-page in MyRenren (search results or watch player).
 type rrPage struct {
-	fromSearch *hubSearchResults
-	kind       rrPageKind
-	title      string
-	query      string
-	search     *rrDramaList
-	player     *rrPlayer
+	from   *videoOrigin
+	kind   rrPageKind
+	title  string
+	query  string
+	search *rrDramaList
+	player *rrPlayer
 }
 
 // rrApp holds lazily initialized MyRenren state, feeds, search, and auth state.
@@ -473,7 +473,23 @@ func (a *app) rrEnsureActiveLoaded() {
 	a.rrLoadHotSearch()
 	if top := r.top(); top != nil {
 		if top.kind == rrPagePlayer {
+			resume := r.player == nil
+			r.player = top.player
 			a.rrEnsurePlayerResumed()
+			if rp := r.player; resume && rp != nil {
+				if rp.detail.Intro == "" {
+					a.rrLoadIntro(rp)
+				}
+				if !rp.secondaryLoaded {
+					a.rrLoadSecondary(rp)
+				}
+				if !rp.recLoaded {
+					a.rrLoadRecommend(rp)
+				}
+				if rp.comments != nil && !rp.comments.loaded {
+					a.rrLoadComments(rp.comments, false)
+				}
+			}
 		}
 		return
 	}
@@ -555,35 +571,6 @@ func (a *app) rrSelectRoot(root rrRootKind) {
 	a.rrEnsureActiveLoaded()
 }
 
-func (a *app) rrOpenMineTab(tab int) {
-	r := a.ensureRR()
-	if r == nil {
-		return
-	}
-	if tab < 0 || tab > 1 {
-		tab = 0
-	}
-	same := len(r.stack) == 0 && r.root == rrRootMine && r.mineTab == tab
-	if len(r.stack) > 0 {
-		a.rrStopPlayer()
-		r.stack = nil
-	}
-	r.root = rrRootMine
-	r.mineTab = tab
-	if !r.signedIn {
-		return
-	}
-	if same {
-		if tab == 1 {
-			a.rrLoadFavorites(true)
-		} else {
-			a.rrLoadHistory(true)
-		}
-		return
-	}
-	a.rrEnsureMineLoaded()
-}
-
 func (a *app) rrPop() {
 	r := a.rr
 	if r == nil || len(r.stack) == 0 {
@@ -593,9 +580,10 @@ func (a *app) rrPop() {
 	if top.kind == rrPagePlayer {
 		a.rrStopPlayer()
 	}
+	r.stack[len(r.stack)-1] = nil
 	r.stack = r.stack[:len(r.stack)-1]
-	if top.fromSearch != nil {
-		a.restoreSearch(top.fromSearch)
+	if top.from != nil {
+		a.restoreVideoOrigin(top.from)
 		return
 	}
 	a.rrEnsureActiveLoaded()
@@ -1101,7 +1089,6 @@ func (a *app) rrSearch(q string) {
 
 	if top := r.top(); top != nil && top.kind == rrPagePlayer {
 		a.rrStopPlayer()
-		r.stack = r.stack[:len(r.stack)-1]
 	}
 	if top := r.top(); top != nil && top.kind == rrPageSearch {
 		top.query = q

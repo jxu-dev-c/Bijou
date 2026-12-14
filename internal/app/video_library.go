@@ -12,9 +12,11 @@ import (
 // videoLibrary is presentation state only. Each source owns its feed, login,
 // pagination and player, including while another source is being watched.
 type videoLibrary struct {
-	active bool
-	search ui.Handle
-	list   ui.ListState
+	active  bool
+	opening *videoOrigin // only while pushing a selection from shared UI
+	parent  *videoOrigin // channel beneath the library
+	search  ui.Handle
+	list    ui.ListState
 }
 
 func longVideoMode(m appMode) bool {
@@ -70,6 +72,9 @@ func (a *app) openChannel(m appMode) {
 }
 
 func (a *app) openVideos(m appMode) {
+	if !a.split.on && (a.bijouHomeOpen || !longVideoMode(a.mode)) {
+		a.videos.parent = a.videoOrigin()
+	}
 	a.dropPage(pageHub)
 	a.switchMode(m)
 	a.videos.active = true
@@ -163,7 +168,7 @@ func (a *app) videoFeed(refresh bool) videoBatch {
 				batch.feedStatus(l.loading, l.loaded, l.hasMore, l.err, func() { a.tvLoadCategory(false) })
 			}
 			for _, v := range vs {
-				if !v.Folder && v.Action == "" && v.ID != "" && v.SiteKey != "" {
+				if tvPlayable(v) {
 					items = append(items, hub.Item{Source: hub.TVBox, ID: tvHubEncodeID(v.SiteKey, v.ID), Title: v.Title, Cover: v.CoverURL, Author: tvJoin(v.Year, v.TypeName, v.Remarks)})
 				}
 			}
@@ -176,6 +181,9 @@ func (a *app) videoFeed(refresh bool) videoBatch {
 				batch.feedStatus(t.liveLoading, t.liveLoaded, false, t.liveErr, nil)
 				for _, group := range t.liveGroups {
 					for _, ch := range group.Channels {
+						if len(ch.URLs) == 0 {
+							continue
+						}
 						items = append(items, hub.Item{
 							Source: hub.TVBox, Live: true, ID: tvHubEncodeID("live:"+group.Name, ch.Name),
 							Title: ch.Name, Author: group.Name, Cover: ch.Logo,
@@ -286,15 +294,15 @@ func (a *app) searchVideos(q string) {
 		return
 	}
 	if !a.modes.hidden[modeBili] && (bili.ExtractBVID(q) != "" || bili.IsShortLink(q) || strings.Contains(q, "bilibili.com/")) {
-		a.switchMode(modeBili)
-		a.videos.active = true
-		a.biliSearch(q)
+		if bili.IsShortLink(q) {
+			a.biliResolveShortLink(q, true)
+		} else {
+			a.openVideoDestination(modeBili, func() { a.biliSearch(q) })
+		}
 		return
 	}
 	if !a.modes.hidden[modeYouTube] && strings.Contains(q, "/") && yt.ExtractVideoID(q) != "" {
-		a.switchMode(modeYouTube)
-		a.videos.active = true
-		a.ytSearch(q)
+		a.openVideoDestination(modeYouTube, func() { a.ytSearch(q) })
 		return
 	}
 	a.openScopedSearch(q, hubVideos)
@@ -445,37 +453,21 @@ func (a *app) videoGrid(c *ui.Context, batch videoBatch, list *ui.ListState, wid
 		})
 		return
 	}
-	cols := max(1, min(7, int((width-24)/254)))
-	n := (len(items) + cols - 1) / cols
-	list.KeepOffset = true
-	rows := n
+	var footer func()
 	if len(batch.more) > 0 || loading {
-		rows++
-	}
-	ui.List(c.Key(onOff(results, "video-results", "video-grid")), list, rows, func(row int) {
-		if row == n {
-			ui.Box(c).Height(64).Center().Children(func() {
-				if loading {
-					ui.Text(c, tl("正在载入…")).FontSize(13).TextColor(pal.muted)
-				} else if bijouCapsuleButton(c, "video-more", iconChevronDown, onOff(results && failed, "重试", "加载更多"), false).Clicked() {
-					for _, load := range batch.more {
-						load()
-					}
+		footer = func() {
+			if loading {
+				ui.Text(c, tl("正在载入…")).FontSize(13).TextColor(pal.muted)
+			} else if bijouCapsuleButton(c, "video-more", iconChevronDown, onOff(failed && (results || batch.retry != nil), "重试", "加载更多"), false).Clicked() {
+				for _, load := range batch.more {
+					load()
 				}
-			})
-			return
-		}
-		ui.Row(c).Padding(8, 20, 16, 16).Gap(16).AlignItems(ui.Start).Children(func() {
-			for j := range cols {
-				i := row*cols + j
-				if i >= len(items) {
-					ui.Box(c).Grow(1).Basis(0)
-					continue
-				}
-				a.videoCard(c, items[i])
 			}
-		})
-	}).Grow(1)
+		}
+	}
+	videoPageGrid(width).list(c, onOff(results, "video-results", "video-grid"), list, len(items), func(i int) ui.Element {
+		return a.videoCard(c.Key(gridCardKey{i, items[i].Key()}), items[i])
+	}, nil, footer)
 }
 
 // videoCardSourceName names a card's source: the platform, or the configured TV site.
@@ -493,7 +485,7 @@ func videoCardSource(c *ui.Context, m appMode, name string) {
 		Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.35)).Tooltip(tl(name))
 }
 
-func (a *app) videoCard(c *ui.Context, it hub.Item) {
+func (a *app) videoCard(c *ui.Context, it hub.Item) ui.Element {
 	m := hubSourceMode(it.Source)
 	if saved, ok := a.hub.Get(it.Source, it.ID); ok && saved.Unfinished() && !it.Live {
 		it.Progress, it.Duration = saved.Progress, saved.Duration
@@ -513,7 +505,7 @@ func (a *app) videoCard(c *ui.Context, it hub.Item) {
 			}
 		}
 	}
-	btn := ui.ButtonBase(c.Key("video:" + it.Key())).Column().Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch).Gap(8).Label(rawStr(title))
+	btn := ui.ButtonBase(c).Column().Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch).Gap(8).Label(rawStr(title))
 	source := videoCardSourceName(m, site)
 	btn.Description(tl(source))
 	btn.Children(func() {
@@ -552,6 +544,7 @@ func (a *app) videoCard(c *ui.Context, it hub.Item) {
 	if btn.Clicked() {
 		a.openVideoCard(it)
 	}
+	return btn
 }
 
 func (a *app) openVideoCard(it hub.Item) {
@@ -566,10 +559,11 @@ func (a *app) openVideoCard(it hub.Item) {
 			continue
 		}
 		for _, ch := range group.Channels {
-			if ch.Name == it.Title {
-				a.openVideos(modeTVBox)
-				t.liveGroupIdx, t.liveFilter = i, ""
-				a.tvOpenLive(ch)
+			if ch.Name == it.Title && len(ch.URLs) != 0 {
+				a.openVideoDestination(modeTVBox, func() {
+					t.liveGroupIdx, t.liveFilter = i, ""
+					a.tvOpenLive(ch)
+				})
 				return
 			}
 		}
@@ -580,7 +574,7 @@ func (a *app) openVideoCard(it hub.Item) {
 // button, card layout and source tags. The provider still owns subscriptions.
 type videoCreator struct {
 	name, meta, description string
-	back, avatar, follow    func()
+	avatar, follow          func()
 	batch                   videoBatch
 	list                    *ui.ListState
 }
@@ -589,10 +583,11 @@ func (a *app) videoCreatorView(c *ui.Context, v videoCreator) {
 	w, _ := a.roomSize(c)
 	ui.Column(c.Key("video-creator")).Fill().Children(func() {
 		title := tvJoin(tl(onOff(a.mode == modeYouTube, "频道主页", "作者主页")), v.name)
-		if a.watchToolbar(c, title, v.back, nil) {
+		if a.watchToolbar(c, title, nil) {
 			return
 		}
-		ui.Row(c).Padding(18, 24, 24, 20).Gap(16).AlignItems(ui.Center).Children(func() {
+		inset := pageGridInset(w)
+		ui.Row(c).Padding(18, inset+barGutter, 24, inset).Gap(16).AlignItems(ui.Center).Children(func() {
 			v.avatar()
 			ui.Column(c).Gap(4).Grow(1).MinWidth(0).Children(func() {
 				rawText(c, v.name).FontSize(22).FontWeight(700).TextColor(pal.strong).SingleLine()

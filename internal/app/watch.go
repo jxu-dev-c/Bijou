@@ -13,7 +13,7 @@ type watchPage struct {
 	key, title, meta, description                string
 	creator, byline, creatorLabel                string
 	avatar, openCreator, follow, actions, notice func()
-	stage, back                                  func()
+	stage                                        func()
 	panel                                        func(width float32)
 	open, initialized, expanded                  *bool
 	full                                         *theaterDrawer
@@ -74,7 +74,7 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 	}
 	gutter := onOff(w >= 1200, float32(20), 14)
 	ui.Column(c.Key("watch")).Fill().Children(func() {
-		if a.watchToolbar(c, v.title, v.back, v.open) {
+		if a.watchToolbar(c, v.title, v.open) {
 			return
 		}
 		main := func() {
@@ -108,7 +108,7 @@ const watchBarButton = iconLG + 16
 
 // Return true when navigation dismissed the page, so its released media
 // never gets another stage or subtitle overlay in the same frame.
-func (a *app) watchToolbar(c *ui.Context, title string, back func(), open *bool) bool {
+func (a *app) watchToolbar(c *ui.Context, title string, open *bool) bool {
 	leftPage := false
 	right := float32(18)
 	if !a.splitHorizontal() {
@@ -121,7 +121,7 @@ func (a *app) watchToolbar(c *ui.Context, title string, back func(), open *bool)
 	searchW := videoSearchWidth(w - left - right - 2*(watchBarButton+6) - 240 - 4*(watchBarButton+6) - 12)
 	ui.Row(c.Key("watch-toolbar")).Height(topBarHeight).Padding(0, right, 0, left).Gap(6).AlignItems(ui.Center).DragWindow().Children(func() {
 		if iconButton(c.Key("watch-back"), iconBack, iconLG, pal.strong, "返回").Tooltip(tl("返回")).Clicked() {
-			back()
+			a.videoBack(false)
 			leftPage = true
 			return
 		}

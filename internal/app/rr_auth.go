@@ -1140,28 +1140,6 @@ func (a *app) rrAccountDialog(c *ui.Context) {
 
 			ui.Box(c).Height(1).Background(pal.hairline)
 
-			// Quick links to watch history & favorites
-			ui.Row(c.Key("rr-acc-links")).Gap(8).Children(func() {
-				quickBtn := func(key string, icon *ui.SVG, label string) bool {
-					b := ui.ButtonBase(c.Key(key)).Grow(1).Basis(0).Height(36).Radius(10).
-						Center().Gap(6).FocusRing(false).Label(tl(label))
-					b.Background(onOff(b.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
-					b.Children(func() {
-						ui.Icon(c, icon).Size(iconSM, iconSM).TextColor(onOff(b.Hovered(), pal.accent, pal.text))
-						ui.Text(c, tl(label)).FontSize(12.5).FontWeight(600).TextColor(onOff(b.Hovered(), pal.accent, pal.text)).SingleLine()
-					})
-					return b.Clicked()
-				}
-				if quickBtn("rr-acc-hist", iconHistory, "观看历史") {
-					a.dropPage(pageRRAccount)
-					a.rrOpenMineTab(0)
-				}
-				if quickBtn("rr-acc-fav", iconHeart, "我的收藏") {
-					a.dropPage(pageRRAccount)
-					a.rrOpenMineTab(1)
-				}
-			})
-
 			ui.Row(c).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 				if ui.Button(c.Key("rr-acc-logout"), tl(onOff(r.logoutBusy, "退出中…", "退出登录"))).Disabled(r.logoutBusy).Clicked() {
 					a.rrLogout()

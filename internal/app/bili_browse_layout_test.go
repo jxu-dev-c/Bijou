@@ -12,15 +12,14 @@ import (
 
 func TestBiliFeedWideLayoutAndDensityColumns(t *testing.T) {
 	t.Parallel()
-	// Wide 1920px and 2560px monitors use wide feed margins rather than
-	// the legacy 1500px centered cap (leaving nearly 40% blank margins).
-	if got := biliFeedInset(1920); got != 20 {
-		t.Fatalf("biliFeedInset(1920) = %v, want 20", got)
+	// Feed width excludes the rail. Only ultrawide windows need extra margins.
+	if got := pageGridInset(1920 - contentLeft); got != 16 {
+		t.Fatalf("feed inset = %v, want 16", got)
 	}
-	if got := biliFeedInset(2560); got > 40 {
-		t.Fatalf("biliFeedInset(2560) = %v, want <= 40", got)
+	if got := pageGridInset(2560 - contentLeft); got > 40 {
+		t.Fatalf("wide feed inset = %v, want <= 40", got)
 	}
-	// Watch pages / YouTube keep biliPageInset unchanged.
+	// The live room keeps its narrower cap.
 	if got := biliPageInset(2560); got <= 400 {
 		t.Fatalf("biliPageInset(2560) = %v, expected legacy page cap preserved", got)
 	}
@@ -43,8 +42,8 @@ func TestBiliFeedWideLayoutAndDensityColumns(t *testing.T) {
 		{900, "", 2},
 	}
 	for _, tc := range cases {
-		cols, _ := biliGridLayout(tc.winW, tc.density)
-		if cols != tc.want {
+		grid, _ := biliGridLayout(tc.winW, tc.density)
+		if cols := grid.cols; cols != tc.want {
 			t.Errorf("biliGridLayout(%v, %q) = %d, want %d", tc.winW, tc.density, cols, tc.want)
 		}
 	}

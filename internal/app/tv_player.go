@@ -398,10 +398,12 @@ func (a *app) tvApplySpeed(speed float64) {
 	}
 }
 
-func (a *app) tvStopPlayer() {
+func (a *app) tvReleasePlayer() {
 	if a.tv != nil && a.tv.player != nil {
 		a.tvCheckpoint(true)
 		tp := a.tv.player
+		tp.resume = tp.currentPos()
+		tp.detailLoading = false
 		a.tvCastStop(tp)
 		tp.releasePlayer()
 		tp.detailGen++
@@ -409,7 +411,11 @@ func (a *app) tvStopPlayer() {
 		a.tv.player = nil
 	}
 	a.dropPicture(modeTVBox)
-	if a.theater || a.fullScreen() {
+}
+
+func (a *app) tvStopPlayer() {
+	a.tvReleasePlayer()
+	if a.theater {
 		a.setFullScreen(false)
 	}
 }
@@ -608,8 +614,8 @@ func (a *app) tvOpenVodAt(siteKey string, v tvbox.Vod, epIdx int, route string, 
 			a.toast = "请先添加 TVBox 订阅"
 			return
 		}
-		t.pendingOpen = &tvOpenReq{siteKey: siteKey, vod: v, epIdx: epIdx, route: route, progress: progress}
 		a.tvEnsureActiveLoaded()
+		t.pendingOpen = func() { a.tvOpenVodAt(siteKey, v, epIdx, route, progress) }
 		return
 	}
 	site, ok := t.site(siteKey)
@@ -844,16 +850,15 @@ func (a *app) tvPushPlayer(pg *tvPage, tp *tvPlayer) {
 	t := a.tv
 	t.configCardGen++
 	a.dropPage(pageTVSites)
+	pg.from, pg.player = a.videos.opening, tp
 	if top := t.top(); top != nil && top.kind != tvPageSearch {
-		if t.player != nil {
-			a.tvCheckpoint(true)
-			a.tvCastStop(t.player)
-			t.player.releasePlayer()
-			t.player.detailGen++
-			t.player.subGen++
+		a.tvReleasePlayer()
+		if pg.from == nil {
+			pg.from = top.from
+			t.stack[len(t.stack)-1] = pg
+		} else {
+			t.stack = append(t.stack, pg)
 		}
-		a.dropPicture(modeTVBox)
-		t.stack[len(t.stack)-1] = pg
 	} else {
 		a.tvStopPlayer()
 		t.stack = append(t.stack, pg)
@@ -1705,7 +1710,7 @@ func (a *app) tvPlayerView(c *ui.Context, t *tvApp) {
 		key: tp.stageKey(), title: tp.title(), description: tp.vod.Content,
 		meta: tvJoin(tp.vod.Year, tp.vod.Area, tp.vod.TypeName, tp.vod.Lang),
 		open: &tp.drawerOpen, initialized: &tp.drawerInit, full: &tp.drawerFull, expanded: &tp.descOpen, scroll: &tp.footScroll,
-		stage: func() { a.tvStage(c, t, tp) }, back: a.tvPop,
+		stage: func() { a.tvStage(c, t, tp) },
 		panel: func(width float32) { a.tvDrawer(c, t, tp, width) },
 	}
 	if tp.live {

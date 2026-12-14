@@ -65,10 +65,11 @@ const (
 // tvPage is one pushed sub-page: aggregated search results or a player. The
 // active player itself lives in tvApp.player.
 type tvPage struct {
-	fromSearch *hubSearchResults
-	kind       tvPageKind
-	title      string
-	search     *tvSearchState
+	from   *videoOrigin
+	kind   tvPageKind
+	title  string
+	search *tvSearchState
+	player *tvPlayer
 }
 
 // tvVodKey identifies a VOD across sites, as search mixes several.
@@ -162,16 +163,6 @@ func (s *tvSearchState) merged() []tvbox.MergedVod {
 	return s.mergedCache
 }
 
-// tvOpenReq is a VOD to open once the subscription has loaded, as a hub
-// history entry clicked before MyTV has its sites.
-type tvOpenReq struct {
-	siteKey  string
-	vod      tvbox.Vod
-	epIdx    int
-	route    string
-	progress time.Duration
-}
-
 // tvApp holds lazily initialized MyTV state: subscription, sites, browsing,
 // search, live channels, dialogs and the active player.
 type tvApp struct {
@@ -192,7 +183,7 @@ type tvApp struct {
 	configErr     string
 	configGen     int
 	diagDismissed bool
-	pendingOpen   *tvOpenReq
+	pendingOpen   func() // resume after loading the active subscription
 
 	extProxyRelease func()
 
@@ -301,10 +292,6 @@ type tvApp struct {
 	tmdbTestMsg string
 	tmdbTestOK  bool
 	tmdbTestGen int
-
-	// posterPress is the poster held down with the mouse: a hold of
-	// tvLongPressDelay searches its title, as TVBox on Android does.
-	posterPress tvLongPress
 
 	configCardGen int // cancels stale config-center detail callbacks (#200)
 
@@ -532,15 +519,30 @@ func (t *tvApp) saveState() {
 	}
 }
 
-func (a *app) tvEscape() {
-	if a.tv == nil {
-		return
+func (a *app) tvFolderBack() bool {
+	t := a.tv
+	if t == nil {
+		return false
 	}
-	if a.theater || a.fullScreen() {
-		a.setFullScreen(false)
-	} else if !a.tvPlayerEscape() {
-		a.tvPop()
+	if t.root == tvRootVod && len(t.folders) > 0 {
+		a.tvFolderUp(len(t.folders) - 1)
+		return true
 	}
+	lib, ok := t.remoteLib()
+	if t.root != tvRootRemote || !ok {
+		return false
+	}
+	if t.remoteSearchActive {
+		t.remoteSearchQuery = ""
+		a.tvBrowseRemote(t.remotePath)
+		return true
+	}
+	root := path.Clean("/" + lib.RootPath)
+	if t.remotePath != root && strings.HasPrefix(t.remotePath, strings.TrimSuffix(root, "/")+"/") {
+		a.tvBrowseRemote(path.Dir(t.remotePath))
+		return true
+	}
+	return false
 }
 
 // tvEnsureActiveLoaded loads whatever the visible MyTV surface still lacks:
@@ -572,6 +574,9 @@ func (a *app) tvEnsureActiveLoaded() {
 	}
 	if top := t.top(); top != nil {
 		if top.kind != tvPageSearch {
+			if t.player == nil {
+				t.player = top.player
+			}
 			a.tvEnsurePlayerResumed()
 		}
 		return
@@ -661,9 +666,10 @@ func (a *app) tvPop() {
 	if top.kind != tvPageSearch {
 		a.tvStopPlayer()
 	}
+	t.stack[len(t.stack)-1] = nil
 	t.stack = t.stack[:len(t.stack)-1]
-	if top.fromSearch != nil {
-		a.restoreSearch(top.fromSearch)
+	if top.from != nil {
+		a.restoreVideoOrigin(top.from)
 		return
 	}
 	a.tvEnsureActiveLoaded()
@@ -862,6 +868,7 @@ func (a *app) tvResetConfig() {
 	a.tvStopPlayer()
 	t.stack = nil
 	t.configGen++
+	t.pendingOpen = nil
 	t.loaded = nil
 	t.configLoading, t.configErr = false, ""
 	t.diagDismissed = false
@@ -962,6 +969,10 @@ func (a *app) tvLoadConfig() {
 			if err != nil {
 				t.configErr = tvErrorText(err)
 				t.subErr = t.configErr
+				if t.pendingOpen != nil {
+					t.pendingOpen = nil
+					a.toast = t.configErr
+				}
 				return
 			}
 			a.tvApplyConfig(cfg, false)
@@ -1005,13 +1016,9 @@ func (a *app) tvApplyConfig(cfg *tvbox.LoadedConfig, added bool) {
 		a.tvSearch(q)
 		return
 	}
-	if req := t.pendingOpen; req != nil {
+	if open := t.pendingOpen; open != nil {
 		t.pendingOpen = nil
-		if _, ok := t.site(req.siteKey); ok {
-			a.tvOpenVodAt(req.siteKey, req.vod, req.epIdx, req.route, req.progress)
-			return
-		}
-		a.toast = "订阅中找不到这部影片的站点"
+		open()
 	}
 	a.tvEnsureActiveLoaded()
 }
@@ -1227,18 +1234,15 @@ func (a *app) tvSearch(q string) {
 			t.state = st
 		}
 	}
-	if top := t.top(); top != nil && top.kind != tvPageSearch {
-		a.tvStopPlayer()
-		t.stack = t.stack[:len(t.stack)-1]
-	}
 	p := t.top()
-	if p == nil {
+	if p == nil || p.kind != tvPageSearch {
+		if p != nil {
+			a.tvStopPlayer()
+		}
 		p = &tvPage{kind: tvPageSearch}
 		t.stack = append(t.stack, p)
 	}
 	p.title = "搜索 · " + q
-	// A new state rather than the old one cleared: a poster right-clicked in
-	// the results searches while their list is still building from it.
 	if old := p.search; old != nil {
 		old.gen++ // its searches still running drop their results
 	}
@@ -2112,13 +2116,13 @@ func (a *app) tvSendCompanionInput(payload map[string]any) {
 	if t == nil {
 		return
 	}
-	uis := t.companionUI()
-	if uis == nil {
-		return
-	}
 	if typ, _ := payload["type"].(string); typ == "cancel" {
 		id, _ := payload["dialog"].(int)
 		a.tvDropDialog(t, id)
+	}
+	uis := t.companionUI()
+	if uis == nil {
+		return
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -2162,28 +2166,7 @@ func tvNeedsNetdiskLogin(msg string) bool {
 	return false
 }
 
-// tvOpenConfigCenter jumps from a player error straight to the active
-// subscription's netdisk config center so the user can scan QR codes in-app.
-func (a *app) tvOpenConfigCenter() {
-	t := a.ensureTV()
-	site, ok := tvConfigCenterSite(t)
-	if !ok {
-		a.toast = "当前订阅未找到网盘配置中心"
-		return
-	}
-	for len(t.stack) > 0 {
-		a.tvPop()
-	}
-	t.root = tvRootVod
-	a.tvStartCompanionUI()
-	a.tvSelectSite(site.Key)
-}
-
-// tvOpenNetdiskLogin opens the subscription's netdisk login dialog, as
-// 饭太硬's 我的云盘┃配置 → 登入自己网盘 does, without the user finding that
-// card; when the config center has none, it opens the config center. want
-// names the app whose netdisk to log in to straight away, and from the
-// player to play again after.
+// Stay on the current page if the site has no usable login card.
 func (a *app) tvOpenNetdiskLogin(want string, from *tvPlayer) {
 	t := a.ensureTV()
 	site, ok := tvConfigCenterSite(t)
@@ -2203,13 +2186,13 @@ func (a *app) tvOpenNetdiskLogin(want string, from *tvPlayer) {
 				return
 			}
 			t.netdiskBusy = false
-			if from == nil && !a.hasPage(pageTVSubs) {
+			if from == nil && !a.onPage(pageTVSubs) || from != nil && (t.player != from || !a.tvPlaying()) {
+				t.netdiskWant, t.netdiskFor = "", nil
 				return
 			}
 			if !found {
-				a.dropPage(pageTVSubs)
-				a.tvOpenConfigCenter()
-				a.toast = "没找到登录入口，已打开「" + site.Name + "」"
+				t.netdiskWant, t.netdiskFor = "", nil
+				a.toast = "打开内置登录页失败：" + site.Name
 				return
 			}
 			a.tvOpenVodAt(site.Key, card, -1, "", 0)
@@ -2633,12 +2616,13 @@ func (p tvHubProvider) Search(ctx context.Context, q string) ([]hub.Item, error)
 	var out []hub.Item
 	for _, h := range p.svc.SearchSites(ctx, p.sites, q, nil) {
 		for _, v := range h.Items {
-			if v.ID == "" {
+			v.SiteKey = tvFirst(v.SiteKey, h.SiteKey)
+			if !tvPlayable(v) {
 				continue
 			}
 			out = append(out, hub.Item{
 				Source: hub.TVBox,
-				ID:     tvHubEncodeID(tvFirst(v.SiteKey, h.SiteKey), v.ID),
+				ID:     tvHubEncodeID(v.SiteKey, v.ID),
 				Title:  v.Title,
 				Author: tvJoin(tvFirst(v.SiteName, h.SiteName), v.Year, v.Remarks),
 				Cover:  v.CoverURL,
@@ -2646,6 +2630,48 @@ func (p tvHubProvider) Search(ctx context.Context, q string) ([]hub.Item, error)
 		}
 	}
 	return out, nil
+}
+
+// Keep history and search in place until the subscription can actually
+// play the selection. Removed libraries and sites have no player to pop.
+func (a *app) tvHubReady(it hub.Item) bool {
+	site, id, ok := tvHubDecodeID(it.ID)
+	if !ok || !tvPlayable(tvbox.Vod{SiteKey: site, ID: id}) {
+		return false
+	}
+	t := a.ensureTV()
+	if lib, remote := strings.CutPrefix(site, tvRemotePrefix); remote {
+		if _, ok := t.libraryByID(lib); !ok {
+			a.toast = "网盘「" + lib + "」已被移除"
+			return false
+		}
+		return true
+	}
+	if t.loaded != nil {
+		if _, ok := t.site(site); !ok {
+			a.toast = "订阅中找不到这部影片的站点"
+			return false
+		}
+		return true
+	}
+	if !a.onPage(pageHub) && !a.bijouHomeOpen {
+		return true // launch and split playback wait in the provider itself
+	}
+	if !t.configLoading {
+		sub, ok := t.initialSub()
+		if !ok {
+			a.toast = "请先添加 TVBox 订阅"
+			return false
+		}
+		a.tvActivateSub(sub)
+	}
+	from := a.videoLocation()
+	t.pendingOpen = func() {
+		if a.videoLocation() == from && (a.onPage(pageHub) || a.currentPage() == 0) {
+			a.hubOpenItem(it)
+		}
+	}
+	return false
 }
 
 // tvHubOpen resumes a timeline or search entry in MyTV.

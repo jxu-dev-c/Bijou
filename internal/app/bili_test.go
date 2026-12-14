@@ -2682,10 +2682,12 @@ func TestBiliFullScreenPreservedAcrossNavigation(t *testing.T) {
 			t.Fatalf("after biliOpenLive: fullScreen=%v theater=%v, want true/false", a.fullScreen(), a.theater)
 		}
 
-		// Leaving the live room via pop keeps OS fullscreen.
-		a.biliPop()
-		if !a.fullScreen() || a.theater {
-			t.Fatalf("after biliPop from live: fullScreen=%v theater=%v, want true/false", a.fullScreen(), a.theater)
+		// One toolbar click leaves the room without leaving OS fullscreen.
+		tt.Frame()
+		tt.Frame()
+		click(t, tt, "返回")
+		if a.biliLivePlaying() || !a.fullScreen() || a.theater {
+			t.Fatalf("after Back from live: live=%v fullScreen=%v theater=%v", a.biliLivePlaying(), a.fullScreen(), a.theater)
 		}
 
 		// Opening UP space hides the player (keeping it for resume) without leaving OS fullscreen.
@@ -2718,9 +2720,9 @@ func TestBiliFullScreenPreservedAcrossNavigation(t *testing.T) {
 		}
 
 		a.biliOpenVideo(bili.Video{AID: 5, BVID: "BV1fs000005", Title: "视频五"})
-		a.biliOpenMineTab(biliMineTabHistory)
+		a.biliSelectRoot(biliRootMine)
 		if !a.fullScreen() || a.theater {
-			t.Fatalf("after biliOpenMineTab: fullScreen=%v theater=%v, want true/false", a.fullScreen(), a.theater)
+			t.Fatalf("after selecting Mine: fullScreen=%v theater=%v, want true/false", a.fullScreen(), a.theater)
 		}
 
 		a.biliOpenVideo(bili.Video{AID: 6, BVID: "BV1fs000006", Title: "视频六"})
@@ -2776,7 +2778,7 @@ func TestBiliFullScreenPreservedAcrossNavigation(t *testing.T) {
 			{"pop", func() { a.biliPop() }},
 			{"space", func() { a.biliOpenSpace(99, "UP", "") }},
 			{"root", func() { a.biliSelectRoot(biliRootHome) }},
-			{"mine", func() { a.biliOpenMineTab(biliMineTabHistory) }},
+			{"mine", func() { a.biliSelectRoot(biliRootMine) }},
 			{"searchWord", func() { a.biliSearchWord("关键字") }},
 			{"search", func() { a.biliSearch("提交搜索") }},
 		} {

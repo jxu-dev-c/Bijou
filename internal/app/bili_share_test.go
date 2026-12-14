@@ -58,8 +58,8 @@ func TestBiliShareCopiesLinks(t *testing.T) {
 	}
 	n := len(copied)
 	click("分享")
-	if len(copied) != n+1 || last() != "https://www.bilibili.com/bangumi/play/ep777" || bp.shareOpen {
-		t.Fatalf("番剧 分享 copied %q (menu open %v)", copied[n:], bp.shareOpen)
+	if len(copied) != n+1 || last() != "https://www.bilibili.com/bangumi/play/ep777" {
+		t.Fatalf("番剧 分享 copied %q", copied[n:])
 	}
 
 	a.biliOpenLive(bili.LiveRoom{RoomID: 7, Title: "深夜电台", UName: "主播"})

@@ -553,9 +553,19 @@ func (a *app) ytApplySpeed(speed float64) {
 }
 
 func (a *app) ytStopPlayer() {
+	a.ytReleasePlayer()
+	if a.mode == modeYouTube && a.theater {
+		a.setFullScreen(false)
+	}
+}
+
+// Replacing the current video keeps the player's presentation mode.
+func (a *app) ytReleasePlayer() {
 	a.ytCheckpoint()
-	a.ytCloseDownloadOptions()
 	if a.yt != nil && a.yt.player != nil {
+		if p := a.yt.top(); p != nil && p.kind == ytPagePlayer {
+			p.resume = a.yt.player.at()
+		}
 		a.yt.player.releasePlayer()
 		a.yt.player = nil
 	}
@@ -691,7 +701,7 @@ func (a *app) ytOpenVideoAt(v yt.Video, resume time.Duration) {
 	if y == nil {
 		return
 	}
-	a.ytStopPlayer()
+	a.ytReleasePlayer()
 
 	if a.ytTheater && a.mode == modeYouTube && !a.theater && !a.fullScreen() { // 网页全屏 is the main pane's, not 分屏's side
 		a.theater = true
@@ -710,7 +720,9 @@ func (a *app) ytOpenVideoAt(v yt.Video, resume time.Duration) {
 		title: ytFirstNonEmpty(v.Title, v.ID),
 		video: v,
 	}
-	if top := y.top(); top != nil && top.kind == ytPagePlayer {
+	p.from = a.videos.opening
+	if top := y.top(); top != nil && top.kind == ytPagePlayer && p.from == nil {
+		p.from = top.from
 		y.stack[len(y.stack)-1] = p
 	} else {
 		y.stack = append(y.stack, p)
@@ -1493,15 +1505,9 @@ func ytActiveCue(cues []yt.SubtitleCue, at time.Duration) (yt.SubtitleCue, bool)
 
 // --- 16:9 YouTube Watch Page UI ---
 
-func (a *app) ytPlayerView(c *ui.Context, y *ytApp, p *ytPage) {
+func (a *app) ytPlayerView(c *ui.Context, y *ytApp) {
 	yp := y.player
 	if yp == nil {
-		// Opening a channel releases the current player. Back exposes the
-		// video page again, so use the same resume action as history.
-		if p != nil && p.video.ID != "" {
-			saved, _ := a.hub.Get(hub.YouTube, p.video.ID)
-			a.ytOpenVideoAt(p.video, saved.Progress)
-		}
 		return
 	}
 	name := ytFirstNonEmpty(yp.detail.Author, yp.video.Author)
@@ -1513,7 +1519,7 @@ func (a *app) ytPlayerView(c *ui.Context, y *ytApp, p *ytPage) {
 		creator:     name, byline: yp.detail.SubCountText, creatorLabel: "频道主页",
 		avatar: func() { a.ytAvatar(c, y, avatar, name, 38) },
 		open:   &yp.drawerOpen, initialized: &yp.drawerInit, full: &yp.drawerFull, expanded: &yp.descOpen, scroll: &yp.belowScroll,
-		stage: func() { a.ytStage(c, y, yp) }, back: a.ytPop,
+		stage: func() { a.ytStage(c, y, yp) },
 		panel: func(width float32) { a.ytDrawer(c, y, yp, width) },
 		actions: func() {
 			if watchAction(c, "watch-like", onOff(yp.detail.Liked, iconThumbFill, iconThumb), "点赞", ytFirstNonEmpty(yp.detail.LikesText, "点赞"), yp.detail.Liked, yp.likeBusy).Clicked() {

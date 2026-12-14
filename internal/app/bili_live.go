@@ -241,11 +241,7 @@ func (a *app) biliOpenLive(room bili.LiveRoom) {
 		title: biliFirstNonEmpty(room.Title, fmt.Sprintf("直播间 %d", room.RoomID)),
 		live:  room,
 	}
-	if top := b.top(); top != nil && top.kind == biliPageLive {
-		b.stack[len(b.stack)-1] = p
-	} else {
-		b.stack = append(b.stack, p)
-	}
+	a.biliPushPlayback(p)
 	b.live = lp
 
 	a.biliLoadLiveInfo(lp, p)
@@ -616,8 +612,7 @@ func (a *app) biliLiveLobbyView(c *ui.Context, b *biliApp) {
 		b.liveLobby = newBiliLiveList()
 	}
 	l := b.liveLobby
-	winW, _ := a.roomSize(c)
-	inset := biliFeedInset(winW)
+	inset := pageGridInset(a.gridWidth(c))
 	ui.Row(c.Key("bili-live-bar")).Height(48).Padding(4, inset+barGutter, 4, inset).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, tl("bilibili 直播")).FontSize(17).FontWeight(700).TextColor(pal.strong)
 		ui.Text(c, tl("原生 HLS 直播流与实时弹幕互动")).FontSize(12.5).TextColor(pal.faint).Grow(1).SingleLine()
@@ -643,60 +638,12 @@ func (a *app) biliLiveRoomGrid(c *ui.Context, b *biliApp, key string, l *biliLiv
 	if l == nil {
 		return
 	}
-	w, _ := a.roomSize(c)
-	inset := biliFeedInset(w)
-	inner := max(480, w-a.pageLeft()-inset*2-barGutter)
-	cols := max(3, min(5, int((inner+18)/(248+18))))
-	nRows := 0
-	if len(l.items) > 0 {
-		nRows = (len(l.items) + cols - 1) / cols
-	}
-	totalRows := nRows + 1
-	l.list.KeepOffset = true
-	l.list.Key = func(row int) any {
-		if row == nRows {
-			return "live-foot"
-		}
-		return row
-	}
-
-	ui.List(c.Key("bili-live-grid:"+key), &l.list, totalRows, func(row int) {
-		if row >= nRows-2 && l.hasMore && !l.loading && l.err == "" && onMore != nil {
-			onMore()
-		}
-		if row == nRows {
-			ui.Column(c.Key("blive-foot")).Padding(16, inset, 32, inset).AlignItems(ui.Center).Children(func() {
-				if l.err != "" {
-					a.biliErrorBanner(c, key, l.err, onRetry)
-					return
-				}
-				txt := ""
-				switch {
-				case l.loading:
-					txt = "载入直播间中…"
-				case l.loaded && len(l.items) == 0:
-					txt = emptyText
-				case l.loaded && !l.hasMore:
-					txt = "没有更多直播间了"
-				}
-				if txt != "" {
-					ui.Text(c, tl(txt)).FontSize(12.5).TextColor(pal.faint)
-				}
-			})
-			return
-		}
-		start := row * cols
-		ui.Row(c).Padding(0, barGutter+inset, 22, inset).Gap(18).AlignItems(ui.Start).Children(func() {
-			for j := range cols {
-				idx := start + j
-				if idx < len(l.items) {
-					a.biliLiveCard(c.Key(fmt.Sprintf("blc:%d:%d", idx, l.items[idx].RoomID)), b, l.items[idx]).Grow(1).Basis(0).MinWidth(0)
-				} else {
-					ui.Box(c).Grow(1).Basis(0).MinWidth(0)
-				}
-			}
-		})
-	}).Grow(1).Padding(6, 0, 0, 0)
+	videoPageGrid(a.gridWidth(c)).feed(c, "bili-live-grid:"+key, &l.list, len(l.items), gridFeed{
+		loading: l.loading, loaded: l.loaded, hasMore: l.hasMore, more: onMore,
+		err: l.err, empty: emptyText, showError: func() { a.biliErrorBanner(c, key, l.err, onRetry) },
+	}, func(i int) ui.Element {
+		return a.biliLiveCard(c.Key(l.items[i].RoomID), b, l.items[i])
+	})
 }
 
 func (a *app) biliLiveCard(c *ui.Context, b *biliApp, r bili.LiveRoom) ui.Element {

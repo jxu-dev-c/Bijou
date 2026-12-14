@@ -1,0 +1,127 @@
+package app
+
+import "github.com/egoist/mygo/ui"
+
+// pageGrid sizes cards in the space left after the sidebar (or split pane).
+// A short final row uses exactly the same columns as a full row.
+type pageGrid struct {
+	cols    int
+	inset   float32
+	stretch bool
+}
+
+// A feed can repeat an ID in one row. Include the item as well as its
+// position so a replacement at the same position gets fresh control state.
+type gridCardKey struct {
+	index int
+	id    string
+}
+
+const gridGap = 16
+
+// The same inset aligns section headings with their cards on wide displays.
+func pageGridInset(width float32) float32 {
+	return max(16, (width-2400)/2)
+}
+
+func newPageGrid(width, minCard float32, limit int) pageGrid {
+	inset := pageGridInset(width)
+	cols := int((width - 2*inset - barGutter + gridGap) / (minCard + gridGap))
+	return pageGrid{cols: max(1, min(limit, cols)), inset: inset}
+}
+
+func videoPageGrid(width float32) pageGrid {
+	return newPageGrid(width, 238, 7)
+}
+
+func (a *app) gridWidth(c *ui.Context) float32 {
+	w, _ := a.roomSize(c)
+	return w - a.pageLeft()
+}
+
+func (a *app) posterGrid(c *ui.Context) pageGrid {
+	return newPageGrid(a.gridWidth(c), 168, 7)
+}
+
+func (a *app) wideGrid(c *ui.Context) pageGrid {
+	g := newPageGrid(a.gridWidth(c), 480, 2)
+	g.stretch = true
+	return g
+}
+
+func (g pageGrid) row(c *ui.Context, start, count int, card func(int) ui.Element) {
+	ui.Row(c).Padding(0, g.inset+barGutter, gridGap, g.inset).Gap(gridGap).
+		AlignItems(onOff(g.stretch, ui.Stretch, ui.Start)).Children(func() {
+		for j := range g.cols {
+			if i := start + j; i < count {
+				card(i).Grow(1).Basis(0).MinWidth(0)
+			} else {
+				ui.Box(c).Grow(1).Basis(0).MinWidth(0)
+			}
+		}
+	})
+}
+
+func (g pageGrid) rows(c *ui.Context, key string, count int, card func(int) ui.Element) {
+	ui.Column(c.Key(key)).PaddingTop(8).Children(func() {
+		for start := 0; start < count; start += g.cols {
+			g.row(c, start, count, card)
+		}
+	})
+}
+
+func (g pageGrid) list(c *ui.Context, key string, state *ui.ListState, count int, card func(int) ui.Element, more, footer func()) {
+	n := (count + g.cols - 1) / g.cols
+	rows := n
+	if footer != nil {
+		rows++
+	}
+	state.KeepOffset = true
+	state.Key = func(row int) any {
+		if row == n {
+			return "footer"
+		}
+		return [2]int{g.cols, row}
+	}
+	ui.List(c.Key(key), state, rows, func(row int) {
+		if row >= n-2 && more != nil {
+			more()
+			more = nil
+		}
+		if row == n {
+			ui.Column(c).Padding(12, g.inset, 28, g.inset).AlignItems(ui.Center).Children(footer)
+			return
+		}
+		g.row(c, row*g.cols, count, card)
+	}).Grow(1).MinHeight(0).PaddingTop(8)
+}
+
+// Native feeds fetch ahead. Their error actions (login, proxy, retry) stay
+// with the source. Search and the mixed library use an explicit footer.
+type gridFeed struct {
+	loading, loaded, hasMore bool
+	err, empty               string
+	more, showError          func()
+}
+
+func (g pageGrid) feed(c *ui.Context, key string, state *ui.ListState, count int, f gridFeed, card func(int) ui.Element) {
+	if !f.hasMore || f.loading || f.err != "" {
+		f.more = nil
+	}
+	g.list(c, key, state, count, card, f.more, func() {
+		var text string
+		switch {
+		case f.err != "":
+			f.showError()
+		case f.loading:
+			text = "载入中…"
+		case f.loaded && count == 0:
+			text = f.empty
+		case f.loaded && !f.hasMore:
+			text = "没有更多了"
+		}
+		if text != "" {
+			ui.Text(c, tl(text)).FontSize(12.5).TextColor(pal.faint)
+		}
+	})
+}

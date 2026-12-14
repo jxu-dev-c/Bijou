@@ -110,13 +110,14 @@ type ytChannelState struct {
 }
 
 type ytPage struct {
-	fromSearch *hubSearchResults
-	kind       ytPageKind
-	title      string
-	query      string
-	results    *ytVideoList
-	video      yt.Video
-	channel    *ytChannelState
+	from    *videoOrigin
+	kind    ytPageKind
+	title   string
+	query   string
+	results *ytVideoList
+	video   yt.Video
+	resume  time.Duration
+	channel *ytChannelState
 }
 
 type ytApp struct {
@@ -146,8 +147,7 @@ type ytApp struct {
 	player   *ytPlayer
 	prefetch ytWatchPrefetch
 
-	downloads       []*ytDownloadJob
-	downloadOptions *ytDownloadOptions
+	downloads []*ytDownloadJob
 
 	authChecked       bool
 	signedIn          bool
@@ -256,8 +256,13 @@ func (a *app) ytPop() {
 	if top != nil && top.kind == ytPagePlayer {
 		a.ytStopPlayer()
 	}
+	y.stack[len(y.stack)-1] = nil
 	y.stack = y.stack[:len(y.stack)-1]
-	a.restoreSearch(top.fromSearch)
+	if top.from != nil {
+		a.restoreVideoOrigin(top.from)
+		return
+	}
+	a.ytEnsureActiveLoaded()
 }
 
 func (a *app) ytEnsureActiveLoaded() {
@@ -274,8 +279,17 @@ func (a *app) ytEnsureActiveLoaded() {
 		}
 	}
 	if top := y.top(); top != nil {
-		if top.kind == ytPagePlayer && y.player != nil && y.player.pl.vp == nil && !y.player.loading && y.player.errMsg == "" {
-			a.ytLoadWatchAndPlay(y.player, y.player.resume)
+		if top.kind == ytPagePlayer {
+			if y.player == nil {
+				resume := top.resume
+				if resume == 0 {
+					saved, _ := a.hub.Get(hub.YouTube, top.video.ID)
+					resume = saved.Progress
+				}
+				a.ytOpenVideoAt(top.video, resume)
+			} else if y.player.pl.vp == nil && !y.player.loading && y.player.errMsg == "" {
+				a.ytLoadWatchAndPlay(y.player, y.player.resume)
+			}
 		}
 		return
 	}
