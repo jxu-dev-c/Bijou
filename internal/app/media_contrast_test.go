@@ -3,18 +3,16 @@ package app
 import (
 	"image"
 	"image/color"
-	"image/draw"
 	"math"
 	"strings"
 	"testing"
 	"time"
 
-	"douyin/internal/hub"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
-// Measure composited pixels, since an opaque white cover can hide a gradient
-// even when the declared colors have plenty of contrast.
 func mediaLuminance(c color.RGBA) float64 {
 	linear := func(v uint8) float64 {
 		s := float64(v) / 255
@@ -65,20 +63,20 @@ func checkProgressContrast(t *testing.T, tt *ui.Tester) {
 
 func TestBijouHeroWhiteCover(t *testing.T) {
 	a := newHubApp(t)
-	a.pages[0].grid = true
-	a.img = newImages(nil, nil)
-	a.img.m["white"] = solidCover(color.RGBA{255, 255, 255, 255})
+
 	a.openBijouHome()
 	tt := newTesterSized(a, 960, 620)
 	now := time.Now()
 	for i, src := range hub.Sources() {
+		a.hubEnsure(src)
+		a.hubImages(src).m["white"] = solidCover(color.RGBA{255, 255, 255, 255})
 		t.Run(string(src), func(t *testing.T) {
 			item := hub.Item{Source: src, ID: "snow", Cover: "white", Author: "雪原摄影",
 				Title: strings.Repeat("白雪覆盖的山谷和冰川", 4), Episode: 12,
 				Progress: 18 * time.Minute, Duration: 42 * time.Minute, WatchedAt: now.Add(time.Duration(i) * time.Second)}
 			a.hub.Record(item)
 			for _, theme := range []string{"dark", "light"} {
-				a.orbit.theme = theme
+				a.theme = theme
 				for _, reduce := range []bool{false, true} {
 					tt.SetPreferences(ui.Preferences{ReduceTransparency: reduce})
 					tt.Frame()
@@ -93,29 +91,10 @@ func TestBijouHeroWhiteCover(t *testing.T) {
 	}
 }
 
-func TestPlayerWhiteFrame(t *testing.T) {
-	frame := image.NewRGBA(image.Rect(0, 0, 96, 65))
-	draw.Draw(frame, frame.Bounds(), image.White, image.Point{}, draw.Src)
-	vp, err := ui.NewVideoPlayer(quadrantVideo{frame})
-	if err != nil {
-		t.Fatal(err)
+func solidCover(c color.RGBA) *picture {
+	img := image.NewRGBA(image.Rect(0, 0, 90, 160))
+	for i := range img.Pix {
+		img.Pix[i] = []uint8{c.R, c.G, c.B, 255}[i%4]
 	}
-	defer vp.Close()
-	p := stub("视频标题", 1)
-	s := p.list[0]
-	s.vp, s.loading, s.v.Duration, s.resume = vp, false, time.Minute, 30*time.Second
-	a := withRoots(&app{pages: []*page{p}, theater: true, paused: true})
-	tt := newTesterSized(a, 960, 650)
-	tt.Frame()
-	tt.Frame()
-	if got := tt.Image().RGBAAt(380, 325); got.R < 250 {
-		t.Fatalf("expected an unobscured white video frame, got %v", got)
-	}
-	for _, label := range []string{p.title, "@作者", "00:30 / 01:00"} {
-		checkMediaContrast(t, tt, label, 4.5)
-	}
-	for _, label := range []string{"首页", "退出剧场模式", "点赞"} {
-		checkMediaContrast(t, tt, label, 3)
-	}
-	checkProgressContrast(t, tt)
+	return &picture{bmp: ui.NewBitmap(img)}
 }

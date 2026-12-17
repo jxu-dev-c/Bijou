@@ -13,9 +13,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/bili"
-	"douyin/internal/dy"
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 const (
@@ -185,7 +184,7 @@ type biliPlayer struct {
 	dragging bool
 	dragAt   float32
 
-	hud        hgStageHUD
+	hud        stageHUD
 	settings   watchSettings
 	speedOpen  bool
 	volumeOpen bool
@@ -385,7 +384,7 @@ func (bp *biliPlayer) isSeeking() bool {
 	if bp.pl.live != nil {
 		return bp.pl.live.Seeking()
 	}
-	if cp, ok := bp.pl.vp.(hgClockPlayer); ok {
+	if cp, ok := bp.pl.vp.(playbackClock); ok {
 		return cp.Seeking()
 	}
 	return false
@@ -402,11 +401,9 @@ func (bp *biliPlayer) at() time.Duration {
 		}
 		return bp.pl.live.Position()
 	case bp.pl.vp != nil:
-		if cp, ok := bp.pl.vp.(hgClockPlayer); ok {
+		if cp, ok := bp.pl.vp.(playbackClock); ok {
 			return cp.Position()
 		}
-	case bp.pl.dec != nil:
-		return time.Duration(bp.pl.dec.done.Load())
 	}
 	return bp.resume
 }
@@ -429,7 +426,7 @@ func (bp *biliPlayer) duration() time.Duration {
 		if sp, ok := bp.pl.vp.(*streamPlayer); ok && sp.engine != nil && sp.engine.Duration() > 0 {
 			return sp.engine.Duration()
 		}
-		if cp, ok := bp.pl.vp.(hgClockPlayer); ok && cp.Duration() > 0 {
+		if cp, ok := bp.pl.vp.(playbackClock); ok && cp.Duration() > 0 {
 			return cp.Duration()
 		}
 	}
@@ -480,7 +477,7 @@ func (bp *biliPlayer) applyVolume(gain float64, muted bool) {
 		bp.pl.live.SetMuted(muted)
 		bp.pl.live.SetVolume(gain)
 	}
-	if cp, ok := bp.pl.vp.(hgClockPlayer); ok {
+	if cp, ok := bp.pl.vp.(playbackClock); ok {
 		cp.SetMuted(muted)
 		cp.SetVolume(gain)
 	}
@@ -493,7 +490,7 @@ func (bp *biliPlayer) applySpeed(speed float64) {
 	if bp.pl.live != nil {
 		bp.pl.live.SetSpeed(speed)
 	}
-	if cp, ok := bp.pl.vp.(hgClockPlayer); ok {
+	if cp, ok := bp.pl.vp.(playbackClock); ok {
 		cp.SetSpeed(speed)
 	}
 }
@@ -532,7 +529,7 @@ func (bp *biliPlayer) seekMedia(t time.Duration) {
 	if bp.pl.live != nil {
 		bp.pl.live.Seek(t)
 	}
-	if cp, ok := bp.pl.vp.(hgClockPlayer); ok {
+	if cp, ok := bp.pl.vp.(playbackClock); ok {
 		cp.Seek(t)
 	}
 	bp.seekTo = t
@@ -1048,7 +1045,7 @@ func (a *app) biliLoadStream(bp *biliPlayer, cid int64, resume time.Duration) {
 func (a *app) biliStreamOpener(bvid string) func(context.Context, string, media.StreamOptions, bool) (players, error) {
 	open := a.openBiliStream
 	if open == nil {
-		open = a.openHGStreamDefault
+		open = a.openVideoStream
 	}
 	return func(ctx context.Context, rawURL string, opts media.StreamOptions, native bool) (players, error) {
 		start := time.Now()
@@ -1554,7 +1551,7 @@ func (a *app) biliPlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 		ep, _ := bp.currentPGCEpisode()
 		v.creator = pgcEpisodeLabel(ep)
 		v.byline = bp.pgc.IndexShow
-		v.meta = tvJoin(bp.pgc.Areas, bp.pgc.IndexShow)
+		v.meta = joinMeta(bp.pgc.Areas, bp.pgc.IndexShow)
 		v.follow = func() { a.biliPGCFollowButton(c, bp) }
 	} else {
 		up := bp.video.Owner
@@ -1577,7 +1574,7 @@ func (a *app) biliPlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 		if pg, ok := bp.currentPart(); ok && len(bp.detail.Pages) > 1 {
 			part = fmt.Sprintf("P%d %s", pg.Index, pg.Part)
 		}
-		v.meta = tvJoin(views, date, part)
+		v.meta = joinMeta(views, date, part)
 	}
 	if a.sponsor.ready() {
 		v.notice = func() { ui.Row(c).Gap(6).Children(func() { a.biliSponsorBadges(c, bp) }) }
@@ -1937,8 +1934,8 @@ func (a *app) biliFly(bp *biliPlayer, w, h float32, late time.Duration, pt dmPoi
 		return nil, seekPollEvery
 	}
 	t := bp.at() - time.Duration(float64(late)*a.speedOf(modeBili))
-	flying, next := flyDanmakuArea(a, &bp.dm, bp.danmaku, func(d bili.Danmaku) dy.Danmaku {
-		return dy.Danmaku{At: d.At, Text: d.Text}
+	flying, next := flyDanmakuArea(a, &bp.dm, bp.danmaku, func(d bili.Danmaku) bullet {
+		return bullet{At: d.At, Text: d.Text}
 	}, t, w, h, pt)
 	if next > 0 {
 		next = time.Duration(float64(next) / a.speedOf(modeBili))

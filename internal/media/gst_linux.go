@@ -28,7 +28,7 @@ const NativeAvailable = false
 var ErrNoSystemPlayer = video.ErrUnsupported
 
 // PreferH264 prefers H.264 streams on Linux machines without HEVC hardware
-// decoding (e.g. older Intel Haswell GPUs) or when MYDOUYIN_PREFER_H264=1.
+// decoding (e.g. older Intel Haswell GPUs) or when BIJOU_PREFER_H264=1.
 var PreferH264 = !SupportsHEVCHardware()
 
 var (
@@ -39,7 +39,7 @@ var (
 
 func probeLinuxHWCodecs() {
 	hwCodecOnce.Do(func() {
-		if envTruthy(os.Getenv("MYDOUYIN_PREFER_H264")) {
+		if envTruthy(os.Getenv("BIJOU_PREFER_H264")) {
 			hwHEVC, hwAV1 = false, false
 			return
 		}
@@ -104,134 +104,8 @@ const (
 
 const sampleRate = 48000
 
-// WarmVideo pre-registers a loopback proxy route (buffering the initial head
-// bytes and optional CENC decryption plan in RAM) before OpenContext creates
-// the GStreamer player.
-type WarmVideo struct {
-	mu       sync.Mutex
-	done     chan struct{}
-	cancel   context.CancelFunc
-	proxyURL string
-	release  func()
-	err      error
-	closed   bool
-	opened   bool
-
-	loudness StreamOptions
-}
-
-func PreloadVideo(source string, headers map[string]string) *WarmVideo {
-	return PreloadStream(context.Background(), source, StreamOptions{Headers: headers})
-}
-
-func PreloadStream(ctx context.Context, source string, opts StreamOptions) *WarmVideo {
-	if source == "" {
-		return nil
-	}
-	norm, isLocal, err := normalizeLocalSource(source)
-	if err != nil || isLocal {
-		return nil
-	}
-	if len(opts.DecryptKey) != 0 && len(opts.DecryptKey) != 16 {
-		return nil
-	}
-	wctx, cancel := context.WithCancel(ctx)
-	w := &WarmVideo{
-		done:     make(chan struct{}),
-		cancel:   cancel,
-		loudness: StreamOptions{Loudness: opts.Loudness, LoudnessNorm: opts.LoudnessNorm},
-	}
-	var hdrCopy map[string]string
-	if len(opts.Headers) > 0 {
-		hdrCopy = make(map[string]string, len(opts.Headers))
-		for k, v := range opts.Headers {
-			hdrCopy[k] = v
-		}
-	}
-	var keyCopy []byte
-	if len(opts.DecryptKey) > 0 {
-		keyCopy = append([]byte(nil), opts.DecryptKey...)
-	}
-	go func() {
-		defer close(w.done)
-		pu, rel, rerr := localProxy.registerOptions(wctx, norm, StreamOptions{Headers: hdrCopy, DecryptKey: keyCopy, Client: opts.Client}, true)
-		w.mu.Lock()
-		if w.closed {
-			w.mu.Unlock()
-			if rel != nil {
-				rel()
-			}
-			return
-		}
-		w.proxyURL, w.release, w.err = pu, rel, rerr
-		w.mu.Unlock()
-	}()
-	return w
-}
-
-func (w *WarmVideo) Close() {
-	if w == nil {
-		return
-	}
-	w.mu.Lock()
-	if w.closed {
-		w.mu.Unlock()
-		return
-	}
-	w.closed = true
-	cancel := w.cancel
-	rel := w.release
-	w.release = nil
-	w.mu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
-	if rel != nil {
-		rel()
-	}
-}
-
-func (w *WarmVideo) OpenContext(ctx context.Context, _ bool) (*Live, error) {
-	if w == nil {
-		return nil, errors.New("media: nil warm video")
-	}
-	select {
-	case <-w.done:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	w.mu.Lock()
-	if w.closed || w.opened {
-		w.mu.Unlock()
-		return nil, errors.New("media: video preload already consumed or closed")
-	}
-	if w.err != nil || w.proxyURL == "" {
-		err := w.err
-		w.mu.Unlock()
-		if err == nil {
-			err = errors.New("media: video preload failed")
-		}
-		return nil, err
-	}
-	w.opened = true
-	pu, rel := w.proxyURL, w.release
-	w.release = nil
-	w.mu.Unlock()
-
-	vp, err := openVideoURL(pu)
-	if err != nil {
-		if rel != nil {
-			rel()
-		}
-		return nil, err
-	}
-	l := newLive(vp, rel, true, w.loudness)
-	l.subtitleInput.url = pu
-	return l, nil
-}
-
 // Live wraps a mygo/ui/video player (GStreamer) and owns any loopback proxy
-// route created for custom HTTP headers / HLS / DASH / SABR / CENC.
+// route created for custom HTTP headers / HLS / DASH / SABR.
 type Live struct {
 	subtitleInput subtitleLocation
 	mu            sync.Mutex
@@ -296,9 +170,6 @@ func openStreamOptions(ctx context.Context, source string, opts StreamOptions, v
 	if source == "" && opts.DASH == nil && opts.SABR == nil {
 		return nil, errors.New("media: empty stream address")
 	}
-	if len(opts.DecryptKey) != 0 && len(opts.DecryptKey) != 16 {
-		return nil, errors.New("media: decrypt key must be 16 bytes")
-	}
 	var (
 		norm    string
 		isLocal bool
@@ -316,9 +187,6 @@ func openStreamOptions(ctx context.Context, source string, opts StreamOptions, v
 		input   = norm
 	)
 	if isLocal {
-		if len(opts.DecryptKey) != 0 {
-			return nil, errors.New("media: encrypted local files are not supported")
-		}
 		if _, err := validateHTTPHeaders(opts.Headers); err != nil {
 			return nil, err
 		}

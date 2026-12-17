@@ -159,13 +159,8 @@ var (
 // Per-channel badge colors retained exclusively for source identity pills and
 // platform-specific tags (such as Bilibili UP/VIP tags or YouTube LIVE badges).
 var (
-	douyinAccent  = ui.Hex("#fe2c55")
-	hongguoAccent = ui.Hex("#ff4d3d")
 	biliAccent    = ui.Hex("#fb7299")
 	youtubeAccent = ui.Hex("#ff0033")
-	renrenAccent  = ui.Hex("#0a84ff")
-	tvboxAccent   = ui.Hex("#7c5cff")
-	fanqieAccent  = ui.Hex("#fa541c")
 )
 
 // bijouAccent returns the unified brand accent color for the current appearance.
@@ -184,7 +179,7 @@ func paletteFor(dark bool, _ appMode) palette {
 
 // orbitIsDark reports whether the window is dark: as chosen, or as the system is.
 func (a *app) orbitIsDark() bool {
-	switch a.orbit.theme {
+	switch a.theme {
 	case "dark":
 		return true
 	case "light":
@@ -202,7 +197,7 @@ func (a *app) applyThemeSource() {
 	if a.win == nil {
 		return
 	}
-	switch a.orbit.theme {
+	switch a.theme {
 	case "dark":
 		mygo.Theme.SetSource(mygo.ThemeDark)
 	case "light":
@@ -213,6 +208,6 @@ func (a *app) applyThemeSource() {
 }
 
 func (a *app) toggleOrbitTheme() {
-	a.orbit.theme = onOff(a.orbitIsDark(), "light", "dark")
+	a.theme = onOff(a.orbitIsDark(), "light", "dark")
 	a.applyThemeSource()
 }

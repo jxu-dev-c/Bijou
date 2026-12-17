@@ -7,26 +7,20 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/bili"
-	"douyin/internal/hub"
-	"douyin/internal/rr"
-	"douyin/internal/tvbox"
-	"douyin/internal/yt"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 func TestVideoOriginAcrossSources(t *testing.T) {
-	for _, src := range []hub.Source{hub.Bili, hub.YouTube, hub.Renren, hub.TVBox} {
+	for _, src := range []hub.Source{hub.Bili, hub.YouTube} {
 		t.Run(string(src), func(t *testing.T) {
 			a, tt := allModesApp(t)
-			a.pages[0].grid = true
-			a.ensureTV().loaded = &tvbox.LoadedConfig{Sites: tvTestSites}
 			a.openVideos(modeBili)
 			a.query = "ocean"
 			it := hub.Item{Source: src, ID: "first", Title: "Ocean"}
-			if src == hub.TVBox {
-				it.ID = tvHubEncodeID("alist", "first")
-			}
 			parent := &hubSearchResults{searchSource: hubVideos, query: a.query}
 			results := &hubSearchResults{query: a.query, searchSource: src, parent: parent,
 				sections: []hub.Section{{Source: src, Items: []hub.Item{it}}}}
@@ -45,10 +39,6 @@ func TestVideoOriginAcrossSources(t *testing.T) {
 				a.biliOpenVideo(bili.Video{BVID: "next"})
 			case hub.YouTube:
 				a.ytOpenVideo(yt.Video{ID: "next"})
-			case hub.Renren:
-				a.rrOpenDrama(rr.Drama{ID: "next"})
-			case hub.TVBox:
-				a.tvOpenVod(tvbox.Vod{SiteKey: "alist", ID: "next"})
 			}
 			tt.Frame()
 			tt.Frame()
@@ -73,7 +63,7 @@ func TestVideoOriginAcrossSources(t *testing.T) {
 			}
 			tt.Key(0, ui.KeyEscape)
 			tt.Frame()
-			if a.mode != modeDouyin || a.videos.active {
+			if a.mode != modeBili || a.videos.active {
 				t.Fatal("could not leave Videos for the previous channel")
 			}
 		})
@@ -82,7 +72,6 @@ func TestVideoOriginAcrossSources(t *testing.T) {
 
 func TestVideoLibraryBackThroughUpNext(t *testing.T) {
 	a, tt := allModesApp(t)
-	a.pages[0].grid = true
 	a.openVideos(modeBili)
 	tt.SetSize(1440, 900)
 	tt.Frame()
@@ -105,7 +94,7 @@ func TestVideoLibraryBackThroughUpNext(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.mode != modeDouyin {
+	if a.mode != modeBili {
 		t.Fatal("lost the channel beneath the original library")
 	}
 }
@@ -174,41 +163,9 @@ func TestVideoGridRepeatedIDs(t *testing.T) {
 	}
 }
 
-func TestVideoPosterGridsRepeatedIDs(t *testing.T) {
-	a, tt := allModesApp(t)
-	check := func(page string) {
-		t.Helper()
-		tt.Frame()
-		tt.Frame()
-		if !tt.HasText("First") || !tt.HasText("Second") {
-			t.Fatalf("missing posters on %s: %q", page, tt.Texts())
-		}
-	}
-	r := a.ensureRR()
-	r.chanLoaded, r.channels = true, []rr.Channel{{ID: "rec"}}
-	f := r.homeFeed("rec")
-	f.loaded, f.hasMore = true, false
-	f.sections = []rr.Section{{Items: []rr.Drama{{ID: "same", Title: "First"}, {ID: "same", Title: "Second"}}}}
-	a.switchMode(modeRenren)
-	check("Renren home")
-
-	tv := a.ensureTV()
-	tv.root, tv.discLoaded = tvRootDiscover, true
-	tv.discItems = []tvbox.DiscoverItem{{ID: "same", Title: "First"}, {ID: "same", Title: "Second"}}
-	a.switchMode(modeTVBox)
-	check("TVBox discovery")
-	hit := tvbox.SearchHit{SiteKey: "site", Items: []tvbox.Vod{
-		{SiteKey: "site", ID: "same", Title: "First"},
-		{SiteKey: "site", ID: "same", Title: "Second"},
-	}}
-	tv.stack = []*tvPage{{kind: tvPageSearch, search: &tvSearchState{total: 1, hits: []tvbox.SearchHit{hit}}}}
-	check("TVBox by site")
-}
-
 func TestVideoHistoryOverPlayerAndUpNext(t *testing.T) {
 	a, tt := allModesApp(t)
 	a.openHubLog()
-	a.pages[0].grid = true
 	a.openVideos(modeBili)
 	a.hubOpenItem(hub.Item{Source: hub.Bili, ID: "first", Title: "Original"})
 	it := hub.Item{Source: hub.Bili, ID: "second", Title: "Another", Progress: time.Minute, Duration: time.Hour}
@@ -364,7 +321,7 @@ func TestVideoGridMatchesSearchAndCreator(t *testing.T) {
 }
 
 func TestVideoProviderBackToLibrary(t *testing.T) {
-	for _, m := range []appMode{modeBili, modeYouTube, modeRenren, modeTVBox} {
+	for _, m := range []appMode{modeBili, modeYouTube} {
 		a, _ := allModesApp(t)
 		a.openVideos(m)
 		switch m {
@@ -372,10 +329,6 @@ func TestVideoProviderBackToLibrary(t *testing.T) {
 			a.biliSelectRoot(biliRootPopular)
 		case modeYouTube:
 			a.ytSelectRoot(ytRootExplore)
-		case modeRenren:
-			a.rrSelectRoot(rrRootRank)
-		case modeTVBox:
-			a.tvSelectRoot(tvRootMine)
 		}
 		if a.videoRoot() {
 			t.Fatalf("%v did not open the source tab", m)
@@ -384,64 +337,6 @@ func TestVideoProviderBackToLibrary(t *testing.T) {
 		if !a.videoRoot() || a.mode != m {
 			t.Fatalf("%v did not return to the library", m)
 		}
-	}
-}
-
-func TestVideoTVHistoryRequiresSource(t *testing.T) {
-	a, _, _ := newTVTestApp(t, newFakeTVService())
-	tv := a.ensureTV()
-	a.pushPage(pageHub)
-	a.hubUI.mode = hubPanelHistory
-	tv.loaded = &tvbox.LoadedConfig{Sites: tvTestSites}
-	it := hub.Item{Source: hub.TVBox, ID: tvHubEncodeID("removed", "one"), Title: "Film"}
-	a.hubOpenItem(it)
-	if !a.onPage(pageHub) || a.mode != modeDouyin || a.toast == "" {
-		t.Fatal("a missing site dismissed history")
-	}
-	tv.loaded, tv.configLoading = nil, true
-	it.ID = tvHubEncodeID("alist", "one")
-	a.hubOpenItem(it)
-	if !a.onPage(pageHub) || tv.pendingOpen == nil {
-		t.Fatal("did not wait in history for the site to load")
-	}
-	a.escape()
-	a.pushPage(pageHub) // a new visit must not revive the old request
-	a.tvApplyConfig(&tvbox.LoadedConfig{Sites: tvTestSites}, false)
-	if a.mode != modeDouyin || !a.onPage(pageHub) || tv.top() != nil {
-		t.Fatal("a late site load opened a player after leaving history")
-	}
-
-	tv.loaded, tv.configLoading = nil, true
-	a.hubOpenItem(it)
-	a.query = "edited while loading"
-	a.tvApplyConfig(&tvbox.LoadedConfig{Sites: tvTestSites}, false)
-	if !a.tvPlaying() {
-		t.Fatal("a valid selection should play once the site is ready")
-	}
-	a.escape()
-	if !a.onPage(pageHub) || a.mode != modeDouyin || a.hubUI.mode != hubPanelHistory {
-		t.Fatal("lost the history page after loading the site")
-	}
-}
-
-func TestVideoTVRemoteFolderBack(t *testing.T) {
-	a, _, _ := newTVTestApp(t, newFakeTVService())
-	a.openVideos(modeTVBox)
-	tv := a.tv
-	tv.state.Libraries = []tvbox.RemoteLibrary{{ID: "a", RootPath: "/影视"}}
-	tv.root, tv.remotePath = tvRootRemote, "/影视/剧集"
-	tv.remoteSearchQuery, tv.remoteSearchActive = "剧", true
-	a.escape()
-	if tv.remoteSearchActive || tv.remoteSearchQuery != "" || tv.remotePath != "/影视/剧集" {
-		t.Fatal("back from search skipped the current folder")
-	}
-	a.escape()
-	if tv.remotePath != "/影视" || a.videoRoot() {
-		t.Fatal("back from a folder skipped the library root")
-	}
-	a.escape()
-	if !a.videoRoot() || tv.remotePath != "/影视" {
-		t.Fatal("back went above the configured library root")
 	}
 }
 
@@ -488,34 +383,12 @@ func TestVideoShortLinkSuperseded(t *testing.T) {
 	}
 }
 
-func TestVideoTVFailedLoginKeepsPage(t *testing.T) {
-	svc := newFakeTVService()
-	svc.cfg.Sites = []tvbox.Site{{Key: "Wexconfig", Type: tvbox.SiteSpider, Name: "配置中心"}}
-	a, _, _ := newTVTestApp(t, svc)
-	a.openVideos(modeTVBox)
-	a.tv.loaded = svc.cfg
-	a.tvOpenSubPage()
-	a.tvOpenNetdiskLogin("", nil)
-	waitTV(t, a, nil, "login lookup", func() bool { return !a.tv.netdiskBusy })
-	if !a.onPage(pageTVSubs) || a.toast == "" {
-		t.Fatal("missing login card left source management")
-	}
-	a.escape()
-	if !a.videoRoot() || a.currentPage() != 0 {
-		t.Fatal("could not return from source management")
-	}
-}
-
 func TestVideoNativeSearchPreservesPlayback(t *testing.T) {
-	for _, src := range []hub.Source{hub.Bili, hub.YouTube, hub.Renren, hub.TVBox} {
+	for _, src := range []hub.Source{hub.Bili, hub.YouTube} {
 		t.Run(string(src), func(t *testing.T) {
 			a, tt := allModesApp(t)
 			a.openVideos(hubSourceMode(src))
 			it := hub.Item{Source: src, ID: "first"}
-			if src == hub.TVBox {
-				a.tv.loaded = &tvbox.LoadedConfig{Sites: tvTestSites}
-				it.ID = tvHubEncodeID("alist", "first")
-			}
 			a.hubOpenItem(it)
 			a.submitChannelSearch("ocean")
 			if a.longVideoPlaying() || a.videoRoot() || a.onPage(pageHub) {

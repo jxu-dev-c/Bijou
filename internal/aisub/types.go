@@ -19,7 +19,7 @@ const (
 )
 
 // Config holds user-supplied ASR and optional LLM translation settings.
-// MyDouyin ships no bundled ASR keys or model downloaders; users configure
+// Bijou ships no bundled ASR keys or model downloaders; users configure
 // their own cloud or local OpenAI-compatible endpoints.
 type Config struct {
 	BaseURL  string `json:"baseUrl,omitempty"`
@@ -177,13 +177,12 @@ type Cue struct {
 
 // StreamSource identifies the active media stream to transcribe.
 type StreamSource struct {
-	Key        string
-	URL        string
-	Headers    map[string]string
-	DecryptKey []byte
-	Client     *http.Client
-	Live       bool
-	Duration   time.Duration
+	Key      string
+	URL      string
+	Headers  map[string]string
+	Client   *http.Client
+	Live     bool
+	Duration time.Duration
 	// Media optionally holds the active *media.Live (typed as any so aisub
 	// stays decoupled from platform-specific media build tags).
 	Media any

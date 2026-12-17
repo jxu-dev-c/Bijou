@@ -1,2 +1,2 @@
-# JNI entry points of libmydouyin_core.so are looked up by name.
--keep class dev.margbug.mydouyin.tv.core.CoreBridge { *; }
+# JNI entry points of libbijou_core.so are looked up by name.
+-keep class com.jasonxu.bijou.tv.core.CoreBridge { *; }

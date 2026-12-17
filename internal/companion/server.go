@@ -13,8 +13,6 @@ import (
 	"math/big"
 	"net"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,7 +24,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"douyin/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 // Handlers is the desktop's side of the work a TV asks for. A nil func
@@ -38,11 +36,6 @@ type Handlers struct {
 	History *hub.Log
 	// YTPrepare runs the desktop's YouTube signer.
 	YTPrepare func(ctx context.Context, req YTPrepareRequest) (YTPrepareResult, error)
-	// WebEval runs on the desktop's Douyin or TikTok page.
-	WebEval func(ctx context.Context, req WebEvalRequest) (WebEvalResult, error)
-	// EngineURL starts the desktop's TVBox T3 engine if needed and gives its
-	// base URL.
-	EngineURL func(ctx context.Context) (string, error)
 }
 
 // ServerConfig names the desktop and where it keeps its pairings.
@@ -247,12 +240,6 @@ func (s *Server) capabilities() []string {
 	if s.h.YTPrepare != nil {
 		caps = append(caps, CapYTSign)
 	}
-	if s.h.WebEval != nil {
-		caps = append(caps, CapWebEval)
-	}
-	if s.h.EngineURL != nil {
-		caps = append(caps, CapTVEngine)
-	}
 	return caps
 }
 
@@ -265,9 +252,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /companion/v1/export", s.authed(s.export))
 	mux.HandleFunc("POST /companion/v1/history/sync", s.authed(s.historySync))
 	mux.HandleFunc("POST /companion/v1/offload/yt/prepare-sabr", s.authed(s.ytPrepare))
-	mux.HandleFunc("POST /companion/v1/offload/web/eval", s.authed(s.webEval))
 	mux.HandleFunc("GET /companion/v1/events", s.events)
-	mux.HandleFunc("/companion/v1/tvbox/engine/{key}/{rest...}", s.engine)
 	return mux
 }
 
@@ -447,20 +432,6 @@ func (s *Server) ytPrepare(r *http.Request, _ Device, body []byte) (any, error) 
 	return s.h.YTPrepare(r.Context(), req)
 }
 
-func (s *Server) webEval(r *http.Request, _ Device, body []byte) (any, error) {
-	if s.h.WebEval == nil {
-		return nil, errors.New("电脑端不提供网页签名")
-	}
-	var req WebEvalRequest
-	if err := json.Unmarshal(body, &req); err != nil {
-		return nil, err
-	}
-	if req.Platform != "douyin" && req.Platform != "tiktok" {
-		return nil, fmt.Errorf("未知平台 %q", req.Platform)
-	}
-	return s.h.WebEval(r.Context(), req)
-}
-
 // events streams the desktop's events to one TV, sealed, until it goes.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	d, _, err := s.verify(r)
@@ -523,63 +494,6 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-}
-
-// engine forwards a TV's TVBox engine call to the desktop's engine, and
-// under LoopbackSegment relays the desktop loopback URLs the engine handed
-// out. The tvbox package calls it as plain HTTP, so the device's engine key
-// in the path is its credential.
-func (s *Server) engine(w http.ResponseWriter, r *http.Request) {
-	if s.h.EngineURL == nil {
-		http.Error(w, "电脑端没有安卓源引擎", http.StatusNotFound)
-		return
-	}
-	got := r.PathValue("key")
-	s.mu.Lock()
-	device := ""
-	for id, d := range s.state.Devices {
-		key, _ := hex.DecodeString(d.Key)
-		if subtle.ConstantTimeCompare([]byte(engineKey(key)), []byte(got)) == 1 {
-			device = id
-		}
-	}
-	s.mu.Unlock()
-	if device == "" {
-		http.Error(w, errUnpaired.Error(), http.StatusUnauthorized)
-		return
-	}
-	if seg, _, _ := strings.Cut(r.PathValue("rest"), "/"); seg == LoopbackSegment {
-		s.loopback(w, r, device)
-		return
-	}
-	base, err := s.h.EngineURL(r.Context())
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	target, err := url.Parse(base)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	if isLoopbackHost(target.Hostname()) {
-		s.grantPort(device, target.Port())
-	}
-	rest := "/" + r.PathValue("rest")
-	rp := &httputil.ReverseProxy{
-		Rewrite: func(pr *httputil.ProxyRequest) {
-			pr.SetURL(target)
-			pr.Out.URL.Path = strings.TrimRight(target.Path, "/") + rest
-			pr.Out.URL.RawPath = ""
-			pr.Out.Host = target.Host
-			pr.Out.Header.Set("Accept-Encoding", "identity")
-		},
-		ModifyResponse: func(resp *http.Response) error {
-			s.grantFrom(device, resp, false)
-			return nil
-		},
-	}
-	rp.ServeHTTP(w, r)
 }
 
 func randomHex(n int) string {

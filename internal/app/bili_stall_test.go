@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
 )
 
 // A B站 video that plays and stands still says it is buffering after a
@@ -29,13 +29,13 @@ func TestBiliStallShowsBufferingSeeksThenAsks(t *testing.T) {
 	if bp.paused {
 		a.biliTogglePlay()
 	}
-	fp := bp.pl.vp.(*fakeHGVideoPlayer)
+	fp := bp.pl.vp.(*fakeVideoPlayer)
 	step := func(d time.Duration) {
 		tt.Advance(d)
 		tt.Frame()
 	}
 	buffering := func() bool { _, ok := tt.Access("正在缓冲"); return ok }
-	moveOn := func(fp *fakeHGVideoPlayer, d time.Duration) {
+	moveOn := func(fp *fakeVideoPlayer, d time.Duration) {
 		fp.mu.Lock()
 		fp.pos += d
 		fp.mu.Unlock()
@@ -83,7 +83,7 @@ func TestBiliStallShowsBufferingSeeksThenAsks(t *testing.T) {
 	}
 
 	// A stall the seek ends asks nothing.
-	fp = bp.pl.vp.(*fakeHGVideoPlayer)
+	fp = bp.pl.vp.(*fakeVideoPlayer)
 	opened := len(fp.seeks) // the 480P stream starts where 720P stood
 	step(100 * time.Millisecond)
 	step(stallKickAfter + 100*time.Millisecond)
@@ -116,7 +116,7 @@ func TestBiliPausedVideoIsNoStall(t *testing.T) {
 	if !bp.paused {
 		a.biliTogglePlay()
 	}
-	fp := bp.pl.vp.(*fakeHGVideoPlayer)
+	fp := bp.pl.vp.(*fakeVideoPlayer)
 	for range 4 {
 		tt.Advance(stallKickAfter)
 		tt.Frame()

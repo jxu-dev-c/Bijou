@@ -10,9 +10,9 @@ import (
 	"time"
 	"unicode"
 
-	"douyin/internal/yt"
-
 	"golang.org/x/text/language"
+
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 var freeTranslation = yt.New(yt.Config{HTTPClient: &http.Client{

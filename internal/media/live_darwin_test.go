@@ -20,12 +20,12 @@ import (
 
 // A live stream gives pictures as they come, about as often as its frame
 // rate says, with something on them; closed, it gives no more. Skipped
-// unless DY_TEST_HLS names a stream on air.
+// unless BIJOU_TEST_HLS names a stream on air.
 func TestLive(t *testing.T) {
 	t.Parallel()
-	url := os.Getenv("DY_TEST_HLS")
+	url := os.Getenv("BIJOU_TEST_HLS")
 	if url == "" {
-		t.Skip("DY_TEST_HLS not set")
+		t.Skip("BIJOU_TEST_HLS not set")
 	}
 	l, err := OpenLiveWithOptions(t.Context(), url, StreamOptions{})
 	if err != nil {
@@ -182,8 +182,17 @@ func TestLiveTakesFastRatesOnceReady(t *testing.T) {
 	}
 	wantRate := func(t *testing.T, l *Live, want float32, when string) {
 		t.Helper()
-		if _, rate := state(l); rate != want {
-			t.Fatalf("%s: plays at %g×, want %g×", when, rate, want)
+		// AVPlayer applies setRate asynchronously on some macOS releases.
+		// Keep the initial cap assertion immediate; allow the requested
+		// fast rate to reach the clock after its output is attached.
+		for deadline := time.Now().Add(300 * time.Millisecond); ; time.Sleep(5 * time.Millisecond) {
+			_, rate := state(l)
+			if rate == want {
+				return
+			}
+			if want <= 2 || time.Now().After(deadline) {
+				t.Fatalf("%s: plays at %g×, want %g×", when, rate, want)
+			}
 		}
 	}
 	open := func(t *testing.T, url string) *Live {

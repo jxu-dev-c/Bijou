@@ -52,9 +52,9 @@ func watchMainThread(ctx context.Context, post func(func()), file string, after 
 		buf = buf[:runtime.Stack(buf, true)]
 		head := fmt.Sprintf("%s: the main thread has not answered for %v\n\n", time.Now().Format(time.RFC3339), still)
 		if err := os.WriteFile(file, append([]byte(head), buf...), 0o644); err != nil {
-			log.Printf("douyin: main thread stalled %v: %v", still, err)
+			log.Printf("bijou: main thread stalled %v: %v", still, err)
 			continue
 		}
-		log.Printf("douyin: main thread stalled %v, stacks in %s", still, file)
+		log.Printf("bijou: main thread stalled %v, stacks in %s", still, file)
 	}
 }

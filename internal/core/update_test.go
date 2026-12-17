@@ -13,14 +13,14 @@ import (
 	"time"
 )
 
-// The names v0.2.91 published, as SHA256SUMS lists them.
+// Example variants, as SHA256SUMS lists them.
 var releasedAPKs = []string{
-	"mydouyin-tv-0.2.91-arm64-v8a.apk", "mydouyin-tv-0.2.91-armeabi-v7a.apk", "mydouyin-tv-0.2.91-universal.apk",
-	"mydouyin-tv-api22-0.2.91-arm64-v8a.apk", "mydouyin-tv-api22-0.2.91-armeabi-v7a.apk", "mydouyin-tv-api22-0.2.91-universal.apk",
+	"bijou-tv-0.2.91-arm64-v8a.apk", "bijou-tv-0.2.91-armeabi-v7a.apk", "bijou-tv-0.2.91-universal.apk",
+	"bijou-tv-api22-0.2.91-arm64-v8a.apk", "bijou-tv-api22-0.2.91-armeabi-v7a.apk", "bijou-tv-api22-0.2.91-universal.apk",
 }
 
 func sumsOf(names ...string) map[string]string {
-	m := map[string]string{"mydouyin-0.2.91-linux-amd64.tar.gz": strings.Repeat("0", 64)}
+	m := map[string]string{"bijou-0.2.91-linux-amd64.tar.gz": strings.Repeat("0", 64)}
 	for _, n := range names {
 		m[n] = strings.Repeat("a", 64)
 	}
@@ -53,7 +53,7 @@ func TestVersionsCompareByNumber(t *testing.T) {
 }
 
 func TestLatestTVVersionReadsTheVariantsAPKNames(t *testing.T) {
-	sums := sumsOf(append(releasedAPKs, "mydouyin-tv-0.2.100-universal.apk", "mydouyin-tv-api22-0.2.95-universal.apk")...)
+	sums := sumsOf(append(releasedAPKs, "bijou-tv-0.2.100-universal.apk", "bijou-tv-api22-0.2.95-universal.apk")...)
 	if got := latestTVVersion(sums, false); got != "0.2.100" {
 		t.Errorf("standard latest = %s", got)
 	}
@@ -74,14 +74,14 @@ func TestPickTVAssetFollowsTheDevicesABIsAndTheInstalledVariant(t *testing.T) {
 		abis   []string
 		want   string
 	}{
-		{"64-bit box, API 34", all, false, []string{"arm64-v8a", "armeabi-v7a", "armeabi"}, "mydouyin-tv-0.2.91-arm64-v8a.apk"},
-		{"64-bit chip on a 32-bit system, API 28", all, false, []string{"armeabi-v7a", "armeabi"}, "mydouyin-tv-0.2.91-armeabi-v7a.apk"},
-		{"Android 5.1 box, API 22", all, true, []string{"armeabi-v7a", "armeabi"}, "mydouyin-tv-api22-0.2.91-armeabi-v7a.apk"},
-		{"api22 package on a newer system keeps its variant", all, true, []string{"arm64-v8a", "armeabi-v7a"}, "mydouyin-tv-api22-0.2.91-arm64-v8a.apk"},
-		{"x86 box", all, false, []string{"x86_64", "x86"}, "mydouyin-tv-0.2.91-universal.apk"},
-		{"no ABIs reported", all, false, nil, "mydouyin-tv-0.2.91-universal.apk"},
-		{"missing split falls to the next ABI", sumsOf("mydouyin-tv-0.2.91-armeabi-v7a.apk"), false, []string{"arm64-v8a", "armeabi-v7a"}, "mydouyin-tv-0.2.91-armeabi-v7a.apk"},
-		{"nothing this box runs", sumsOf("mydouyin-tv-0.2.91-arm64-v8a.apk"), false, []string{"armeabi-v7a"}, ""},
+		{"64-bit box, API 34", all, false, []string{"arm64-v8a", "armeabi-v7a", "armeabi"}, "bijou-tv-0.2.91-arm64-v8a.apk"},
+		{"64-bit chip on a 32-bit system, API 28", all, false, []string{"armeabi-v7a", "armeabi"}, "bijou-tv-0.2.91-armeabi-v7a.apk"},
+		{"Android 5.1 box, API 22", all, true, []string{"armeabi-v7a", "armeabi"}, "bijou-tv-api22-0.2.91-armeabi-v7a.apk"},
+		{"api22 package on a newer system keeps its variant", all, true, []string{"arm64-v8a", "armeabi-v7a"}, "bijou-tv-api22-0.2.91-arm64-v8a.apk"},
+		{"x86 box", all, false, []string{"x86_64", "x86"}, "bijou-tv-0.2.91-universal.apk"},
+		{"no ABIs reported", all, false, nil, "bijou-tv-0.2.91-universal.apk"},
+		{"missing split falls to the next ABI", sumsOf("bijou-tv-0.2.91-armeabi-v7a.apk"), false, []string{"arm64-v8a", "armeabi-v7a"}, "bijou-tv-0.2.91-armeabi-v7a.apk"},
+		{"nothing this box runs", sumsOf("bijou-tv-0.2.91-arm64-v8a.apk"), false, []string{"armeabi-v7a"}, ""},
 	} {
 		if got := pickTVAsset(tc.sums, "0.2.91", tc.legacy, tc.abis); got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
@@ -147,7 +147,7 @@ func TestUpdateCheckDownloadsTheBoxsAPKAndChecksIt(t *testing.T) {
 	if st := call(t, c, "GET", "/api/v1/update?abis=armeabi-v7a,armeabi", nil, &u); st != 200 {
 		t.Fatalf("check = %d", st)
 	}
-	if !u.Newer || u.Current != "0.2.91" || u.Latest != "0.2.92" || u.Asset != "mydouyin-tv-0.2.92-armeabi-v7a.apk" || !strings.Contains(u.Notes, "设置里更新") {
+	if !u.Newer || u.Current != "0.2.91" || u.Latest != "0.2.92" || u.Asset != "bijou-tv-0.2.92-armeabi-v7a.apk" || !strings.Contains(u.Notes, "设置里更新") {
 		t.Fatalf("update = %+v", u)
 	}
 	// An APK of an earlier update is cleared.
@@ -167,17 +167,17 @@ func TestUpdateCheckDownloadsTheBoxsAPKAndChecksIt(t *testing.T) {
 	if _, err := os.Stat(d.Path + ".part"); !os.IsNotExist(err) {
 		t.Errorf(".part left behind: %v", err)
 	}
-	if st := call(t, c, "POST", "/api/v1/update/download", map[string]string{"asset": "mydouyin-tv-9.9.9-universal.apk"}, nil); st != 400 {
+	if st := call(t, c, "POST", "/api/v1/update/download", map[string]string{"asset": "bijou-tv-9.9.9-universal.apk"}, nil); st != 400 {
 		t.Errorf("unchecked asset = %d", st)
 	}
 }
 
 func TestUpdateRejectsACorruptAPKAndCancelLeavesNothing(t *testing.T) {
-	fakeRelease(t, "0.2.92", "mydouyin-tv-api22-0.2.92-universal.apk", "mydouyin-tv-api22-0.2.92-arm64-v8a.apk")
+	fakeRelease(t, "0.2.92", "bijou-tv-api22-0.2.92-universal.apk", "bijou-tv-api22-0.2.92-arm64-v8a.apk")
 	c := startCore(t, Config{AppVersion: "0.2.91-tv-api22"})
 	var u TVUpdate
 	call(t, c, "GET", "/api/v1/update?abis=x86", nil, &u)
-	if u.Asset != "mydouyin-tv-api22-0.2.92-universal.apk" {
+	if u.Asset != "bijou-tv-api22-0.2.92-universal.apk" {
 		t.Fatalf("api22 x86 asset = %q", u.Asset)
 	}
 	call(t, c, "POST", "/api/v1/update/download", map[string]string{"asset": u.Asset}, nil)
@@ -209,5 +209,41 @@ func TestUpdateSaysWhenTheBoxIsCurrent(t *testing.T) {
 	call(t, c, "GET", "/api/v1/update?abis=armeabi-v7a", nil, &u)
 	if u.Newer || u.Latest != "0.2.91" || u.Asset != "" {
 		t.Fatalf("current box = %+v", u)
+	}
+}
+
+func TestDesktopReleaseHasNoTVUpdate(t *testing.T) {
+	c := startCore(t, Config{AppVersion: "0.2.91-tv"})
+	for _, code := range []int{http.StatusNotFound, http.StatusOK} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(code)
+				fmt.Fprintf(w, "%064d  Bijou-0.2.92.zip\n", 0)
+			}))
+			defer srv.Close()
+			old := releaseBase
+			releaseBase = srv.URL + "/"
+			defer func() { releaseBase = old }()
+			c.update.sums = sumsOf(releasedAPKs...)
+			var u TVUpdate
+			if st := call(t, c, "GET", "/api/v1/update", nil, &u); st != 200 || u != (TVUpdate{Current: "0.2.91", Latest: "0.2.91"}) || len(c.update.sums) != 0 {
+				t.Fatalf("desktop release: status %d, update %+v, stale APK sums %v", st, u, c.update.sums)
+			}
+		})
+	}
+}
+
+func TestInvalidManifestIsNotADesktopOnlyRelease(t *testing.T) {
+	c := startCore(t, Config{AppVersion: "0.2.91-tv"})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "%s  bijou-tv-0.2.95-universal.apk\n", strings.Repeat("x", 64))
+	}))
+	defer srv.Close()
+	old := releaseBase
+	releaseBase = srv.URL + "/"
+	defer func() { releaseBase = old }()
+	c.update.sums = sumsOf(releasedAPKs...)
+	if st := call(t, c, "GET", "/api/v1/update", nil, nil); st != http.StatusBadGateway || len(c.update.sums) > 0 {
+		t.Fatalf("bad manifest: status %d, stale sums %v", st, c.update.sums)
 	}
 }

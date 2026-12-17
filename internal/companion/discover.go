@@ -106,14 +106,14 @@ func (r *responder) serveMDNS(c *net.UDPConn) {
 func mdnsAnswer(id uint16, p Peer) ([]byte, error) {
 	label := strings.NewReplacer(".", "-", " ", "-").Replace(p.Name)
 	if label == "" {
-		label = "MyDouyin"
+		label = "Bijou"
 	}
 	inst, err := dnsmessage.NewName(label + "." + serviceDomain)
 	if err != nil {
 		return nil, err
 	}
 	svc := dnsmessage.MustNewName(serviceDomain)
-	host := dnsmessage.MustNewName("mydouyin-" + p.ID + ".local.")
+	host := dnsmessage.MustNewName("bijou-" + p.ID + ".local.")
 	ip := net.ParseIP(p.Host).To4()
 	if ip == nil {
 		ip = net.IPv4zero.To4()

@@ -9,7 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 // The side pane's playback bar (#166) is docked under its picture, never
@@ -462,30 +462,6 @@ func (a *app) sideDanmaku(c *ui.Context, sp sidePlay, stage ui.Rect) {
 
 // The side bar's menus of each mode, built while open.
 
-func (a *app) hgSideQualities(hp *hgPlayer) func() []sideOption {
-	return func() []sideOption {
-		shown := hp.qualityShown()
-		var out []sideOption
-		for _, q := range hp.qualityOptions() {
-			out = append(out, sideOption{label: q, on: strings.EqualFold(q, shown), pick: func() { a.hgSetQuality(q) }})
-		}
-		return out
-	}
-}
-
-func (a *app) hgSideEpisodes(hp *hgPlayer) func() []sideOption {
-	if len(hp.episodes) <= 1 {
-		return nil
-	}
-	return func() []sideOption {
-		labels := make([]string, len(hp.episodes))
-		for i := range hp.episodes {
-			labels[i] = fmt.Sprintf("第%d集", hp.episodeNumber(i))
-		}
-		return sideOptions(labels, hp.epIdx, a.hgPlayEpisode)
-	}
-}
-
 func (a *app) biliSideQualities(bp *biliPlayer) func() []sideOption {
 	return func() []sideOption {
 		var out []sideOption
@@ -549,38 +525,5 @@ func (a *app) ytSideQualities(yp *ytPlayer) func() []sideOption {
 			out = append(out, sideOption{label: yt.QualityLabel(h, 0), on: yp.wantHeight == h, pick: func() { a.ytSetQuality(h) }})
 		}
 		return out
-	}
-}
-
-func (a *app) rrSideQualities(rp *rrPlayer) func() []sideOption {
-	if a.rr == nil || len(rp.qualityOptions()) == 0 {
-		return nil
-	}
-	r := a.rr
-	return func() []sideOption {
-		var out []sideOption
-		for _, q := range rp.qualityOptions() {
-			out = append(out, sideOption{
-				label: rrQualityText(r, q), on: q.Code != "" && strings.EqualFold(q.Code, rp.pb.Quality),
-				pick: func() { a.rrSetQuality(rp, q) },
-			})
-		}
-		return out
-	}
-}
-
-func (a *app) rrSideEpisodes(rp *rrPlayer) func() []sideOption {
-	return func() []sideOption {
-		labels := make([]string, len(rp.detail.Episodes))
-		for i, ep := range rp.detail.Episodes {
-			labels[i] = rrPlayerEpisodeLabel(ep, i)
-		}
-		return sideOptions(labels, rp.epIdx, a.rrPlayEpisode)
-	}
-}
-
-func (a *app) tvSideEpisodes(tp *tvPlayer) func() []sideOption {
-	return func() []sideOption {
-		return sideOptions(tvEpisodeLabels(tp.episodes()), tp.epIdx, func(i int) { a.tvPlayEpisode(tp.routeIdx, i, 0) })
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -13,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"douyin/internal/companion"
-	"douyin/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/companion"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 // companionState is the TV's side of the desktop companion: the client, its
@@ -33,11 +32,6 @@ type companionState struct {
 	syncMu sync.Mutex
 }
 
-// externalEngine is MyTV's hook for the desktop's TVBox T3 engine.
-type externalEngine interface {
-	SetExternalEngine(engineURL string) error
-}
-
 func newCompanionState(c *Core) *companionState {
 	id := c.cfg.DeviceID
 	if id == "" {
@@ -49,8 +43,6 @@ func newCompanionState(c *Core) *companionState {
 	}
 	s := &companionState{c: c, client: companion.NewClient(filepath.Join(c.env.dataDir, "companion.json"), id, name)}
 	c.env.setOffload(offloadClient{s.client})
-	c.env.built = s.built
-	c.env.paired = func() bool { _, ok := s.client.Paired(); return ok }
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	go s.client.Run(ctx, s.onEvent, s.onStatus)
@@ -66,28 +58,12 @@ func (s *companionState) close() {
 	s.mu.Unlock()
 }
 
-// built points MyTV at the desktop's engine as it is built.
-func (s *companionState) built(m Mode, a adapter) {
-	if e, ok := a.(externalEngine); ok {
-		_ = e.SetExternalEngine(s.client.EngineURL())
-	}
-}
-
-func (s *companionState) updateEngine() {
-	s.c.profileMu.RLock()
-	defer s.c.profileMu.RUnlock()
-	if a := s.c.modes[ModeTVBox].loaded(); a != nil {
-		s.built(ModeTVBox, a)
-	}
-}
-
 func (s *companionState) onStatus(online bool) {
 	peer, paired := s.client.Paired()
 	s.c.env.events.Emit(EvCompanionStatus, map[string]any{"paired": paired, "online": online, "peerName": peer.Name})
 	if !online {
 		return
 	}
-	s.updateEngine()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
@@ -152,18 +128,6 @@ type offloadClient struct{ c *companion.Client }
 
 func (o offloadClient) Online() bool { return o.c.Online() }
 
-func (o offloadClient) WebEval(ctx context.Context, platform, op, pageURL, js string) (WebResult, error) {
-	r, err := o.c.WebEval(ctx, companion.WebEvalRequest{Platform: platform, Op: op, URL: pageURL, JS: js})
-	if err != nil {
-		return WebResult{}, err
-	}
-	out := WebResult{Value: r.Value}
-	for _, ck := range r.Cookies {
-		out.Cookies = append(out.Cookies, webCookie{Name: ck.Name, Value: ck.Value, Domain: ck.Domain, Path: ck.Path})
-	}
-	return out, nil
-}
-
 func (o offloadClient) YTPrepare(ctx context.Context, req YTPrepare) (YTPrepared, error) {
 	r, err := o.c.YTPrepare(ctx, companion.YTPrepareRequest(req))
 	if err != nil {
@@ -224,7 +188,6 @@ func (c *Core) compUnpair(*http.Request) (any, error) {
 		return nil, err
 	}
 	c.env.events.Emit(EvCompanionStatus, map[string]any{"paired": false, "online": false, "peerName": ""})
-	c.comp.updateEngine()
 	return map[string]bool{"ok": true}, nil
 }
 
@@ -261,7 +224,7 @@ func (r syncResult) summary() string {
 
 // syncCompanion brings the desktop's config, sessions and history over:
 // its files land under the TV's config dir as on the desktop, the modes
-// using them are rebuilt, and its proxy, TikTok region and blocked words
+// using them are rebuilt, and its proxy and blocked words
 // go into the TV's settings.
 func (c *Core) syncCompanion(ctx context.Context) (syncResult, error) {
 	c.comp.syncMu.Lock()
@@ -279,7 +242,6 @@ func (c *Core) syncCompanion(ctx context.Context) (syncResult, error) {
 }
 
 func (c *Core) importFiles(files []companion.File) (int, error) {
-	root := filepath.Dir(c.env.profileDir) // the TV's os.UserConfigDir()
 	n := 0
 	for _, f := range files {
 		rel, ok := importPath(f.Path)
@@ -292,14 +254,14 @@ func (c *Core) importFiles(files []companion.File) (int, error) {
 			defer c.profileMu.Unlock()
 			c.resetModes()
 		}
-		if rel == "Douyin/settings.json" {
+		if rel == "settings.json" {
 			if err := c.importDesktopSettings(f.Data); err != nil {
 				return n, err
 			}
 			n++
 			continue
 		}
-		if err := writeFileAtomic(filepath.Join(root, filepath.FromSlash(rel)), f.Data); err != nil {
+		if err := writeFileAtomic(filepath.Join(c.env.profileDir, rel), f.Data); err != nil {
 			return n, err
 		}
 		n++
@@ -307,36 +269,26 @@ func (c *Core) importFiles(files []companion.File) (int, error) {
 	return n, nil
 }
 
-// importPath allows only the desktop's own data: a clean relative path in
-// its Douyin or TikTok directory.
+// importPath accepts only settings and the two clients' own profiles.
 func importPath(p string) (string, bool) {
-	clean := path.Clean(p)
-	if clean != p || path.IsAbs(clean) || strings.HasPrefix(clean, "../") || clean == ".." {
-		return "", false
+	for _, part := range []string{companion.PartConfig, companion.PartSessions} {
+		if slices.Contains(companion.ProfileFiles(part), p) {
+			return p, true
+		}
 	}
-	if !strings.HasPrefix(clean, "Douyin/") && !strings.HasPrefix(clean, "TikTok/") {
-		return "", false
-	}
-	return clean, true
+	return "", false
 }
 
 // importDesktopSettings takes from the desktop's settings what the TV
 // shares with it.
 func (c *Core) importDesktopSettings(raw []byte) error {
-	var d struct {
-		ProxyURL     string   `json:"proxyUrl"`
-		TikTokRegion string   `json:"tiktokRegion"`
-		DanmakuBlock []string `json:"danmakuBlock"`
-	}
+	var d companion.DesktopSettings
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return errors.New("电脑设置读不出来")
 	}
 	patch := map[string]any{}
 	if d.ProxyURL != "" {
 		patch["proxyUrl"] = d.ProxyURL
-	}
-	if d.TikTokRegion != "" {
-		patch["tiktokRegion"] = d.TikTokRegion
 	}
 	if len(d.DanmakuBlock) > 0 {
 		patch["danmakuBlock"] = d.DanmakuBlock

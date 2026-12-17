@@ -17,11 +17,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/aisub"
-	"douyin/internal/bili"
-	"douyin/internal/hub"
-	"douyin/internal/media"
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/aisub"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 const (
@@ -318,7 +318,7 @@ type ytPlayer struct {
 	startWait     time.Duration
 	startWaitFrom time.Time
 
-	hud          hgStageHUD
+	hud          stageHUD
 	qualityOpen  bool
 	speedOpen    bool
 	volumeOpen   bool
@@ -400,7 +400,7 @@ func (yp *ytPlayer) duration() time.Duration {
 		if sp, ok := yp.pl.vp.(*streamPlayer); ok && sp.engine != nil && sp.engine.Duration() > 0 {
 			return sp.engine.Duration()
 		}
-		if cp, ok := yp.pl.vp.(hgClockPlayer); ok && cp.Duration() > 0 {
+		if cp, ok := yp.pl.vp.(playbackClock); ok && cp.Duration() > 0 {
 			return cp.Duration()
 		}
 	}
@@ -437,7 +437,7 @@ func (yp *ytPlayer) at() time.Duration {
 				sp.update()
 			}
 			return yp.resolveLivePos(yp.pl.live.Position(), yp.pl.live.Seeking())
-		} else if cp, ok := yp.pl.vp.(hgClockPlayer); ok {
+		} else if cp, ok := yp.pl.vp.(playbackClock); ok {
 			if pos := cp.Position(); pos > 0 {
 				return pos
 			}
@@ -470,7 +470,7 @@ func (yp *ytPlayer) applyVolume(gain float64, muted bool) {
 		yp.pl.live.SetMuted(muted)
 		yp.pl.live.SetVolume(gain)
 	}
-	if cp, ok := yp.pl.vp.(hgClockPlayer); ok {
+	if cp, ok := yp.pl.vp.(playbackClock); ok {
 		cp.SetMuted(muted)
 		cp.SetVolume(gain)
 	}
@@ -483,7 +483,7 @@ func (yp *ytPlayer) applySpeed(speed float64) {
 	if yp.pl.live != nil {
 		yp.pl.live.SetSpeed(speed)
 	}
-	if cp, ok := yp.pl.vp.(hgClockPlayer); ok {
+	if cp, ok := yp.pl.vp.(playbackClock); ok {
 		cp.SetSpeed(speed)
 	}
 }
@@ -522,7 +522,7 @@ func (yp *ytPlayer) seekMedia(t time.Duration) {
 	if yp.pl.live != nil {
 		yp.pl.live.Seek(t)
 	}
-	if cp, ok := yp.pl.vp.(hgClockPlayer); ok {
+	if cp, ok := yp.pl.vp.(playbackClock); ok {
 		cp.Seek(t)
 	}
 	yp.seekTo = t
@@ -779,7 +779,7 @@ func (a *app) ytLoadPlayback(yp *ytPlayer, resume time.Duration, rejectedItag in
 		if native && resume == 0 {
 			openFn = a.openYTStreamNativeImmediate
 		} else {
-			openFn = a.openHGStreamDefault
+			openFn = a.openVideoStream
 		}
 	}
 	prepFn := a.prepareYTSABR
@@ -1515,7 +1515,7 @@ func (a *app) ytPlayerView(c *ui.Context, y *ytApp) {
 	v := watchPage{
 		key: yp.video.ID, title: ytFirstNonEmpty(yp.detail.Title, yp.video.Title, yp.video.ID),
 		description: ytFirstNonEmpty(yp.detail.FullDescription, yp.video.Description),
-		meta:        tvJoin(ytFirstNonEmpty(yp.detail.ViewText, yp.video.ViewText), ytFirstNonEmpty(yp.detail.PublishText, yp.video.PublishText)),
+		meta:        joinMeta(ytFirstNonEmpty(yp.detail.ViewText, yp.video.ViewText), ytFirstNonEmpty(yp.detail.PublishText, yp.video.PublishText)),
 		creator:     name, byline: yp.detail.SubCountText, creatorLabel: "频道主页",
 		avatar: func() { a.ytAvatar(c, y, avatar, name, 38) },
 		open:   &yp.drawerOpen, initialized: &yp.drawerInit, full: &yp.drawerFull, expanded: &yp.descOpen, scroll: &yp.belowScroll,

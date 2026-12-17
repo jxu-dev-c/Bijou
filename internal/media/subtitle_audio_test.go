@@ -71,12 +71,24 @@ func TestSubtitleAudioReadsHLSAndFLVThroughPlaybackProxy(t *testing.T) {
 	}
 }
 
-func TestSubtitleAudioReadsLiveFLVAndTS(t *testing.T) {
+func TestSubtitleAudioReadsBiliLiveFLVAndHLS(t *testing.T) {
 	requireSubtitleDecoder(t)
 	for _, ext := range []string{"flv", "ts"} {
 		t.Run(ext, func(t *testing.T) {
 			fixture := readSubtitleFixture(t, "../../testdata/"+ext+"/avc_aac."+ext)
+			path := "/live.flv"
+			if ext == "ts" {
+				path = "/live.m3u8"
+			}
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if ext == "ts" {
+					if r.URL.Path == path {
+						fmt.Fprint(w, "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:8\n#EXT-X-MEDIA-SEQUENCE:9\n#EXTINF:8.0,\nlive.ts\n")
+					} else {
+						http.ServeContent(w, r, "live.ts", time.Time{}, bytes.NewReader(fixture))
+					}
+					return
+				}
 				_, _ = w.Write(fixture)
 				w.(http.Flusher).Flush()
 				<-r.Context().Done()
@@ -84,7 +96,7 @@ func TestSubtitleAudioReadsLiveFLVAndTS(t *testing.T) {
 			defer upstream.Close()
 			ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 			defer cancel()
-			audio, err := OpenSubtitleAudio(ctx, nil, upstream.URL+"/live."+ext, StreamOptions{}, true)
+			audio, err := OpenSubtitleAudio(ctx, nil, upstream.URL+path, StreamOptions{}, true)
 			if err != nil {
 				t.Fatal(err)
 			}

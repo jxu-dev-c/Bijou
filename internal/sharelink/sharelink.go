@@ -8,11 +8,11 @@ import (
 	"regexp"
 	"strings"
 
-	"douyin/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 // Link is a video a shared text names: its source and id, and the link
-// itself where the mode resolves it (short links, Douyin's and TikTok's).
+// itself where the mode resolves it (short links).
 type Link struct {
 	Source hub.Source
 	ID     string
@@ -20,25 +20,22 @@ type Link struct {
 }
 
 var (
-	reBV      = regexp.MustCompile(`\b(BV[0-9A-Za-z]{10})\b`)
-	reURL     = regexp.MustCompile(`https?://[^\s<>"'，。]+`)
-	reYTID    = regexp.MustCompile(`^[0-9A-Za-z_-]{11}$`)
-	reDigits  = regexp.MustCompile(`^\d{8,}$`)
-	reAVID    = regexp.MustCompile(`(?i)\bav(\d+)\b`)
-	reDYVideo = regexp.MustCompile(`/(?:video|note)/(\d+)`)
+	reBV   = regexp.MustCompile(`\b(BV[0-9A-Za-z]{10})\b`)
+	reURL  = regexp.MustCompile(`https?://[^\s<>"'，。]+`)
+	reYTID = regexp.MustCompile(`^[0-9A-Za-z_-]{11}$`)
+	reAVID = regexp.MustCompile(`(?i)\bav(\d+)\b`)
 )
 
 // Parse reads what was shared: a BV or av number, or a link to a video on
 // one of the modes' sites (a share text with words around it is fine).
-// Short links (b23.tv, v.douyin.com, vm.tiktok.com) go as URL, for the
-// mode to resolve.
+// Bilibili short links stay as URLs for the client to resolve.
 func Parse(text string) (Link, bool) {
 	text = strings.TrimSpace(text)
-	if m := reBV.FindStringSubmatch(text); m != nil {
-		return Link{Source: hub.Bili, ID: m[1]}, true
-	}
 	raw := reURL.FindString(text)
 	if raw == "" {
+		if m := reBV.FindStringSubmatch(text); m != nil {
+			return Link{Source: hub.Bili, ID: m[1]}, true
+		}
 		if m := reAVID.FindStringSubmatch(text); m != nil {
 			return Link{Source: hub.Bili, ID: "av" + m[1]}, true
 		}
@@ -62,21 +59,10 @@ func Parse(text string) (Link, bool) {
 			return Link{Source: hub.YouTube, ID: segs[1]}, true
 		}
 	case host == "b23.tv" || host == "bilibili.com" || strings.HasSuffix(host, ".bilibili.com"):
+		if m := reBV.FindStringSubmatch(u.Path); m != nil {
+			return Link{Source: hub.Bili, ID: m[1]}, true
+		}
 		return Link{Source: hub.Bili, URL: raw}, true
-	case host == "douyin.com" || strings.HasSuffix(host, ".douyin.com") || host == "iesdouyin.com" || strings.HasSuffix(host, ".iesdouyin.com"):
-		if m := reDYVideo.FindStringSubmatch(u.Path); m != nil {
-			return Link{Source: hub.Douyin, ID: m[1], URL: raw}, true
-		}
-		if id := u.Query().Get("modal_id"); reDigits.MatchString(id) {
-			return Link{Source: hub.Douyin, ID: id, URL: raw}, true
-		}
-		return Link{Source: hub.Douyin, URL: raw}, true
-	case host == "tiktok.com" || strings.HasSuffix(host, ".tiktok.com"):
-		if m := reDYVideo.FindStringSubmatch(u.Path); m != nil {
-			return Link{Source: hub.TikTok, ID: m[1], URL: raw}, true
-		}
-		return Link{Source: hub.TikTok, URL: raw}, true
 	}
-	// Any other link: a stream or page MyTV may play.
-	return Link{Source: hub.TVBox, URL: raw}, true
+	return Link{}, false
 }

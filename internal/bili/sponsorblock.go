@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"douyin/internal/netproxy"
+	"github.com/jxu-dev-c/Bijou/internal/netproxy"
 )
 
 // SponsorCategories are the kinds of segment a SponsorBlock-compatible

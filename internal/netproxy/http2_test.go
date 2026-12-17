@@ -11,25 +11,17 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/bili"
-	"douyin/internal/hg"
-	"douyin/internal/netproxy"
-	"douyin/internal/rr"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/netproxy"
 )
 
 func BenchmarkPlatformHTTPBurst(b *testing.B) {
-	hongguo, err := hg.New(hg.Config{Direct: true})
-	if err != nil {
-		b.Fatal(err)
-	}
 	for _, entry := range []struct {
 		name string
 		tr   *http.Transport
 	}{
 		{"netproxy", netproxy.NewTransport(nil)},
 		{"bili", bili.New(bili.Config{Direct: true}).MediaClient().Transport.(*http.Transport)},
-		{"rr", rr.New(rr.Config{Direct: true}).MediaClient().Transport.(*http.Transport)},
-		{"hg", hongguo.MediaClient().Transport.(*http.Transport)},
 	} {
 		b.Run(entry.name, func(b *testing.B) {
 			var requests, conns, h2 atomic.Int64

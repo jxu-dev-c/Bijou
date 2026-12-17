@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/bili"
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 // TestLiveBiliDASHPlayback proves BOTH cross-platform zero-FFmpeg DASH bridges

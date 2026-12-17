@@ -4,7 +4,7 @@
       <rect x="64" y="64" width="896" height="896" rx="206" />
     </clipPath>
 
-    <!-- Cool porcelain silver-white backdrop matching MyHongguo & MyDouyin -->
+    <!-- Cool porcelain silver-white backdrop -->
     <linearGradient id="bgGrad" x1="0.5" y1="0" x2="0.5" y2="1">
       <stop offset="0%" stop-color="#D7E0EC" />
       <stop offset="44%" stop-color="#ECEFF6" />
@@ -23,7 +23,7 @@
       <stop offset="100%" stop-color="#F5F8FC" />
     </linearGradient>
 
-    <!-- Hongguo coral-red gradient play mark -->
+    <!-- Coral-red gradient play mark -->
     <linearGradient id="playGrad" x1="0.15" y1="0.05" x2="0.85" y2="0.95">
       <stop offset="0%" stop-color="#FF6B4A" />
       <stop offset="52%" stop-color="#FA383C" />
@@ -53,7 +53,7 @@
       />
     </g>
 
-    <!-- Softly rounded coral-red play triangle matching MyHongguo's center mark -->
+    <!-- Softly rounded coral-red play triangle -->
     <g filter="url(#playShadow)">
       <path
         d="M 442.0 421.5 C 442.0 406.0 458.6 396.5 472.0 404.4 L 621.8 494.9 C 634.7 502.7 634.7 521.3 621.8 529.1 L 472.0 619.6 C 458.6 627.5 442.0 618.0 442.0 602.5 Z"

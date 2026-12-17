@@ -7,8 +7,9 @@ import (
 	"log"
 	"time"
 
-	"douyin/internal/media"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 type videoPlayer interface {
@@ -38,34 +39,20 @@ type streamPlayer struct {
 	lastUpdate, waitFrom time.Time
 	lastPos              time.Duration
 	hasPos               bool
-	room                 bool // Douyin live room with automatic reconnection
 	lastPictures         uint64
-	// MYDOUYIN_VIDEO_DIAG: whether the picture was ready, and when the
+	// BIJOU_VIDEO_DIAG: whether the picture was ready, and when the
 	// position last moved on.
 	diagReady bool
 	diagMoved time.Time
 }
 
-// diagStall is the shortest stall MYDOUYIN_VIDEO_DIAG logs: a few frames.
+// diagStall is the shortest stall BIJOU_VIDEO_DIAG logs: a few frames.
 const diagStall = 80 * time.Millisecond
 
 // noPictureFor is how long a playing stream may show no new picture.
 const noPictureFor = 20 * time.Second
 
 var errNoPicture = errors.New("media: the stream sent no picture for 20 s")
-
-// vodStallReload is how long an on-demand video may show no new picture
-// before the feed opens it again: past the slowest start on a working line,
-// 9.9 s in 36 (#121). vodReloadGap keeps a reopened stream to its own
-// noPictureFor.
-const (
-	vodStallReload = 10 * time.Second
-	vodReloadGap   = 30 * time.Second
-)
-
-const livePictureTimeout = 5 * time.Second
-
-var errLivePictureStalled = errors.New("media: live picture stopped advancing for 5 s")
 
 func newStreamPlayer(live *media.Live, loop bool) (*streamPlayer, error) {
 	if vp := live.Player(); vp != nil {
@@ -209,7 +196,7 @@ func (p *streamPlayer) watch(now time.Time) {
 	p.watchState(now, ready, buffering, mustAdvance, pos, e.PictureCount())
 }
 
-// diag logs, for MYDOUYIN_VIDEO_DIAG, the picture becoming ready and each
+// diag logs, for BIJOU_VIDEO_DIAG, the picture becoming ready and each
 // stall of a video that must move on: no frame built for dt, which Media
 // Foundation asks for at each new picture, or the position standing still.
 // It runs before watchState, so lastUpdate and lastPos are the last frame's.
@@ -245,31 +232,16 @@ func (p *streamPlayer) watchState(now time.Time, ready, buffering, mustAdvance b
 	newPicture := pictures != p.lastPictures
 	p.lastPictures = pictures
 	playing := ready && (advancing || newPicture || !buffering && !mustAdvance)
-	timeout, stall := noPictureFor, errNoPicture
-	if p.room && ready && !p.engine.Muted() {
-		// MF's audio clock can advance while it presents the same texture.
-		playing = newPicture
-		timeout, stall = livePictureTimeout, errLivePictureStalled
-	}
 	if p.paused || now.Sub(p.lastUpdate) > time.Second || playing {
 		p.waitFrom = now
-		if (p.err == errNoPicture || p.err == errLivePictureStalled) && playing {
+		if p.err == errNoPicture && playing {
 			p.err = nil
 		}
 	}
 	p.lastUpdate = now
-	if p.err == nil && now.Sub(p.waitFrom) >= timeout {
-		p.err = stall
+	if p.err == nil && now.Sub(p.waitFrom) >= noPictureFor {
+		p.err = errNoPicture
 	}
-}
-
-// pictureWait is how long p had played with no new picture when it last
-// moved on: it does not grow while nothing shows it.
-func pictureWait(p videoPlayer) time.Duration {
-	if s, ok := p.(*streamPlayer); ok {
-		return s.lastUpdate.Sub(s.waitFrom)
-	}
-	return 0
 }
 
 func (p *streamPlayer) syncEngine() {

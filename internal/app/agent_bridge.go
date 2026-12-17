@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 
-	"douyin/internal/agentapi"
+	"github.com/jxu-dev-c/Bijou/internal/agentapi"
 )
 
 // agentBridge is the app as the bijou CLI reads it (#20): the agent's two
@@ -35,7 +35,7 @@ func (a *app) publishAgent(s settings) {
 		AgentControl: s.AgentControl,
 		CacheDir:     a.cacheDir,
 		LogFile:      LogFile(),
-		Modes:        agentapi.ModeStates(s.HiddenModes),
+		Modes:        agentapi.ModeStates(s.ModeOrder, s.HiddenModes),
 	}
 	if a.settingsFile != "" {
 		st.DataDir = filepath.Dir(a.settingsFile)

@@ -76,18 +76,10 @@ type flvReader struct {
 	hdr          [11]byte
 }
 
-// frameReader is what a live stream's frames are read from: an FLV's tags,
-// or an MPEG-TS's packets (ts_live.go).
-type frameReader interface {
-	next() (flvFrame, error)
-	// tracks are the configs of the frames next returned last.
-	tracks() (video, audio *InitTrackMeta)
-}
-
 func (d *flvReader) tracks() (video, audio *InitTrackMeta) { return d.video, d.audio }
 
 // openFLVReader starts reading an FLV, its header first.
-func openFLVReader(r io.Reader) (frameReader, error) {
+func openFLVReader(r io.Reader) (*flvReader, error) {
 	d := &flvReader{r: r}
 	return d, d.readHeader()
 }
@@ -448,7 +440,7 @@ type flvCutter struct {
 }
 
 // add takes f, read by d, and returns the chunk a keyframe ended, if one did.
-func (c *flvCutter) add(f flvFrame, d frameReader) *flvChunk {
+func (c *flvCutter) add(f flvFrame, d *flvReader) *flvChunk {
 	c.last = max(c.last, f.dts)
 	var done *flvChunk
 	if f.video && f.key && (c.cur == nil || f.dts-c.start >= c.target) {
@@ -487,8 +479,6 @@ type flvSeg struct {
 	dur        int64 // ms
 	disc       bool  // a reconnect before it
 	data       []byte
-	audio      []byte // separate audio rendition for AVC recovery-point streams
-	audioExt   string // recoveryAudioTS or recoveryAudioMP2
 	start, end int64
 
 	// A fragment's (flv_fmp4.go): whether a keyframe starts it, and which
@@ -514,11 +504,6 @@ type flvPlan struct {
 	hevcFMP4 bool
 	// frag: the live segments are short fMP4 fragments (flv_fmp4.go).
 	frag bool
-	// AVC recovery points need fMP4 sync flags. Serve their audio separately.
-	avcRecovery, recoveryAudio, mfRawMP2 bool
-
-	// reader reads the source again, once a live stream broke.
-	reader func(io.Reader) (frameReader, error)
 
 	mu       sync.Mutex
 	remux    *tsFMP4Plan
@@ -549,11 +534,11 @@ func newFLVPlan(ctx, routeCtx context.Context, client *http.Client, source strin
 		body.Close()
 		return nil, err
 	}
-	pending, err := firstKeyframe(ctx, d, body, "FLV")
+	pending, err := firstKeyframe(ctx, d, body)
 	if err != nil {
 		return nil, err
 	}
-	p := &flvPlan{ctx: routeCtx, client: client, source: source, hdrs: hdrs, grew: make(chan struct{}), reader: openFLVReader}
+	p := &flvPlan{ctx: routeCtx, client: client, source: source, hdrs: hdrs, grew: make(chan struct{})}
 	p.hevcFMP4 = enableHEVCToFMP4 && d.video.Codec == "hevc"
 	total, ranged := parseContentRangeTotal(resp.Header.Get("Content-Range"))
 	if vod && resp.StatusCode == http.StatusPartialContent && ranged && total > 0 {
@@ -608,15 +593,15 @@ func readToAudio(d *flvReader, pending []flvFrame) []flvFrame {
 }
 
 // firstKeyframe reads d's frames, as long as ctx lets it, up to its first
-// video keyframe, closing body if it fails; kind names the format.
-func firstKeyframe(ctx context.Context, d frameReader, body io.Closer, kind string) ([]flvFrame, error) {
+// video keyframe, closing body if it fails.
+func firstKeyframe(ctx context.Context, d *flvReader, body io.Closer) ([]flvFrame, error) {
 	var pending []flvFrame
 	for {
 		f, err := d.next()
 		if err != nil {
 			body.Close()
 			if errors.Is(err, io.EOF) {
-				err = fmt.Errorf("%w: %s has no H.264 or HEVC video", ErrNeedsExternalPlayer, kind)
+				err = fmt.Errorf("%w: FLV has no H.264 or HEVC video", ErrNeedsExternalPlayer)
 			}
 			return nil, err
 		}
@@ -626,7 +611,7 @@ func firstKeyframe(ctx context.Context, d frameReader, body io.Closer, kind stri
 		}
 		if len(pending) > 2000 {
 			body.Close()
-			return nil, fmt.Errorf("%w: %s has no H.264 or HEVC video", ErrNeedsExternalPlayer, kind)
+			return nil, fmt.Errorf("%w: FLV has no H.264 or HEVC video", ErrNeedsExternalPlayer)
 		}
 		if ctx.Err() != nil {
 			body.Close()
@@ -727,7 +712,7 @@ func (p *flvPlan) addFileSeg(start, end, dur int64) {
 // segments.
 type liveCutter interface {
 	// add takes f, read by d, and reports whether it ended a segment.
-	add(f flvFrame, d frameReader) (bool, error)
+	add(f flvFrame, d *flvReader) (bool, error)
 	// broke ends the segment under way, as the connection broke; the frames
 	// that come next are a new connection's.
 	broke()
@@ -746,11 +731,8 @@ func newTSCutter(p *flvPlan) *tsCutter {
 	return &tsCutter{p: p, c: flvCutter{target: flvLiveTarget}, base: -1}
 }
 
-func (t *tsCutter) add(f flvFrame, d frameReader) (bool, error) {
+func (t *tsCutter) add(f flvFrame, d *flvReader) (bool, error) {
 	if t.base < 0 {
-		if t.p.avcRecovery && !(f.video && f.key) {
-			return false, nil
-		}
 		t.base = f.dts
 	}
 	f.dts += t.offset - t.base
@@ -773,7 +755,7 @@ func (t *tsCutter) broke() {
 
 // follow reads a stream on, cut makes it segments. A live stream that
 // breaks is opened again; anything else ends where its body does.
-func (p *flvPlan) follow(cut liveCutter, d frameReader, pending []flvFrame, body io.ReadCloser, live bool) {
+func (p *flvPlan) follow(cut liveCutter, d *flvReader, pending []flvFrame, body io.ReadCloser, live bool) {
 	fails := 0
 	var err error
 	feed := func(f flvFrame) bool {
@@ -818,7 +800,7 @@ func (p *flvPlan) follow(cut liveCutter, d frameReader, pending []flvFrame, body
 			if b, err = p.open(-1); err != nil {
 				continue
 			}
-			nd, rerr := p.reader(bufio.NewReaderSize(b, 64<<10))
+			nd, rerr := openFLVReader(bufio.NewReaderSize(b, 64<<10))
 			if err = rerr; err != nil {
 				b.Close()
 				continue
@@ -829,60 +811,17 @@ func (p *flvPlan) follow(cut liveCutter, d frameReader, pending []flvFrame, body
 	}
 }
 
-const (
-	recoveryAudioTS  = ".audio.ts"
-	recoveryAudioMP2 = ".audio.mp2"
-)
-
 func (p *flvPlan) addLiveSeg(ch *flvChunk, disc bool) error {
 	seg := flvSeg{dur: ch.dur, disc: disc}
-	var init []byte
 	var err error
-	if p.avcRecovery {
-		if init, err = fragInit(ch.video, nil); err != nil {
-			return err
-		}
-		if p.recoveryAudio && len(ch.a) > 0 {
-			if p.mfRawMP2 {
-				seg.audio = ch.recoveryMP2()
-			}
-			if len(seg.audio) != 0 {
-				seg.audioExt = recoveryAudioMP2
-			} else {
-				seg.audio, err = muxDASHSegmentToTS(nil, nil, ch.audio, ch.a)
-				if err != nil {
-					return err
-				}
-				seg.audioExt = recoveryAudioTS
-			}
-		}
-	} else if seg.data, err = ch.mux(); err != nil {
-		return nil
+	if seg.data, err = ch.mux(); err != nil {
+		return err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if n := len(p.segs); n > 0 {
 		prev := p.segs[n-1]
 		seg.seq = prev.seq + 1
-		if prev.audioExt != "" && seg.audioExt != "" {
-			switch {
-			case prev.audioExt != seg.audioExt:
-				seg.disc = true
-			case seg.audioExt == recoveryAudioMP2:
-				// The cutter continues the timeline across reconnects. MF
-				// stalls on a discontinuity with unchanged raw MP2 audio.
-				seg.disc = !sameMP2Format(prev.audio, seg.audio)
-			}
-		}
-	}
-	if p.avcRecovery {
-		last := len(p.inits) - 1
-		if last < 0 || !bytes.Equal(init, p.inits[last]) {
-			p.inits = append(p.inits, init)
-			seg.disc = seg.disc || last >= 0
-		}
-		seg.init = len(p.inits) - 1
-		seg.data = avcRecoveryFragment(ch, seg.seq)
 	}
 	p.segs = append(p.segs, seg)
 	p.dropLocked(len(p.segs) - flvLiveWindow)
@@ -959,7 +898,7 @@ func (p *flvPlan) wait(ctx context.Context, limit time.Duration, ready func() bo
 }
 
 // playlist is the HLS of the segments known.
-func (p *flvPlan) playlist(audio bool) string {
+func (p *flvPlan) playlist() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	target := int64(1)
@@ -969,7 +908,7 @@ func (p *flvPlan) playlist(audio bool) string {
 	var b strings.Builder
 	version := 3
 	switch {
-	case p.frag || p.avcRecovery:
+	case p.frag:
 		version = 6
 	case p.hevcFMP4:
 		version = 7
@@ -994,16 +933,10 @@ func (p *flvPlan) playlist(audio bool) string {
 		if s.disc {
 			b.WriteString("#EXT-X-DISCONTINUITY\n")
 		}
-		if !audio && (p.frag || p.avcRecovery) && (i == 0 || s.init != p.segs[i-1].init) {
+		if p.frag && (i == 0 || s.init != p.segs[i-1].init) {
 			fmt.Fprintf(&b, "#EXT-X-MAP:URI=\"flv/init%d.mp4\"\n", s.init)
 		}
 		ext := p.segExt()
-		if audio {
-			ext = cmp.Or(s.audioExt, recoveryAudioTS)
-			if len(s.audio) == 0 {
-				b.WriteString("#EXT-X-GAP\n")
-			}
-		}
 		fmt.Fprintf(&b, "#EXTINF:%.3f,\nflv/%d%s\n", float64(s.dur)/1000, s.seq, ext)
 	}
 	if p.complete {
@@ -1013,12 +946,7 @@ func (p *flvPlan) playlist(audio bool) string {
 }
 
 func (p *flvPlan) serve(ctx context.Context, w http.ResponseWriter, r *http.Request, leaf string) {
-	if p.recoveryAudio && leaf == "stream.m3u8" {
-		serveBytesWithRange(w, r, "application/vnd.apple.mpegurl", []byte(avcRecoveryMaster))
-		return
-	}
-	audio := p.recoveryAudio && leaf == "audio.m3u8"
-	if strings.HasPrefix(leaf, "stream") || p.recoveryAudio && leaf == "video.m3u8" || audio {
+	if strings.HasPrefix(leaf, "stream") {
 		// A player starts a live stream some segments from its end: two at
 		// least, so that it does not wait on the first.
 		if p.frag {
@@ -1041,10 +969,10 @@ func (p *flvPlan) serve(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			return
 		}
 		w.Header().Set("Cache-Control", "no-cache")
-		serveBytesWithRange(w, r, "application/vnd.apple.mpegurl", []byte(p.playlist(audio)))
+		serveBytesWithRange(w, r, "application/vnd.apple.mpegurl", []byte(p.playlist()))
 		return
 	}
-	if n, ok := initLeaf(leaf); ok && (p.frag || p.avcRecovery) {
+	if n, ok := initLeaf(leaf); ok && p.frag {
 		p.mu.Lock()
 		var init []byte
 		if n < len(p.inits) {
@@ -1069,31 +997,10 @@ func (p *flvPlan) serve(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	}
 	name, ok := strings.CutPrefix(leaf, "flv/")
 	ext := p.segExt()
-	if p.recoveryAudio {
-		for _, suffix := range []string{recoveryAudioTS, recoveryAudioMP2} {
-			if strings.HasSuffix(name, suffix) {
-				ext, audio = suffix, true
-				break
-			}
-		}
-	}
 	name, ok2 := strings.CutSuffix(name, ext)
 	seq, err := strconv.Atoi(name)
 	if !ok || !ok2 || err != nil || seq < 0 {
 		http.NotFound(w, r)
-		return
-	}
-	if audio {
-		seg := p.liveSegment(ctx, seq)
-		if len(seg.audio) == 0 || seg.audioExt != ext {
-			http.NotFound(w, r)
-			return
-		}
-		ct := "video/mp2t"
-		if ext == recoveryAudioMP2 {
-			ct = "audio/mpeg"
-		}
-		serveBytesWithRange(w, r, ct, seg.audio)
 		return
 	}
 	data, err := p.segment(ctx, seq)
@@ -1112,14 +1019,14 @@ func (p *flvPlan) serve(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return
 	}
 	ct := "video/mp2t"
-	if p.hevcFMP4 || p.frag || p.avcRecovery {
+	if p.hevcFMP4 || p.frag {
 		ct = "video/mp4"
 	}
 	serveBytesWithRange(w, r, ct, data)
 }
 
 func (p *flvPlan) segExt() string {
-	if p.hevcFMP4 || p.frag || p.avcRecovery {
+	if p.hevcFMP4 || p.frag {
 		return ".m4s"
 	}
 	return ".ts"

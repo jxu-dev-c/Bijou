@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 var updateGolden = flag.Bool("update-golden", false, "rewrite testdata/agent_v1.json from the Go wire types")
@@ -65,7 +65,7 @@ func TestParseTarget(t *testing.T) {
 			t.Errorf("ParseTarget(%q) = %+v, %v; want %+v", in, got, err, want)
 		}
 	}
-	for _, in := range []string{"流浪地球", "bili:BV1", "bili:BV1xx411c7mD?p=0", "bili:BV1xx411c7mD?p=x", "youtube:short", "youtube:dQw4w9WgXcQ?t=1",
+	for _, in := range []string{"流浪地球", "other:BV1xx411c7mD", "https://example.org/video/BV1xx411c7mD", "https://example.org/movie.m3u8", "bili:BV1", "bili:BV1xx411c7mD?p=0", "bili:BV1xx411c7mD?p=x", "youtube:short", "youtube:dQw4w9WgXcQ?t=1",
 		"https://www.bilibili.com/video/BV1xx411c7mD?p=-1"} {
 		if got, err := ParseTarget(in); Code(err) != CodeBadRequest {
 			t.Errorf("ParseTarget(%q) = %+v, %v; want bad_request", in, got, err)
@@ -146,7 +146,7 @@ func (p *fakeProvider) setRead(on bool) {
 func TestServer(t *testing.T) {
 	t.Parallel()
 	path := sockPath(t)
-	p := &fakeProvider{st: Status{Version: "0.3.0", DataDir: "/d", Modes: ModeStates(nil)}}
+	p := &fakeProvider{st: Status{Version: "0.3.0", DataDir: "/d", Modes: ModeStates(nil, nil)}}
 	srv, err := Listen(path, p)
 	if err != nil {
 		t.Fatal(err)
@@ -235,12 +235,12 @@ func TestOfflineStatus(t *testing.T) {
 	}
 
 	st := OfflineStatus(p) // a first launch's
-	if st.Running || st.AgentRead || st.AgentControl || st.Schema != StatusSchema || len(enabled(st)) != len(Modes)-2 {
+	if st.Running || st.AgentRead || st.AgentControl || st.Schema != StatusSchema || len(enabled(st)) != 2 {
 		t.Fatalf("no settings.json: %+v", st)
 	}
 	os.WriteFile(p.Settings, []byte(`{"agentRead":true,"hiddenModes":["bilibili","youtube"],"aiSub":{"apiKey":"sk-x"}}`), 0o644)
 	st = OfflineStatus(p)
-	if !st.AgentRead || st.AgentControl || len(enabled(st)) != len(Modes)-2 || st.Modes[3].Enabled || st.Modes[4].Enabled {
+	if !st.AgentRead || st.AgentControl || len(enabled(st)) != 1 || !st.Modes[0].Enabled || st.Modes[1].Enabled {
 		t.Fatalf("settings.json with reading on: %+v", st)
 	}
 	os.WriteFile(p.Settings, []byte(`{"agentRead":tr`), 0o644)
@@ -253,16 +253,16 @@ func goldenFixtures() map[string]any {
 	return map[string]any{
 		"status": Status{
 			Schema: StatusSchema, Running: true, Version: "0.3.0", AgentRead: true,
-			DataDir:  "/home/me/.config/Douyin",
-			CacheDir: "/home/me/.cache/Douyin",
-			LogFile:  "/home/me/.config/Douyin/logs/app.log",
-			Socket:   "/home/me/.config/Douyin/agent.sock",
-			Modes:    ModeStates(FreshHidden),
+			DataDir:  "/home/me/.config/Bijou",
+			CacheDir: "/home/me/.cache/Bijou",
+			LogFile:  "/home/me/.config/Bijou/logs/app.log",
+			Socket:   "/home/me/.config/Bijou/agent.sock",
+			Modes:    ModeStates(nil, nil),
 		},
 		"statusNotRunning": OfflineStatus(Paths{
-			Data: "/home/me/.config/Douyin", Cache: "/home/me/.cache/Douyin",
-			Settings: "/nonexistent/settings.json", Log: "/home/me/.config/Douyin/logs/app.log",
-			Socket: "/home/me/.config/Douyin/agent.sock",
+			Data: "/home/me/.config/Bijou", Cache: "/home/me/.cache/Bijou",
+			Settings: "/nonexistent/settings.json", Log: "/home/me/.config/Bijou/logs/app.log",
+			Socket: "/home/me/.config/Bijou/agent.sock",
 		}),
 		"errorAgentDisabled": map[string]*Error{"error": NewError(CodeAgentDisabled, "Bijou 没有允许本机 Agent 读取：在设置 → 通用 → 本机 Agent 里打开")},
 		"errorAppNotRunning": map[string]*Error{"error": notRunning()},

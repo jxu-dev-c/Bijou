@@ -7,8 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/aisub"
-	"douyin/internal/dy"
+	"github.com/jxu-dev-c/Bijou/internal/aisub"
 )
 
 type fakeAISubEngine struct {
@@ -87,7 +86,7 @@ func TestAISubSettingsPresetPersistAndTestConnection(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "settings.json")
 	eng := &fakeAISubEngine{testMsg: "Groq 接口正常"}
 
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}, posted: make(chan func(), 16)})
+	a := testApp(&app{posted: make(chan func(), 16)})
 	a.aiSub.engine = eng
 	a.loadSettings(file)
 
@@ -96,11 +95,11 @@ func TestAISubSettingsPresetPersistAndTestConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	tvClickScrolled(t, a, tt, "AI 实时字幕接口")
+	clickScrolled(t, a, tt, "AI 实时字幕接口")
 	tt.Frame()
 
 	// Clicking a preset fills BaseURL and Model without downloading anything.
-	tvClickScrolled(t, a, tt, "填入 Groq 模板")
+	clickScrolled(t, a, tt, "填入 Groq 模板")
 	tt.Frame()
 	if a.aiSub.cfg.BaseURL != "https://api.groq.com/openai/v1" || a.aiSub.cfg.Model != "whisper-large-v3-turbo" {
 		t.Fatalf("preset not applied: %+v", a.aiSub.cfg)
@@ -110,12 +109,12 @@ func TestAISubSettingsPresetPersistAndTestConnection(t *testing.T) {
 	}
 
 	a.aiSub.cfg.APIKey = "sk-test-key"
-	tvClickScrolled(t, a, tt, "AI 字幕双语显示开关")
-	tvClickScrolled(t, a, tt, "无字幕时自动开启 AI 字幕")
+	clickScrolled(t, a, tt, "AI 字幕双语显示开关")
+	clickScrolled(t, a, tt, "无字幕时自动开启 AI 字幕")
 	tt.Frame()
 
 	// Switch to custom LLM translation and verify conditional LLM fields appear.
-	tvClickScrolled(t, a, tt, "字幕翻译方式")
+	clickScrolled(t, a, tt, "字幕翻译方式")
 	tt.Frame()
 	if err := tt.Click("自定义 AI 翻译"); err != nil {
 		t.Fatal(err)
@@ -131,7 +130,7 @@ func TestAISubSettingsPresetPersistAndTestConnection(t *testing.T) {
 	tt.Scroll(550, 200, 0, -500)
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
-	tvClickScrolled(t, a, tt, "测试连接")
+	clickScrolled(t, a, tt, "测试连接")
 	waitUntil(t, a, tt, "test connection finished", func() bool {
 		return !a.aiSub.testBusy && tt.HasText("可用：Groq 接口正常")
 	})
@@ -148,95 +147,5 @@ func TestAISubSettingsPresetPersistAndTestConnection(t *testing.T) {
 		!next.aiSub.cfg.Bilingual ||
 		!next.aiSub.autoEnable {
 		t.Fatalf("AI subtitle settings did not round-trip: cfg=%+v auto=%v", next.aiSub.cfg, next.aiSub.autoEnable)
-	}
-}
-
-func TestAISubPlayerMenuRedirectAndBilingualOverlay(t *testing.T) {
-	t.Parallel()
-	p := stub("推荐", 1)
-	s := p.list[0]
-	s.v = dy.Video{ID: "vid-foreign-1", PlayURL: "https://example.com/movie.mp4", Duration: 2 * time.Minute}
-	ready(t, s)
-
-	eng := &fakeAISubEngine{
-		status: aisub.Status{Kind: aisub.StatusRunning, CueCount: 1},
-		cue: aisub.Cue{
-			Start:      0,
-			End:        10 * time.Second,
-			Text:       "May the force be with you",
-			Translated: "愿原力与你同在",
-		},
-		hasCue: true,
-	}
-	a := withRoots(&app{pages: []*page{p}})
-	a.aiSub.engine = eng
-	tt := newTester(a)
-	tt.Frame()
-
-	// Unconfigured click on AI 实时字幕 opens 设置 -> AI 字幕 instead of failing silently.
-	if err := tt.Click("字幕：字幕"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("AI 实时字幕（未配置）"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !a.onPage(pageSettings) || a.settingsPage != settingsWatch || !a.settingsAISubOpen {
-		t.Fatalf("expected settings page on 观影 with AI 实时字幕 expanded, open=%v page=%v aiSubOpen=%v", a.onPage(pageSettings), a.settingsPage, a.settingsAISubOpen)
-	}
-
-	// Configure endpoint + bilingual display, close settings, and enable AI subtitles.
-	a.aiSub.cfg = aisub.Config{
-		BaseURL:   "http://127.0.0.1:8080/v1",
-		Model:     "whisper-1",
-		Bilingual: true,
-	}
-	a.dropPage(pageSettings)
-	tt.Frame()
-
-	if err := tt.Click("字幕：字幕"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("AI 实时字幕"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-
-	if !a.aiSub.on {
-		t.Fatal("AI subtitles should be enabled")
-	}
-	if !tt.HasText("愿原力与你同在") || !tt.HasText("May the force be with you") {
-		t.Fatalf("expected bilingual AI subtitle cue on stage, texts=%q", tt.Texts())
-	}
-	eng.mu.Lock()
-	started := len(eng.starts)
-	var sess *fakeAISubSession
-	if len(eng.sessions) > 0 {
-		sess = eng.sessions[0]
-	}
-	eng.mu.Unlock()
-	if started != 1 || sess == nil {
-		t.Fatalf("expected 1 started session, got %d", started)
-	}
-
-	// Turning off closes the session and hides the overlay.
-	if err := tt.Click("字幕：AI 字幕"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("关闭字幕"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	sess.mu.Lock()
-	closed := sess.closed
-	sess.mu.Unlock()
-	if a.aiSub.on || !closed {
-		t.Fatalf("expected AI subtitles off and session closed, on=%v closed=%v", a.aiSub.on, closed)
-	}
-	if tt.HasText("愿原力与你同在") {
-		t.Fatal("AI subtitle cue should disappear after turning off")
 	}
 }

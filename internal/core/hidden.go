@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"douyin/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 // hiddenStore is the history entries the TV deleted one by one, which the

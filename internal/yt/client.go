@@ -15,9 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"douyin/internal/media"
-	"douyin/internal/netproxy"
-	"douyin/internal/tiktok"
+	"github.com/jxu-dev-c/Bijou/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/netproxy"
 )
 
 const (
@@ -1026,15 +1025,8 @@ func (c *Client) tryFetchSubtitleURL(ctx context.Context, baseURL, ua string) []
 			if cues := parseJSON3Subtitles(body); len(cues) > 0 {
 				return cues
 			}
-		} else {
-			vttCues := tiktok.ParseWebVTT(string(body))
-			if len(vttCues) > 0 {
-				out := make([]SubtitleCue, len(vttCues))
-				for i, vc := range vttCues {
-					out[i] = SubtitleCue{Start: vc.Start, End: vc.End, Text: vc.Text}
-				}
-				return out
-			}
+		} else if cues := parseWebVTT(string(body)); len(cues) > 0 {
+			return cues
 		}
 	}
 	return nil

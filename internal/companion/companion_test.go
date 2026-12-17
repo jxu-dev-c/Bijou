@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 func startPair(t *testing.T, h Handlers) (*Server, *Client) {
@@ -45,7 +45,7 @@ func startPair(t *testing.T, h Handlers) (*Server, *Client) {
 
 func TestPairExportAndSealedBody(t *testing.T) {
 	_, c := startPair(t, Handlers{Export: func(_ context.Context, parts []string) (Export, error) {
-		return Export{Files: []File{{Path: "Douyin/bilibili-session.json", Data: []byte(`{"sess":"` + strings.Join(parts, "+") + `"}`)}}}, nil
+		return Export{Files: []File{{Path: "bilibili-session.json", Data: []byte(`{"sess":"` + strings.Join(parts, "+") + `"}`)}}}, nil
 	}})
 	ping, err := c.Ping(context.Background())
 	if err != nil || ping.PeerName != "书房电脑" {
@@ -95,11 +95,11 @@ func TestHistorySyncIsLastWriteWins(t *testing.T) {
 	desk, _ := hub.OpenLog("")
 	t0 := time.Date(2026, 12, 1, 20, 0, 0, 0, time.UTC)
 	desk.Record(hub.Item{Source: hub.Bili, ID: "BV1", Episode: 2, Progress: 300 * time.Second, WatchedAt: t0.Add(time.Hour)})
-	desk.Record(hub.Item{Source: hub.TVBox, ID: "v1", Episode: 1, Progress: 60 * time.Second, WatchedAt: t0})
+	desk.Record(hub.Item{Source: hub.YouTube, ID: "v1", Episode: 1, Progress: 60 * time.Second, WatchedAt: t0})
 	_, c := startPair(t, Handlers{History: desk})
 	tv := []hub.Item{
-		{Source: hub.Bili, ID: "BV1", Episode: 1, Progress: 900 * time.Second, WatchedAt: t0},                   // older: loses
-		{Source: hub.TVBox, ID: "v1", Episode: 3, Progress: 30 * time.Second, WatchedAt: t0.Add(2 * time.Hour)}, // newer: wins
+		{Source: hub.Bili, ID: "BV1", Episode: 1, Progress: 900 * time.Second, WatchedAt: t0},                     // older: loses
+		{Source: hub.YouTube, ID: "v1", Episode: 3, Progress: 30 * time.Second, WatchedAt: t0.Add(2 * time.Hour)}, // newer: wins
 	}
 	for range 2 { // idempotent
 		merged, err := c.SyncHistory(context.Background(), tv)
@@ -113,8 +113,8 @@ func TestHistorySyncIsLastWriteWins(t *testing.T) {
 		if b := got["bili:BV1"]; b.Episode != 2 || b.Progress != 300*time.Second {
 			t.Fatalf("bili = %+v, want the desktop's later play", b)
 		}
-		if v := got["tvbox:v1"]; v.Episode != 3 || v.Progress != 30*time.Second {
-			t.Fatalf("tvbox = %+v, want the TV's later play", v)
+		if v := got["youtube:v1"]; v.Episode != 3 || v.Progress != 30*time.Second {
+			t.Fatalf("youtube = %+v, want the TV's later play", v)
 		}
 		if len(merged) != 2 {
 			t.Fatalf("merged %d items", len(merged))
@@ -148,32 +148,6 @@ func TestHandoffReachesTheTV(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("handoff never arrived")
-	}
-}
-
-func TestEngineRouteForwardsWithTheDeviceKey(t *testing.T) {
-	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, "engine:"+r.URL.Path)
-	}))
-	defer engine.Close()
-	_, c := startPair(t, Handlers{EngineURL: func(context.Context) (string, error) { return engine.URL, nil }})
-	resp, err := http.Get(c.EngineURL() + "/health")
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if string(body) != "engine:/health" {
-		t.Fatalf("engine answered %q", body)
-	}
-	bad := strings.Replace(c.EngineURL(), "/engine/", "/engine/0", 1)
-	resp, err = http.Get(bad + "/health")
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("a wrong engine key = %d", resp.StatusCode)
 	}
 }
 

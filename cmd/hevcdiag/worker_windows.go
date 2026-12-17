@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 const workerCaseMarker = "\x1ehevcdiag case "

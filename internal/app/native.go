@@ -1,9 +1,10 @@
 package app
 
 import (
+	"time"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"time"
 )
 
 // Each window owns one presentation slot. A frame hides its old picture first;
@@ -18,7 +19,7 @@ type nativeSurface struct {
 	rotation          *videoRotation
 	unrotatedCapture  bool
 	// off keeps the picture out of this frame: it sits above the window's
-	// web views, and one showing in a dialog (Douyin's verification) would
+	// web views, and one showing in a dialog would
 	// show the video in its place.
 	off               bool
 	radius            float32

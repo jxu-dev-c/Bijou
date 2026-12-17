@@ -4,7 +4,7 @@
       <rect x="64" y="64" width="896" height="896" rx="206" />
     </clipPath>
 
-    <!-- Cool porcelain silver-white backdrop matching MyHongguo, MyYouTube & MyDouyin -->
+    <!-- Cool porcelain silver-white backdrop -->
     <linearGradient id="bgGrad" x1="0.5" y1="0" x2="0.5" y2="1">
       <stop offset="0%" stop-color="#D7E0EC" />
       <stop offset="42%" stop-color="#EEF2F8" />
@@ -16,7 +16,7 @@
       <stop offset="100%" stop-color="#94A3B8" stop-opacity="0.55" />
     </linearGradient>
 
-    <!-- Deep obsidian antenna finish echoing MyHongguo's sculpted dark leaves -->
+    <!-- Deep obsidian antenna finish -->
     <linearGradient id="antLeft" x1="0.15" y1="0.05" x2="0.85" y2="0.95">
       <stop offset="0%" stop-color="#354361" />
       <stop offset="52%" stop-color="#171E30" />

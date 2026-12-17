@@ -7,8 +7,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/aisub"
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/aisub"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 type aiSubOption struct {

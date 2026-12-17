@@ -1,10 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 
-repo=${MYDOUYIN_REPO:-$(cd "$(dirname "$0")/.." && pwd)}
+repo=${BIJOU_REPO:-$(cd "$(dirname "$0")/.." && pwd)}
 build_root="$repo/build.noindex"
 keep_releases=${KEEP_RELEASES:-1}
-key_file=${MYGO_UPDATER_KEY_FILE:-$HOME/Library/Application Support/mygo/update-keys/MyDouyin/mygo-update.key}
+key_file=${MYGO_UPDATER_KEY_FILE:-$HOME/Library/Application Support/mygo/update-keys/Bijou/mygo-update.key}
 platforms=${PLATFORMS:-darwin/arm64,darwin/amd64,windows/amd64,linux/amd64}
 prune_only=0
 with_android_tv=0
@@ -16,7 +16,7 @@ usage() {
   cat <<'EOF'
 Usage: scripts/build-release.sh [options] [mygo build flags...]
 
-Builds MyDouyin from a committed Git snapshot in a temporary directory (always
+Builds Bijou from a committed Git snapshot in a temporary directory (always
 deleted on exit) and prunes old build.noindex/release-* directories so disk
 usage stays bounded. Windows uses system Media Foundation via mygo/ui/video
 with no bundled FFmpeg binaries.
@@ -111,7 +111,7 @@ if [[ -z ${MYGO_UPDATER_PRIVATE_KEY:-} && -r $key_file ]]; then
   export MYGO_UPDATER_PRIVATE_KEY
 fi
 
-snapshot=$(mktemp -d "${TMPDIR:-/tmp}/mydouyin-release-source.XXXXXX")
+snapshot=$(mktemp -d "${TMPDIR:-/tmp}/bijou-release-source.XXXXXX")
 tv_log=""
 mkdir -p "$build_root"
 output=""
@@ -128,11 +128,11 @@ git -C "$repo" archive "$commit" | tar -xf - -C "$snapshot"
 version=$(plutil -extract version raw -o - "$snapshot/mygo.json" 2>/dev/null || echo "dev")
 output=$(mktemp -d "$build_root/release-${version}-${short_commit}.XXXXXX")
 
-printf 'Building MyDouyin %s (%s) for %s\nOutput: %s\n' "$version" "$short_commit" "$platforms" "$output"
+printf 'Building Bijou %s (%s) for %s\nOutput: %s\n' "$version" "$short_commit" "$platforms" "$output"
 # makensis aborts under the C locale when launched from GUI apps.
 export LC_ALL=en_US.UTF-8
 if [[ $with_android_tv -eq 1 ]]; then
-  tv_log=$(mktemp "${TMPDIR:-/tmp}/mydouyin-tv-release.XXXXXX")
+  tv_log=$(mktemp "${TMPDIR:-/tmp}/bijou-tv-release.XXXXXX")
   "$repo/scripts/build-android-tv.sh" release >"$tv_log" 2>&1 &
   tv_pid=$!
   desk_rc=0

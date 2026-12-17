@@ -57,7 +57,7 @@ jobs:
         run: GOOS=windows GOARCH=amd64 go vet . ./cmd/bijou ./cmd/hevcdiag ./internal/...
 
       - name: Vet macOS arm64
-        run: GOOS=darwin GOARCH=arm64 go vet . ./cmd/bijou ./cmd/hevcdiag ./cmd/hgdiag ./cmd/nativevideo ./cmd/play ./cmd/spike ./internal/...
+        run: GOOS=darwin GOARCH=arm64 go vet . ./cmd/bijou ./cmd/hevcdiag ./cmd/nativevideo ./cmd/play ./internal/...
 
   test:
     if: github.repository == 'jxu-dev-c/Bijou'
@@ -81,7 +81,7 @@ jobs:
           fi
 
       - name: Run short Go tests
-        run: go test -short . ./cmd/bijou ./cmd/hevcdiag ./cmd/hgdiag ./cmd/spike ./internal/...
+        run: go test -short . ./cmd/bijou ./cmd/hevcdiag ./internal/...
 
       - name: Verify release scripts
         run: |

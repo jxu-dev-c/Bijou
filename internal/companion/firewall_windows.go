@@ -20,7 +20,7 @@ import (
 // program the first time it listens only if no rule names it, and the
 // rule it then adds covers private networks alone; a dismissed prompt
 // leaves block rules, which win over any allow rule.
-const firewallRule = "MyDouyin 客厅伴侣"
+const firewallRule = "Bijou 客厅伴侣"
 
 // FirewallAllowed reports whether Windows Firewall lets TVs reach this
 // program: firewallRule is there, and no inbound block rule names it.

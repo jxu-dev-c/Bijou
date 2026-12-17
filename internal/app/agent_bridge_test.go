@@ -5,11 +5,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
-	"douyin/internal/agentapi"
+	"github.com/jxu-dev-c/Bijou/internal/agentapi"
 )
 
 // 设置 → 通用 → 本机 Agent holds the agent's two switches (#20): off on a
@@ -18,7 +17,7 @@ import (
 func TestAgentSwitches(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "settings.json")
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}})
+	a := testApp(&app{})
 	a.loadSettings(file)
 	a.startAgent()
 	t.Cleanup(a.agent.close)
@@ -54,7 +53,7 @@ func TestAgentSwitches(t *testing.T) {
 		}
 		return out
 	}
-	if h := hidden(st); !slices.Equal(h, []string{"tiktok", "fanqie"}) {
+	if h := hidden(st); len(h) != 0 {
 		t.Fatalf("first launch hides %v, as the app's lists %v", h, a.modes.shown())
 	}
 	if code := other(); code != agentapi.CodeAgentDisabled {
@@ -101,7 +100,7 @@ func TestAgentSwitches(t *testing.T) {
 	if off := agentapi.OfflineStatus(agentapi.Paths{Settings: file}); !off.AgentRead || !off.AgentControl {
 		t.Fatalf("bijou reads the saved switches as %+v", off)
 	}
-	again := withRoots(&app{pages: []*page{stub("推荐", 1)}})
+	again := testApp(&app{})
 	again.loadSettings(file)
 	if !again.agent.read || !again.agent.control {
 		t.Fatal("the switches did not outlive a restart")
@@ -134,7 +133,7 @@ func TestAgentPathsAndModesAreTheApps(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p.Settings != settingsFile() || p.Log != LogFile() || p.Data != filepath.Dir(settingsFile()) ||
-		p.Socket != filepath.Join(filepath.Dir(settingsFile()), "agent.sock") || p.Cache != filepath.Join(cache, "Douyin") {
+		p.Socket != filepath.Join(filepath.Dir(settingsFile()), "agent.sock") || p.Cache != filepath.Join(cache, "Bijou") {
 		t.Fatalf("bijou's paths %+v; the app's settings %s, log %s", p, settingsFile(), LogFile())
 	}
 

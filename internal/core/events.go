@@ -85,13 +85,12 @@ func (ev *events) serve(ctx context.Context, c *websocket.Conn) {
 
 // Event types (contract §6).
 const (
-	EvRemoteSearch      = "remote.search"
-	EvRemoteOpen        = "remote.open"
-	EvRemoteSourceAdded = "remote.source_added"
-	EvRemoteProxy       = "remote.proxy_updated"
-	EvRemoteKey         = "remote.key"
-	EvHandoff           = "companion.handoff"
-	EvCompanionStatus   = "companion.status"
-	EvAuthUpdated       = "auth.updated"
-	EvToast             = "toast"
+	EvRemoteSearch    = "remote.search"
+	EvRemoteOpen      = "remote.open"
+	EvRemoteProxy     = "remote.proxy_updated"
+	EvRemoteKey       = "remote.key"
+	EvHandoff         = "companion.handoff"
+	EvCompanionStatus = "companion.status"
+	EvAuthUpdated     = "auth.updated"
+	EvToast           = "toast"
 )

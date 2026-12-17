@@ -66,8 +66,8 @@ printf 'fixture license\n' > "$fixture/LICENSE"
 touch "$fixture/uncommitted.go"
 cat > "$fixture/mygo.json" <<'JSON'
 {
-  "name": "MyDouyin",
-  "identifier": "dev.margbug.mydouyin",
+  "name": "Fixture",
+  "identifier": "test.fixture",
   "version": "0.2.95",
   "out": "build.noindex",
   "macos": {"minimumSystemVersion": "13.0", "category": "fixture"},

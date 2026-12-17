@@ -135,9 +135,8 @@ func liveInit() {
 // nothing here returns it.
 var ErrNoSystemPlayer = errors.New("media: the system has no media framework that plays video")
 
-// The Open functions return at once, AVPlayer loading in the background,
-// but for a stream to decrypt, which waits for the loopback proxy's first
-// answer as long as ctx lets it.
+// AVPlayer loads in the background. Proxied streams first wait for the
+// upstream probe and, for live fragments, the first playable playlist.
 
 // OpenLiveWithOptions starts the live stream at url, playing silent: a
 // player asks for its first picture as it is made, which a paused stream
@@ -158,14 +157,12 @@ func OpenNative(ctx context.Context, url string, headers map[string]string, vod 
 	return openStream(url, headers, vod, false)
 }
 
-// OpenVideoWithOptions streams an MP4 with custom HTTP headers and optional
-// ISO-BMFF CENC streaming decryption.
+// OpenVideoWithOptions streams an MP4 with custom HTTP headers.
 func OpenVideoWithOptions(ctx context.Context, url string, opts StreamOptions) (*Live, error) {
 	return openStreamOptions(ctx, url, opts, true, true)
 }
 
-// OpenNativeWithOptions opens a stream for NewLayer with custom HTTP headers
-// and optional ISO-BMFF CENC streaming decryption.
+// OpenNativeWithOptions opens a stream for NewLayer with custom HTTP headers.
 func OpenNativeWithOptions(ctx context.Context, url string, opts StreamOptions, vod bool) (*Live, error) {
 	return openStreamOptions(ctx, url, opts, vod, false)
 }
@@ -176,11 +173,8 @@ func openStreamOptions(ctx context.Context, url string, opts StreamOptions, vod,
 	}
 	isHTTP := strings.HasPrefix(url, "http://") || strings.HasPrefix(url, "https://")
 	ext := urlExt(url, "")
-	// A live address with no extension or .ts may be an endless MPEG-TS,
-	// which AVPlayer cannot play and the proxy cuts into HLS (#30).
-	needsProxy := isHTTP && (ext == ".m3u8" || ext == ".mpd" || ext == ".mkv" || ext == ".webm" || isFLVURL(url) ||
-		!vod && (ext == "" || ext == ".ts"))
-	if len(opts.DecryptKey) == 0 && opts.Client == nil && opts.DASH == nil && opts.SABR == nil && !opts.FilterAds && !needsProxy { // AVFoundation fetches it itself
+	needsProxy := isHTTP && (ext == ".m3u8" || ext == ".mpd" || ext == ".webm" || isFLVURL(url) || !vod && ext == "")
+	if opts.Client == nil && opts.DASH == nil && opts.SABR == nil && !needsProxy { // AVFoundation fetches it itself
 		l, err := openStream(url, opts.Headers, vod, pixels)
 		if err == nil {
 			l.setLoudness(opts, ext == ".m3u8")
@@ -193,8 +187,19 @@ func openStreamOptions(ctx context.Context, url string, opts StreamOptions, vod,
 	if err != nil {
 		return nil, err
 	}
+	r := localProxy.routeOf(proxyURL)
+	if r != nil && r.flv != nil && r.flv.frag {
+		// Bilibili live: AVPlayer can abandon a loopback playlist before
+		// the initial GOP is buffered. Do the same cancellable wait here,
+		// before its first GET, instead of holding that request open.
+		r.flv.startFrags(ctx)
+		if err := ctx.Err(); err != nil {
+			release()
+			return nil, err
+		}
+	}
 	var l *Live
-	if r := localProxy.routeOf(proxyURL); opts.FastRates && vod && r != nil && r.dash != nil && r.dash.mode == dashModeSplitFMP4 {
+	if opts.FastRates && vod && r != nil && r.dash != nil && r.dash.mode == dashModeSplitFMP4 {
 		if l, err = openDASH(proxyURL, r.dash, pixels); err != nil {
 			VideoDiagf("DASH composition: %v; playing it as HLS", err)
 		}

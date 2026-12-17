@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 func TestWatchLoudnessFromAudioConfig(t *testing.T) {

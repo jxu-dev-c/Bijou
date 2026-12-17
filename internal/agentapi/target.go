@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"douyin/internal/hub"
-	"douyin/internal/sharelink"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/sharelink"
 )
 
 // Slots a target may name instead of a video: the one in focus, the main
@@ -72,6 +72,8 @@ func ParseTarget(s string) (Target, error) {
 				return Target{}, NewError(CodeBadRequest, fmt.Sprintf("%q 不是 YouTube 视频 ID", rest))
 			}
 			return Target{Source: hub.YouTube, ID: id}, nil
+		default:
+			return Target{}, NewError(CodeBadRequest, "不支持的视频来源")
 		}
 	}
 	l, ok := sharelink.Parse(s)

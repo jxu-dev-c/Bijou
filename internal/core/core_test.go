@@ -18,8 +18,8 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"douyin/internal/companion"
-	"douyin/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/companion"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 func startCore(t *testing.T, cfg Config) *Core {
@@ -109,7 +109,7 @@ func TestAPIRequiresTheTokenAndAnswersTheEnvelope(t *testing.T) {
 	}
 	var ms struct{ Modes []ModeInfo }
 	call(t, c, "GET", "/api/v1/modes", nil, &ms)
-	if len(ms.Modes) != 7 || ms.Modes[0].ID != ModeTVBox || ms.Modes[0].AccentColor != "#0EA5E9" {
+	if len(ms.Modes) != 2 || ms.Modes[0].ID != ModeBili || ms.Modes[1].ID != ModeYouTube || ms.Modes[0].AccentColor != "#FB7299" {
 		t.Fatalf("modes = %+v", ms.Modes)
 	}
 	for _, m := range ms.Modes {
@@ -122,30 +122,78 @@ func TestAPIRequiresTheTokenAndAnswersTheEnvelope(t *testing.T) {
 	}
 }
 
+func TestUnsupportedSourcesNeverReachTheAdapters(t *testing.T) {
+	c := startCore(t, Config{})
+	const retired = "retired"
+	play := map[string]string{"source": retired, "id": "123"}
+	for _, tc := range []struct {
+		method, route string
+		body          any
+		status        int
+	}{
+		{"GET", "search?mode=retired&q=video", nil, 404},
+		{"GET", "search/suggest?mode=retired&q=video", nil, 404},
+		{"GET", "image?source=retired&url=https://example.invalid/cover", nil, 400},
+		{"GET", "danmaku?source=retired&id=123", nil, 400},
+		{"POST", "play", play, 404},
+		{"POST", "play/interact", play, 404},
+		{"POST", "play/progress", play, 400},
+		{"POST", "auth/retired/qr/start", nil, 404},
+		{"DELETE", "hub/history?source=retired&id=123", nil, 404},
+		{"PUT", "settings", map[string]string{"defaultMode": retired}, 400},
+	} {
+		if st := call(t, c, tc.method, "/api/v1/"+tc.route, tc.body, nil); st != tc.status {
+			t.Errorf("%s %s: got %d, want %d", tc.method, tc.route, st, tc.status)
+		}
+	}
+	for m, l := range c.modes {
+		if l.loaded() != nil {
+			t.Errorf("unexpected fallback to %s", m)
+		}
+	}
+	if len(c.env.hub.Searches(0)) != 0 || len(c.env.hub.Recent(0)) != 0 {
+		t.Error("unsupported source entered the library")
+	}
+}
+
+func TestTVSettingsDiscardAnUnavailableDefault(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(file, []byte(`{"defaultMode":"retired","danmakuArea":0.7}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	st := openSettings(file)
+	if s := st.Get(); s.DefaultMode != ModeBili || s.DanmakuArea != 0.7 {
+		t.Fatalf("upgrade: %+v", s)
+	}
+	if _, _, err := st.Patch([]byte(`{"defaultMode":""}`)); err == nil {
+		t.Error("accepted an empty default")
+	}
+}
+
 // After a restart only the mode opened is built; a saved login of another
 // mode still shows in the mode list and the accounts (#8).
 func TestSavedLoginShowsBeforeModeIsOpened(t *testing.T) {
 	c := startCore(t, Config{})
-	path := filepath.Join(filepath.Dir(c.env.profileDir), "Douyin", "cookies.json")
+	path := filepath.Join(c.env.profileDir, "bilibili-session.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(`[{"name":"sessionid","value":"fixture"}]`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"sessdata":"fixture","bili_jct":"test"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var ms struct{ Modes []ModeInfo }
 	call(t, c, "GET", "/api/v1/modes", nil, &ms)
 	for _, m := range ms.Modes {
-		if m.SignedIn != (m.ID == ModeDouyin) {
+		if m.SignedIn != (m.ID == ModeBili) {
 			t.Fatalf("%s signedIn = %v", m.ID, m.SignedIn)
 		}
 	}
 	var auth struct{ Modes map[Mode]AuthState }
 	call(t, c, "GET", "/api/v1/auth/status", nil, &auth)
-	if !auth.Modes[ModeDouyin].SignedIn || auth.Modes[ModeBili].SignedIn {
+	if !auth.Modes[ModeBili].SignedIn || auth.Modes[ModeYouTube].SignedIn {
 		t.Fatalf("auth = %+v", auth.Modes)
 	}
-	if c.modes[ModeBili].loaded() != nil {
+	if c.modes[ModeYouTube].loaded() != nil {
 		t.Fatal("listing logins built a mode never signed in")
 	}
 }
@@ -153,8 +201,8 @@ func TestSavedLoginShowsBeforeModeIsOpened(t *testing.T) {
 func TestSettingsPatchAndProxyValidation(t *testing.T) {
 	c := startCore(t, Config{})
 	var s Settings
-	call(t, c, "PUT", "/api/v1/settings", map[string]any{"danmakuArea": 0.5, "tiktokRegion": "JP"}, &s)
-	if s.DanmakuArea != 0.5 || s.TikTokRegion != "JP" || !s.AutoNext {
+	call(t, c, "PUT", "/api/v1/settings", map[string]any{"danmakuArea": 0.5, "defaultMode": "youtube"}, &s)
+	if s.DanmakuArea != 0.5 || s.DefaultMode != ModeYouTube || !s.AutoNext {
 		t.Fatalf("patched = %+v", s)
 	}
 	var env struct{ Error Error }
@@ -324,6 +372,12 @@ func TestPhoneRemotePushesEventsToTheTV(t *testing.T) {
 	if stale := send("ping", "old", struct{}{}); stale.StatusCode != 403 {
 		t.Fatalf("ping with an old key = %d", stale.StatusCode)
 	}
+	if st := push("search", map[string]string{"query": "video", "mode": "retired"}); st != 400 {
+		t.Fatalf("unsupported mode = %d", st)
+	}
+	if st := push("open", map[string]string{"text": "https://example.invalid/video/123"}); st != 400 {
+		t.Fatalf("unsupported link = %d", st)
+	}
 	push("search", map[string]string{"query": "三体", "mode": "bili"})
 	if p := readEvent(t, events, EvRemoteSearch); p["query"] != "三体" || p["mode"] != "bili" {
 		t.Fatalf("search event = %v", p)
@@ -331,6 +385,10 @@ func TestPhoneRemotePushesEventsToTheTV(t *testing.T) {
 	push("open", map[string]string{"text": "【标题】 https://www.bilibili.com/video/BV1xx411c7mD?share=1"})
 	if p := readEvent(t, events, EvRemoteOpen); p["source"] != "bili" || p["id"] != "BV1xx411c7mD" {
 		t.Fatalf("open event = %v", p)
+	}
+	push("open", map[string]string{"text": "https://youtu.be/M7lc1UVf-VE"})
+	if p := readEvent(t, events, EvRemoteOpen); p["source"] != "youtube" || p["id"] != "M7lc1UVf-VE" {
+		t.Fatalf("YouTube open event = %v", p)
 	}
 	push("key", map[string]string{"key": "ok"})
 	if p := readEvent(t, events, EvRemoteKey); p["key"] != "ok" {
@@ -347,14 +405,10 @@ func TestPhoneRemotePushesEventsToTheTV(t *testing.T) {
 
 func TestParseOpen(t *testing.T) {
 	for in, want := range map[string]openTarget{
-		"https://youtu.be/dQw4w9WgXcQ?si=x":                   {Source: ModeYouTube, ID: "dQw4w9WgXcQ"},
-		"https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10":    {Source: ModeYouTube, ID: "dQw4w9WgXcQ"},
-		"https://youtube.com/shorts/dQw4w9WgXcQ":              {Source: ModeYouTube, ID: "dQw4w9WgXcQ"},
-		"av170001":                                            {Source: ModeBili, ID: "av170001"},
-		"7.48 复制打开抖音 https://v.douyin.com/iRNBho6u/ 看看":       {Source: ModeDouyin, URL: "https://v.douyin.com/iRNBho6u/"},
-		"https://www.douyin.com/video/7300000000000000001":    {Source: ModeDouyin, ID: "7300000000000000001", URL: "https://www.douyin.com/video/7300000000000000001"},
-		"https://www.tiktok.com/@a/video/7300000000000000002": {Source: ModeTikTok, ID: "7300000000000000002", URL: "https://www.tiktok.com/@a/video/7300000000000000002"},
-		"http://192.168.1.5/movie.m3u8":                       {Source: ModeTVBox, URL: "http://192.168.1.5/movie.m3u8"},
+		"https://youtu.be/dQw4w9WgXcQ?si=x":                {Source: ModeYouTube, ID: "dQw4w9WgXcQ"},
+		"https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10": {Source: ModeYouTube, ID: "dQw4w9WgXcQ"},
+		"https://youtube.com/shorts/dQw4w9WgXcQ":           {Source: ModeYouTube, ID: "dQw4w9WgXcQ"},
+		"av170001":                                         {Source: ModeBili, ID: "av170001"},
 	} {
 		if got, ok := parseOpen(in); !ok || got != want {
 			t.Errorf("parseOpen(%q) = %+v %v, want %+v", in, got, ok, want)
@@ -377,7 +431,7 @@ func TestNativeBridgeRoundTrip(t *testing.T) {
 			}
 			p := req.Params.(map[string]any)
 			_ = wsjson.Write(ctx, conn, map[string]any{"id": req.ID, "result": map[string]any{
-				"value": `{"echo":` + jsonString(p["url"].(string)) + `}`, "cookies": "sessionid=abc; ttwid=1",
+				"value": `{"echo":` + jsonString(p["url"].(string)) + `}`,
 			}})
 		}
 	}()
@@ -385,94 +439,13 @@ func TestNativeBridgeRoundTrip(t *testing.T) {
 	for !c.env.bridge.Connected() && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	w := c.env.Web("douyin")
-	v, err := w.Eval(context.Background(), "return 1")
-	if err != nil || string(v) != `{"echo":"https://www.douyin.com/?recommend=1"}` {
+	v, err := bridgeEval(t.Context(), c.env.bridge, "https://www.youtube.com/", "return 1", true)
+	if err != nil || string(v) != `{"echo":"https://www.youtube.com/"}` {
 		t.Fatalf("eval = %s, %v", v, err)
-	}
-	cs, err := w.Cookies()
-	if err != nil || len(cs) != 2 || cs[0].Name != "sessionid" || cs[0].Domain != ".douyin.com" {
-		t.Fatalf("cookies = %+v, %v", cs, err)
-	}
-}
-
-func TestDouyinTVQRLoginPersistsOnlyConfirmedSession(t *testing.T) {
-	c := startCore(t, Config{})
-	profile := c.env.profileDir
-	if err := os.MkdirAll(profile, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(profile, "cookies.json"), []byte("[]"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	conn := dialWS(t, c, "/api/v1/native/bridge")
-	go func() {
-		ctx := context.Background()
-		for _, r := range []struct {
-			value, cookies string
-			mainSite       bool
-		}{
-			{`{"src":"data:image/png;base64,AAAA"}`, "", false},
-			{`{"scanned":true}`, "sessionid=test-session", false},
-			{`"invalid"`, "sessionid=test-session", true},
-			{`{"signedIn":true}`, "sessionid=test-session", false},
-			{`"valid"`, "sessionid=verified-test-session", true},
-		} {
-			var req bridgeRequest
-			if err := wsjson.Read(ctx, conn, &req); err != nil {
-				return
-			}
-			params := req.Params.(map[string]any)
-			want := "https://creator.douyin.com/?tv_login="
-			if r.mainSite {
-				want = "https://www.douyin.com/user/self"
-			}
-			if req.Method != "webview.eval" || !strings.HasPrefix(params["url"].(string), want) || params["blank"] != false {
-				t.Errorf("unexpected login bridge request: %s %v", req.Method, params["url"])
-			}
-			if err := wsjson.Write(ctx, conn, map[string]any{"id": req.ID, "result": map[string]any{"value": r.value, "cookies": r.cookies}}); err != nil {
-				return
-			}
-		}
-	}()
-	const authPath = "/api/v1/auth/douyin/qr/"
-	var start QRStart
-	if status := call(t, c, http.MethodPost, authPath+"start", nil, &start); status != 200 || start.SessionID == "" {
-		t.Fatalf("QR start: status %d, %+v", status, start)
-	}
-	poll := func(want string) QRPoll {
-		t.Helper()
-		var out QRPoll
-		if status := call(t, c, http.MethodGet, authPath+"poll?sessionId="+start.SessionID, nil, &out); status != 200 || out.Status != want {
-			t.Fatalf("QR poll: status %d, %+v, want %s", status, out, want)
-		}
-		return out
-	}
-	if qr := poll(QRWaiting); !strings.HasPrefix(qr.QRURL, "data:image/") {
-		t.Fatalf("missing QR image: %+v", qr)
-	}
-	poll(QRScanned)
-	if raw, _ := os.ReadFile(filepath.Join(profile, "cookies.json")); string(raw) != "[]" {
-		t.Fatal("unconfirmed cookies were saved")
-	}
-	poll(QRConfirmed)
-	poll(QRExpired)
-	var auth struct{ Modes map[Mode]AuthState }
-	if status := call(t, c, http.MethodGet, "/api/v1/auth/status", nil, &auth); status != 200 || !auth.Modes[ModeDouyin].SignedIn {
-		t.Fatalf("saved login: HTTP %d, %+v", status, auth.Modes[ModeDouyin])
 	}
 }
 
 func jsonString(s string) string { b, _ := json.Marshal(s); return string(b) }
-
-func TestWebWithoutCompanionOrBridgeAsksForTheCompanion(t *testing.T) {
-	c := startCore(t, Config{})
-	_, err := c.env.Web("tiktok").Eval(context.Background(), "return 1")
-	if e := asError(err); e.Action != ActionCompanion {
-		t.Fatalf("err = %+v", e)
-	}
-}
-
 func TestProgressGoesToHistoryAndDeleteHidesIt(t *testing.T) {
 	c := startCore(t, Config{})
 	card := MediaCard{Source: ModeBili, ID: "BV1xx411c7mD", Title: "标题", Cover: c.env.ImageURL(ModeBili, "https://i0.hdslb.com/a.jpg")}
@@ -497,16 +470,16 @@ func TestHistoryFiltersUnknownHubSources(t *testing.T) {
 	c := startCore(t, Config{})
 	now := time.Now()
 	c.env.hub.RecordBatch([]hub.Item{
-		{Source: hub.Source("fanqie"), ID: "7001", Title: "番茄小说", WatchedAt: now},
-		{Source: hub.Douyin, ID: "7300000000000000001", Title: "抖音视频", WatchedAt: now.Add(-time.Minute)},
+		{Source: hub.Source("retired"), ID: "7001", Title: "旧视频", WatchedAt: now},
+		{Source: hub.Bili, ID: "BV1xx411c7mD", Title: "哔哩哔哩视频", WatchedAt: now.Add(-time.Minute)},
 	})
 	for _, path := range []string{"/api/v1/hub/history", "/api/v1/hub/history?limit=1"} {
 		var h struct{ Items []MediaCard }
 		if st := call(t, c, "GET", path, nil, &h); st != http.StatusOK {
 			t.Fatalf("%s: status %d", path, st)
 		}
-		if len(h.Items) != 1 || h.Items[0].Source != ModeDouyin || h.Items[0].ID != "7300000000000000001" {
-			t.Fatalf("%s: items = %+v, want only douyin item", path, h.Items)
+		if len(h.Items) != 1 || h.Items[0].Source != ModeBili || h.Items[0].ID != "BV1xx411c7mD" {
+			t.Fatalf("%s: items = %+v, want only Bilibili item", path, h.Items)
 		}
 	}
 }
@@ -523,7 +496,7 @@ func BenchmarkMergedHistory(b *testing.B) {
 	for i := range items {
 		src := hubSource(modes[i%len(modes)])
 		if i%4 == 0 {
-			src = hub.Source("fanqie")
+			src = hub.Source("retired")
 		}
 		items[i] = hub.Item{
 			Source:    src,
@@ -556,8 +529,8 @@ func TestCompanionPairSyncAndHandoff(t *testing.T) {
 		History: desk,
 		Export: func(context.Context, []string) (companion.Export, error) {
 			return companion.Export{Files: []companion.File{
-				{Path: "Douyin/bilibili-session.json", Data: []byte(`{"SESSDATA":"x"}`)},
-				{Path: "Douyin/settings.json", Data: []byte(`{"proxyUrl":"http://10.0.0.2:7890","tiktokRegion":"JP"}`)},
+				{Path: "bilibili-session.json", Data: []byte(`{"SESSDATA":"x"}`)},
+				{Path: "settings.json", Data: []byte(`{"proxyUrl":"http://10.0.0.2:7890","danmakuBlock":["test"]}`)},
 				{Path: "../escape.json", Data: []byte(`{}`)},
 			}}, nil
 		},
@@ -583,7 +556,7 @@ func TestCompanionPairSyncAndHandoff(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(filepath.Dir(c.env.profileDir)), "escape.json")); err == nil {
 		t.Fatal("a path outside the config dir was written")
 	}
-	if s := c.env.settings.Get(); s.ProxyURL != "http://10.0.0.2:7890" || s.TikTokRegion != "JP" {
+	if s := c.env.settings.Get(); s.ProxyURL != "http://10.0.0.2:7890" || len(s.DanmakuBlock) != 1 || s.DanmakuBlock[0] != "test" {
 		t.Fatalf("settings = %+v", s)
 	}
 	found := false
@@ -606,11 +579,7 @@ func TestCompanionPairSyncAndHandoff(t *testing.T) {
 		{"series last", 3, 3, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			source := fakeTVBox(t, tc.count)
-			api := apiClient{t: t, base: c.Info().APIBaseURL, tok: c.Info().Token}
-			api.do("POST", "/api/v1/tvbox/sources", TVSourceInput{Kind: "sub", URL: source.URL + "/config.json"}, nil)
-
-			it := hub.Item{Source: hub.TVBox, ID: "cms::42", Episode: tc.number, Progress: 42 * time.Second}
+			it := hub.Item{Source: hub.Bili, ID: fakeBV, Episode: tc.number, Progress: 42 * time.Second}
 			if srv.Handoff(companion.Handoff{Item: it, Episode: tc.index, PositionSec: 42}) != 1 {
 				t.Fatal("the TV's event stream is not up")
 			}
@@ -619,12 +588,6 @@ func TestCompanionPairSyncAndHandoff(t *testing.T) {
 			if card["id"] != it.ID || card["source"] != string(it.Source) || card["episode"] != float64(tc.number) ||
 				p["episode"] != float64(tc.index) || p["positionSec"] != float64(42) {
 				t.Fatalf("handoff = %v", p)
-			}
-			req := PlayRequest{Source: Mode(card["source"].(string)), ID: card["id"].(string), EpisodeIndex: int(p["episode"].(float64))}
-			var session PlaySession
-			api.do("POST", "/api/v1/play", req, &session)
-			if len(session.Episodes) != tc.count || session.CurrentEpisodeIndex != tc.index || !strings.HasPrefix(session.Subtitle, fmt.Sprintf("第%d集", tc.number)) {
-				t.Fatalf("played %q at index %d of %d episodes", session.Subtitle, session.CurrentEpisodeIndex, len(session.Episodes))
 			}
 		})
 	}
