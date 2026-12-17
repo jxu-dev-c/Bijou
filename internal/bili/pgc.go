@@ -131,7 +131,7 @@ func (c *Client) SearchPGC(ctx context.Context, keyword string, page int) ([]PGC
 	}
 
 	var (
-		wg            sync.WaitGroup
+		wg               sync.WaitGroup
 		bgItems, ftItems []PGCSeason
 		bgMore, ftMore   bool
 		bgErr, ftErr     error

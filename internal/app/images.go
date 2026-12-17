@@ -140,15 +140,6 @@ func (im *images) picture(key, url string, maxEdge int, motion bool) *picture {
 	return p
 }
 
-// failedAt reports whether the picture asked for by key failed to load.
-func (im *images) failedAt(key string) bool {
-	if im == nil {
-		return false
-	}
-	p := im.m[key]
-	return p != nil && p.failed
-}
-
 func (im *images) load(key, url string, p *picture, maxEdge int, motion bool) {
 	var bmp *ui.Bitmap
 	var player *ui.VideoPlayer
@@ -244,40 +235,16 @@ func (im *images) sweep() {
 	im.frame++
 }
 
-func decodePicture(data []byte) (*ui.Bitmap, error) {
-	return decodePictureEdge(data, pictureEdge)
-}
-
-func decodePictureEdge(data []byte, maxEdge int) (*ui.Bitmap, error) {
-	bmp, _, err := decodePictureEdgeBytes(data, maxEdge)
-	return bmp, err
-}
-
 func decodePictureEdgeBytes(data []byte, maxEdge int) (*ui.Bitmap, []byte, error) {
 	data = webPPreview(data)
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		rgba, nerr := decodeNativeImage(data, maxEdge)
-		if nerr != nil {
-			return nil, nil, err
-		}
-		var buf bytes.Buffer
-		if isOpaqueRGBA(rgba) {
-			err = jpeg.Encode(&buf, rgba, &jpeg.Options{Quality: 84})
-		} else {
-			err = png.Encode(&buf, rgba)
-		}
-		if err == nil {
-			if bmp, derr := ui.DecodeBitmap(buf.Bytes()); derr == nil {
-				return bmp, buf.Bytes(), nil
-			}
-		}
-		return ui.NewBitmap(rgba), nil, nil
+		return nil, nil, err
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 16<<20 {
 		return nil, nil, fmt.Errorf("cover dimensions exceed limit: %dx%d", cfg.Width, cfg.Height)
 	}
-	if max(cfg.Width, cfg.Height) <= maxEdge && format != "heic" {
+	if max(cfg.Width, cfg.Height) <= maxEdge {
 		bmp, derr := ui.DecodeBitmap(data)
 		if derr != nil {
 			return nil, nil, derr

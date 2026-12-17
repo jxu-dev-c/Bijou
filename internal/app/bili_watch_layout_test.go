@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/bili"
-
 	"github.com/egoist/mygo/ui"
+
+	"github.com/jxu-dev-c/Bijou/internal/bili"
 )
 
 // A saved legacy layout must neither fork the shared UI nor get overwritten.
@@ -46,7 +46,7 @@ func TestBiliLegacyLayoutUsesSharedWatchPage(t *testing.T) {
 	if err := a.flushSettings(); err != nil {
 		t.Fatal(err)
 	}
-	next := withRoots(&app{pages: []*page{stub("推荐", 1)}, posted: make(chan func(), 16)})
+	next := testApp(&app{posted: make(chan func(), 16)})
 	next.loadSettings(a.settingsFile)
 	if !next.biliImmersiveWatch() {
 		t.Fatal("saved legacy preference lost")
@@ -159,7 +159,7 @@ func biliPipApp(t *testing.T) (*app, *ui.Tester) {
 }
 
 func biliAt(bp *biliPlayer, at time.Duration) {
-	fp := bp.pl.vp.(*fakeHGVideoPlayer)
+	fp := bp.pl.vp.(*fakeVideoPlayer)
 	fp.mu.Lock()
 	fp.pos, fp.playing = at, true
 	fp.mu.Unlock()
@@ -196,6 +196,9 @@ func TestBiliPipPlaysTheVideo(t *testing.T) {
 	}
 
 	pt := newPipTester(a, 480, 270)
+	// Keep the PiP clock and its simulated player at the same instant:
+	// rendering delays under -race must not move a comment into the future.
+	a.now = pt.Now
 	pt.Move(240, 100)
 	pt.Frame()
 	if len(bp.dm.lane) != 0 {
@@ -289,7 +292,7 @@ func TestBiliPipLeavesWithThePlayer(t *testing.T) {
 	a.biliOpenVideo(bili.Video{AID: 301, BVID: "BV1cm0000002", CID: 3011, Title: "第二个", Duration: time.Minute})
 	tt.Frame()
 	a.setPip(true)
-	a.switchMode(modeDouyin)
+	a.switchMode(modeYouTube)
 	if a.pipOn {
 		t.Fatal("left B 站, 小窗 stays")
 	}
@@ -371,7 +374,7 @@ func TestBiliDanmakuComposerKeyboard(t *testing.T) {
 		}
 		tt.Frame()
 	}
-	if !a.biliBullets || !a.dmOff || a.rrBullets {
+	if !a.biliBullets || !a.dmOff {
 		t.Fatal("Bilibili switch leaked to other providers")
 	}
 	if b, ok := tt.Access("发送弹幕"); !ok || !b.Disabled {

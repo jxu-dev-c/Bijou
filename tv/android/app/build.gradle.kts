@@ -1,4 +1,10 @@
+import java.awt.Color
+import java.awt.Font
+import java.awt.GradientPaint
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
 import java.util.Properties
+import javax.imageio.ImageIO
 
 plugins {
     id("com.android.application")
@@ -21,13 +27,14 @@ if (api22) {
 }
 
 android {
-    namespace = "dev.margbug.mydouyin.tv"
+    namespace = "com.jasonxu.bijou.tv"
     // AndroidX dependencies require a newer compile SDK than targetSdk 35.
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
+        // Keep the existing Android install ID so upgrades retain app data.
         applicationId = "dev.margbug.mydouyin.tv"
         minSdk = if (api22) 22 else 23
         if (api22) applicationIdSuffix = ".legacy"
@@ -98,6 +105,53 @@ android {
     }
 }
 
+// Build both launcher styles and the TV banner from the desktop artwork. This
+// keeps an old app icon from surviving in just one density or Android version.
+abstract class GenerateTvBranding : DefaultTask() {
+    @get:InputFile abstract val icon: RegularFileProperty
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction fun generate() {
+        val logo = ImageIO.read(icon.get().asFile)
+        fun render(path: String, width: Int, height: Int = width, banner: Boolean = false) {
+            val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+            val g = image.createGraphics()
+            try {
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+                if (banner) {
+                    g.paint = GradientPaint(0f, 0f, Color(0x242044), 600f, 360f, Color(0x090912))
+                    g.fillRect(0, 0, width, height)
+                    g.drawImage(logo, 38, 56, 248, 248, null)
+                    g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+                    g.font = Font(Font.SANS_SERIF, Font.BOLD, 64)
+                    g.color = Color.WHITE
+                    g.drawString("Bijou TV", 294, 201)
+                } else {
+                    g.drawImage(logo, 0, 0, width, height, null)
+                }
+            } finally {
+                g.dispose()
+            }
+            val file = output.file(path).get().asFile
+            file.parentFile.mkdirs()
+            ImageIO.write(image, "png", file)
+        }
+        for ((density, size) in mapOf("mdpi" to 48, "hdpi" to 72, "xhdpi" to 96, "xxhdpi" to 144, "xxxhdpi" to 192)) {
+            render("mipmap-$density/ic_launcher.png", size)
+        }
+        render("drawable-xxxhdpi/ic_launcher_foreground.png", 432)
+        render("drawable-xhdpi/tv_banner.png", 640, 360, banner = true)
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val logo = rootProject.file("../../resources/icon.png")
+    val branding = tasks.register<GenerateTvBranding>("generate${variant.name.replaceFirstChar { it.uppercase() }}TvBranding") {
+        icon.set(logo)
+    }
+    variant.sources.res?.addGeneratedSourceDirectory(branding, GenerateTvBranding::output)
+}
+
 dependencies {
     val composeBom = if (api22) "2025.11.00" else "2026.09.00"
     val tvMaterial = if (api22) "1.0.1" else "1.1.0"
@@ -117,7 +171,6 @@ dependencies {
 
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
-    implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("androidx.media3:media3-datasource-okhttp:$media3")
 

@@ -1,4 +1,4 @@
-// Package core is MyDouyin's headless core for the Android TV app: the seven
+// Package core is Bijou's headless core for the Android TV app: both
 // modes' pure-Go clients behind an authenticated HTTP/WebSocket API on
 // 127.0.0.1, the loopback media proxy, the phone's web remote on the LAN,
 // and the paired desktop companion. Wire types and routes are verified by
@@ -21,9 +21,10 @@ import (
 	"sync"
 	"time"
 
-	"douyin/internal/hub"
-	"douyin/internal/media"
-	"douyin/internal/netproxy"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/netproxy"
+	"github.com/jxu-dev-c/Bijou/internal/profile"
 )
 
 // Config is startCore's configJson.
@@ -77,7 +78,7 @@ const keepSessions = 3
 
 // Start starts a core over dataDir and cacheDir. It points the process's
 // config, cache and temp directories there, as the packages find their
-// files through os.UserConfigDir (Douyin's and TikTok's cookies).
+// files through os.UserConfigDir.
 func Start(dataDir, cacheDir string, cfg Config) (*Core, error) {
 	if dataDir == "" || cacheDir == "" {
 		return nil, errors.New("core: dataDir and cacheDir are required")
@@ -98,9 +99,9 @@ func Start(dataDir, cacheDir string, cfg Config) (*Core, error) {
 	if err := netproxy.SetRuntimeSystemProxy(cfg.SystemProxy); err != nil {
 		return nil, err
 	}
-	profile, err := os.UserConfigDir()
+	configDir, err := os.UserConfigDir()
 	if err != nil {
-		profile = dataDir
+		configDir = dataDir
 	}
 	log, err := hub.OpenLog(filepath.Join(dataDir, "hub.json"))
 	if err != nil {
@@ -115,7 +116,7 @@ func Start(dataDir, cacheDir string, cfg Config) (*Core, error) {
 	c.env = &env{
 		dataDir:    dataDir,
 		cacheDir:   cacheDir,
-		profileDir: filepath.Join(profile, "Douyin"),
+		profileDir: profile.Dir(configDir),
 		token:      randHex(32),
 		settings:   openSettings(filepath.Join(dataDir, "tv-settings.json")),
 		hub:        log,
@@ -345,7 +346,7 @@ func (c *Core) signInMode(m Mode) adapter {
 	if !ok {
 		return nil
 	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(c.env.profileDir), filepath.FromSlash(f))); err != nil {
+	if _, err := os.Stat(filepath.Join(c.env.profileDir, f)); err != nil {
 		return nil
 	}
 	a, _ := c.modeLocked(m)

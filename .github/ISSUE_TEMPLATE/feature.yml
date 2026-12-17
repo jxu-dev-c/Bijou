@@ -20,14 +20,8 @@ body:
     attributes:
       label: 涉及的模式
       options:
-        - 抖音
-        - 红果短剧
-        - TikTok
         - 哔哩哔哩
         - YouTube
-        - 人人视频
-        - 影视
-        - 番茄小说
         - 不分模式（窗口、设置、更新、快捷键等）
     validations:
       required: true
@@ -36,7 +30,7 @@ body:
     attributes:
       label: 什么场景下需要它
       description: 你在做什么、现在哪里不方便。
-      placeholder: 刷红果时每切一集右边选集栏都会弹出来，挡住画面。
+      placeholder: 在 B 站的番剧页面切换剧集时，选集栏会挡住画面。
     validations:
       required: true
   - type: textarea

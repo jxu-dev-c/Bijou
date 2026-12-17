@@ -1,5 +1,4 @@
-// Package netproxy resolves the proxy used by overseas platforms (TikTok and
-// YouTube): an explicit setting if configured, otherwise the OS system proxy
+// Package netproxy resolves the YouTube proxy: an explicit setting if configured, otherwise the OS system proxy
 // (macOS scutil, Windows Internet Settings), otherwise HTTP(S)_PROXY env vars.
 package netproxy
 

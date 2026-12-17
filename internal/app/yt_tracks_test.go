@@ -10,8 +10,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/aisub"
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/aisub"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 // ytTrackHarness is ytPlayerHarness whose videos come with captions, as
@@ -52,7 +52,7 @@ func ytTrackHarness(t *testing.T, subs map[string][]yt.SubtitleTrack, fmts map[s
 }
 
 // Turning captions off holds: through a quality switch, which loads the
-// video again, and on into the next video, as TikTok's 关闭字幕 does (#16).
+// video again, and on into the next video (#16).
 func TestYTCaptionsStayOffOnceTurnedOff(t *testing.T) {
 	t.Parallel()
 	en := []yt.SubtitleTrack{{Lang: "en", Name: "英语", BaseURL: "https://example.test/en"}}
@@ -238,7 +238,7 @@ func TestYTAudioTrack(t *testing.T) {
 	if !tt.HasText("音轨") || !tt.HasText("Arabic") {
 		t.Fatalf("the menu should offer the tracks, texts %q", tt.Texts())
 	}
-	yp.pl.vp.(*fakeHGVideoPlayer).Seek(42 * time.Second)
+	yp.pl.vp.(*fakeVideoPlayer).Seek(42 * time.Second)
 	if err := tt.Click("Spanish (Latin America)"); err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +337,7 @@ func TestYTSubtitleTranslationOptIn(t *testing.T) {
 	// Global settings switch enables translation and persists across restarts.
 	a.openSettings(settingsWatch)
 	tt.Frame()
-	tvClickScrolled(t, a, tt, "字幕自动译为中文开关")
+	clickScrolled(t, a, tt, "字幕自动译为中文开关")
 	click(t, tt, "返回")
 	if !a.subTranslate || !tt.HasText("你好") {
 		t.Fatalf("expected global settings switch to enable translation: on=%v texts=%q", a.subTranslate, tt.Texts())

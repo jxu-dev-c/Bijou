@@ -13,21 +13,12 @@ import (
 // dismissed with 稍后再说.
 func TestUpdatePillAndPage(t *testing.T) {
 	t.Parallel()
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}, posted: make(chan func(), 8)})
+	a := testApp(&app{posted: make(chan func(), 8)})
 	tt := newTester(a)
-	pump := func(what string) {
-		select {
-		case fn := <-a.posted:
-			fn()
-		case <-time.After(2 * time.Second):
-			t.Fatalf("%s: nothing came back", what)
-		}
-		tt.Frame()
-	}
 
 	a.upd.check = func(context.Context) (*release, error) { return nil, nil }
 	a.checkUpdate(false)
-	pump("the check, up to date")
+	waitUntil(t, a, tt, "update check", func() bool { return !a.upd.checking })
 	if tt.HasText("新版本 v9.9.9") || !a.upd.latest || a.upd.checking {
 		t.Fatalf("up to date: latest %v, checking %v", a.upd.latest, a.upd.checking)
 	}
@@ -45,7 +36,7 @@ func TestUpdatePillAndPage(t *testing.T) {
 		}, nil
 	}
 	a.checkUpdate(false)
-	pump("the check")
+	waitUntil(t, a, tt, "update check", func() bool { return !a.upd.checking })
 
 	pillRect, ok := tt.Find("有新版本 v9.9.9")
 	if !ok {
@@ -73,7 +64,7 @@ func TestUpdatePillAndPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	pump("the progress")
+	waitUntil(t, a, tt, "progress", func() bool { return a.upd.progress > 0 })
 	if !tt.HasText("正在下载更新，可以放到后台继续看视频") || !tt.HasText("50%") || tt.HasText("下载 50%") {
 		t.Fatalf("downloading progress missing: %q", tt.Texts())
 	}
@@ -83,7 +74,7 @@ func TestUpdatePillAndPage(t *testing.T) {
 	}
 
 	close(halfway)
-	pump("the failure")
+	waitUntil(t, a, tt, "install", func() bool { return !a.upd.busy })
 	if !tt.HasText("更新没装上：boom") || !tt.HasText("重试更新") || a.upd.busy {
 		t.Fatalf("failed state wrong: busy=%v texts=%q", a.upd.busy, tt.Texts())
 	}
@@ -130,17 +121,8 @@ func TestUpdateInstallHasNoTotalDeadline(t *testing.T) {
 // (#131).
 func TestUpdateDownloadsBehindTheVideo(t *testing.T) {
 	t.Parallel()
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}, posted: make(chan func(), 8)})
+	a := testApp(&app{posted: make(chan func(), 8)})
 	tt := newTester(a)
-	pump := func(what string) {
-		select {
-		case fn := <-a.posted:
-			fn()
-		case <-time.After(2 * time.Second):
-			t.Fatalf("%s: nothing came back", what)
-		}
-		tt.Frame()
-	}
 	halfway := make(chan bool)
 	a.upd.check = func(context.Context) (*release, error) {
 		return &release{Version: "9.9.9", install: func(_ context.Context, progress func(done, total int64)) error {
@@ -150,14 +132,14 @@ func TestUpdateDownloadsBehindTheVideo(t *testing.T) {
 		}}, nil
 	}
 	a.checkUpdate(false)
-	pump("the check")
+	waitUntil(t, a, tt, "update check", func() bool { return !a.upd.checking })
 	a.pushPage(pageUpdate)
 	tt.Frame()
 	if err := tt.Click("更新并重启"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	pump("the progress")
+	waitUntil(t, a, tt, "progress", func() bool { return a.upd.progress > 0 })
 	if err := tt.Click("后台下载"); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +149,7 @@ func TestUpdateDownloadsBehindTheVideo(t *testing.T) {
 	}
 
 	close(halfway)
-	pump("the install")
+	waitUntil(t, a, tt, "install", func() bool { return !a.upd.busy })
 	if !a.upd.ready || a.onPage(pageUpdate) || !tt.HasText("重启更新") {
 		t.Fatalf("installed behind the video, it should wait for a relaunch: ready %v, texts %q", a.upd.ready, tt.Texts())
 	}

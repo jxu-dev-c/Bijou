@@ -4,21 +4,16 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
-	"douyin/internal/bili"
-	"douyin/internal/dy"
-	"douyin/internal/hg"
-	"douyin/internal/hub"
-	"douyin/internal/rr"
-	"douyin/internal/yt"
-
 	"github.com/egoist/mygo/ui"
+
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 // openHubLog opens hub.json beside the settings, or keeps it in memory when
@@ -30,7 +25,7 @@ func (a *app) openHubLog() {
 	}
 	l, err := hub.OpenLog(path)
 	if err != nil {
-		log.Printf("douyin: hub history: %v", err)
+		log.Printf("bijou: hub history: %v", err)
 		l, _ = hub.OpenLog("")
 	}
 	a.hub = l
@@ -52,42 +47,12 @@ func (a *app) currentHubSource() hub.Source { return modeHubSource(a.mode) }
 // modeHubSource is the hub source m stands for.
 func modeHubSource(m appMode) hub.Source {
 	switch m {
-	case modeHongguo:
-		return hub.Hongguo
-	case modeTikTok:
-		return hub.TikTok
 	case modeBili:
 		return hub.Bili
 	case modeYouTube:
 		return hub.YouTube
-	case modeRenren:
-		return hub.Renren
-	case modeTVBox:
-		return hub.TVBox
-	case modeFanqie:
-		return hub.Fanqie
 	}
-	return hub.Douyin
-}
-
-// shortVideoSource is whose feed the shared short-video surface is showing.
-func (a *app) shortVideoSource() hub.Source {
-	if a.isTikTok() {
-		return hub.TikTok
-	}
-	return hub.Douyin
-}
-
-// hgRecordWatch puts a drama episode on the cross-mode timeline.
-func (a *app) hgRecordWatch(series hg.Series, ep hg.Episode, pos, dur time.Duration) {
-	if dur <= 0 {
-		dur = ep.Duration
-	}
-	a.recordItem(hub.Item{
-		Source: hub.Hongguo, ID: series.ID, Episode: ep.Index,
-		Title: series.Title, Cover: series.CoverURL,
-		Duration: dur, Progress: pos,
-	})
+	return ""
 }
 
 // hubEverywhereRow is the dropdown row that searches every source for the
@@ -230,8 +195,6 @@ type hubSearchResults struct {
 	searchScroll, videoScroll ui.ScrollState
 	videoList                 ui.ListState
 	parent                    *hubSearchResults
-	origin                    appMode
-	home, videos              bool
 }
 
 // Only a search across several sources needs a short preview of each.
@@ -250,10 +213,6 @@ func (r *hubSearchResults) videoGrid() bool {
 // the user just deleted from history while paused.
 func (a *app) hubCheckpointActive() {
 	switch a.mode {
-	case modeHongguo:
-		if a.hg != nil && a.hg.player != nil && !a.hg.player.paused {
-			a.hgCheckpoint(true)
-		}
 	case modeBili:
 		if a.bili != nil && a.bili.player != nil {
 			bp := a.bili.player
@@ -264,18 +223,6 @@ func (a *app) hubCheckpointActive() {
 	case modeYouTube:
 		if a.yt != nil && a.yt.player != nil && !a.yt.player.paused {
 			a.ytCheckpoint()
-		}
-	case modeRenren:
-		if a.rr != nil && a.rr.player != nil && !a.rr.player.paused {
-			a.rrCheckpoint(true)
-		}
-	case modeTVBox:
-		if a.tv != nil && a.tv.player != nil && !a.tv.player.paused {
-			a.tvCheckpoint(true)
-		}
-	case modeFanqie:
-		if top := a.fq.top(); top != nil && top.kind == fqPageReader {
-			a.fqReaderCheckpoint()
 		}
 	}
 }
@@ -330,20 +277,14 @@ func (a *app) refreshHubHistory() {
 }
 
 // hubEnsureWatched sets up every mode the timeline has entries from, so its
-// own history joins in and its covers load: 红果 too when its history file
-// predates the hub.
+// own history joins in and its covers load.
 func (a *app) hubEnsureWatched() {
 	seen := map[hub.Source]bool{}
 	for _, it := range a.hub.Recent(0) {
 		seen[it.Source] = true
 	}
-	if dir := a.hgDir(); dir != "" {
-		if _, err := os.Stat(filepath.Join(dir, "hongguo-history.json")); err == nil {
-			seen[hub.Hongguo] = true
-		}
-	}
 	for _, src := range hub.Sources() {
-		if seen[src] && src != hub.TikTok { // TikTok has no history of its own and shares the app's images
+		if seen[src] {
 			a.hubEnsure(src)
 		}
 	}
@@ -504,10 +445,6 @@ func (a *app) loadHubPage(sec hub.Section) {
 // referer and client, so the hub borrows the mode's.
 func (a *app) hubImages(src hub.Source) *images {
 	switch src {
-	case hub.Hongguo:
-		if a.hg != nil {
-			return a.hg.img
-		}
 	case hub.Bili:
 		if a.bili != nil {
 			return a.bili.img
@@ -516,32 +453,20 @@ func (a *app) hubImages(src hub.Source) *images {
 		if a.yt != nil {
 			return a.yt.img
 		}
-	case hub.Renren:
-		if a.rr != nil {
-			return a.rr.img
-		}
-	case hub.TVBox:
-		if a.tv != nil {
-			return a.tv.img
-		}
-	case hub.Fanqie:
-		if a.fq != nil {
-			return a.fq.img
-		}
 	}
-	return a.img
+	return nil
 }
 
 // Sweep all source caches when the current page draws cards from multiple modes.
 func (a *app) sweepModeImages(hubWasOpen bool) {
 	active := a.currentHubSource()
 	if !hubWasOpen && !a.onPage(pageHub) {
-		if im := a.hubImages(active); im != a.img {
+		if im := a.hubImages(active); im != nil {
 			im.sweep()
 		}
 		return
 	}
-	seen := map[*images]bool{a.img: true}
+	seen := map[*images]bool{}
 	for _, src := range hub.Sources() {
 		if im := a.hubImages(src); im != nil && !seen[im] {
 			im.sweep()
@@ -563,66 +488,16 @@ func (a *app) hubCover(src hub.Source, url string, edge int) *ui.Bitmap {
 // Search stays in its own navigation stack until the user actually opens
 // an item. The player/detail page keeps the results it should return to.
 func (a *app) hubOpenItem(it hub.Item) {
-	if it.ID == "" {
-		return
-	}
-	if it.Source == hub.TVBox && !a.tvHubReady(it) {
+	if it.ID == "" || !it.Source.Supported() {
 		return
 	}
 	mode := hubSourceMode(it.Source)
-	if longVideoMode(mode) {
-		a.openVideoDestination(mode, func() { a.hubResume(it) })
-		return
-	}
-	var from *hubSearchResults
-	if a.onPage(pageHub) && a.hubUI.mode == hubPanelSearch && !a.split.on {
-		from = a.hubUI.hubSearchResults
-		from.origin, from.home, from.videos = a.mode, a.bijouHomeOpen, a.videos.active
-	}
-	// Resolve short videos before leaving results. A failed or late lookup
-	// must not strand the user on the feed or interrupt a newer search.
-	if from == nil || it.Source != hub.Douyin && it.Source != hub.TikTok {
-		a.dropPage(pageHub)
-		a.switchMode(mode)
-	}
-	switch it.Source {
-	case hub.TikTok:
-		if tt := a.ensureTikTokClient(); tt != nil {
-			a.openSearchVideo(it.ID, mode, tt.Video, from)
-		}
-	case hub.Douyin:
-		if !it.Live && a.c != nil {
-			a.openSearchVideo(it.ID, mode, a.c.Video, from)
-		}
-	default:
-		a.hubResumeFrom(it, from)
-	}
+
+	a.openVideoDestination(mode, func() { a.hubResume(it) })
 }
 
-func (a *app) restoreSearch(from *hubSearchResults) {
-	if from == nil {
-		return
-	}
-	a.switchMode(from.origin)
-	a.bijouHomeOpen, a.videos.active = from.home, from.videos
-	a.hubUI.mode, a.hubUI.hubSearchResults = hubPanelSearch, from
-	a.pushPage(pageHub)
-}
-
-// hubResume opens a long-video entry in its own mode's player, at the position
-// it stopped, wherever that mode shows: the main pane, or the side of 分屏.
-// It switches no mode; other sources it leaves alone.
 func (a *app) hubResume(it hub.Item) {
-	a.hubResumeFrom(it, nil)
-}
-
-func (a *app) hubResumeFrom(it hub.Item, from *hubSearchResults) {
 	switch it.Source {
-	case hub.Hongguo:
-		a.hgOpenPlayer(hg.Series{ID: it.ID, Title: it.Title, CoverURL: it.Cover}, nil, 0)
-		if p := a.hg.top(); from != nil && p != nil && p.kind == hgPagePlayer {
-			p.fromSearch = from
-		}
 	case hub.Bili:
 		if season := biliSeasonOf(it.ID); season > 0 {
 			a.biliOpenPGCAt(season, it.Ref, it.Title, it.Cover, it.Progress)
@@ -631,16 +506,6 @@ func (a *app) hubResumeFrom(it hub.Item, from *hubSearchResults) {
 		}
 	case hub.YouTube:
 		a.ytOpenVideoAt(yt.Video{ID: it.ID, Title: it.Title, Author: it.Author, Cover: it.Cover}, it.Progress)
-	case hub.Renren:
-		epSID := ""
-		if it.Ref > 0 {
-			epSID = strconv.FormatInt(it.Ref, 10)
-		}
-		a.rrOpenDramaAt(rr.Drama{ID: it.ID, Title: it.Title, CoverURL: it.Cover}, epSID, it.Episode, it.Progress)
-	case hub.TVBox:
-		a.tvHubOpen(it)
-	case hub.Fanqie:
-		a.fqHubOpen(it, from)
 	}
 }
 
@@ -996,10 +861,6 @@ func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 				ui.Box(c).Grow(1)
 				src := sec.Source
 				switch {
-				case src == hub.Douyin && sec.Err == dy.ErrNeedLogin.Error():
-					if hubTextButton(c, "hub-login:"+string(src), "登录抖音", "登录抖音") {
-						a.openLogin()
-					}
 				case !pending && sec.Err != "":
 					if hubTextButton(c, "hub-retry:"+string(src), "重试", "重试"+src.Label()) {
 						if sec.Next != nil {
@@ -1053,35 +914,19 @@ func hubTextButton(c *ui.Context, key, text, label string) bool {
 	return b.Clicked()
 }
 
-// Every entry's thumbnail is one 16:9 box, so rows line up whichever site they
-// come from; a portrait cover shows whole in it, over a blur of itself.
 const (
 	hubThumbW = float32(144)
 	hubThumbH = hubThumbW * 9 / 16
 )
 
-func hubPortrait(src hub.Source) bool {
-	return src == hub.Douyin || src == hub.TikTok || src == hub.Hongguo || src == hub.Renren || src == hub.TVBox || src == hub.Fanqie
-}
-
 func hubSourceColor(src hub.Source) ui.Color {
 	switch src {
-	case hub.Hongguo:
-		return hongguoAccent
-	case hub.TikTok:
-		return ui.Hex("#00c4bd")
 	case hub.Bili:
 		return biliAccent
 	case hub.YouTube:
 		return youtubeAccent
-	case hub.Renren:
-		return renrenAccent
-	case hub.TVBox:
-		return tvboxAccent
-	case hub.Fanqie:
-		return fanqieAccent
 	}
-	return douyinAccent
+	return pal.accent
 }
 
 func hubSourceDot(c *ui.Context, src hub.Source) {
@@ -1093,7 +938,7 @@ func hubSourceDot(c *ui.Context, src hub.Source) {
 // column's whole width. When onForget is non-nil, hovering reveals a × button
 // to remove the entry from watch history.
 func (a *app) hubRow(c *ui.Context, key string, it hub.Item, when string, onForget func(hub.Item)) {
-	if it.ID == "" {
+	if it.ID == "" || !it.Source.Supported() {
 		return
 	}
 	title := hubItemTitle(it)
@@ -1157,28 +1002,21 @@ func (a *app) hubRow(c *ui.Context, key string, it hub.Item, when string, onForg
 func (a *app) hubThumb(c *ui.Context, it hub.Item) {
 	ui.Box(c.Key("thumb")).Width(hubThumbW).Height(hubThumbH).Shrink(0).Radius(8).Clip().Background(pal.well).Children(func() {
 		if bmp := a.hubCover(it.Source, it.Cover, coverEdge); bmp != nil {
-			if hubPortrait(it.Source) {
-				ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).Blur(12).Opacity(0.6)
-				ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).Transition(coverFade)
-			} else {
-				ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).Transition(coverFade)
-			}
+			ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).Transition(coverFade)
 		}
-		if it.Source != hub.Fanqie {
-			if it.Live {
-				liveBadge(c)
-			} else if it.Duration > 0 {
-				ui.Row(c).Absolute().Bottom(6).Right(6).Height(17).PaddingX(5).Radius(5).
-					AlignItems(ui.Center).Background(ui.RGBA(0, 0, 0, 0.6)).Children(func() {
-					ui.Text(c, tl(clock(it.Duration))).FontSize(10.5).TextColor(ui.RGBA(255, 255, 255, 0.92))
-				})
-			}
-			if it.Progress > 0 && it.Duration > 0 && !it.Live {
-				frac := min(1, float32(it.Progress)/float32(it.Duration))
-				ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(3).Background(ui.RGBA(255, 255, 255, 0.3)).Children(func() {
-					ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).Width(hubThumbW * frac).Background(hubSourceColor(it.Source))
-				})
-			}
+		if it.Live {
+			liveBadge(c)
+		} else if it.Duration > 0 {
+			ui.Row(c).Absolute().Bottom(6).Right(6).Height(17).PaddingX(5).Radius(5).
+				AlignItems(ui.Center).Background(ui.RGBA(0, 0, 0, 0.6)).Children(func() {
+				ui.Text(c, tl(clock(it.Duration))).FontSize(10.5).TextColor(ui.RGBA(255, 255, 255, 0.92))
+			})
+		}
+		if it.Progress > 0 && it.Duration > 0 && !it.Live {
+			frac := min(1, float32(it.Progress)/float32(it.Duration))
+			ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(3).Background(ui.RGBA(255, 255, 255, 0.3)).Children(func() {
+				ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).Width(hubThumbW * frac).Background(hubSourceColor(it.Source))
+			})
 		}
 	})
 }
@@ -1202,20 +1040,13 @@ func hubItemSub(it hub.Item) string {
 		parts = append(parts, s)
 	}
 	if it.Episode > 0 {
-		if it.Source == hub.Fanqie {
-			parts = append(parts, fmt.Sprintf("第 %d 章", it.Episode))
-		} else {
-			parts = append(parts, fmt.Sprintf("第 %d 集", it.Episode))
-		}
+		parts = append(parts, fmt.Sprintf("第 %d 集", it.Episode))
 	}
 	return strings.Join(parts, " · ")
 }
 
 // hubProgressText says how far an entry was watched, as B站's history does.
 func hubProgressText(it hub.Item) string {
-	if it.Source == hub.Fanqie {
-		return ""
-	}
 	switch {
 	case it.Live:
 		return "直播"
@@ -1227,4 +1058,14 @@ func hubProgressText(it hub.Item) string {
 		return "看到 " + clock(it.Progress) + " / " + clock(it.Duration)
 	}
 	return "看到 " + clock(it.Progress)
+}
+
+func joinMeta(vals ...string) string {
+	var parts []string
+	for _, v := range vals {
+		if s := strings.TrimSpace(v); s != "" {
+			parts = append(parts, s)
+		}
+	}
+	return strings.Join(parts, " · ")
 }

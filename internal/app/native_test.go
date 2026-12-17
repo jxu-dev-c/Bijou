@@ -4,9 +4,10 @@ import (
 	"errors"
 	"testing"
 
-	"douyin/internal/media"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 func TestNativeVideoLayerReleasedBeforePaint(t *testing.T) {

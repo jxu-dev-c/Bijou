@@ -3,9 +3,9 @@ package app
 import (
 	"fmt"
 
-	"douyin/internal/hub"
-
 	"github.com/egoist/mygo/ui"
+
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 // bijouHeroCandidate selects the featured Up Next item for the Apple TV hero
@@ -43,22 +43,12 @@ func hubItemProgressFrac(it hub.Item) float32 {
 
 func hubSourceMode(src hub.Source) appMode {
 	switch src {
-	case hub.Hongguo:
-		return modeHongguo
-	case hub.TikTok:
-		return modeTikTok
 	case hub.Bili:
 		return modeBili
 	case hub.YouTube:
 		return modeYouTube
-	case hub.Renren:
-		return modeRenren
-	case hub.TVBox:
-		return modeTVBox
-	case hub.Fanqie:
-		return modeFanqie
 	default:
-		return modeDouyin
+		return modeNone
 	}
 }
 
@@ -364,16 +354,12 @@ func (a *app) bijouShelfCard(c *ui.Context, key string, it hub.Item, showProgres
 }
 
 func (a *app) bijouChannelsShelf(c *ui.Context) {
-	shown := a.navigationModes()
+	shown := a.modes.shown()
 	ui.Column(c.Key("shelf-channels")).Gap(14).Children(func() {
 		bijouShelfHeader(c, "shelf-channels-head", "按频道浏览", "", nil)
 		ui.ScrollHorizontal(c.Key("shelf-channels-row")).TrackScroll(&a.homeScroll.channels).Padding(4, 4, 14, 2).Gap(14).Children(func() {
 			for _, m := range shown {
 				name, sub, badge := sourceLabel(m), modeAbout[m].sub, modeLogo(m)
-				videos := longVideoMode(m) && !a.split.on
-				if videos {
-					name, sub, badge = "长视频", "影片与剧集", logo
-				}
 				b := ui.ButtonBase(c.Key("ch-tile:"+m.String())).Row().Width(210).Height(74).
 					Padding(12, 14).Gap(12).Radius(12).AlignItems(ui.Center).FocusRing(false).
 					Label(tl(name)).Drag(modeDrag{mode: m})

@@ -16,8 +16,8 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"douyin/internal/hub"
-	"douyin/internal/netproxy"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/netproxy"
 )
 
 const version = "tvcore-1"
@@ -70,12 +70,6 @@ func (c *Core) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/danmaku/ws", c.liveDanmaku)
 	mode("GET /api/v1/hub/history", c.history)
 	h("DELETE /api/v1/hub/history", c.deleteHistory)
-	mode("GET /api/v1/tvbox/sources", c.tvSources)
-	mode("POST /api/v1/tvbox/sources", c.tvAddSource)
-	mode("DELETE /api/v1/tvbox/sources/{id}", c.tvRemoveSource)
-	mode("POST /api/v1/tvbox/sources/{id}/activate", c.tvActivate)
-	mode("GET /api/v1/tvbox/disk/list", c.tvDiskList)
-	mode("GET /api/v1/tvbox/live/groups", c.tvLiveGroups)
 	mode("GET /api/v1/auth/status", c.authStatus)
 	mode("POST /api/v1/auth/{mode}/qr/start", c.qrStart)
 	mode("GET /api/v1/auth/{mode}/qr/poll", c.qrPoll)
@@ -166,7 +160,7 @@ func (c *Core) modeInfo(ctx context.Context, m Mode) ModeInfo {
 	a := c.signInMode(m)
 	if a == nil {
 		info.Ready = true
-		info.NeedsProxy = m == ModeYouTube || m == ModeTikTok
+		info.NeedsProxy = m == ModeYouTube
 		return info
 	}
 	live := a.Info(ctx)
@@ -210,7 +204,7 @@ func (c *Core) detail(r *http.Request) (any, error) {
 		return nil, err
 	}
 	q := r.URL.Query()
-	dq := DetailQuery{ID: q.Get("id"), SiteKey: q.Get("siteKey")}
+	dq := DetailQuery{ID: q.Get("id")}
 	if dq.ID == "" {
 		return nil, errBadRequest("缺少 id")
 	}
@@ -340,7 +334,7 @@ func (c *Core) searchMode(ctx context.Context, m Mode, q, cursor, order string) 
 			return sec
 		}
 		sec.Items, sec.NextCursor = ans.s.Items, ans.s.NextCursor
-	case <-ctx.Done(): // Douyin's and TikTok's searches take no context
+	case <-ctx.Done():
 		sec.Error = hub.ErrTimeout
 	}
 	if sec.Items == nil {
@@ -352,8 +346,12 @@ func (c *Core) searchMode(ctx context.Context, m Mode, q, cursor, order string) 
 func (c *Core) suggest(r *http.Request) (any, error) {
 	q := r.URL.Query()
 	text := strings.TrimSpace(q.Get("q"))
-	m, ok := parseMode(q.Get("mode"))
+	mode := q.Get("mode")
+	m, ok := parseMode(mode)
 	if !ok {
+		if mode != "" && mode != "all" {
+			return nil, errNotFound("未知模式：" + mode)
+		}
 		m = c.env.settings.Get().DefaultMode
 	}
 	out := map[string][]string{"suggestions": {}, "hot": {}, "recent": {}}
@@ -572,7 +570,7 @@ func (c *Core) history(r *http.Request) (any, error) {
 
 // mergedHistory is the hub's log with the sites' histories of the modes
 // already built, as the desktop's hub page shows it, less what the TV
-// deleted and desktop-only sources outside the TV's Mode set.
+// deleted and any stale sources outside the supported set.
 func (c *Core) mergedHistory(ctx context.Context) []hub.Item {
 	var ps []hub.Provider
 	for _, m := range modes {
@@ -607,16 +605,10 @@ func (c *Core) itemCard(it hub.Item) MediaCard {
 	meta := modeMeta[m]
 	card := MediaCard{
 		Source: m, ID: it.ID, Title: it.Title, Author: it.Author, AuthorID: it.UID,
-		Cover: c.env.ImageURL(m, it.Cover), CoverFormat: "auto", Aspect: Aspect16x9,
+		Cover: c.env.ImageURL(m, it.Cover), Aspect: Aspect16x9,
 		DurationSec: int(it.Duration.Seconds()), ProgressSec: int(it.Progress.Seconds()),
-		Episode: it.Episode, Ref: it.Ref, IsLive: it.Live, IsVertical: meta.IsVertical,
+		Episode: it.Episode, Ref: it.Ref, IsLive: it.Live,
 		Subtitle: meta.Label, Extra: map[string]any{},
-	}
-	if meta.IsVertical {
-		card.Aspect = Aspect9x16
-	}
-	if m == ModeHongguo {
-		card.CoverFormat, card.Aspect = "heic", Aspect3x4
 	}
 	if !it.WatchedAt.IsZero() {
 		at := it.WatchedAt.UTC()
@@ -628,17 +620,18 @@ func (c *Core) itemCard(it hub.Item) MediaCard {
 func (c *Core) deleteHistory(r *http.Request) (any, error) {
 	q := r.URL.Query()
 	src, id := q.Get("source"), q.Get("id")
-	switch {
-	case src == "" && id == "":
+	if src == "" && id == "" {
 		c.env.hub.Clear("")
-	case id == "":
+	} else {
 		m, ok := parseMode(src)
 		if !ok {
 			return nil, errNotFound("未知模式：" + src)
 		}
-		c.env.hub.Clear(hubSource(m))
-	default:
-		c.hidden.hide(hub.Item{Source: hub.Source(src), ID: id}.Key())
+		if id == "" {
+			c.env.hub.Clear(hubSource(m))
+		} else {
+			c.hidden.hide(hub.Item{Source: hubSource(m), ID: id}.Key())
+		}
 	}
 	return map[string]bool{"ok": true}, nil
 }

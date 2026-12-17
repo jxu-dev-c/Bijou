@@ -15,8 +15,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/bili"
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 type stubBiliService struct {
@@ -705,10 +705,10 @@ func (s *stubBiliService) PGCPlayURL(ctx context.Context, epID, cid int64, qn in
 
 type biliOpenedPlayers struct {
 	mu   sync.Mutex
-	list []*fakeHGVideoPlayer
+	list []*fakeVideoPlayer
 }
 
-func (o *biliOpenedPlayers) add(fp *fakeHGVideoPlayer) {
+func (o *biliOpenedPlayers) add(fp *fakeVideoPlayer) {
 	o.mu.Lock()
 	o.list = append(o.list, fp)
 	o.mu.Unlock()
@@ -720,7 +720,7 @@ func (o *biliOpenedPlayers) len() int {
 	return len(o.list)
 }
 
-func (o *biliOpenedPlayers) at(i int) *fakeHGVideoPlayer {
+func (o *biliOpenedPlayers) at(i int) *fakeVideoPlayer {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.list[i]
@@ -730,8 +730,7 @@ func newBiliTestApp(t *testing.T, svc bili.Service) (*app, *ui.Tester, *biliOpen
 	t.Helper()
 	dir := t.TempDir()
 	opened := &biliOpenedPlayers{}
-	a := withRoots(&app{
-		pages:        []*page{stub("推荐", 1)},
+	a := testApp(&app{
 		posted:       make(chan func(), 128),
 		settingsFile: filepath.Join(dir, "settings.json"),
 		volume:       1,
@@ -739,7 +738,7 @@ func newBiliTestApp(t *testing.T, svc bili.Service) (*app, *ui.Tester, *biliOpen
 			return svc
 		},
 		openBiliStream: func(_ context.Context, rawURL string, opts media.StreamOptions, _ bool) (players, error) {
-			fp := &fakeHGVideoPlayer{
+			fp := &fakeVideoPlayer{
 				url:    rawURL,
 				opts:   opts,
 				dur:    3 * time.Minute,
@@ -767,8 +766,7 @@ func TestBiliModeSwitchLazyInitAndPersistence(t *testing.T) {
 	}
 	dir := t.TempDir()
 	settingsPath := filepath.Join(dir, "settings.json")
-	a := withRoots(&app{
-		pages:        []*page{stub("推荐", 1)},
+	a := testApp(&app{
 		posted:       make(chan func(), 64),
 		settingsFile: settingsPath,
 		volume:       1,
@@ -777,19 +775,20 @@ func TestBiliModeSwitchLazyInitAndPersistence(t *testing.T) {
 			return svc
 		},
 	})
+	a.mode = modeYouTube
 	tt := newTester(a)
 	tt.Frame()
 	if a.bili != nil || initCalls != 0 {
-		t.Fatalf("expected lazy bili init in Douyin mode, got initCalls=%d", initCalls)
+		t.Fatalf("expected lazy bili init in YouTube mode, got initCalls=%d", initCalls)
 	}
 
-	// This fixture has only one video service. Its shortcut opens Videos.
-	for _, m := range []appMode{modeYouTube, modeRenren, modeTVBox} {
+	// This fixture has only one video service. Its shortcut opens the native channel.
+	for _, m := range []appMode{modeYouTube} {
 		a.modes.hide(m, true)
 	}
-	tt.Key(ui.Cmd, ui.Key4)
+	tt.Key(ui.Cmd, ui.Key1)
 	tt.Frame()
-	if !a.videoRoot() || a.mode != modeBili || a.windowTitle() != brandName || a.brandLogo() != biliLogo {
+	if a.videoRoot() || a.mode != modeBili || a.windowTitle() != brandName || a.brandLogo() != biliLogo {
 		t.Fatalf("mode=%v title=%q logo=%v", a.mode, a.windowTitle(), a.brandLogo())
 	}
 	if p := paletteFor(false, modeBili); p.accent != bijouAccentLight {
@@ -815,7 +814,7 @@ func TestBiliSearchOrder(t *testing.T) {
 		return []bili.Video{{BVID: fmt.Sprint(page), Title: title}}, order == bili.SearchMostPlayed && page == 1, nil
 	}}
 	a, tt, _ := newBiliTestApp(t, svc)
-	a.orbit.theme = "dark"
+	a.theme = "dark"
 	a.switchMode(modeBili)
 	a.biliSearch("星球")
 	p := a.bili.top()
@@ -974,7 +973,7 @@ func TestBiliOriginalHomepagePartitionsRefreshPopularRankSearch(t *testing.T) {
 	}
 
 	// Render cleanly in dark theme as well.
-	a.orbit.theme = "dark"
+	a.theme = "dark"
 	tt.Frame()
 }
 
@@ -1559,7 +1558,7 @@ func TestBiliDASHCoreMediaFallbackAndQualityRetention(t *testing.T) {
 		if attempts == 1 {
 			return players{}, errors.New("media: The operation couldn't be completed. (CoreMediaErrorDomain error -12927.)")
 		}
-		fp := &fakeHGVideoPlayer{url: rawURL, opts: opts, dur: 20 * time.Minute, volume: 1, speed: 1}
+		fp := &fakeVideoPlayer{url: rawURL, opts: opts, dur: 20 * time.Minute, volume: 1, speed: 1}
 		opened.add(fp)
 		return players{vp: fp}, nil
 	}
@@ -1593,7 +1592,7 @@ func TestBiliDASHCoreMediaFallbackAndQualityRetention(t *testing.T) {
 }
 
 // In a narrow 网页全屏 the player's bar gives up what it has no room for and
-// stays inside the window, its 切换侧栏 kept, as 红果's.
+// stays inside the window, its 切换侧栏 kept.
 func TestBiliPlayerNarrowTheaterBar(t *testing.T) {
 	t.Parallel()
 	svc := &stubBiliService{
@@ -1768,7 +1767,7 @@ func TestBiliAccountAndFavoritesReturnToPlayer(t *testing.T) {
 	}
 }
 
-type landscapePlayer struct{ *fakeHGVideoPlayer }
+type landscapePlayer struct{ *fakeVideoPlayer }
 
 func (landscapePlayer) Size() (int, int) { return 1920, 1080 }
 
@@ -1787,7 +1786,7 @@ func TestBiliTheaterStageMovesWindowAndKeepsCommentsOnPicture(t *testing.T) {
 	open := a.openBiliStream
 	a.openBiliStream = func(ctx context.Context, u string, o media.StreamOptions, f bool) (players, error) {
 		p, err := open(ctx, u, o, f)
-		p.vp = landscapePlayer{p.vp.(*fakeHGVideoPlayer)}
+		p.vp = landscapePlayer{p.vp.(*fakeVideoPlayer)}
 		return p, err
 	}
 	a.biliLoadStream(a.bili.player, a.bili.player.currentCID(), 2*time.Second)
@@ -1953,7 +1952,7 @@ func TestBiliWatchPlayerFitsWindow(t *testing.T) {
 	open := a.openBiliStream
 	a.openBiliStream = func(ctx context.Context, u string, o media.StreamOptions, f bool) (players, error) {
 		p, err := open(ctx, u, o, f)
-		p.vp = landscapePlayer{p.vp.(*fakeHGVideoPlayer)}
+		p.vp = landscapePlayer{p.vp.(*fakeVideoPlayer)}
 		return p, err
 	}
 	bp := a.bili.player
@@ -2464,7 +2463,7 @@ func TestBiliUGCSeasonAutoNextAndStep(t *testing.T) {
 
 		bp1 := a.bili.player
 		dur := 2 * time.Minute
-		bp1.pl = players{vp: &fakeHGVideoPlayer{playing: true, pos: dur - 100*time.Millisecond, dur: dur}}
+		bp1.pl = players{vp: &fakeVideoPlayer{playing: true, pos: dur - 100*time.Millisecond, dur: dur}}
 		a.biliTick(bp1, dur-100*time.Millisecond, dur)
 		waitUntil(t, a, tt, "auto-advanced to ep2", func() bool {
 			return a.bili.player != nil && a.bili.player.video.BVID == "BV1mo4y1y7x4" && a.bili.player.detailLoaded && a.bili.player.pl.vp != nil && !a.bili.player.loading
@@ -2476,7 +2475,7 @@ func TestBiliUGCSeasonAutoNextAndStep(t *testing.T) {
 		// Last episode in the season stops/pauses instead of looping.
 		bp2 := a.bili.player
 		dur2 := 3 * time.Minute
-		bp2.pl = players{vp: &fakeHGVideoPlayer{playing: true, pos: dur2 - 100*time.Millisecond, dur: dur2}}
+		bp2.pl = players{vp: &fakeVideoPlayer{playing: true, pos: dur2 - 100*time.Millisecond, dur: dur2}}
 		a.biliTick(bp2, dur2-100*time.Millisecond, dur2)
 		for len(a.posted) > 0 {
 			(<-a.posted)()
@@ -2615,7 +2614,7 @@ func TestBiliUGCSeasonAutoNextAndStep(t *testing.T) {
 			return a.bili.player.partIdx == 1 && a.bili.player.pl.vp != nil && !a.bili.player.loading
 		})
 		bpMulti := a.bili.player
-		bpMulti.pl = players{vp: &fakeHGVideoPlayer{playing: true, pos: time.Minute - 100*time.Millisecond, dur: time.Minute}}
+		bpMulti.pl = players{vp: &fakeVideoPlayer{playing: true, pos: time.Minute - 100*time.Millisecond, dur: time.Minute}}
 		a.biliTick(bpMulti, time.Minute-100*time.Millisecond, time.Minute)
 		waitUntil(t, a, tt, "auto-next from BV1 P2 to BV2", func() bool {
 			return a.bili.player != nil && a.bili.player.video.BVID == "BV1multi0002" && a.bili.player.detailLoaded

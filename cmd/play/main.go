@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 func main() {
@@ -40,8 +40,8 @@ func main() {
 			Content: ui.View(func(c *ui.Context) {
 				ui.Box(c).Fill().Children(func() { ui.Video(c, vp).Fill().Fit(ui.Contain) })
 			})})
-		// DY_SHOT=file.png saves what the window shows after 3 s, to check the picture.
-		if shot := os.Getenv("DY_SHOT"); shot != "" {
+		// BIJOU_SHOT=file.png saves what the window shows after 3 s, to check the picture.
+		if shot := os.Getenv("BIJOU_SHOT"); shot != "" {
 			time.AfterFunc(3*time.Second, func() {
 				b, err := w.CapturePage()
 				if err == nil {

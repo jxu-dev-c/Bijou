@@ -8,10 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/bili"
-	"douyin/internal/dy"
-	"douyin/internal/media"
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 func resetLoudnessNorm(t *testing.T) {
@@ -37,7 +36,7 @@ func TestLoudnessNormSettingsPersistence(t *testing.T) {
 	}
 
 	file := filepath.Join(dir, "settings.json")
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}})
+	a := testApp(&app{})
 	a.loadSettings(file)
 	tt := newTester(a)
 	if err := tt.Click("设置"); err != nil {
@@ -53,9 +52,6 @@ func TestLoudnessNormSettingsPersistence(t *testing.T) {
 	tt.Frame()
 	if !a.loudnessNorm || !loudnessNormNow.Load() {
 		t.Fatalf("clicking 音量均衡开关: loudnessNorm=%v now=%v, want both on", a.loudnessNorm, loudnessNormNow.Load())
-	}
-	if opts := a.vodOptions(dy.Video{}); !opts.LoudnessNorm {
-		t.Fatal("a video opened after turning 音量均衡 on does not level")
 	}
 	flushTestSettings(t, a)
 	b, err := os.ReadFile(file)
@@ -84,23 +80,6 @@ func TestLoudnessNormSettingsPersistence(t *testing.T) {
 	}
 }
 
-// A Douyin or TikTok video opens, or preloads, with the loudness the service
-// measured for it.
-func TestLoudnessDouyinVideoOptions(t *testing.T) {
-	resetLoudnessNorm(t)
-	meta := media.NewLoudnessMeta(-21.5, -3)
-	a := &app{}
-	a.setLoudnessNorm(true)
-	opts := a.vodOptions(dy.Video{ID: "v1", Loudness: meta})
-	if opts.Loudness != meta || !opts.LoudnessNorm {
-		t.Fatalf("vodOptions = %+v, want Loudness %+v with LoudnessNorm", opts, meta)
-	}
-	if opts.Headers["Referer"] != videoHeaders["Referer"] {
-		t.Fatalf("vodOptions lost Douyin's headers: %v", opts.Headers)
-	}
-}
-
-// A Bilibili video opens with the loudness playurl gave for it.
 func TestLoudnessBiliVideoOptions(t *testing.T) {
 	resetLoudnessNorm(t)
 	meta := media.NewLoudnessMeta(-18.2, -1.1)
@@ -135,8 +114,7 @@ func TestLoudnessYTVideoOptions(t *testing.T) {
 			}, nil
 		},
 	}
-	a := withRoots(&app{
-		pages:        []*page{stub("推荐", 1)},
+	a := testApp(&app{
 		posted:       make(chan func(), 128),
 		settingsFile: filepath.Join(t.TempDir(), "settings.json"),
 		volume:       1,
@@ -146,7 +124,7 @@ func TestLoudnessYTVideoOptions(t *testing.T) {
 		},
 		openYTStream: func(_ context.Context, _ string, opts media.StreamOptions, _ bool) (players, error) {
 			got = opts
-			return players{vp: &fakeHGVideoPlayer{dur: 120 * time.Second, volume: 1, speed: 1}}, nil
+			return players{vp: &fakeVideoPlayer{dur: 120 * time.Second, volume: 1, speed: 1}}, nil
 		},
 	})
 	tt := newTester(a)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -15,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"douyin/internal/dy"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
@@ -25,7 +25,7 @@ import (
 // cache of the mode they came from, which loads, copies and saves them.
 type picViewer struct {
 	img        *images
-	pics       []dy.CommentPic
+	pics       []commentPic
 	idx        int
 	zoom       float32
 	panX, panY float32
@@ -36,7 +36,7 @@ type picViewer struct {
 	fullEdge   int    // decode edge for full image; defaults to commentFullEdge
 }
 
-func (a *app) openPicViewer(img *images, pics []dy.CommentPic, idx int) {
+func (a *app) openPicViewer(img *images, pics []commentPic, idx int) {
 	if len(pics) == 0 || img == nil {
 		return
 	}
@@ -82,7 +82,7 @@ func (a *app) picViewerDialog(c *ui.Context) {
 		v.zoom = 1
 	}
 	pic := v.pics[v.idx]
-	fullURL := pic.Full()
+	fullURL := cmp.Or(pic.Origin, pic.Thumb)
 	var bmp *ui.Bitmap
 	var player *ui.VideoPlayer // a GIF's or an animated WebP's frames, playing (#230)
 	if v.fullEdge > 0 && fullURL != "" {
@@ -188,7 +188,7 @@ func (a *app) picViewerDialog(c *ui.Context) {
 				bw, bh = float32(iw), float32(ih)
 				if bw > 0 && bh > 0 {
 					fit := min(stageW/bw, stageH/bh)
-					if fit > 1 && !pic.Sticker {
+					if fit > 1 {
 						fit = min(fit, 2)
 					}
 					drawW, drawH = bw*fit*v.zoom, bh*fit*v.zoom
@@ -312,7 +312,7 @@ func (a *app) pictureData(rawURL string, data []byte) transfer.Data {
 // as a file, which keeps an animation's frames. Its files are in the
 // temporary directory, where ones a day old are removed as new ones come.
 func (a *app) pictureFile(rawURL string, data []byte, ext string) string {
-	dir := filepath.Join(os.TempDir(), "MyDouyin-copy")
+	dir := filepath.Join(os.TempDir(), "Bijou-copy")
 	sum := sha256.Sum256([]byte(rawURL))
 	path := filepath.Join(dir, hex.EncodeToString(sum[:8])+ext)
 	if fi, err := os.Stat(path); err == nil && fi.Size() == int64(len(data)) {
@@ -417,4 +417,10 @@ func guessImageExt(rawURL string, data []byte) string {
 		return ".webp"
 	}
 	return ".jpg"
+}
+
+type commentPic struct {
+	Thumb  string // medium or thumbnail URL for the comment list
+	Origin string // full-resolution (or animated) URL for viewing
+
 }

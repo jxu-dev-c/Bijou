@@ -45,35 +45,26 @@ type sideDrop uint8
 const (
 	dropBeside sideDrop = iota // the mode goes in the side pane, the main pane as it is
 	dropPin                    // the main pane's mode, playing, moves beside: 固定到分屏
-	dropSwap                   // 抖音 or TikTok takes the main pane, whose long-video mode moves beside
 	dropKeep                   // the mode is where it would go already
 	dropRefuse                 // the mode cannot go there
 )
 
-// sideDropOf is what dropping m beside the main pane does, and what the
-// drop target says of it. 抖音 and TikTok share one short-video state
-// (swapVideoState), so they play in the main pane only, and never both.
+// sideDropOf explains what dropping a channel beside the main pane does.
 func (a *app) sideDropOf(m appMode) (sideDrop, string) {
 	switch {
 	case a.split.on && m == a.split.side:
 		return dropKeep, modeTitle(m) + " 已在副栏"
-	case m == a.mode && !sideable(m):
-		return dropKeep, modeTitle(m) + " 已在主栏"
 	case m == a.mode:
 		if a.movable(m) {
-			return dropPin, onOff(m == modeFanqie, "把主栏的 "+modeTitle(m)+" 放到副栏", "把主栏在播的 "+modeTitle(m)+" 挪到副栏")
+			return dropPin, "把主栏在播的 " + modeTitle(m) + " 挪到副栏"
 		}
 		return dropRefuse, modeTitle(m) + " 现在没有在播：先在主栏打开视频"
 	case sideable(m) && a.split.on:
 		return dropBeside, "副栏换成 " + modeTitle(m)
 	case sideable(m):
 		return dropBeside, modeTitle(m) + " 放副栏，主栏不变"
-	case sideable(a.mode):
-		return dropSwap, modeTitle(m) + " 放主栏，" + modeTitle(a.mode) + " 移入副栏"
-	case (m == modeDouyin && a.mode == modeTikTok) || (m == modeTikTok && a.mode == modeDouyin):
-		return dropRefuse, "抖音与 TikTok 共用短视频引擎，暂不能同时分屏"
 	}
-	return dropRefuse, modeTitle(m) + " 仅支持在主栏使用，暂不能与 " + modeTitle(a.mode) + " 同时分屏"
+	return dropRefuse, ""
 }
 
 // dropMode does what sideDropOf says of m, dropped beside the main pane.
@@ -81,7 +72,7 @@ func (a *app) dropMode(m appMode) {
 	act, say := a.sideDropOf(m)
 	switch act {
 	case dropBeside, dropPin:
-		if !a.split.on { // splitOpen would choose the side itself, and leaves MyFanqie in the main pane
+		if !a.split.on {
 			a.split.on, a.split.zoomed, a.split.sideMuted, a.split.sideVolumeSet = true, false, false, false
 			a.split.setSide(modeNone)
 		}
@@ -90,35 +81,9 @@ func (a *app) dropMode(m appMode) {
 		} else {
 			a.splitSetSide(m)
 		}
-	case dropSwap:
-		a.splitSwapIn(m)
 	case dropRefuse:
 		a.toast = say
 	}
-}
-
-// splitSwapIn puts m, 抖音 or TikTok, in the main pane, and the long-video
-// mode there beside it, playing on as 固定到分屏 moves it.
-func (a *app) splitSwapIn(m appMode) {
-	if m == modeTikTok && a.ensureTikTokClient() == nil {
-		return // its toast says why; switchMode would leave the main pane's mode on both sides
-	}
-	out := a.mode
-	if !a.split.on {
-		a.split.on, a.split.zoomed = true, false
-		a.split.setSide(modeNone)
-	}
-	leftYT := false
-	if old := a.split.side; old != modeNone {
-		a.suspendMode(old)
-		leftYT = old == modeYouTube
-	}
-	a.split.setSide(out) // as loud as it played in the main pane
-	a.split.sideMuted, a.split.sideVolumeSet, a.split.picker.open = a.muted, false, false
-	if leftYT {
-		a.ytWeb.touch()
-	}
-	a.switchMode(m) // leaves out alone: it is the side now
 }
 
 // modeDropZone, while a mode is dragged over the window with 分屏 off, is

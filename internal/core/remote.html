@@ -54,7 +54,6 @@ textarea{min-height:96px;resize:vertical}
   <button data-t="search" class="on">搜索</button>
   <button data-t="open">打开链接</button>
   <button data-t="remote">遥控器</button>
-  <button data-t="source">片源</button>
   <button data-t="proxy">代理</button>
   <button data-t="cookie">导入登录</button>
 </nav>
@@ -71,7 +70,7 @@ textarea{min-height:96px;resize:vertical}
 <section id="open">
   <div class="card">
     <h2>直接打开</h2>
-    <textarea id="link" placeholder="粘贴 BV 号、B 站 / YouTube / 抖音 / TikTok 分享链接或口令，或 m3u8 / mp4 地址"></textarea>
+    <textarea id="videoLink" placeholder="粘贴 BV 号、av 号、B站或 YouTube 视频链接"></textarea>
     <button class="btn" id="doOpen">在电视上打开</button>
     <p class="hint">认不出的内容会当作搜索词发给电视。</p>
   </div>
@@ -90,37 +89,9 @@ textarea{min-height:96px;resize:vertical}
   </div>
 </section>
 
-<section id="source">
-  <div class="card">
-    <h2>添加片源</h2>
-    <label>类型</label>
-    <select id="kind">
-      <option value="sub">TVBox 订阅（URL 或 JSON 地址）</option>
-      <option value="live">直播源（M3U / TXT）</option>
-      <option value="disk">网盘（OpenList / WebDAV）</option>
-      <option value="tmdb">TMDB API Key</option>
-    </select>
-    <label>名称（可选）</label>
-    <input id="sname" placeholder="例如：家用订阅">
-    <label id="surlLabel">地址</label>
-    <input id="surl" placeholder="https://..." inputmode="url" autocapitalize="off">
-    <div id="diskFields" hidden>
-      <label>网盘类型</label>
-      <select id="dtype"><option value="openlist">OpenList / AList</option><option value="webdav">WebDAV</option></select>
-      <div class="row">
-        <div><label>用户名</label><input id="duser" autocapitalize="off"></div>
-        <div><label>密码</label><input id="dpass" type="password"></div>
-      </div>
-      <label>Token（OpenList 可选）</label>
-      <input id="dtoken" autocapitalize="off">
-    </div>
-    <button class="btn" id="doSource">添加到电视</button>
-  </div>
-</section>
-
 <section id="proxy">
   <div class="card">
-    <h2>海外代理（YouTube / TikTok）</h2>
+    <h2>YouTube 代理</h2>
     <input id="px" placeholder="http://192.168.1.2:7890 或 socks5://..." inputmode="url" autocapitalize="off">
     <button class="btn" id="doProxy">保存到电视</button>
     <p class="hint">留空并保存则改回跟随电视系统代理。</p>
@@ -129,14 +100,9 @@ textarea{min-height:96px;resize:vertical}
 
 <section id="cookie">
   <div class="card">
-    <h2>导入登录 Cookie</h2>
-    <label>模式</label>
-    <select id="cmode">
-      <option value="douyin">抖音</option><option value="tiktok">TikTok</option><option value="bili">B站</option>
-      <option value="youtube">YouTube</option><option value="renren">人人视频</option><option value="hongguo">红果短剧</option>
-    </select>
-    <label>Cookie JSON（浏览器插件导出的数组）或 Cookie 字符串</label>
-    <textarea id="cjson" placeholder='[{"name":"sessionid","value":"...","domain":".douyin.com"}]'></textarea>
+    <h2>导入哔哩哔哩登录 Cookie</h2>
+    <label>会话 JSON 或 Cookie 字符串</label>
+    <textarea id="cjson" placeholder="SESSDATA=…; bili_jct=…"></textarea>
     <button class="btn" id="doCookie">导入到电视</button>
   </div>
 </section>
@@ -192,7 +158,7 @@ textarea{min-height:96px;resize:vertical}
     [].forEach.call(document.querySelectorAll('section'), function(s){ s.classList.toggle('on', s.id === b.dataset.t); });
   });
   // search
-  var modes = [['all','全部'],['tvbox','影视'],['bili','B站'],['hongguo','红果'],['renren','人人'],['youtube','YouTube'],['douyin','抖音'],['tiktok','TikTok']];
+  var modes = [['all','全部'],['bili','B站'],['youtube','YouTube']];
   var mode = 'all';
   modes.forEach(function(m){
     var b = document.createElement('button'); b.textContent = m[1]; b.dataset.m = m[0];
@@ -211,7 +177,7 @@ textarea{min-height:96px;resize:vertical}
   $('q').addEventListener('keydown', function(e){ if (e.key === 'Enter') doSearch(); });
   // open
   $('doOpen').onclick = function(){
-    var t = $('link').value.trim(); if (!t) { toast('先粘贴内容', true); return; }
+    var t = $('videoLink').value.trim(); if (!t) { toast('先粘贴内容', true); return; }
     post('open', {text:t}, function(j){ return j.searched ? '已作为搜索词发送' : '电视正在打开'; });
   };
   // remote keys
@@ -219,20 +185,6 @@ textarea{min-height:96px;resize:vertical}
   [].forEach.call(document.querySelectorAll('[data-k]'), function(b){
     b.addEventListener('click', function(){ sendKey(b.dataset.k); });
   });
-  // sources
-  function syncKind(){
-    var k = $('kind').value;
-    $('diskFields').hidden = k !== 'disk';
-    $('surlLabel').textContent = k === 'tmdb' ? 'API Key' : '地址';
-    $('surl').placeholder = k === 'tmdb' ? 'TMDB v3 API Key' : 'https://...';
-  }
-  $('kind').onchange = syncKind; syncKind();
-  $('doSource').onclick = function(){
-    var body = {kind:$('kind').value, name:$('sname').value.trim(), url:$('surl').value.trim()};
-    if (!body.url) { toast('先填写地址', true); return; }
-    if (body.kind === 'disk') { body.type = $('dtype').value; body.username = $('duser').value; body.password = $('dpass').value; body.token = $('dtoken').value.trim(); }
-    post('source', body, function(j){ return '已添加：' + (j.name || body.url); }).then(function(){ $('surl').value = ''; $('dpass').value = ''; });
-  };
   // proxy
   $('doProxy').onclick = function(){
     var p = $('px').value.trim();
@@ -241,7 +193,7 @@ textarea{min-height:96px;resize:vertical}
   // cookies
   $('doCookie').onclick = function(){
     var raw = $('cjson').value.trim(); if (!raw) { toast('先粘贴 Cookie', true); return; }
-    post('cookie', {mode:$('cmode').value, data:raw}, '已导入，电视上即可使用').then(function(){ $('cjson').value = ''; });
+    post('cookie', {mode:'bili', data:raw}, '已导入，电视上即可使用').then(function(){ $('cjson').value = ''; });
   };
 })();
 </script>

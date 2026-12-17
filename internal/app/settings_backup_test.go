@@ -136,14 +136,19 @@ func jianguoyunRoot(dav *fakeDAV) http.Handler {
 // 坚果云's own address, its account root, backs up into a folder of it.
 func TestWebDAVJianguoyunRootBacksUpIntoAFolder(t *testing.T) {
 	t.Parallel()
-	dav := &fakeDAV{dirs: map[string]bool{"/dav/": true}, files: map[string][]byte{}}
+	previous := "/dav/" + legacyRootFolder + "/" + legacyBackupFormat + ".json"
+	dav := &fakeDAV{dirs: map[string]bool{"/dav/": true, path.Dir(previous) + "/": true}, files: map[string][]byte{previous: []byte("legacy")}}
 	srv := httptest.NewServer(jianguoyunRoot(dav))
 	defer srv.Close()
 	tr := srv.Client().Transport.(*http.Transport).Clone()
+	tr.Proxy = nil
 	tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
 	}
 	d := davClient{cfg: webdavConfig{URL: "http://dav.jianguoyun.com/dav/", User: "me", Password: "dav-pass"}, http: &http.Client{Transport: tr}}
+	if got, err := d.download(t.Context()); err != nil || string(got) != "legacy" {
+		t.Fatalf("恢复旧备份: %q, %v", got, err)
+	}
 	if err := d.check(t.Context()); err != nil {
 		t.Fatalf("测试连接: %v", err)
 	}
@@ -157,7 +162,7 @@ func TestWebDAVJianguoyunRootBacksUpIntoAFolder(t *testing.T) {
 	}
 	dav.mu.Lock()
 	defer dav.mu.Unlock()
-	if _, ok := dav.files["/dav/MyDouyin/"+webdavBackupName]; !ok || len(dav.files) != 1 {
+	if _, ok := dav.files["/dav/Bijou/"+webdavBackupName]; !ok || len(dav.files) != 2 || string(dav.files[previous]) != "legacy" {
 		t.Fatalf("files on the server: %v", slices.Collect(maps.Keys(dav.files)))
 	}
 }
@@ -176,9 +181,9 @@ func TestWebDAVBackupIntoACustomFolder(t *testing.T) {
 	client := &http.Client{Transport: tr}
 	cfg := webdavConfig{URL: "http://dav.jianguoyun.com/dav/", User: "me", Password: "dav-pass"}
 	for dir, want := range map[string]string{
-		` /mydouyin//home/ `: "/dav/mydouyin/home/",
-		`mydouyin\win64`:     "/dav/mydouyin/win64/",
-		"./小米 平板":            "/dav/小米 平板/",
+		` /bijou//home/ `: "/dav/bijou/home/",
+		`bijou\win64`:     "/dav/bijou/win64/",
+		"./小米 平板":         "/dav/小米 平板/",
 	} {
 		cfg.Dir = dir
 		d := davClient{cfg: cfg, http: client}
@@ -199,11 +204,11 @@ func TestWebDAVBackupIntoACustomFolder(t *testing.T) {
 	}
 	dav.mu.Lock()
 	defer dav.mu.Unlock()
-	if !slices.Contains(dav.methods, "MKCOL /dav/mydouyin/") || !dav.dirs["/dav/mydouyin/home/"] || dav.dirs["/dav/MyDouyin/"] {
+	if !slices.Contains(dav.methods, "MKCOL /dav/bijou/") || !dav.dirs["/dav/bijou/home/"] || dav.dirs["/dav/Bijou/"] {
 		t.Fatalf("folders made: %v", dav.methods)
 	}
 
-	cfg.Dir = "mydouyin/../../etc"
+	cfg.Dir = "bijou/../../etc"
 	if err := (davClient{cfg: cfg, http: client}).upload(t.Context(), []byte("{}")); err == nil || !strings.Contains(err.Error(), "..") {
 		t.Fatalf("a folder climbing out of the address: %v", err)
 	}
@@ -228,14 +233,14 @@ func TestWebDAVConnectionTestFindsAReadOnlyFolder(t *testing.T) {
 
 func settingsApp(t *testing.T, json string) *app {
 	t.Helper()
-	file := filepath.Join(t.TempDir(), "Douyin", "settings.json")
+	file := filepath.Join(t.TempDir(), "Bijou", "settings.json")
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(file, []byte(json), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}})
+	a := testApp(&app{})
 	a.loadSettings(file)
 	return a
 }
@@ -250,11 +255,11 @@ func TestSettingsBackupThroughWebDAV(t *testing.T) {
 	defer srv.Close()
 	ctx := context.Background()
 
-	from := settingsApp(t, `{"autoNext":true,"danmaku":false,"danmakuBlock":["剧透"],"volume":0.5,
-		"hgSignerToken":"from-token","proxyUrl":"http://127.0.0.1:7890","companion":true,"agentRead":true,"agentControl":true,
+	from := settingsApp(t, `{"loudnessNorm":true,"danmaku":false,"danmakuBlock":["剧透"],"volume":0.5,
+		"proxyUrl":"http://127.0.0.1:7890","companion":true,"agentRead":true,"agentControl":true,
 		"extPlayer":"custom","extPlayerPath":"/Users/from/mpv","extPlayerArgs":"--fs",
 		"aiSub":{"baseUrl":"https://asr.example","apiKey":"sk-from","model":"whisper"}}`)
-	from.backup.dav = webdavConfig{URL: srv.URL + "/dav/MyDouyin", User: "me", Password: "dav-pass"}
+	from.backup.dav = webdavConfig{URL: srv.URL + "/dav/Bijou", User: "me", Password: "dav-pass"}
 	if err := from.saveWebDAV(); err != nil {
 		t.Fatal(err)
 	}
@@ -273,14 +278,14 @@ func TestSettingsBackupThroughWebDAV(t *testing.T) {
 		t.Fatal(err)
 	}
 	dav.mu.Lock()
-	made := slices.Contains(dav.methods, "MKCOL /dav/MyDouyin/")
-	uploaded := string(dav.files["/dav/MyDouyin/"+webdavBackupName])
+	made := slices.Contains(dav.methods, "MKCOL /dav/Bijou/")
+	uploaded := string(dav.files["/dav/Bijou/"+webdavBackupName])
 	dav.mu.Unlock()
 	if !made || uploaded == "" {
 		t.Fatalf("the folder was not made or the backup not put: %v", dav.methods)
 	}
 	saved, _ := os.ReadFile(from.settingsFile)
-	for _, secret := range []string{"from-token", "sk-from", "127.0.0.1:7890", "dav-pass", "/Users/from/mpv", "agentRead", "agentControl"} {
+	for _, secret := range []string{"sk-from", "127.0.0.1:7890", "dav-pass", "/Users/from/mpv", "agentRead", "agentControl"} {
 		if strings.Contains(uploaded, secret) {
 			t.Fatalf("the backup carries %q:\n%s", secret, uploaded)
 		}
@@ -289,7 +294,7 @@ func TestSettingsBackupThroughWebDAV(t *testing.T) {
 		}
 	}
 
-	to := settingsApp(t, `{"autoNext":false,"danmaku":true,"volume":1,"hgSignerToken":"to-token",
+	to := settingsApp(t, `{"loudnessNorm":false,"danmaku":true,"volume":1,
 		"proxyUrl":"socks5://10.0.0.1:1080","extPlayerPath":"D:\\mpv\\mpv.exe","aiSub":{"apiKey":"sk-to"}}`)
 	got, err := davClient{cfg: from.backup.dav, http: srv.Client()}.download(ctx)
 	if err != nil {
@@ -298,15 +303,15 @@ func TestSettingsBackupThroughWebDAV(t *testing.T) {
 	if _, err := to.restoreSettings(got); err != nil {
 		t.Fatal(err)
 	}
-	again := withRoots(&app{pages: []*page{stub("推荐", 1)}})
+	again := testApp(&app{})
 	again.loadSettings(to.settingsFile) // as after a restart
 	for _, b := range []*app{to, again} {
 		s := b.current()
-		if !s.AutoNext || s.Danmaku || s.Volume != 0.5 || !slices.Equal(s.DanmakuBlock, []string{"剧透"}) {
+		if !s.LoudnessNorm || s.Danmaku || s.Volume != 0.5 || !slices.Equal(s.DanmakuBlock, []string{"剧透"}) {
 			t.Fatalf("restored settings: %+v", s)
 		}
-		if s.HGSignerToken != "to-token" || s.ProxyURL != "socks5://10.0.0.1:1080" || s.Companion || s.AgentRead || s.AgentControl {
-			t.Fatalf("this computer's own settings changed: token=%q proxy=%q companion=%v agent=%v/%v", s.HGSignerToken, s.ProxyURL, s.Companion, s.AgentRead, s.AgentControl)
+		if s.ProxyURL != "socks5://10.0.0.1:1080" || s.Companion || s.AgentRead || s.AgentControl {
+			t.Fatalf("this computer's own settings changed: proxy=%q companion=%v agent=%v/%v", s.ProxyURL, s.Companion, s.AgentRead, s.AgentControl)
 		}
 		// 外部播放器 (#201): which and its options come along; where it is on
 		// disk is this computer's.
@@ -318,7 +323,7 @@ func TestSettingsBackupThroughWebDAV(t *testing.T) {
 		}
 	}
 
-	wrong := davClient{cfg: webdavConfig{URL: srv.URL + "/dav/MyDouyin/", User: "me", Password: "nope"}, http: srv.Client()}
+	wrong := davClient{cfg: webdavConfig{URL: srv.URL + "/dav/Bijou/", User: "me", Password: "nope"}, http: srv.Client()}
 	if err := wrong.upload(ctx, data); err == nil || !strings.Contains(err.Error(), "用户名或密码不对") {
 		t.Fatalf("wrong password: %v", err)
 	}
@@ -329,26 +334,65 @@ func TestSettingsBackupThroughWebDAV(t *testing.T) {
 // starts at its default.
 func TestSettingsRestoreRefusesAndFillsDefaults(t *testing.T) {
 	t.Parallel()
-	a := settingsApp(t, `{"autoNext":true,"volume":0.3}`)
+	a := settingsApp(t, `{"loudnessNorm":true,"volume":0.3}`)
 	before, _ := os.ReadFile(a.settingsFile)
 	for name, b := range map[string]string{
-		"not json":   `{"format":"mydouyin-settings",`,
-		"other json": `{"autoNext":false}`,
-		"damaged":    `{"format":"mydouyin-settings","version":1,"settings":"oops"}`,
-		"newer":      `{"format":"mydouyin-settings","version":2,"settings":{"autoNext":false}}`,
+		"not json":   `{"format":"bijou-settings",`,
+		"other json": `{"loudnessNorm":false}`,
+		"damaged":    `{"format":"bijou-settings","version":1,"settings":"oops"}`,
+		"newer":      `{"format":"bijou-settings","version":2,"settings":{"loudnessNorm":false}}`,
 	} {
 		if _, err := a.restoreSettings([]byte(b)); err == nil {
 			t.Fatalf("%s: restored", name)
 		}
-		if now, _ := os.ReadFile(a.settingsFile); string(now) != string(before) || !a.autoNext {
+		if now, _ := os.ReadFile(a.settingsFile); string(now) != string(before) || !a.loudnessNorm {
 			t.Fatalf("%s: the settings changed", name)
 		}
 	}
 
-	if _, err := a.restoreSettings([]byte(`{"format":"mydouyin-settings","version":1,"settings":{"autoNext":false}}`)); err != nil {
+	if _, err := a.restoreSettings([]byte(`{"format":"bijou-settings","version":1,"settings":{"loudnessNorm":false}}`)); err != nil {
 		t.Fatal(err)
 	}
-	if s := a.current(); s.AutoNext || s.Volume != 1 || !s.Danmaku || s.HGNextSeason != nil {
+	if s := a.current(); s.LoudnessNorm || s.Volume != 1 || !s.Danmaku {
 		t.Fatalf("an older backup's missing settings: %+v", s)
+	}
+}
+
+func drain(t *testing.T, a *app, want func() bool) {
+	t.Helper()
+	for deadline := time.After(5 * time.Second); !want(); {
+		select {
+		case fn := <-a.posted:
+			fn()
+		case <-deadline:
+			t.Fatal("timed out")
+		}
+	}
+}
+
+func TestWebDAVReadsOldBackupOnlyUntilFirstBijouUpload(t *testing.T) {
+	t.Parallel()
+	legacy := []byte(`{"format":"` + legacyBackupFormat + `","version":1,"settings":{"mode":"youtube"}}`)
+	dav := &fakeDAV{dirs: map[string]bool{"/dav/": true}, files: map[string][]byte{"/dav/" + legacyBackupFormat + ".json": legacy}}
+	srv := httptest.NewServer(dav)
+	defer srv.Close()
+	d := davClient{cfg: webdavConfig{URL: srv.URL + "/dav/", User: "me", Password: "dav-pass"}, http: srv.Client()}
+	got, err := d.download(t.Context())
+	if err != nil || string(got) != string(legacy) {
+		t.Fatalf("legacy read: %q, %v", got, err)
+	}
+	if _, _, err := parseSettingsBackup(got); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.upload(t.Context(), []byte("new")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = d.download(t.Context()); err != nil || string(got) != "new" {
+		t.Fatalf("new read: %q, %v", got, err)
+	}
+	dav.mu.Lock()
+	defer dav.mu.Unlock()
+	if string(dav.files["/dav/"+legacyBackupFormat+".json"]) != string(legacy) {
+		t.Fatal("old backup overwritten")
 	}
 }

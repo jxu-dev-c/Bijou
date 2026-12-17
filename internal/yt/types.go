@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 // Config configures a YouTube InnerTube client.

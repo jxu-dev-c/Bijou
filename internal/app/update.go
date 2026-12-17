@@ -13,18 +13,10 @@ import (
 	mygonetproxy "github.com/egoist/mygo/netproxy"
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/hub"
-	"douyin/internal/netproxy"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
-// MyDouyin updates itself with MyGo's signed updates: mygo build signs each
-// release's archive and manifest with the key whose public half mygo.json
-// holds, and they go up with the GitHub release. The app reads the latest
-// release's manifest at launch and every few hours, unless the settings
-// turn that off, and when asked there; a newer version shows as a compact pill
-// in the top-right bar, and clicking it opens the release notes and install
-// page. A build of go build, which has no key, never checks.
-//
+// Installer checks run only in builds configured with a signed update feed.
 // Installing leaves the running app as it is: the new version runs once the
 // app relaunches. So the download goes on behind the video once the page
 // is closed, and the app relaunches only when asked, opening what was
@@ -62,7 +54,7 @@ func (a *app) watchUpdates() {
 	if !mygo.Updater.Enabled() {
 		return
 	}
-	mygo.Updater.SetHTTPClient(&http.Client{Transport: netproxy.WithReleaseMirror(mygonetproxy.Transport().Clone())})
+	mygo.Updater.SetHTTPClient(&http.Client{Transport: mygonetproxy.Transport().Clone()})
 	a.upd.check = func(ctx context.Context) (*release, error) {
 		u, err := mygo.Updater.Check(ctx)
 		if err != nil || u == nil {
@@ -173,10 +165,10 @@ func (a *app) relaunchUpdated() {
 
 // resumeArgs are the arguments args become for a relaunch: with resumeFlag
 // naming the video the window plays, a long video's player, whose position
-// the hub keeps. A short-video feed or a live room comes back as its mode only.
+// the hub keeps. Live rooms have no saved position.
 func (a *app) resumeArgs(args []string) []string {
 	args = slices.DeleteFunc(slices.Clone(args), func(s string) bool { return strings.HasPrefix(s, resumeFlag) })
-	if !a.isShortVideo() && a.showsPlayer() && !a.biliLivePlaying() && !a.tvLivePlaying() {
+	if a.showsPlayer() && !a.biliLivePlaying() {
 		a.hubCheckpointActive()
 		if it := a.hubLast; it.ID != "" && !it.Live && it.Source == a.currentHubSource() {
 			args = append(args, resumeFlag+it.Key())

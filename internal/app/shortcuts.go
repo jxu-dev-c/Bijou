@@ -20,23 +20,13 @@ type keyCombo struct {
 	key  ui.Key
 }
 
-// keyScope is where an action's keys work. Two actions can share a key only
-// where their scopes do not overlap, as 抖音's X and 红果's.
 type keyScope uint8
 
 const (
-	scopePlayer     keyScope = iota // every player
-	scopeDouyin                     // 抖音 and TikTok's short videos
-	scopeDouyinOnly                 // 抖音 only
-	scopeHG                         // 红果短剧's episodes
-	scopeWindow                     // the window, whatever it shows: 循环切换模式
-	scopeGlobal                     // system wide, the app focused or not: 老板键
+	scopePlayer keyScope = iota // every player
+	scopeWindow                 // the window, whatever it shows: 循环切换模式
+	scopeGlobal                 // system wide, the app focused or not: 老板键
 )
-
-func (s keyScope) overlaps(o keyScope) bool {
-	return s == o || s == scopePlayer || o == scopePlayer || s == scopeGlobal || o == scopeGlobal || s == scopeWindow || o == scopeWindow ||
-		s == scopeDouyin && o == scopeDouyinOnly || s == scopeDouyinOnly && o == scopeDouyin
-}
 
 type keyActionID int
 
@@ -52,30 +42,11 @@ const (
 	actSpeedUp
 	actSpeedDown
 	actSpeedReset
-	actLike
-	actComments
-	actCollect
-	actAuthor
-	actFollow
-	actLater
-	actAutoNext
-	actDanmaku
-	actHGComments
 	actBoss
-	actNotInterested
-	actRecommend
 	actRotateVideo
 	actResetRotation
-	actHGNextDrama
-	actHGFavorite
-	actHGEpisodes
-	actHGSeason
 	actCycleMode
-	actDownload
-	actLocalCategory
-	actLocalTrash
 	actSplit
-	actHGDownload
 	actCount
 	actNone keyActionID = -1
 )
@@ -88,7 +59,7 @@ type keyAction struct {
 	scope keyScope
 	what  string
 	keys  []keyCombo
-	run   func(a *app, s *slot) // s is the short video showing, nil elsewhere
+	run   func(a *app)
 }
 
 func key1(k ui.Key) []keyCombo { return []keyCombo{{0, k}} }
@@ -97,86 +68,17 @@ var keyActions = [actCount]keyAction{
 	actPlayPause:   {"playPause", scopePlayer, "播放/暂停", key1(ui.KeySpace), nil},
 	actSeekBack:    {"seekBack", scopePlayer, "后退 5 秒，按住连续后退", []keyCombo{{0, ui.KeyLeft}, {0, ui.KeyA}}, nil},
 	actSeekForward: {"seekForward", scopePlayer, "前进 5 秒，按住 2 倍速播放", []keyCombo{{0, ui.KeyRight}, {0, ui.KeyD}}, nil},
-	actClear:       {"clear", scopePlayer, "清屏", key1(ui.KeyJ), func(a *app, _ *slot) { a.setClear(!a.clear) }},
-	actFullscreen:  {"fullscreen", scopePlayer, "全屏", key1(ui.KeyH), func(a *app, _ *slot) { a.toggleFullScreen() }},
-	actTheater:     {"theater", scopePlayer, "网页全屏", key1(ui.KeyY), func(a *app, _ *slot) { a.toggleTheater() }},
-	actVolumeUp:    {"volumeUp", scopePlayer, "增大音量", []keyCombo{{ui.Shift, ui.KeyEqual}}, func(a *app, _ *slot) { a.nudgeVolume(0.1) }},
-	actVolumeDown:  {"volumeDown", scopePlayer, "减小音量", []keyCombo{{ui.Shift, ui.KeyMinus}}, func(a *app, _ *slot) { a.nudgeVolume(-0.1) }},
-	actSpeedUp:     {"speedUp", scopePlayer, "加速", key1(ui.KeyBracketRight), func(a *app, _ *slot) { a.nudgeSpeed(1) }},
-	actSpeedDown:   {"speedDown", scopePlayer, "减速", key1(ui.KeyBracketLeft), func(a *app, _ *slot) { a.nudgeSpeed(-1) }},
-	actSpeedReset:  {"speedReset", scopePlayer, "恢复 1 倍速", key1(ui.KeyBackslash), func(a *app, _ *slot) { a.resetSpeed() }},
+	actClear:       {"clear", scopePlayer, "清屏", key1(ui.KeyJ), func(a *app) { a.setClear(!a.clear) }},
+	actFullscreen:  {"fullscreen", scopePlayer, "全屏", key1(ui.KeyH), func(a *app) { a.toggleFullScreen() }},
+	actTheater:     {"theater", scopePlayer, "网页全屏", key1(ui.KeyY), func(a *app) { a.toggleTheater() }},
+	actVolumeUp:    {"volumeUp", scopePlayer, "增大音量", []keyCombo{{ui.Shift, ui.KeyEqual}}, func(a *app) { a.nudgeVolume(0.1) }},
+	actVolumeDown:  {"volumeDown", scopePlayer, "减小音量", []keyCombo{{ui.Shift, ui.KeyMinus}}, func(a *app) { a.nudgeVolume(-0.1) }},
+	actSpeedUp:     {"speedUp", scopePlayer, "加速", key1(ui.KeyBracketRight), func(a *app) { a.nudgeSpeed(1) }},
+	actSpeedDown:   {"speedDown", scopePlayer, "减速", key1(ui.KeyBracketLeft), func(a *app) { a.nudgeSpeed(-1) }},
+	actSpeedReset:  {"speedReset", scopePlayer, "恢复 1 倍速", key1(ui.KeyBackslash), func(a *app) { a.resetSpeed() }},
 
-	actLike: {"like", scopeDouyin, "点赞", key1(ui.KeyZ), func(a *app, s *slot) {
-		if s.v.Live == nil {
-			a.like(s)
-		}
-	}},
-	actNotInterested: {"notInterested", scopeDouyinOnly, "不感兴趣（抖音推荐）", []keyCombo{{ui.Alt, ui.KeyR}}, func(a *app, s *slot) {
-		a.sendVideoFeedback(s, feedbackNotInterested)
-	}},
-	actRecommend: {"recommend", scopeDouyinOnly, "推荐给朋友 / 取消推荐（抖音）", key1(ui.KeyP), func(a *app, s *slot) {
-		a.sendVideoFeedback(s, feedbackRecommend)
-	}},
-	actComments: {"comments", scopeDouyin, "打开/关闭评论", key1(ui.KeyX), func(a *app, s *slot) {
-		if a.isTikTok() && s.v.Live == nil && a.sheet != nil {
-			a.sheet = nil
-			return
-		}
-		a.toggleVideoSheet(s, sheetTabComments)
-	}},
-	actCollect: {"collect", scopeDouyin, "收藏", key1(ui.KeyC), func(a *app, s *slot) {
-		if s.v.Live == nil && !s.saving {
-			a.collect(s)
-		}
-	}},
-	actAuthor: {"author", scopeDouyin, "打开/关闭 TA的作品（TikTok：进入作者主页）", key1(ui.KeyF), func(a *app, s *slot) {
-		if a.isTikTok() || s.v.Live != nil {
-			a.openAuthorHandle(a.cur(), s.v.Author, s.v.AuthorID, s.v.AuthorHandle)
-			return
-		}
-		a.toggleVideoSheet(s, sheetTabAuthor)
-	}},
-	actFollow: {"follow", scopeDouyin, "关注/取消关注", key1(ui.KeyG), func(a *app, s *slot) {
-		a.toggleFollow(s.v.AuthorID, s.v.AuthorUID, s.v.Author, s.v.AuthorFollow)
-	}},
-	actLater:    {"later", scopeDouyin, "稍后再看", key1(ui.KeyL), func(a *app, s *slot) { a.toggleLater(s.v) }},
-	actDownload: {"download", scopeDouyin, "下载当前视频/图文到「下载」", key1(ui.KeyV), func(a *app, s *slot) { a.downloadKey(s) }},
-	actLocalCategory: {"localCategory", scopeDouyin, "本地视频：打开/关闭分类菜单，打开时按 1～9 勾选分类", key1(ui.KeyE), func(a *app, _ *slot) {
-		if a.clear { // the menu is beside the rail
-			a.setClear(false)
-		}
-		a.lv.catOpen = !a.lv.catOpen
-	}},
-	actLocalTrash: {"localTrash", scopeDouyin, "本地视频：移入废纸篓/回收站（再按一次确认）", []keyCombo{{0, ui.KeyDelete}, {ui.Cmd, ui.KeyBackspace}}, func(a *app, s *slot) { a.askTrashLocal(s) }},
-	actAutoNext: {"autoNext", scopeDouyin, "自动连播", key1(ui.KeyK), func(a *app, _ *slot) {
-		a.autoNext = !a.autoNext
-		a.toast = onOff(a.autoNext, "已开启连播", "已关闭连播")
-	}},
-	actDanmaku: {"danmaku", scopeDouyin, "开启/关闭弹幕", key1(ui.KeyB), func(a *app, s *slot) {
-		if s.v.IsAlbum() {
-			a.indicate("图文不支持弹幕", "")
-			return
-		}
-		a.dmOff = !a.dmOff
-		if s.v.Live != nil {
-			s.clearDanmaku()
-		}
-		a.toast = onOff(a.dmOff, "已关闭弹幕", "已开启弹幕")
-	}},
-
-	actRotateVideo:   {"rotateVideo", scopePlayer, "顺时针旋转画面 90°", key1(ui.KeyR), func(a *app, _ *slot) { a.videoRotation.rotate(false) }},
-	actResetRotation: {"resetRotation", scopePlayer, "画面回正", []keyCombo{{ui.Shift, ui.KeyR}}, func(a *app, _ *slot) { a.videoRotation.rotate(true) }},
-
-	actHGComments:  {"hgComments", scopeHG, "打开/关闭评论", key1(ui.KeyX), func(a *app, _ *slot) { a.hgToggleComments(a.hg.player) }},
-	actHGNextDrama: {"hgNextDrama", scopeHG, "换一部（刷剧里的下一部，别处进入刷剧）", key1(ui.KeyN), func(a *app, _ *slot) { a.hgNextDrama() }},
-	actHGFavorite: {"hgFavorite", scopeHG, "追剧/取消追剧", key1(ui.KeyC), func(a *app, _ *slot) {
-		if s := a.hg.player.series; s.ID != "" {
-			a.hgToggleFavorite(s)
-		}
-	}},
-	actHGEpisodes: {"hgEpisodes", scopeHG, "选集：方向键挑、回车播放、Esc 关闭", key1(ui.KeyE), func(a *app, _ *slot) { a.hg.player.togglePicker() }},
-	actHGSeason:   {"hgSeason", scopeHG, "选季：换到下一季", []keyCombo{{ui.Shift, ui.KeyE}}, func(a *app, _ *slot) { a.hgNextSeason(a.hg.player) }},
-	actHGDownload: {"hgDownload", scopeHG, "下载这一集到「下载」", key1(ui.KeyV), func(a *app, _ *slot) { a.hgDownload(a.hg.player, a.hg.player.epIdx) }},
+	actRotateVideo:   {"rotateVideo", scopePlayer, "顺时针旋转画面 90°", key1(ui.KeyR), func(a *app) { a.videoRotation.rotate(false) }},
+	actResetRotation: {"resetRotation", scopePlayer, "画面回正", []keyCombo{{ui.Shift, ui.KeyR}}, func(a *app) { a.videoRotation.rotate(true) }},
 
 	actCycleMode: {"cycleMode", scopeWindow, "循环切换模式", key1(ui.KeyM), nil},
 	actSplit:     {"split", scopeWindow, "分屏：打开；主栏在播长视频时固定到分屏，否则退出分屏", key1(ui.KeyT), nil},
@@ -191,7 +93,7 @@ type fixedKey struct{ name, what string }
 // windowKeys are the keys view registers on the window, with ⌘ (Ctrl off
 // macOS): 切换模式, 置顶, 透明度 and 缩放.
 var windowKeys = []keyCombo{
-	{ui.Cmd, ui.Key1}, {ui.Cmd, ui.Key2}, {ui.Cmd, ui.Key3}, {ui.Cmd, ui.Key4}, {ui.Cmd, ui.Key5}, {ui.Cmd, ui.Key6}, {ui.Cmd, ui.Key7}, {ui.Cmd, ui.Key8},
+	{ui.Cmd, ui.Key1}, {ui.Cmd, ui.Key2},
 	{ui.Cmd | ui.Shift, ui.KeyT}, {ui.Cmd | ui.Shift, ui.KeyBracketLeft}, {ui.Cmd | ui.Shift, ui.KeyBracketRight},
 	{ui.Cmd, ui.KeyEqual}, {ui.Cmd | ui.Shift, ui.KeyEqual}, {ui.Cmd, ui.KeyMinus}, {ui.Cmd, ui.Key0},
 }
@@ -213,9 +115,7 @@ func reservedKey(k keyCombo) (string, bool) {
 	case slices.Contains(systemKeys, k):
 		return "系统快捷键", true
 	case k.mods == 0 && (k.key == ui.KeyUp || k.key == ui.KeyDown):
-		return "长视频调音量，短视频切换视频", true
-	case k.mods == 0 && (k.key == ui.KeyW || k.key == ui.KeyS):
-		return "上一个/下一个", true
+		return "调音量", true
 	case k.mods == ui.Shift && k.key == ui.KeySlash:
 		return "快捷键列表", true
 	}
@@ -237,9 +137,7 @@ var keyGroups = []struct {
 	acts  []keyActionID
 }{
 	{"播放", []fixedKey{
-		{"↑ / ↓", "长视频调音量，短视频切换视频"},
-		{"W / S", "抖音、TikTok 切视频，红果、人人视频和影视切集"},
-		{"↑ / ↓", "红果短剧切集，刷剧时按设置换剧或换集"},
+		{"↑ / ↓", "调音量"},
 		{"?", "快捷键列表"},
 	}, []keyActionID{actPlayPause, actSeekBack, actSeekForward, actClear, actFullscreen, actTheater, actVolumeUp, actVolumeDown, actSpeedUp, actSpeedDown, actSpeedReset, actRotateVideo, actResetRotation}},
 	{"B 站播放（自定义键优先）", []fixedKey{
@@ -262,11 +160,9 @@ var keyGroups = []struct {
 		{"< / >", "减速 / 加速"},
 		{"Shift + N", "播放下一个推荐视频"},
 	}, nil},
-	{"抖音 / TikTok", nil, []keyActionID{actLike, actComments, actCollect, actAuthor, actFollow, actLater, actDownload, actAutoNext, actDanmaku, actNotInterested, actRecommend}},
-	{"本地视频", nil, []keyActionID{actLocalCategory, actLocalTrash}},
-	{"红果短剧", nil, []keyActionID{actHGComments, actHGNextDrama, actHGFavorite, actHGEpisodes, actHGSeason, actHGDownload}},
 	{"窗口", []fixedKey{
-		{onOff(runtime.GOOS == "darwin", "⌘1 / ⌘2 / ⌘3 / ⌘4 / ⌘5 / ⌘6 / ⌘7 / ⌘8", "Ctrl + 1 / 2 / 3 / 4 / 5 / 6 / 7 / 8"), "切换抖音 / 红果短剧 / TikTok / 哔哩哔哩 / YouTube / 人人视频 / 影视 / 番茄小说"},
+
+		{onOff(runtime.GOOS == "darwin", "⌘1 / ⌘2", "Ctrl + 1 / 2"), "切换哔哩哔哩 / YouTube"},
 		{pinKeyName, "窗口置顶"},
 		{seeThroughKeyName, "置顶窗口和小窗更不透明 / 更透明（会先置顶）"},
 		{zoomKeyName, "放大 / 缩小 / 还原界面"},
@@ -440,7 +336,7 @@ func resolveKeys(overrides map[string]string) (b keyBindings) {
 		b[id] = bind(combos)
 	}
 	// Existing custom bindings take precedence over defaults added later.
-	for _, id := range []keyActionID{actNotInterested, actRecommend, actRotateVideo, actResetRotation, actHGNextDrama, actHGFavorite, actHGEpisodes, actHGSeason, actCycleMode, actDownload, actLocalCategory, actLocalTrash, actSplit, actHGDownload} {
+	for _, id := range []keyActionID{actRotateVideo, actResetRotation, actCycleMode, actSplit} {
 		act := keyActions[id]
 		if _, configured := overrides[act.id]; !configured && len(keyOwners(&b, id, actNone, act.keys[0])) > 0 {
 			b[id] = bind([]keyCombo{})
@@ -487,7 +383,7 @@ func (a *app) setKeyBindings(b keyBindings) {
 func keyOwners(b *keyBindings, id, skip keyActionID, k keyCombo) []keyActionID {
 	var out []keyActionID
 	for other := range actCount {
-		if other != id && other != skip && keyActions[other].scope.overlaps(keyActions[id].scope) && slices.Contains(b[other].combos, k) {
+		if other != id && other != skip && slices.Contains(b[other].combos, k) {
 			out = append(out, other)
 		}
 	}
@@ -582,30 +478,12 @@ func (a *app) resetKeys() {
 	a.toast = "已恢复默认快捷键"
 }
 
-// navigationKeys keeps vertical navigation on feeds and short dramas.
+// navigationKeys keeps vertical navigation on the YouTube Shorts feed.
 // Long videos use the same volume path as the wheel, including on live streams.
 func (a *app) navigationKeys(c *ui.Context) {
-	var step func(int)
-	switch {
-	case a.isShortVideo():
-		step = a.step
-	case a.hgPlaying():
-		step = a.hgSwipe
-	case a.rrPlaying():
-		step = a.rrStepEpisode
-	case a.tvPlaying():
-		step = a.tvStepEpisode
-	}
-	if step != nil {
-		c.OnShortcut(0, ui.KeyW, func() { step(-1) })
-		c.OnShortcut(0, ui.KeyS, func() { step(1) })
-	}
 	if a.longVideoPlaying() || a.biliLivePlaying() {
 		c.OnShortcut(0, ui.KeyUp, func() { a.nudgeVolume(0.05) })
 		c.OnShortcut(0, ui.KeyDown, func() { a.nudgeVolume(-0.05) })
-	} else if step != nil {
-		c.OnShortcut(0, ui.KeyUp, func() { step(-1) })
-		c.OnShortcut(0, ui.KeyDown, func() { step(1) })
 	}
 }
 
@@ -701,7 +579,7 @@ const boostRate = 2
 
 // forward is a key of 前进 (→ or D by default) held: let go of before the
 // keyboard repeats it, the video goes on 5 s; held on, it plays at boostRate
-// until let go of, as Douyin's.
+// until released.
 type forward struct {
 	key     ui.Key // only the key that started the seek can keep the boost active
 	boosted bool
@@ -724,30 +602,9 @@ func (a *app) rateOf(m appMode) float64 {
 	return a.speedOf(m)
 }
 
-// shownVideo is the short video the player shows, nil over covers.
-func (a *app) shownVideo() *slot {
-	if a.mode != modeDouyin && a.mode != modeTikTok || len(a.pages) == 0 {
-		return nil
-	}
-	p := a.cur()
-	if !p.plays() || p.idx >= len(p.list) {
-		return nil
-	}
-	return p.list[p.idx]
-}
-
 // seekBy moves the video showing d on; nil without one that seeks.
 func (a *app) seekBy() func(d time.Duration) {
 	switch a.mode {
-	case modeDouyin, modeTikTok:
-		if s := a.shownVideo(); s != nil && s.v.Live == nil && !s.v.IsAlbum() {
-			return func(d time.Duration) { a.seek(s, s.at()+d) }
-		}
-	case modeHongguo:
-		if a.hgPlaying() && a.hg.player != nil {
-			hp := a.hg.player
-			return func(d time.Duration) { a.hgSeek(hp, hp.at()+d) }
-		}
 	case modeBili:
 		if a.biliPlaying() {
 			return a.biliSeekRelative
@@ -755,14 +612,6 @@ func (a *app) seekBy() func(d time.Duration) {
 	case modeYouTube:
 		if a.ytPlaying() && a.yt.player != nil && !a.yt.player.isLive() {
 			return func(d time.Duration) { a.ytSeekRelative(d) }
-		}
-	case modeRenren:
-		if a.rrPlaying() && a.rr.player != nil {
-			return func(d time.Duration) { a.rrSeekRelative(d) }
-		}
-	case modeTVBox:
-		if a.tvPlaying() && a.tv.player != nil {
-			return func(d time.Duration) { a.tvSeekRelative(d) }
 		}
 	}
 	return nil
@@ -786,48 +635,18 @@ func (a *app) playerKeys(c *ui.Context, blocked bool) {
 	if blocked {
 		return
 	}
-	if a.hgPlaying() && a.hg.player != nil {
-		a.hgPickerKeys(c) // the episode picker gets the arrows first
-	}
 	a.navigationKeys(c)
 	a.platformKeys(c)
-	scope := scopePlayer // the players without keys of their own
-	s := a.shownVideo()
-	switch {
-	case a.hgPlaying() && a.hg.player != nil:
-		scope = scopeHG
-	case a.ytPlaying() && a.yt.player != nil:
-	case a.rrPlaying() && a.rr.player != nil:
-	case (a.tvPlaying() || a.tvLivePlaying()) && a.tv.player != nil:
-	case a.biliPlaying() || a.biliLivePlaying():
-	case s != nil:
-		scope = scopeDouyin
-	default:
+	if !a.showsPlayer() {
 		return
 	}
 	c.OnShortcut(ui.Shift, ui.KeySlash, func() { a.openSettings(settingsKeys) })
-	if s != nil && len(s.photos()) > 1 { // the seek keys go through a 图文 post's pictures
-		for id, d := range map[keyActionID]int{actSeekBack: -1, actSeekForward: 1} {
-			for _, k := range a.bound(id).combos {
-				c.OnShortcut(k.mods, k.key, func() { a.stepPhoto(s, d) })
-			}
-		}
-	}
 	for id := range actCount {
 		run, in := keyActions[id].run, keyActions[id].scope
-		active := in == scopePlayer || in == scope
+		active := in == scopePlayer
 		switch id {
-		case actNotInterested:
-			active = a.canMarkNotInterested(s)
-		case actRecommend:
-			active = a.canRecommend(s)
 		case actRotateVideo, actResetRotation:
 			active = a.videoRotation.player != nil
-		case actLocalCategory, actLocalTrash:
-			active = false // over a local video alone, below
-		}
-		if s != nil && isLocalVideo(s.v) && (in == scopeDouyin || in == scopeDouyinOnly) {
-			active = localKeys[id]
 		}
 		if run == nil || !active {
 			continue
@@ -835,7 +654,7 @@ func (a *app) playerKeys(c *ui.Context, blocked bool) {
 		for _, k := range a.bound(id).combos {
 			c.OnShortcut(k.mods, k.key, func() {
 				if !c.ShortcutRepeated() {
-					run(a, s)
+					run(a)
 				}
 			})
 		}
@@ -872,34 +691,14 @@ func (a *app) playPause(blocked bool) func() {
 	switch {
 	case blocked:
 		return nil
-	case a.isShortVideo():
-		return a.toggle
-	case a.hgPlaying():
-		return a.hgTogglePlay
 	case a.biliPlaying():
 		return a.biliTogglePlay
 	case a.biliLivePlaying():
 		return a.biliToggleLivePlay
 	case a.ytPlaying():
 		return a.ytTogglePlay
-	case a.rrPlaying():
-		return a.rrTogglePlay
-	case a.tvPlaying() || a.tvLivePlaying():
-		return a.tvTogglePlay
 	}
 	return nil
-}
-
-// boostBadge shows over the video while a held → plays it at boostRate.
-func (a *app) boostBadge(c *ui.Context) {
-	if !a.fwd.boosted {
-		return
-	}
-	ui.Row(c.Key("boost")).Absolute().Top(18).Left(0).Right(0).Justify(ui.Center).PassThrough().Children(func() {
-		ui.Row(c).Height(30).PaddingX(14).Radius(15).AlignItems(ui.Center).Background(ui.RGBA(0, 0, 0, 0.55)).Children(func() {
-			ui.Text(c, tl(fmt.Sprintf("%g 倍速播放中 ▸▸", float64(boostRate)))).FontSize(13).FontWeight(600).TextColor(white)
-		})
-	})
 }
 
 // speedSteps are the choices of 调速步进; the first launch's is 0.25.
@@ -916,17 +715,7 @@ func (a *app) playSpeedStep() float64 {
 // liveShowing reports whether the player showing plays a live stream, which
 // keeps to 1x whatever the speed.
 func (a *app) liveShowing() bool {
-	if s := a.shownVideo(); s != nil && s.v.Live != nil {
-		return true
-	}
-	return a.biliLivePlaying() || a.tvLivePlaying() || a.ytPlaying() && a.yt.player.isLive()
-}
-
-// albumShowing reports whether the player showing shows a 图文 post,
-// which has no speed.
-func (a *app) albumShowing() bool {
-	s := a.shownVideo()
-	return s != nil && s.v.IsAlbum()
+	return a.biliLivePlaying() || a.ytPlaying() && a.yt.player.isLive()
 }
 
 // noSpeed says why the speed keys do nothing here, if they do nothing.
@@ -934,8 +723,6 @@ func (a *app) noSpeed() bool {
 	switch {
 	case a.liveShowing():
 		a.indicate("直播不能调倍速", "")
-	case a.albumShowing():
-		a.indicate("图文不能调倍速", "")
 	default:
 		return false
 	}

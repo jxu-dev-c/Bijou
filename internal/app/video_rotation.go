@@ -45,9 +45,6 @@ func (r *videoRotation) angle(p videoPlayer) int {
 
 func (a *app) rotationVideo() (rotationTarget, videoPlayer) {
 	switch {
-	case a.hgPlaying() && a.hg.player != nil:
-		p := a.hg.player
-		return rotationTarget{p, p.epIdx}, p.pl.vp
 	case a.biliPlaying() && a.bili.player != nil:
 		p := a.bili.player
 		vp := p.pl.vp
@@ -67,18 +64,6 @@ func (a *app) rotationVideo() (rotationTarget, videoPlayer) {
 	case a.ytPlaying() && a.yt.player != nil:
 		p := a.yt.player
 		return rotationTarget{p, 0}, p.pl.vp
-	case a.rrPlaying() && a.rr.player != nil:
-		p := a.rr.player
-		return rotationTarget{p, p.epIdx}, p.pl.vp
-	case (a.tvPlaying() || a.tvLivePlaying()) && a.tv.player != nil:
-		p := a.tv.player
-		return rotationTarget{p, p.epIdx}, p.pl.vp
-	}
-	if s := a.shownVideo(); s != nil && !s.v.IsAlbum() {
-		if a.listen || a.pipOn {
-			return rotationTarget{s, 0}, nil
-		}
-		return rotationTarget{s, 0}, s.vp
 	}
 	return rotationTarget{}, nil
 }
@@ -114,11 +99,11 @@ func rotatedVideo(c *ui.Context, player videoPlayer, turns int, fit ui.Fit) ui.E
 const (
 	rotationVODBottom  float32 = 64
 	rotationLiveBottom float32 = 50
-	rotationButtonSize = iconMD + 16 // iconButton's
+	rotationButtonSize         = iconMD + 16 // iconButton's
 )
 
 func (a *app) rotationButtonRight() float32 {
-	return onOff(a.isShortVideo(), float32(60), 12)
+	return 12
 }
 
 func (a *app) overVideoRotation(x, y float32, stage ui.Rect, bottom float32) bool {

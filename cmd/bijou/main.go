@@ -19,7 +19,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"douyin/internal/agentapi"
+	"github.com/jxu-dev-c/Bijou/internal/agentapi"
 )
 
 // Exit codes (docs/agent-cli.md).

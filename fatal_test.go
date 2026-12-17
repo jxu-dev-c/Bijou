@@ -8,8 +8,8 @@ import (
 
 func TestFormatStartupError(t *testing.T) {
 	t.Parallel()
-	msg := formatStartupError(errors.New("boom"), `C:\Users\u\AppData\Roaming\Douyin\logs\app.log`)
-	for _, want := range []string{"Bijou", "boom", `C:\Users\u\AppData\Roaming\Douyin\logs\app.log`} {
+	msg := formatStartupError(errors.New("boom"), `C:\Users\u\AppData\Roaming\Bijou\logs\app.log`)
+	for _, want := range []string{"Bijou", "boom", `C:\Users\u\AppData\Roaming\Bijou\logs\app.log`} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("message missing %q:\n%s", want, msg)
 		}

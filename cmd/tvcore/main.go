@@ -3,8 +3,8 @@
 // Android 6 has a nonempty system CA store that predates modern roots.
 //go:debug x509usefallbackroots=1
 
-// Command tvcore is libmydouyin_core.so, the Android TV app's Go core: three
-// JNI functions of dev.margbug.mydouyin.tv.core.CoreBridge start, stop and
+// Command tvcore is libbijou_core.so, the Android TV app's Go core: three
+// JNI functions of com.jasonxu.bijou.tv.core.CoreBridge start, stop and
 // trim internal/core in the app's process. Build it with
 // scripts/build-android-tv-core.sh (-buildmode=c-shared).
 package main
@@ -39,7 +39,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"douyin/internal/core"
+	"github.com/jxu-dev-c/Bijou/internal/core"
 
 	_ "golang.org/x/crypto/x509roots/fallback" // Registers the CA bundle used by Go HTTPS clients.
 )
@@ -81,8 +81,8 @@ func infoJSON(info core.Info) string {
 	return string(b)
 }
 
-//export Java_dev_margbug_mydouyin_tv_core_CoreBridge_startCore
-func Java_dev_margbug_mydouyin_tv_core_CoreBridge_startCore(env *C.JNIEnv, this C.jobject, dataDir, cacheDir, configJSON C.jstring) C.jstring {
+//export Java_com_jasonxu_bijou_tv_core_CoreBridge_startCore
+func Java_com_jasonxu_bijou_tv_core_CoreBridge_startCore(env *C.JNIEnv, this C.jobject, dataDir, cacheDir, configJSON C.jstring) C.jstring {
 	return javaString(env, startCore(goString(env, dataDir), goString(env, cacheDir), goString(env, configJSON)))
 }
 
@@ -123,8 +123,8 @@ func startCore(dataDir, cacheDir, configJSON string) (out string) {
 	return infoJSON(c.Info())
 }
 
-//export Java_dev_margbug_mydouyin_tv_core_CoreBridge_stopCore
-func Java_dev_margbug_mydouyin_tv_core_CoreBridge_stopCore(env *C.JNIEnv, this C.jobject) {
+//export Java_com_jasonxu_bijou_tv_core_CoreBridge_stopCore
+func Java_com_jasonxu_bijou_tv_core_CoreBridge_stopCore(env *C.JNIEnv, this C.jobject) {
 	mu.Lock()
 	defer mu.Unlock()
 	if running != nil {
@@ -133,8 +133,8 @@ func Java_dev_margbug_mydouyin_tv_core_CoreBridge_stopCore(env *C.JNIEnv, this C
 	}
 }
 
-//export Java_dev_margbug_mydouyin_tv_core_CoreBridge_trimMemory
-func Java_dev_margbug_mydouyin_tv_core_CoreBridge_trimMemory(env *C.JNIEnv, this C.jobject, level C.jint) {
+//export Java_com_jasonxu_bijou_tv_core_CoreBridge_trimMemory
+func Java_com_jasonxu_bijou_tv_core_CoreBridge_trimMemory(env *C.JNIEnv, this C.jobject, level C.jint) {
 	mu.Lock()
 	c := running
 	mu.Unlock()

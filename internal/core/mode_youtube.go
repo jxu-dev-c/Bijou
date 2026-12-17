@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"douyin/internal/hub"
-	"douyin/internal/media"
-	"douyin/internal/netproxy"
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/netproxy"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 func init() { constructors[ModeYouTube] = newYTMode }
@@ -60,7 +60,7 @@ func (m *ytMode) Info(context.Context) ModeInfo {
 }
 
 // noOverseasProxy tells whether neither the settings nor the system give a
-// proxy, which YouTube and TikTok need from China.
+// proxy, for YouTube.
 func noOverseasProxy(e *env) bool {
 	return strings.TrimSpace(e.settings.Get().ProxyURL) == "" && netproxy.System("https") == nil
 }
@@ -214,7 +214,7 @@ func (m *ytMode) card(v yt.Video) MediaCard {
 	c := MediaCard{
 		Source: ModeYouTube, ID: v.ID, Title: v.Title, Author: v.Author, AuthorID: v.ChannelID,
 		Subtitle: joinNonEmpty(" · ", v.ViewText, v.PublishText),
-		Cover:    m.e.ImageURL(ModeYouTube, v.Cover), CoverFormat: "auto", Aspect: Aspect16x9,
+		Cover:    m.e.ImageURL(ModeYouTube, v.Cover), Aspect: Aspect16x9,
 		Badge: v.DurationText, DurationSec: v.DurationSec, IsLive: v.IsLive, IsVertical: v.IsShort,
 		Extra: map[string]any{},
 	}

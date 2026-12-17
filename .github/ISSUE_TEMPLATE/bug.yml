@@ -24,7 +24,7 @@ body:
     id: version
     attributes:
       label: 应用版本
-      description: 「设置 → 更新」页最上面那一行，比如 0.2.68。
+      description: 「设置 → 通用」中的版本号。
       placeholder: 0.2.68
     validations:
       required: true
@@ -51,14 +51,8 @@ body:
     attributes:
       label: 出问题的模式
       options:
-        - 抖音
-        - 红果短剧
-        - TikTok
         - 哔哩哔哩
         - YouTube
-        - 人人视频
-        - 影视
-        - 番茄小说
         - 不分模式（窗口、设置、更新、快捷键等）
     validations:
       required: true
@@ -68,9 +62,9 @@ body:
       label: 复现步骤
       description: 从打开应用开始，一步一步写。别人照着做能不能复现，决定了这个问题能不能修。
       placeholder: |
-        1. 切到红果短剧，打开任意一部剧
+        1. 切到哔哩哔哩，打开任意视频
         2. 双击进入全屏
-        3. 按 ↓ 切到下一集
+        3. 按空格暂停播放
     validations:
       required: true
   - type: textarea
@@ -100,7 +94,7 @@ body:
     id: diagnostics
     attributes:
       label: 诊断信息
-      description: 出问题后打开「设置 → 更新」，点「诊断信息」一行的「复制」，粘贴到这里。里面有版本、系统、显卡、最近的日志和闪退记录。用户文件夹名和链接里的登录参数已经去掉，但日志里可能有看过的视频标题和账号昵称，介意的话贴之前删掉。0.2.74 之前的版本没有这个按钮，可以不填。
+      description: 出问题后打开「设置 → 通用」，点「诊断信息」一行的「复制」，粘贴到这里。里面有版本、系统、显卡、最近的日志和闪退记录。用户文件夹名和链接里的登录参数已经去掉，但日志里可能有看过的视频标题和账号昵称，介意的话贴之前删掉。0.2.74 之前的版本没有这个按钮，可以不填。
       render: text
   - type: textarea
     id: analysis

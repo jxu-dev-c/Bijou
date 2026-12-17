@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -19,8 +20,8 @@ func TestRecordUpsertsByKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l.Record(Item{Source: Douyin, ID: "a", Title: "旧标题", Cover: "c1", Progress: 3 * time.Second})
-	l.Record(Item{Source: Douyin, ID: "a", Progress: 9 * time.Second})
+	l.Record(Item{Source: YouTube, ID: "a", Title: "旧标题", Cover: "c1", Progress: 3 * time.Second})
+	l.Record(Item{Source: YouTube, ID: "a", Progress: 9 * time.Second})
 	got := l.Recent(0)
 	if len(got) != 1 {
 		t.Fatalf("want one entry, got %d", len(got))
@@ -70,9 +71,9 @@ func TestRecordSeekBackOverwritesProgress(t *testing.T) {
 
 func TestRecentNewestFirst(t *testing.T) {
 	l, _ := OpenLog("")
-	l.Record(Item{Source: Douyin, ID: "a", WatchedAt: at(1)})
+	l.Record(Item{Source: YouTube, ID: "a", WatchedAt: at(1)})
 	l.Record(Item{Source: Bili, ID: "b", WatchedAt: at(3)})
-	l.Record(Item{Source: Hongguo, ID: "c", WatchedAt: at(2)})
+	l.Record(Item{Source: Bili, ID: "c", WatchedAt: at(2)})
 	got := l.Recent(0)
 	want := []string{"b", "c", "a"}
 	for i, id := range want {
@@ -87,11 +88,11 @@ func TestRecentNewestFirst(t *testing.T) {
 
 func TestMergeKeepsBothSides(t *testing.T) {
 	local := []Item{
-		{Source: Douyin, ID: "a", Title: "标题", Progress: 20 * time.Second, WatchedAt: at(5)},
+		{Source: YouTube, ID: "a", Title: "标题", Progress: 20 * time.Second, WatchedAt: at(5)},
 		{Source: Bili, ID: "b", Title: "本地", WatchedAt: at(1)},
 	}
 	server := []Item{
-		{Source: Douyin, ID: "a", Title: "服务端标题", Author: "作者", Progress: 40 * time.Second, WatchedAt: at(9)},
+		{Source: YouTube, ID: "a", Title: "服务端标题", Author: "作者", Progress: 40 * time.Second, WatchedAt: at(9)},
 		{Source: YouTube, ID: "c", Title: "服务端", WatchedAt: at(7)},
 	}
 	got := Merge(local, server)
@@ -110,18 +111,18 @@ func TestMergeKeepsBothSides(t *testing.T) {
 	}
 }
 
-// Douyin's and YouTube's histories keep no watch time: their items must not
+// When histories keep no watch time: their items must not
 // jump ahead of what was really watched just now, nor take a local item's
 // time away, and they keep the order the site gave them.
 func TestMergeUndatedServerGoesLast(t *testing.T) {
 	local := []Item{
-		{Source: Hongguo, ID: "h", WatchedAt: at(9)},
-		{Source: Douyin, ID: "seen", WatchedAt: at(3)},
+		{Source: Bili, ID: "h", WatchedAt: at(9)},
+		{Source: YouTube, ID: "seen", WatchedAt: at(3)},
 	}
 	server := []Item{
-		{Source: Douyin, ID: "z-old"},
-		{Source: Douyin, ID: "seen", Title: "服务端标题"},
-		{Source: Douyin, ID: "a-older"},
+		{Source: YouTube, ID: "z-old"},
+		{Source: YouTube, ID: "seen", Title: "服务端标题"},
+		{Source: YouTube, ID: "a-older"},
 	}
 	got := Merge(local, server)
 	var ids []string
@@ -143,8 +144,8 @@ func TestMergeUndatedServerGoesLast(t *testing.T) {
 // the further one of the episode before.
 func TestRecordNextEpisodeTakesItsProgress(t *testing.T) {
 	l, _ := OpenLog("")
-	l.Record(Item{Source: Hongguo, ID: "s", Episode: 4, Progress: 5 * time.Minute, Duration: 6 * time.Minute, WatchedAt: at(1)})
-	l.Record(Item{Source: Hongguo, ID: "s", Episode: 5, Progress: 10 * time.Second, WatchedAt: at(2)})
+	l.Record(Item{Source: Bili, ID: "s", Episode: 4, Progress: 5 * time.Minute, Duration: 6 * time.Minute, WatchedAt: at(1)})
+	l.Record(Item{Source: Bili, ID: "s", Episode: 5, Progress: 10 * time.Second, WatchedAt: at(2)})
 	got := l.Recent(0)[0]
 	if got.Episode != 5 || got.Progress != 10*time.Second || got.Duration != 0 {
 		t.Fatalf("got %+v", got)
@@ -153,18 +154,18 @@ func TestRecordNextEpisodeTakesItsProgress(t *testing.T) {
 
 func TestRecordSearchDedupesAndCaps(t *testing.T) {
 	l, _ := OpenLog("")
-	l.RecordSearch("  猫  ", Douyin)
+	l.RecordSearch("  猫  ", YouTube)
 	l.RecordSearch("猫", Bili)
 	if got := l.Searches(0); len(got) != 1 || got[0].Source != Bili {
 		t.Fatalf("repeat should move to front with the new source: %+v", got)
 	}
 	for i := 0; i < maxSearches+5; i++ {
-		l.RecordSearch(string(rune('a'+i%26))+string(rune('0'+i/26)), Douyin)
+		l.RecordSearch(string(rune('a'+i%26))+string(rune('0'+i/26)), YouTube)
 	}
 	if got := l.Searches(0); len(got) != maxSearches {
 		t.Fatalf("cap = %d, want %d", len(got), maxSearches)
 	}
-	l.RecordSearch("   ", Hongguo) // blank ignored
+	l.RecordSearch("   ", Bili) // blank ignored
 	if got := l.Searches(0); len(got) != maxSearches {
 		t.Fatalf("blank search stored")
 	}
@@ -172,7 +173,7 @@ func TestRecordSearchDedupesAndCaps(t *testing.T) {
 
 func TestForgetSearch(t *testing.T) {
 	l, _ := OpenLog("")
-	l.RecordSearch("猫", Douyin)
+	l.RecordSearch("猫", YouTube)
 	l.RecordSearch("狗", Bili)
 	l.ForgetSearch("猫")
 	if got := l.Searches(0); len(got) != 1 || got[0].Text != "狗" {
@@ -193,16 +194,16 @@ func TestClearHidesUpToNow(t *testing.T) {
 	l, _ := OpenLog(path)
 	now := at(10)
 	l.now = func() time.Time { return now }
-	l.Record(Item{Source: Douyin, ID: "d1", WatchedAt: at(5)})
+	l.Record(Item{Source: YouTube, ID: "d1", WatchedAt: at(5)})
 	l.Record(Item{Source: Bili, ID: "b1", WatchedAt: at(6)})
-	l.Clear(Douyin)
+	l.Clear(YouTube)
 	if got := l.Recent(0); len(got) != 1 || got[0].ID != "b1" {
-		t.Fatalf("after clearing 抖音: %+v", got)
+		t.Fatalf("after clearing YouTube: %+v", got)
 	}
 	server := []Item{
-		{Source: Douyin, ID: "old", WatchedAt: at(9)},
-		{Source: Douyin, ID: "undated"},
-		{Source: Douyin, ID: "new", WatchedAt: at(11)},
+		{Source: YouTube, ID: "old", WatchedAt: at(9)},
+		{Source: YouTube, ID: "undated"},
+		{Source: YouTube, ID: "new", WatchedAt: at(11)},
 		{Source: Bili, ID: "b2", WatchedAt: at(8)},
 	}
 	if got := ids(l.Visible(server)); got != "new b2" {
@@ -350,9 +351,8 @@ func (f fakeProvider) Search(context.Context, string) ([]Item, error) {
 
 func TestSearchAllGroupsAndClips(t *testing.T) {
 	ps := []Provider{
-		fakeProvider{src: Douyin, search: []Item{{Source: Douyin, ID: "1"}, {Source: Douyin, ID: "2"}, {Source: Douyin, ID: "3"}}},
+		fakeProvider{src: YouTube, search: []Item{{Source: YouTube, ID: "1"}, {Source: YouTube, ID: "2"}, {Source: YouTube, ID: "3"}}},
 		fakeProvider{src: Bili, searchE: errors.New("boom")},
-		fakeProvider{src: YouTube},
 	}
 	secs := map[Source]Section{}
 	var mu sync.Mutex
@@ -361,18 +361,20 @@ func TestSearchAllGroupsAndClips(t *testing.T) {
 		defer mu.Unlock()
 		secs[s.Source] = s
 	})
-	if len(secs) != 3 {
+	if len(secs) != 2 {
 		t.Fatalf("sections = %d", len(secs))
 	}
-	if len(secs[Douyin].Items) != 2 {
-		t.Fatalf("clip = %d, want 2", len(secs[Douyin].Items))
+	if len(secs[YouTube].Items) != 2 {
+		t.Fatalf("clip = %d, want 2", len(secs[YouTube].Items))
 	}
 	if secs[Bili].Err == "" {
 		t.Fatal("error not reported")
 	}
-	if len(secs[YouTube].Items) != 0 || secs[YouTube].Err != "" {
-		t.Fatalf("empty source = %+v", secs[YouTube])
-	}
+	SearchAll(context.Background(), []Provider{fakeProvider{src: YouTube}}, "q", 2, func(s Section) {
+		if len(s.Items) != 0 || s.Err != "" {
+			t.Errorf("empty source = %+v", s)
+		}
+	})
 }
 
 // blockingProvider's search never returns, as a site's that ignores ctx.
@@ -386,15 +388,15 @@ func TestSearchAllEndsSitesThatIgnoreTheDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	var got Section
-	SearchAll(ctx, []Provider{blockingProvider{fakeProvider{src: TikTok}}}, "q", 6, func(s Section) { got = s })
-	if got.Source != TikTok || got.Err != ErrTimeout {
+	SearchAll(ctx, []Provider{blockingProvider{fakeProvider{src: Bili}}}, "q", 6, func(s Section) { got = s })
+	if got.Source != Bili || got.Err != ErrTimeout {
 		t.Fatalf("section = %+v", got)
 	}
 }
 
 func TestRecentAllKeepsGoingPastFailures(t *testing.T) {
 	ps := []Provider{
-		fakeProvider{src: Douyin, recentE: errors.New("no login")},
+		fakeProvider{src: YouTube, recentE: errors.New("no login")},
 		fakeProvider{src: YouTube, recent: []Item{{Source: YouTube, ID: "v"}}},
 	}
 	items, errs := RecentAll(context.Background(), ps)
@@ -418,13 +420,13 @@ func TestItemUnfinishedAndFinished(t *testing.T) {
 		},
 		{
 			name:       "zero progress",
-			it:         Item{Source: Douyin, ID: "z", Progress: 0, Duration: 30 * time.Second},
+			it:         Item{Source: YouTube, ID: "z", Progress: 0, Duration: 30 * time.Second},
 			unfinished: false,
 			finished:   false,
 		},
 		{
 			name:       "negative progress",
-			it:         Item{Source: Douyin, ID: "neg", Progress: -time.Second, Duration: 30 * time.Second},
+			it:         Item{Source: YouTube, ID: "neg", Progress: -time.Second, Duration: 30 * time.Second},
 			unfinished: false,
 			finished:   false,
 		},
@@ -454,7 +456,7 @@ func TestItemUnfinishedAndFinished(t *testing.T) {
 		},
 		{
 			name:       "unknown duration with progress",
-			it:         Item{Source: Hongguo, ID: "nodur", Progress: 15 * time.Second},
+			it:         Item{Source: Bili, ID: "nodur", Progress: 15 * time.Second},
 			unfinished: true,
 			finished:   false,
 		},
@@ -473,7 +475,7 @@ func TestItemUnfinishedAndFinished(t *testing.T) {
 
 func TestForgetItemPersistsTombstoneAndReappearsOnRewatch(t *testing.T) {
 	var nilLog *Log
-	if nilLog.Forget(Douyin, "x") {
+	if nilLog.Forget(YouTube, "x") {
 		t.Fatal("nil log should return false")
 	}
 
@@ -482,14 +484,14 @@ func TestForgetItemPersistsTombstoneAndReappearsOnRewatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.Forget(Douyin, "") {
+	if l.Forget(YouTube, "") {
 		t.Fatal("empty id should return false")
 	}
 
 	l.now = func() time.Time { return at(10) }
 	l.Record(Item{Source: Bili, ID: "b1", Title: "视频1", WatchedAt: at(5)})
 	l.Record(Item{Source: Bili, ID: "b2", Title: "视频2", WatchedAt: at(6)})
-	l.Record(Item{Source: Douyin, ID: "d1", Title: "抖音1", WatchedAt: at(7)})
+	l.Record(Item{Source: YouTube, ID: "d1", Title: "YouTube1", WatchedAt: at(7)})
 
 	if !l.Forget(Bili, "b1") {
 		t.Fatal("Forget returned false")
@@ -571,52 +573,39 @@ func TestForgetIgnoresUnchangedCheckpointUntilProgressChanges(t *testing.T) {
 	}
 }
 
-func TestFanqieSourceAndMerge(t *testing.T) {
-	found := false
-	for _, s := range Sources() {
-		if s == Fanqie {
-			found = true
-		}
+func TestHistoryRejectsUnsupportedSourcesOnLoadAndSync(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hub.json")
+	data := `{
+	"version":1,
+	"watched":[{"src":"retired","id":"1"},{"src":"bili","id":"2"},{"src":"youtube","id":"3"}],
+	"searches":[{"src":"retired","q":"a"},{"src":"youtube","q":"b"},{"q":"all"}],
+	"hidden":{"retired:4":"2026-01-01T00:00:00Z"},
+	"cleared":{"retired":"2026-01-01T00:00:00Z"}
+	}`
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
 	}
-	if !found {
-		t.Fatalf("Sources() missing Fanqie: %v", Sources())
+	l, err := OpenLog(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := Fanqie.Label(); got != "番茄" {
-		t.Fatalf("Fanqie.Label() = %q, want %q", got, "番茄")
+	if len(l.Recent(0)) != 2 || len(l.Searches(0)) != 2 {
+		t.Fatalf("loaded %v and %v", l.Recent(0), l.Searches(0))
 	}
-
-	older := Item{
-		Source:    Fanqie,
-		ID:        "7143038691944959011",
-		Episode:   3,
-		Ref:       7143038691944959003,
-		Title:     "十日终焉",
-		Author:    "杀虫队队员",
-		Cover:     "https://example.com/c.jpg",
-		WatchedAt: at(1),
+	in := []Item{{Source: "retired", ID: "5"}, {Source: Bili, ID: "6"}}
+	l.RecordBatch(in)
+	l.RecordSearch("other", "retired")
+	if got := l.Visible(in); len(got) != 1 || got[0].Source != Bili {
+		t.Fatalf("visible: %v", got)
 	}
-	newer := Item{
-		Source:    Fanqie,
-		ID:        "7143038691944959011",
-		Episode:   5,
-		Ref:       7143038691944959005,
-		WatchedAt: at(5),
+	if len(l.Recent(0)) != 3 || len(l.Searches(0)) != 2 {
+		t.Fatalf("merged %v and %v", l.Recent(0), l.Searches(0))
 	}
-	merged := Merge([]Item{older}, []Item{newer})
-	if len(merged) != 1 {
-		t.Fatalf("want 1 merged Fanqie item, got %d: %+v", len(merged), merged)
+	if err := l.Flush(); err != nil {
+		t.Fatal(err)
 	}
-	got := merged[0]
-	if got.Episode != 5 || got.Ref != 7143038691944959005 {
-		t.Fatalf("chapter not advanced: %+v", got)
-	}
-	if got.Duration != 0 || got.Progress != 0 {
-		t.Fatalf("expected zero video clock fields, got dur=%v pos=%v", got.Duration, got.Progress)
-	}
-	if got.Title != "十日终焉" || got.Author != "杀虫队队员" || got.Cover != "https://example.com/c.jpg" {
-		t.Fatalf("metadata lost on merge: %+v", got)
-	}
-	if got.Finished() || got.Unfinished() {
-		t.Fatalf("Fanqie zero-clock item should be neither finished nor unfinished: %+v", got)
+	got, err := os.ReadFile(path)
+	if err != nil || strings.Contains(string(got), "retired") {
+		t.Fatalf("unexpected history: %s %v", got, err)
 	}
 }

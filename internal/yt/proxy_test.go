@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"douyin/internal/netproxy"
+	"github.com/jxu-dev-c/Bijou/internal/netproxy"
 )
 
 // #191: with the proxy set in the app and none in the system, everything

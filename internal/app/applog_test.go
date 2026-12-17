@@ -42,7 +42,7 @@ func TestCrashReachesDiagnostics(t *testing.T) {
 		t.Fatalf("child did not crash: %s", out)
 	}
 	d := (&app{}).diagnostics()
-	for _, want := range []string{"版本：", "系统：", "进程资源：", "播放器 活跃 ", "--- 最近日志", "douyin: start", "--- 上次闪退", "panic: boom from a goroutine", "TestCrashReachesDiagnostics.func"} {
+	for _, want := range []string{"版本：", "系统：", "进程资源：", "播放器 活跃 ", "--- 最近日志", "bijou: start", "--- 上次闪退", "panic: boom from a goroutine", "TestCrashReachesDiagnostics.func"} {
 		if !strings.Contains(d, want) {
 			t.Fatalf("diagnostics lack %q:\n%s", want, d)
 		}
@@ -58,7 +58,7 @@ func TestLogRedactsAndRotates(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { l.f.Close() }()
-	line := `Get "https://www.douyin.com/aweme/v1/web/feed/?msToken=SECRET&a_bogus=SIG": EOF in ` + filepath.Join(homeDir(), "Library", "x") + "\n"
+	line := `Get "https://api.bilibili.com/x/web/feed/?token=SECRET&signature=SIG": EOF in ` + filepath.Join(homeDir(), "Library", "x") + "\n"
 	l.Write([]byte(line))
 	b, _ := os.ReadFile(l.path)
 	if bytes.Contains(b, []byte("SECRET")) || bytes.Contains(b, []byte("SIG")) || !bytes.Contains(b, []byte("/web/feed/?…")) {
@@ -88,17 +88,17 @@ func TestLogShownOnce(t *testing.T) {
 	defer log.SetOutput(os.Stderr)
 	var pl players
 	for range 3 {
-		pl.logShown("hongguo", "7", "0xc00d36b4")
+		pl.logShown("bilibili", "7", "0xc00d36b4")
 	}
 	pl.logShown("", "", "")
-	pl.logShown("hongguo", "7", "0xc00d36b4")
-	if n := strings.Count(buf.String(), "hongguo: play 7: 0xc00d36b4"); n != 2 {
+	pl.logShown("bilibili", "7", "0xc00d36b4")
+	if n := strings.Count(buf.String(), "bilibili: play 7: 0xc00d36b4"); n != 2 {
 		t.Fatalf("logged %d times: %s", n, buf.String())
 	}
 }
 
-// mygo.App.Run calls debug.SetCrashOutput for MyDouyin/logs/crash.log after
-// startLog ran; calling setCrashLog again in WhenReady restores Douyin/logs/crash.log.
+// mygo.App.Run calls debug.SetCrashOutput for Bijou/logs/crash.log after
+// startLog ran; calling setCrashLog again in WhenReady restores Bijou/logs/crash.log.
 func TestCrashLogRestoredAfterOverwrite(t *testing.T) {
 	if os.Getenv("DIAG_CRASH_RESTORE_CHILD") != "" {
 		dir := logDir()

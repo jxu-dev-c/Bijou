@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # Build the Android TV APKs (tv/android): split arm64-v8a and armeabi-v7a APKs
 # plus a universal one. Unless --skip-core is given, first build the Go core
-# (libmydouyin_core.so) with scripts/build-android-tv-core.sh, which copies it
+# (libbijou_core.so) with scripts/build-android-tv-core.sh, which copies it
 # into tv/android/app/src/main/jniLibs/.
 #
 # Usage:
 #   ./scripts/build-android-tv.sh [--api22] [--skip-core] [--test] [--release-dir DIR] [debug|release]
 #
 #   --api22        build the Android 5.1 (API 22) APKs instead: package
-#                  dev.margbug.mydouyin.tv.legacy, its own Go core built for
+#                  a separate .legacy install ID, its own Go core built for
 #                  API 22, output under tv/android/app/build/api22, released
-#                  as mydouyin-tv-api22-<version>-<abi>.apk (#144)
+#                  as bijou-tv-api22-<version>-<abi>.apk (#144)
 #   --skip-core    keep whatever .so is already in jniLibs (an APK without one
 #                  starts, then shows "内核缺失" instead of the app)
 #   --test         run the JVM unit tests (testDebugUnitTest) before assembling
 #   --release-dir  copy the signed release APKs into DIR/android-tv as
-#                  mydouyin-tv-<version>-<abi>.apk, where publish-release.sh
+#                  bijou-tv-<version>-<abi>.apk, where publish-release.sh
 #                  uploads them with the desktop release built into DIR
 #
 # Environment: JAVA_HOME (default: Homebrew OpenJDK 21), ANDROID_HOME (default:
@@ -55,12 +55,12 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 gradle=(./gradlew --console=plain)
 app_build="$APP/app/build"
 core_libs="$APP/app/src/main/jniLibs"
-asset_prefix=mydouyin-tv
+asset_prefix=bijou-tv
 if [[ $API22 -eq 1 ]]; then
 	gradle+=(-Papi22=true)
 	app_build="$APP/app/build/api22"
 	core_libs="$APP/app/build/api22-jni"
-	asset_prefix=mydouyin-tv-api22
+	asset_prefix=bijou-tv-api22
 fi
 
 if [[ $SKIP_CORE -eq 0 ]]; then
@@ -74,10 +74,10 @@ fi
 
 missing=()
 for abi in arm64-v8a armeabi-v7a; do
-	[[ -f "$core_libs/$abi/libmydouyin_core.so" ]] || missing+=("$abi")
+	[[ -f "$core_libs/$abi/libbijou_core.so" ]] || missing+=("$abi")
 done
 if [[ ${#missing[@]} -gt 0 ]]; then
-	echo "warning: no libmydouyin_core.so for: ${missing[*]} — the app will show the missing-core screen there" >&2
+	echo "warning: no libbijou_core.so for: ${missing[*]} — the app will show the missing-core screen there" >&2
 fi
 
 cd "$APP"

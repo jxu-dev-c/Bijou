@@ -12,7 +12,6 @@ import (
 type Settings struct {
 	Theme             string   `json:"theme"` // dark oled
 	ProxyURL          string   `json:"proxyUrl"`
-	SkipLive          bool     `json:"skipLive"`
 	AutoNext          bool     `json:"autoNext"`
 	Danmaku           bool     `json:"danmaku"`
 	DanmakuDensity    float64  `json:"danmakuDensity"` // 0..1 share of comments shown
@@ -24,19 +23,13 @@ type Settings struct {
 	SubtitleBilingual bool     `json:"subtitleBilingual"`
 	SubtitleSize      float64  `json:"subtitleSize"`
 	OLEDBlack         bool     `json:"oledBlack"` // pure black instead of the blurred ambience beside 9:16
-	SkipIntroOutro    bool     `json:"skipIntroOutro"`
-	TikTokRegion      string   `json:"tiktokRegion"`
 	DefaultMode       Mode     `json:"defaultMode"`
-	// PreferredQuality is the definition (a qualityRank name) a Douyin or
-	// TikTok video plays in unless picked in the player; empty is 智能.
-	// TVBox lines, 人人视频 and live rooms have qualities of their own.
-	PreferredQuality string `json:"preferredQuality"`
 }
 
 var defaultSettings = Settings{
 	Theme: "dark", AutoNext: true, Danmaku: true, DanmakuDensity: 1, DanmakuSize: 1,
 	DanmakuOpacity: 0.85, DanmakuArea: 0.35, Subtitles: true, SubtitleBilingual: true,
-	SubtitleSize: 1, SkipIntroOutro: true, DefaultMode: ModeTVBox, TikTokRegion: "US",
+	SubtitleSize: 1, DefaultMode: ModeBili,
 }
 
 // settingsStore keeps Settings in a file, written whole on each change.
@@ -51,8 +44,8 @@ func openSettings(path string) *settingsStore {
 	if b, err := os.ReadFile(path); err == nil {
 		_ = json.Unmarshal(b, &st.s) // a damaged file leaves the defaults
 	}
-	if st.s.TikTokRegion == "" { // saved empty before it had a default
-		st.s.TikTokRegion = defaultSettings.TikTokRegion
+	if _, ok := parseMode(string(st.s.DefaultMode)); !ok {
+		st.s.DefaultMode = defaultSettings.DefaultMode
 	}
 	return st
 }
@@ -75,13 +68,8 @@ func (st *settingsStore) Patch(patch []byte) (old, cur Settings, err error) {
 	if err := json.Unmarshal(patch, &next); err != nil {
 		return old, old, errBadRequest("设置格式不对：" + err.Error())
 	}
-	if next.DefaultMode != "" {
-		if _, ok := parseMode(string(next.DefaultMode)); !ok {
-			return old, old, errBadRequest("未知模式：" + string(next.DefaultMode))
-		}
-	}
-	if _, ok := qualityRank[next.PreferredQuality]; next.PreferredQuality != "" && !ok {
-		return old, old, errBadRequest("未知分辨率：" + next.PreferredQuality)
+	if _, ok := parseMode(string(next.DefaultMode)); !ok {
+		return old, old, errBadRequest("未知模式：" + string(next.DefaultMode))
 	}
 	if err := st.write(next); err != nil {
 		return old, old, err

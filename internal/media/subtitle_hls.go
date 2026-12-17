@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const subtitleAudioHeader = "X-MyDouyin-Subtitle-Audio"
+const subtitleAudioHeader = "X-Bijou-Subtitle-Audio"
 
 type subtitleHLS struct {
 	root, media string
@@ -403,7 +403,7 @@ func (h *subtitleHLS) decode(ctx context.Context, seg subtitleSegment) (Subtitle
 }
 
 func decodeSubtitleSegment(ctx context.Context, data []byte, ext string, seg subtitleSegment, audioOffset time.Duration) (SubtitlePCM, error) {
-	file, err := os.CreateTemp("", "mydouyin-subtitle-*"+ext)
+	file, err := os.CreateTemp("", "bijou-subtitle-*"+ext)
 	if err != nil {
 		return SubtitlePCM{}, errors.New("无法创建音频解码临时文件")
 	}

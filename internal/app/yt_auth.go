@@ -13,7 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	qrcode "github.com/skip2/go-qrcode"
 
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 const ytDefaultPollInterval = 5 * time.Second

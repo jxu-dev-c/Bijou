@@ -7,9 +7,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"douyin/internal/bili"
-	"douyin/internal/dy"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/jxu-dev-c/Bijou/internal/bili"
 )
 
 var (
@@ -285,9 +285,9 @@ func (a *app) biliCommentPictures(c *ui.Context, b *biliApp, cm bili.Comment) {
 				}
 			})
 			if btn.Clicked() && b != nil {
-				pics := make([]dy.CommentPic, len(cm.Pictures))
+				pics := make([]commentPic, len(cm.Pictures))
 				for j, q := range cm.Pictures {
-					pics[j] = dy.CommentPic{Thumb: bili.ResizeImageURL(q.URL, 300, 300), Origin: q.URL}
+					pics[j] = commentPic{Thumb: bili.ResizeImageURL(q.URL, 300, 300), Origin: q.URL}
 				}
 				a.openPicViewer(b.img, pics, i)
 			}

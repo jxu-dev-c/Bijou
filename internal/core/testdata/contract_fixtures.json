@@ -95,10 +95,9 @@
       "id": "BV1xx411c7mD",
       "title": "标题",
       "subtitle": "副标题或更新时间",
-      "author": "UP主/导演",
+      "author": "UP主",
       "authorId": "12345",
       "cover": "https://example.com/cover.jpg",
-      "coverFormat": "auto",
       "aspect": "16:9",
       "badge": "4K · 12集全",
       "score": "9.2",
@@ -119,13 +118,10 @@
     ],
     "year": "2026",
     "area": "中国大陆",
-    "actors": [
-      "演员A"
-    ],
     "routes": [
       {
         "id": "route-0",
-        "name": "主线路",
+        "name": "选集",
         "episodes": [
           {
             "index": 0,
@@ -133,7 +129,6 @@
             "title": "第1集",
             "ref": 1001,
             "durationSec": 2700,
-            "url": "",
             "extra": {}
           }
         ]
@@ -147,20 +142,6 @@
     "collected": false,
     "canFollow": false,
     "followed": false
-  },
-  "diskListing": {
-    "entries": [
-      {
-        "cover": "",
-        "id": "remote:d1:/a.mp4",
-        "isDir": false,
-        "isVideo": true,
-        "name": "a.mp4",
-        "path": "/a.mp4",
-        "size": 1024,
-        "url": ""
-      }
-    ]
   },
   "errorBody": {
     "error": {
@@ -182,7 +163,7 @@
       {
         "id": "hot",
         "title": "热门精选",
-        "aspect": "2:3",
+        "aspect": "3:4",
         "items": [],
         "hasMore": false,
         "cursor": ""
@@ -217,10 +198,9 @@
         "id": "BV1xx411c7mD",
         "title": "标题",
         "subtitle": "副标题或更新时间",
-        "author": "UP主/导演",
+        "author": "UP主",
         "authorId": "12345",
         "cover": "https://example.com/cover.jpg",
-        "coverFormat": "auto",
         "aspect": "16:9",
         "badge": "4K · 12集全",
         "score": "9.2",
@@ -243,33 +223,14 @@
     "action": "like",
     "on": true
   },
-  "liveGroups": {
-    "groups": [
-      {
-        "channels": [
-          {
-            "group": "央视",
-            "id": "c1",
-            "logo": "",
-            "name": "CCTV1",
-            "urls": [
-              "http://example.com/1.m3u8"
-            ]
-          }
-        ],
-        "name": "央视"
-      }
-    ]
-  },
   "mediaCard": {
     "source": "bili",
     "id": "BV1xx411c7mD",
     "title": "标题",
     "subtitle": "副标题或更新时间",
-    "author": "UP主/导演",
+    "author": "UP主",
     "authorId": "12345",
     "cover": "https://example.com/cover.jpg",
-    "coverFormat": "auto",
     "aspect": "16:9",
     "badge": "4K · 12集全",
     "score": "9.2",
@@ -284,11 +245,10 @@
     "extra": {}
   },
   "modeInfo": {
-    "id": "tvbox",
-    "name": "TV",
-    "label": "影视",
-    "accentColor": "#0EA5E9",
-    "isVertical": false,
+    "id": "bili",
+    "name": "Bilibili",
+    "label": "哔哩哔哩",
+    "accentColor": "#FB7299",
     "ready": true,
     "signedIn": false,
     "needsLogin": false,
@@ -297,11 +257,10 @@
   "modesResponse": {
     "modes": [
       {
-        "id": "tvbox",
-        "name": "TV",
-        "label": "影视",
-        "accentColor": "#0EA5E9",
-        "isVertical": false,
+        "id": "bili",
+        "name": "Bilibili",
+        "label": "哔哩哔哩",
+        "accentColor": "#FB7299",
         "ready": true,
         "signedIn": false,
         "needsLogin": false,
@@ -342,11 +301,8 @@
     "streamUrl": "http://127.0.0.1:43211/s/xxxx/stream.m3u8",
     "streamType": "hls",
     "headers": {},
-    "audioUrl": "",
     "durationSec": 620,
     "resumePositionSec": 145,
-    "skipIntroSec": 0,
-    "skipOutroSec": 0,
     "qualities": [
       {
         "id": "80",
@@ -357,7 +313,7 @@
     "routes": [
       {
         "id": "route-0",
-        "name": "主线路",
+        "name": "选集",
         "active": true
       }
     ],
@@ -388,8 +344,7 @@
       "followed": false,
       "likeCount": 1234,
       "commentCount": 56
-    },
-    "nextCard": null
+    }
   },
   "progressReport": {
     "sessionId": "sess-1",
@@ -405,10 +360,9 @@
       "id": "BV1xx411c7mD",
       "title": "标题",
       "subtitle": "副标题或更新时间",
-      "author": "UP主/导演",
+      "author": "UP主",
       "authorId": "12345",
       "cover": "https://example.com/cover.jpg",
-      "coverFormat": "auto",
       "aspect": "16:9",
       "badge": "4K · 12集全",
       "score": "9.2",
@@ -453,10 +407,9 @@
             "id": "BV1xx411c7mD",
             "title": "标题",
             "subtitle": "副标题或更新时间",
-            "author": "UP主/导演",
+            "author": "UP主",
             "authorId": "12345",
             "cover": "https://example.com/cover.jpg",
-            "coverFormat": "auto",
             "aspect": "16:9",
             "badge": "4K · 12集全",
             "score": "9.2",
@@ -479,7 +432,6 @@
   "settings": {
     "theme": "dark",
     "proxyUrl": "",
-    "skipLive": false,
     "autoNext": true,
     "danmaku": true,
     "danmakuDensity": 1,
@@ -493,10 +445,7 @@
     "subtitleBilingual": true,
     "subtitleSize": 1,
     "oledBlack": false,
-    "skipIntroOutro": true,
-    "tiktokRegion": "US",
-    "defaultMode": "tvbox",
-    "preferredQuality": "1080P"
+    "defaultMode": "bili"
   },
   "startCoreConfig": {
     "deviceId": "android-tv-uuid",
@@ -527,10 +476,10 @@
   },
   "tvDownload": {
     "state": "ready",
-    "asset": "mydouyin-tv-0.2.91-arm64-v8a.apk",
+    "asset": "bijou-tv-0.2.91-arm64-v8a.apk",
     "done": 18145861,
     "total": 18145861,
-    "path": "/data/user/0/dev.margbug.mydouyin.tv/cache/core/update/1/mydouyin-tv-0.2.91-arm64-v8a.apk",
+    "path": "/data/user/0/com.jasonxu.bijou.tv/cache/core/update/1/bijou-tv-0.2.91-arm64-v8a.apk",
     "error": ""
   },
   "tvUpdate": {
@@ -538,24 +487,6 @@
     "latest": "0.2.91",
     "newer": true,
     "notes": "- 修复九宫格输入",
-    "asset": "mydouyin-tv-0.2.91-arm64-v8a.apk"
-  },
-  "tvboxSources": {
-    "activeSubId": "sub-1",
-    "disks": [],
-    "engineUrl": "",
-    "filterAds": true,
-    "lives": [],
-    "sites": [],
-    "skippedType3": [],
-    "subscriptions": [
-      {
-        "id": "sub-1",
-        "name": "主源",
-        "url": "https://example.com/sub.json",
-        "active": true
-      }
-    ],
-    "tmdbKey": ""
+    "asset": "bijou-tv-0.2.91-arm64-v8a.apk"
   }
 }

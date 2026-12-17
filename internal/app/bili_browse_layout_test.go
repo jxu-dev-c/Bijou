@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
 )
 
 func TestBiliFeedWideLayoutAndDensityColumns(t *testing.T) {
@@ -106,7 +106,7 @@ func TestBiliHomeToolbarDensitySwitcherAndOverflowPartition(t *testing.T) {
 	if err := a.flushSettings(); err != nil {
 		t.Fatalf("flushSettings: %v", err)
 	}
-	reloaded := withRoots(&app{pages: []*page{stub("推荐", 1)}, posted: make(chan func(), 16)})
+	reloaded := testApp(&app{posted: make(chan func(), 16)})
 	reloaded.loadSettings(cfgPath)
 	if reloaded.biliGridDensity != "medium" {
 		t.Fatalf("reloaded biliGridDensity = %q, want medium", reloaded.biliGridDensity)

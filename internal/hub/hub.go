@@ -1,4 +1,4 @@
-// Package hub is the layer the five modes share: one item type for what they
+// Package hub is the layer Bilibili and YouTube share: one item type for what they
 // search, one timeline of what was watched, and the searches typed into them.
 // It holds no network of its own; each mode brings a Provider.
 package hub
@@ -14,17 +14,14 @@ import (
 type Source string
 
 const (
-	Douyin  Source = "douyin"
-	Hongguo Source = "hongguo"
-	TikTok  Source = "tiktok"
 	Bili    Source = "bili"
 	YouTube Source = "youtube"
-	Renren  Source = "renren"
-	TVBox   Source = "tvbox"
-	Fanqie  Source = "fanqie"
 )
 
-var allSources = []Source{Douyin, Hongguo, TikTok, Bili, YouTube, Renren, TVBox, Fanqie}
+var allSources = []Source{Bili, YouTube}
+
+// Supported checks untrusted source ids from older profiles or paired devices.
+func (s Source) Supported() bool { return s == Bili || s == YouTube }
 
 // Sources is every mode the hub can list, in the order the UI shows them.
 func Sources() []Source { return append([]Source(nil), allSources...) }
@@ -32,22 +29,12 @@ func Sources() []Source { return append([]Source(nil), allSources...) }
 // Label is the source's name in the app's chrome.
 func (s Source) Label() string {
 	switch s {
-	case Hongguo:
-		return "红果"
-	case TikTok:
-		return "TikTok"
 	case Bili:
 		return "B站"
 	case YouTube:
 		return "YouTube"
-	case Renren:
-		return "人人视频"
-	case TVBox:
-		return "影视"
-	case Fanqie:
-		return "番茄"
 	}
-	return "抖音"
+	return ""
 }
 
 // Item is one video or series as the hub shows it, whether found by a search
@@ -62,7 +49,7 @@ type Item struct {
 	Ref       int64         `json:"ref,omitempty"` // the site's own id for that episode, as Bilibili's ep id
 	Title     string        `json:"title,omitempty"`
 	Author    string        `json:"author,omitempty"`
-	UID       string        `json:"uid,omitempty"` // Douyin's numeric author id, which its watched report takes
+	UID       string        `json:"uid,omitempty"` // creator id for channel navigation
 	Cover     string        `json:"cover,omitempty"`
 	Live      bool          `json:"live,omitempty"`
 	Duration  time.Duration `json:"dur,omitempty"`
@@ -183,7 +170,7 @@ func Merge(local, server []Item) []Item {
 	at := make(map[string]int, len(local)+len(server))
 	out := make([]Item, 0, len(local)+len(server))
 	for _, it := range append(append([]Item(nil), local...), server...) {
-		if it.ID == "" {
+		if it.ID == "" || !it.Source.Supported() {
 			continue
 		}
 		if i, ok := at[it.Key()]; ok {

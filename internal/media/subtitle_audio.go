@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"douyin/internal/netproxy"
+	"github.com/jxu-dev-c/Bijou/internal/netproxy"
 )
 
 const SubtitleSampleRate = 16000
@@ -92,8 +92,6 @@ func OpenSubtitleAudio(ctx context.Context, active any, source string, opts Stre
 		if route.sabr != nil && route.sabr.audio != nil || route.dash != nil && route.dash.audio != nil {
 			a.hls.media = a.source[:strings.LastIndexByte(a.source, '/')+1] + "audio.m3u8"
 		}
-	} else if route != nil && route.mp4 != nil && route.mp4.active.Load() {
-		a.source = a.source[:strings.LastIndexByte(a.source, '/')+1] + mp4SplitAudio
 	}
 	return a, nil
 }

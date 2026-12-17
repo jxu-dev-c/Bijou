@@ -4,7 +4,7 @@ package companion
 
 import "context"
 
-// FirewallAllowed is true where MyDouyin adds no firewall rule: macOS asks
+// FirewallAllowed is true where Bijou adds no firewall rule: macOS asks
 // on its own the first time the service listens.
 func FirewallAllowed(context.Context) (bool, error) { return true, nil }
 

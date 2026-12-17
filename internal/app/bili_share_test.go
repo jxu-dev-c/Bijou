@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
 )
 
 // One click copies the current part or episode. Live rooms still share the room URL.

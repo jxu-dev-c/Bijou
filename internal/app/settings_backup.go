@@ -20,17 +20,20 @@ import (
 	mygonetproxy "github.com/egoist/mygo/netproxy"
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/aisub"
+	"github.com/jxu-dev-c/Bijou/internal/aisub"
 )
 
 // A settings backup (#189) is settings.json in an envelope that says what it
 // is, so 导入设置 and 从云端恢复 refuse any other file and a newer format.
-// MyDouyin on Windows, macOS and Linux writes and reads the same one.
+// Bijou on Windows, macOS and Linux writes and reads the same one.
 const (
-	settingsBackupFormat  = "mydouyin-settings"
+	settingsBackupFormat  = "bijou-settings"
+	legacyBackupFormat    = "mydouyin-settings" // v1 backups from existing installations
 	settingsBackupVersion = 1
-	webdavBackupName      = "mydouyin-settings.json"
-	webdavProbeName       = "mydouyin-test.json" // 测试连接 puts it and takes it away
+	webdavBackupName      = settingsBackupFormat + ".json"
+	webdavRootFolder      = "Bijou"
+	legacyRootFolder      = "MyDouyin"
+	webdavProbeName       = "bijou-test.json" // 测试连接 puts it and takes it away
 	webdavTimeout         = 30 * time.Second
 )
 
@@ -50,11 +53,6 @@ type backupFile struct {
 // takes them from this computer's, so it changes none of them.
 func (s *settings) keepLocal(from settings) {
 	s.Mode = from.Mode
-	s.HGSignerToken = from.HGSignerToken
-	s.HGSourceReader = from.HGSourceReader
-	s.FQSidecarURL = from.FQSidecarURL
-	s.FQSidecarAllowRemote = from.FQSidecarAllowRemote
-	s.FQSidecarChapterPath = from.FQSidecarChapterPath
 	s.ExtPlayerPath = from.ExtPlayerPath
 	s.ProxyURL = from.ProxyURL
 	s.Companion = from.Companion
@@ -95,7 +93,7 @@ func (a *app) settingsBackupJSON(now time.Time) ([]byte, error) {
 // setting newer than the backup starts as on a first launch.
 func parseSettingsBackup(b []byte) (backupFile, settings, error) {
 	var bk backupFile
-	if err := json.Unmarshal(b, &bk); err != nil || bk.Format != settingsBackupFormat || bk.Version < 1 {
+	if err := json.Unmarshal(b, &bk); err != nil || (bk.Format != settingsBackupFormat && bk.Format != legacyBackupFormat) || bk.Version < 1 {
 		return bk, settings{}, errors.New("这不是 Bijou 的设置备份")
 	}
 	if bk.Version > settingsBackupVersion {
@@ -136,8 +134,8 @@ func (a *app) restoreSettings(b []byte) (backupFile, error) {
 // kept in a file of its own, readable by this user only, and never in
 // settings.json, so no backup carries it.
 type webdavConfig struct {
-	URL string `json:"url"` // the folder, as https://dav.jianguoyun.com/dav/MyDouyin/
-	// Dir is a folder under URL, as home or mydouyin/office, so each
+	URL string `json:"url"` // the folder, as https://dav.jianguoyun.com/dav/Bijou/
+	// Dir is a folder under URL, as home or bijou/office, so each
 	// computer can keep its own backup (#292); "" backs up into URL itself.
 	Dir      string `json:"dir,omitempty"`
 	User     string `json:"user"`
@@ -201,7 +199,7 @@ type davClient struct {
 }
 
 // folder is the address's folder and the levels of Dir under it.
-func (d davClient) folder() (*url.URL, []string, error) {
+func (d davClient) folder(rootFolder string) (*url.URL, []string, error) {
 	raw := strings.TrimSpace(d.cfg.URL)
 	if raw == "" {
 		return nil, nil, errors.New("先填 WebDAV 地址")
@@ -224,7 +222,7 @@ func (d davClient) folder() (*url.URL, []string, error) {
 	// no file: a PUT there is 404 ObjectNotFound (#214). A Dir names the
 	// folder itself.
 	if len(segs) == 0 && strings.EqualFold(u.Hostname(), "dav.jianguoyun.com") && u.EscapedPath() == "/dav/" {
-		u.Path, u.RawPath = "/dav/MyDouyin/", ""
+		u.Path, u.RawPath = "/dav/"+rootFolder+"/", ""
 	}
 	return u, segs, nil
 }
@@ -323,8 +321,8 @@ func (d davClient) probeFolder(ctx context.Context, dir *url.URL) (*url.URL, boo
 
 // collection is the folder backups go in: the address's, then each level of
 // Dir under where the one above it answered, made when create and missing.
-func (d davClient) collection(ctx context.Context, create bool) (*url.URL, error) {
-	dir, segs, err := d.folder()
+func (d davClient) collection(ctx context.Context, rootFolder string, create bool) (*url.URL, error) {
+	dir, segs, err := d.folder(rootFolder)
 	if err != nil {
 		return nil, err
 	}
@@ -374,7 +372,7 @@ func (d davClient) put(ctx context.Context, u *url.URL, data []byte) error {
 	case http.StatusOK, http.StatusCreated, http.StatusNoContent:
 		return nil
 	case http.StatusNotFound: // the folder is there: it is one that takes no file
-		return errors.New("WebDAV 这个文件夹放不进文件，请填它下面的子文件夹，如 …/MyDouyin/")
+		return errors.New("WebDAV 这个文件夹放不进文件，请填它下面的子文件夹，如 …/Bijou/")
 	}
 	return davError("上传", resp.StatusCode)
 }
@@ -382,7 +380,7 @@ func (d davClient) put(ctx context.Context, u *url.URL, data []byte) error {
 // check is 测试连接: the folder answers as WebDAV and takes a file, so an
 // upload goes where the test went.
 func (d davClient) check(ctx context.Context) error {
-	dir, err := d.collection(ctx, true)
+	dir, err := d.collection(ctx, webdavRootFolder, true)
 	if err != nil {
 		return err
 	}
@@ -397,7 +395,7 @@ func (d davClient) check(ctx context.Context) error {
 }
 
 func (d davClient) upload(ctx context.Context, data []byte) error {
-	dir, err := d.collection(ctx, true)
+	dir, err := d.collection(ctx, webdavRootFolder, true)
 	if err != nil {
 		return err
 	}
@@ -405,11 +403,21 @@ func (d davClient) upload(ctx context.Context, data []byte) error {
 }
 
 func (d davClient) download(ctx context.Context) ([]byte, error) {
-	dir, err := d.collection(ctx, false)
+	b, err := d.getBackup(ctx, webdavRootFolder, webdavBackupName)
+	if !errors.Is(err, errNoCloudBackup) {
+		return b, err
+	}
+	// Read old backups only when the new backup is absent. Never write
+	// the old name or silently replace an inaccessible or corrupt backup.
+	return d.getBackup(ctx, legacyRootFolder, legacyBackupFormat+".json")
+}
+
+func (d davClient) getBackup(ctx context.Context, rootFolder, name string) ([]byte, error) {
+	dir, err := d.collection(ctx, rootFolder, false)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := d.do(ctx, http.MethodGet, dir.JoinPath(webdavBackupName), nil, nil)
+	resp, err := d.do(ctx, http.MethodGet, dir.JoinPath(name), nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -619,10 +627,10 @@ func (a *app) backupInlineRows(c *ui.Context, row func(string, string, func()), 
 	segs, _ := davDirSegments(b.dav.Dir)
 	davPill := onOff(davReady, "已配置", "未配置")
 	disclosure("webdav", "WebDAV 云同步", "通过坚果云等网盘在多台电脑间同步设置", davPill, davReady, &a.settingsDAVOpen, func() {
-		row("地址", "网盘里的文件夹，如坚果云 https://dav.jianguoyun.com/dav/MyDouyin/", func() {
+		row("地址", "网盘里的文件夹，如坚果云 https://dav.jianguoyun.com/dav/Bijou/", func() {
 			input("davURL", &b.urlBox, &b.dav.URL, "https://...", "WebDAV 地址", false)
 		})
-		row("目录", "地址下的子文件夹，如 home、mydouyin/office，每台设备各存一份；留空就存在地址里", func() {
+		row("目录", "地址下的子文件夹，如 home、bijou/office，每台设备各存一份；留空就存在地址里", func() {
 			input("davDir", &b.dirBox, &b.dav.Dir, "留空", "WebDAV 目录", false)
 		})
 		row("用户名", "", func() {

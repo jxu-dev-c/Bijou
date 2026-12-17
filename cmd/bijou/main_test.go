@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"douyin/internal/agentapi"
+	"github.com/jxu-dev-c/Bijou/internal/agentapi"
 )
 
 // sockDir is short: a socket's path may not pass 104 bytes on macOS, which
@@ -104,7 +104,7 @@ func TestStatus(t *testing.T) {
 	t.Run("running, reading off", func(t *testing.T) {
 		t.Parallel()
 		c, out, errOut := testCLI(t)
-		serve(t, c, agentapi.Status{Version: "0.3.0", Modes: agentapi.ModeStates(nil)})
+		serve(t, c, agentapi.Status{Version: "0.3.0", Modes: agentapi.ModeStates(nil, nil)})
 		if code := run([]string{"status"}, c); code != exitDisabled {
 			t.Fatalf("exit %d, want %d", code, exitDisabled)
 		}
@@ -118,7 +118,7 @@ func TestStatus(t *testing.T) {
 	t.Run("running, reading on", func(t *testing.T) {
 		t.Parallel()
 		c, out, errOut := testCLI(t)
-		serve(t, c, agentapi.Status{Version: "0.3.0", AgentRead: true, Modes: agentapi.ModeStates(nil)})
+		serve(t, c, agentapi.Status{Version: "0.3.0", AgentRead: true, Modes: agentapi.ModeStates(nil, nil)})
 		if code := run([]string{"status"}, c); code != exitOK {
 			t.Fatalf("exit %d; %s", code, errOut)
 		}

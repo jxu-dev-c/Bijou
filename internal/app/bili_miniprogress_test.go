@@ -14,7 +14,7 @@ func TestBiliMiniProgressWhenControlsHide(t *testing.T) {
 	a, tt := newBiliPlayingApp(t, svc)
 	waitUntil(t, a, tt, "stream", func() bool { return a.bili.player.pl.vp != nil })
 	bp := a.bili.player
-	if fp, ok := bp.pl.vp.(*fakeHGVideoPlayer); ok {
+	if fp, ok := bp.pl.vp.(*fakeVideoPlayer); ok {
 		fp.mu.Lock()
 		fp.pos, fp.dur = 30*time.Second, time.Minute
 		fp.mu.Unlock()
@@ -42,7 +42,7 @@ func TestBiliMiniProgressWhenControlsHide(t *testing.T) {
 	if _, ok := tt.Find("迷你进度条"); !ok {
 		t.Fatal("no mini progress with the controls hidden")
 	}
-	if dir := os.Getenv("DY_PAYWALL_SHOT"); dir != "" {
+	if dir := os.Getenv("BIJOU_PAYWALL_SHOT"); dir != "" {
 		shoot(t, tt, filepath.Join(dir, "bili-mini-progress.png"))
 	}
 

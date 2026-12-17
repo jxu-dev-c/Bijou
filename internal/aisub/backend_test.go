@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/media"
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 func TestTranscriptionRequestsWAVAndReturnsMediaTimes(t *testing.T) {

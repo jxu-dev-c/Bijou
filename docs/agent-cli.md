@@ -1,6 +1,39 @@
-# bijou 命令行（本机 Agent 接口）
+# Bijou 本机 CLI
 
-`bijou` 把 Bijou 知道的东西交给本机的 Agent（Claude Code、Codex、以后的 MCP server 等）：在放什么、用户数据，以及在用户允许时控制播放。整体设计见 #19，本文是对外的约定，后续每个命令在下面补一节。
+从仓库根目录运行 `go run ./cmd/bijou --pretty status`，或用 `go build -o ./build.noindex/bijou-cli ./cmd/bijou` 编译命令行工具。它只查询本机状态，不登录平台，也不会启动播放器。
+
+## `bijou status`
+
+当前唯一的命令。输出应用是否正在运行、版本、配置目录、缓存目录、日志和套接字路径、授权开关及两个频道的可见性。`bili` 代表哔哩哔哩（设置键 `bilibili`），`youtube` 代表 YouTube。两者默认可见；隐藏频道不会改变频道 ID。
+
+- 应用运行时，请求 `GET /agent/v1/status`，`running` 为 `true`，返回版本号。读取授权关闭时仍返回状态，退出码为 6。
+- 应用未运行时，读取本机 `settings.json`，`running` 为 `false`，退出码为 0。升级安装沿用已有的配置目录，请以 `dataDir` 为准。
+
+示例（路径和版本仅作演示）：
+
+```json
+{
+  "schema": "bijou.status/v1",
+  "running": true,
+  "version": "0.3.0",
+  "agentRead": true,
+  "agentControl": false,
+  "dataDir": "/home/me/.config/Bijou",
+  "cacheDir": "/home/me/.cache/Bijou",
+  "logFile": "/home/me/.config/Bijou/logs/app.log",
+  "socket": "/home/me/.config/Bijou/agent.sock",
+  "modes": [
+    {
+      "source": "bili",
+      "enabled": true
+    },
+    {
+      "source": "youtube",
+      "enabled": true
+    }
+  ]
+}
+```
 
 ## 开关
 
@@ -8,16 +41,16 @@
 
 | 开关 | 允许什么 |
 |---|---|
-| 允许本机 Agent 读取（`agentRead`） | 除 `status` 以外的所有读取命令 |
-| 允许本机 Agent 控制播放（`agentControl`） | 控制命令（打开、跳转、播放、暂停），随控制命令一起生效 |
+| 允许本机 Agent 读取（`agentRead`） | 控制本机读取授权，`status` 始终可查 |
+| 允许本机 Agent 控制播放（`agentControl`） | 为播放控制预留，当前 CLI 不提供控制命令 |
 
-`status` 不受开关限制，用户要靠它看到开关是关的。其他请求在开关关闭时返回 `agent_disabled`（退出码 6）。app 没有运行时，读本地文件的命令也要先看开关。
+`status` 不受开关限制，用户要靠它看到开关是关的。应用正在运行且读取关闭时，CLI 输出状态并以退出码 6 结束。
 
 任何命令都不会输出 cookie、OAuth token 或 API key 原文。
 
 ## 通信
 
-- app 拿到单实例锁、读完设置后，在 `os.UserConfigDir()/Douyin/agent.sock`（和 `settings.json` 同目录）上监听 Unix domain socket。macOS 是 `~/Library/Application Support/Douyin/agent.sock`，Windows 是 `%AppData%\Douyin\agent.sock`（Windows 10 1803 起原生支持 `AF_UNIX`）。
+- 新安装的应用拿到单实例锁、读完设置后，在 `os.UserConfigDir()/Bijou/agent.sock`（和 `settings.json` 同目录）上监听 Unix domain socket。macOS 是 `~/Library/Application Support/Bijou/agent.sock`，Windows 是 `%AppData%\Bijou\agent.sock`（Windows 10 1803 起原生支持 `AF_UNIX`）。
 - macOS 和 Linux 上 socket 的权限是 `0600`。Windows 靠所在目录的 ACL 限定为当前用户。
 - 启动时如果有残留的 socket 文件，先试连：连得上说明另一个 app 在用，不动它；连不上就删掉重建。退出时删除。
 - socket 上跑 HTTP/1.1，JSON body，路由前缀 `/agent/v1/`。**不开任何 TCP 端口。**
@@ -33,7 +66,7 @@
 |---|---|
 | `--json` | 输出 JSON |
 | `--pretty` | 输出缩进的 JSON |
-| `--format <fmt>` | 输出格式。`status` 支持 `json`、`text`；后续命令（如 transcript）会加 `txt`、`srt`、`vtt`、`md` |
+| `--format <fmt>` | 输出格式。`status` 支持 `json`、`text` |
 | `--timeout <时长>` | 等 app 回应的时长，默认 `5s` |
 
 stdout 不是终端时默认输出 JSON，是终端时默认输出文本。
@@ -70,7 +103,11 @@ stdout 不是终端时默认输出 JSON，是终端时默认输出文本。
 
 每个响应顶层带 `schema`，例如 `bijou.status/v1`。字段只增不改；会破坏 Agent 的改动要升版本号。所有 wire 结构都固定在 `internal/agentapi/testdata/agent_v1.json`，改动后跑 `go test ./internal/agentapi -run TestWireGolden -update-golden` 并在评审里说明。
 
-### 目标寻址（`--target`）
+## 开发者参考
+
+下列寻址、时间和条目结构用于 `internal/agentapi` 的协议测试，不是当前 CLI 可用的参数或子命令。
+
+### 目标寻址
 
 | 写法 | 指的是 |
 |---|---|
@@ -94,49 +131,4 @@ stdout 不是终端时默认输出 JSON，是终端时默认输出文本。
 
 ```json
 { "src": "youtube", "id": "dQw4w9WgXcQ", "title": "…", "author": "…", "dur": 1832, "pos": 754.2, "at": "2026-12-13T20:15:00Z" }
-```
-
-## 命令
-
-### `bijou status`
-
-app 是否在运行、版本、数据目录、缓存目录、日志路径、socket 路径、两个开关和各模式是否启用（`hiddenModes` 里的模式为 `false`）。
-
-- app 在运行：从 socket 读，`running: true`，带 `version`。读取开关关闭时照常输出，但退出码是 6，stderr 提示去设置里打开。
-- app 没有运行：直接读 `settings.json`，`running: false`，退出码 0。没有 `settings.json` 时按首次启动算（TikTok、番茄隐藏）。
-
-路由：`GET /agent/v1/status`。
-
-```json
-{
-  "schema": "bijou.status/v1",
-  "running": true,
-  "version": "0.3.0",
-  "agentRead": true,
-  "agentControl": false,
-  "dataDir": "/Users/me/Library/Application Support/Douyin",
-  "cacheDir": "/Users/me/Library/Caches/Douyin",
-  "logFile": "/Users/me/Library/Application Support/Douyin/logs/app.log",
-  "socket": "/Users/me/Library/Application Support/Douyin/agent.sock",
-  "modes": [
-    { "source": "douyin", "enabled": true },
-    { "source": "tiktok", "enabled": false },
-    { "source": "bili", "enabled": true }
-  ]
-}
-```
-
-（`modes` 按 app 的顺序列出全部 8 个模式，这里省略了一部分。）
-
-终端里的文本输出：
-
-```
-running       true
-version       0.3.0
-agentRead     on
-agentControl  off
-modes         douyin, hongguo, bili, youtube, renren, tvbox
-hidden        tiktok, fanqie
-dataDir       /Users/me/Library/Application Support/Douyin
-…
 ```

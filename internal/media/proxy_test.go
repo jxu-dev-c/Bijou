@@ -2,7 +2,6 @@ package media
 
 import (
 	"bytes"
-	"compress/gzip"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -26,7 +25,7 @@ func TestStreamProxyHeadersRangeAndCancel(t *testing.T) {
 	payload := strings.Repeat("0123456789abcdef", 64)
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Referer") != "https://www.douyin.com/" {
+		if r.Header.Get("Referer") != "https://www.bilibili.com/" {
 			http.Error(w, "missing referer", http.StatusForbidden)
 			return
 		}
@@ -39,7 +38,7 @@ func TestStreamProxyHeadersRangeAndCancel(t *testing.T) {
 		t.Fatal("accepted CRLF header injection")
 	}
 
-	pu, release, err := localProxy.register(context.Background(), srv.URL+"/clip.mp4", map[string]string{"Referer": "https://www.douyin.com/"}, true)
+	pu, release, err := localProxy.register(context.Background(), srv.URL+"/clip.mp4", map[string]string{"Referer": "https://www.bilibili.com/"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +140,7 @@ func TestStreamProxyEndsAStalledStreamSoThePlayerAsksAgain(t *testing.T) {
 func TestStreamProxyHLSRewriteAndHTTPProxy(t *testing.T) {
 	var segReqs atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Referer") != "https://live.douyin.com/" {
+		if r.Header.Get("Referer") != "https://live.bilibili.com/" {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -160,7 +159,7 @@ func TestStreamProxyHLSRewriteAndHTTPProxy(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	pu, release, err := localProxy.register(context.Background(), srv.URL+"/live/master.m3u8", map[string]string{"Referer": "https://live.douyin.com/"}, false)
+	pu, release, err := localProxy.register(context.Background(), srv.URL+"/live/master.m3u8", map[string]string{"Referer": "https://live.bilibili.com/"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +208,7 @@ func TestStreamProxyHLSRewriteAndHTTPProxy(t *testing.T) {
 	t.Setenv("NO_PROXY", "")
 	t.Setenv("no_proxy", "")
 
-	ppu, prelease, err := localProxy.register(context.Background(), "http://mydouyin.test/video.mp4", nil, true)
+	ppu, prelease, err := localProxy.register(context.Background(), "http://bijou.test/video.mp4", nil, true)
 	if err != nil {
 		t.Fatalf("proxied register: %v", err)
 	}
@@ -217,85 +216,6 @@ func TestStreamProxyHLSRewriteAndHTTPProxy(t *testing.T) {
 	_ = ppu
 	if proxyHits.Load() < 1 {
 		t.Fatal("proxy server was not used")
-	}
-}
-
-// Some CMS sources (爱奇艺资源, 2026-12-01) serve HLS segments as .jpeg: a
-// 75-byte JFIF image, then the MPEG-TS. Media Foundation takes that for a
-// picture and plays nothing; the player must get the bare TS. It asks for
-// each segment with "Range: bytes=0-", to which the CDN answers 206, and
-// the Cloudflare in front at times gzips it unasked.
-func TestStreamProxyStripsFakeImageHeaderFromHLSSegments(t *testing.T) {
-	t.Parallel()
-	jfif := []byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x01\x00\x48\x00\x48\x00\x00\xff\xdb\x00\x43\x00\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\xff\xc4\x00\x15\x00\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00\x3f\xff\xd9")
-	ts := bytes.Repeat(append([]byte{0x47, 0x40, 0x11, 0x10}, bytes.Repeat([]byte{0xff}, tsPacketSize-4)...), 4)
-	disguised := append(append([]byte{}, jfif...), ts...)
-	var gzipped bytes.Buffer
-	zw := gzip.NewWriter(&gzipped)
-	zw.Write(disguised)
-	zw.Close()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v/master.m3u8":
-			w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-			io.WriteString(w, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\n/v/variant.php\n")
-		case "/v/variant.php": // a playlist the rewrite also names seg.ts
-			w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-			io.WriteString(w, "#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:4.8,\n/v/indexC916.jpeg\n#EXTINF:4.8,\n/v/indexGz.jpeg\n")
-		case "/v/indexC916.jpeg":
-			w.Header().Set("Content-Type", "image/jpeg")
-			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(disguised))
-		case "/v/indexGz.jpeg":
-			w.Header().Set("Content-Type", "image/jpeg")
-			w.Header().Set("Content-Encoding", "gzip")
-			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(gzipped.Bytes()))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer srv.Close()
-
-	pu, release, err := localProxy.register(context.Background(), srv.URL+"/v/master.m3u8", nil, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	addresses := func(u string) []string {
-		resp, err := http.Get(u)
-		if err != nil {
-			t.Fatal(err)
-		}
-		playlist, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		var out []string
-		for _, line := range strings.Split(string(playlist), "\n") {
-			if strings.HasPrefix(line, "http://") {
-				out = append(out, line)
-			}
-		}
-		if len(out) == 0 {
-			t.Fatalf("no rewritten address in %q", playlist)
-		}
-		return out
-	}
-	for i, segURL := range addresses(addresses(pu)[0]) {
-		req, _ := http.NewRequest(http.MethodGet, segURL, nil)
-		req.Header.Set("Range", "bytes=0-")
-		sresp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, _ := io.ReadAll(sresp.Body)
-		sresp.Body.Close()
-		if !bytes.Equal(got, ts) {
-			t.Fatalf("segment %d: %d bytes starting % x, want the %d TS bytes", i, len(got), got[:min(8, len(got))], len(ts))
-		}
-		if ct, cl := sresp.Header.Get("Content-Type"), sresp.Header.Get("Content-Length"); ct != "video/mp2t" || cl != strconv.Itoa(len(ts)) {
-			t.Fatalf("segment %d: Content-Type %q, Content-Length %q", i, ct, cl)
-		}
-		if cr := sresp.Header.Get("Content-Range"); sresp.StatusCode != http.StatusPartialContent || cr != fmt.Sprintf("bytes 0-%d/%d", len(ts)-1, len(ts)) {
-			t.Fatalf("segment %d: status %d, Content-Range %q", i, sresp.StatusCode, cr)
-		}
 	}
 }
 
@@ -473,10 +393,10 @@ func TestStreamProxyHeadRestDroppedUpstreamResumes(t *testing.T) {
 	}
 }
 
-// MYDOUYIN_NO_HEAD_CACHE=1 has every read go to the upstream, for an A/B
+// BIJOU_NO_HEAD_CACHE=1 has every read go to the upstream, for an A/B
 // of the head cache on a user's machine (#40).
 func TestStreamProxyNoHeadCacheReadsTheUpstream(t *testing.T) {
-	t.Setenv("MYDOUYIN_NO_HEAD_CACHE", "1")
+	t.Setenv("BIJOU_NO_HEAD_CACHE", "1")
 	payload := bytes.Repeat([]byte("0123456789abcdef"), (1<<20)/16)
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -539,7 +459,7 @@ func captureVideoDiag(t *testing.T) *lockedBuffer {
 	return &buf
 }
 
-// MYDOUYIN_VIDEO_DIAG=1 logs each read of a VOD with where the bytes past
+// BIJOU_VIDEO_DIAG=1 logs each read of a VOD with where the bytes past
 // the head came from: the preflight's body the first time, a request of
 // its own after.
 func TestStreamProxyVideoDiagLogsReads(t *testing.T) {
@@ -584,7 +504,7 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// A stream with its own Client (TikTok's, through TikTok's proxy) is fetched
+// A stream with its own Client (e.g. YouTube, through its configured proxy) is fetched
 // through it alone; one without goes as before, never through it.
 func TestStreamProxyRouteClient(t *testing.T) {
 	t.Parallel()
@@ -624,36 +544,16 @@ func TestStreamProxyRouteClient(t *testing.T) {
 	}
 }
 
-func TestStreamProxySingleLineURLPlaylist(t *testing.T) {
+func TestStreamProxyRejectsInvalidHLS(t *testing.T) {
 	t.Parallel()
-	var srv *httptest.Server
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/proxy/token":
-			w.Header().Set("Content-Type", "application/vnd.apple.mpegURL")
-			io.WriteString(w, srv.URL+"/real/index.m3u8")
-		case "/real/index.m3u8":
-			w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-			io.WriteString(w, "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nseg0.ts\n#EXT-X-ENDLIST\n")
-		default:
-			http.NotFound(w, r)
-		}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+		io.WriteString(w, "no playlist")
 	}))
 	defer srv.Close()
-
-	pu, release, err := localProxy.register(context.Background(), srv.URL+"/proxy/token", nil, true)
-	if err != nil {
-		t.Fatalf("register single-line URL playlist: %v", err)
-	}
-	defer release()
-	resp, err := http.Get(pu)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if !strings.HasPrefix(string(body), "#EXTM3U") || !strings.Contains(string(body), "/seg.ts?u=") {
-		t.Fatalf("rewritten playlist = %q", string(body))
+	if _, release, err := localProxy.register(t.Context(), srv.URL+"/index.m3u8", nil, true); err == nil {
+		release()
+		t.Fatal("accepted an invalid HLS playlist")
 	}
 }
 
@@ -661,9 +561,6 @@ func TestStreamProxyRejectsNonMediaTextHead(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/ctrl.mp4":
-			w.Header().Set("Content-Type", "text/plain")
-			io.WriteString(w, `@Headers={"Cookie":"a=b"}###TS:0@Headers={"Referer":"http://pan.quark.cn/"}`)
 		case "/err.mp4":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			io.WriteString(w, "<!DOCTYPE html><html><body>403 Forbidden</body></html>")
@@ -678,10 +575,6 @@ func TestStreamProxyRejectsNonMediaTextHead(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if _, rel, err := localProxy.register(context.Background(), srv.URL+"/ctrl.mp4", nil, true); err == nil {
-		rel()
-		t.Fatal("expected @Headers= text/plain payload to be rejected")
-	}
 	if _, rel, err := localProxy.register(context.Background(), srv.URL+"/err.mp4", nil, true); err == nil {
 		rel()
 		t.Fatal("expected HTML error page to be rejected")
@@ -818,4 +711,18 @@ func TestStreamProxyServesAfterAFailedAccept(t *testing.T) {
 	if got := getText(t, pu); got != payload {
 		t.Fatalf("got %d bytes, want the %d of the stream", len(got), len(payload))
 	}
+}
+
+func getText(t *testing.T, u string) string {
+	t.Helper()
+	resp, err := http.Get(u)
+	if err != nil {
+		t.Fatalf("GET %s: %v", u, err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s: HTTP %d: %s", u, resp.StatusCode, b)
+	}
+	return string(b)
 }

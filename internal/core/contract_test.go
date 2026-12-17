@@ -19,14 +19,14 @@ var updateContract = flag.Bool("update-contract", false, "rewrite testdata/contr
 func contractFixtures() map[string]any {
 	watchedAt := time.Date(2026, 12, 3, 18, 0, 0, 0, time.UTC)
 	card := MediaCard{
-		Source:        ModeBili,
-		ID:            "BV1xx411c7mD",
-		Title:         "标题",
-		Subtitle:      "副标题或更新时间",
-		Author:        "UP主/导演",
-		AuthorID:      "12345",
-		Cover:         "https://example.com/cover.jpg",
-		CoverFormat:   "auto",
+		Source:   ModeBili,
+		ID:       "BV1xx411c7mD",
+		Title:    "标题",
+		Subtitle: "副标题或更新时间",
+		Author:   "UP主",
+		AuthorID: "12345",
+		Cover:    "https://example.com/cover.jpg",
+
 		Aspect:        Aspect16x9,
 		Badge:         "4K · 12集全",
 		Score:         "9.2",
@@ -42,7 +42,6 @@ func contractFixtures() map[string]any {
 	}
 	settings := defaultSettings
 	settings.DanmakuBlock = []string{"剧透"}
-	settings.PreferredQuality = "1080P"
 	return map[string]any{
 		"startCoreConfig": Config{
 			DeviceID:        "android-tv-uuid",
@@ -68,11 +67,10 @@ func contractFixtures() map[string]any {
 			},
 		},
 		"modeInfo": ModeInfo{
-			ID:          ModeTVBox,
-			Name:        "TV",
-			Label:       "影视",
-			AccentColor: "#0EA5E9",
-			IsVertical:  false,
+			ID:          ModeBili,
+			Name:        "Bilibili",
+			Label:       "哔哩哔哩",
+			AccentColor: "#FB7299",
 			Ready:       true,
 			SignedIn:    false,
 			NeedsLogin:  false,
@@ -80,10 +78,10 @@ func contractFixtures() map[string]any {
 		},
 		"modesResponse": map[string]any{
 			"modes": []ModeInfo{{
-				ID:          ModeTVBox,
-				Name:        "TV",
-				Label:       "影视",
-				AccentColor: "#0EA5E9",
+				ID:          ModeBili,
+				Name:        "Bilibili",
+				Label:       "哔哩哔哩",
+				AccentColor: "#FB7299",
 				Ready:       true,
 			}},
 		},
@@ -100,7 +98,7 @@ func contractFixtures() map[string]any {
 				{
 					ID:      "hot",
 					Title:   "热门精选",
-					Aspect:  Aspect2x3,
+					Aspect:  Aspect3x4,
 					Items:   []MediaCard{},
 					HasMore: false,
 					Cursor:  "",
@@ -123,13 +121,12 @@ func contractFixtures() map[string]any {
 			Tags:        []string{"剧情", "科幻"},
 			Year:        "2026",
 			Area:        "中国大陆",
-			Actors:      []string{"演员A"},
 			Routes: []Route{
 				{
 					ID:   "route-0",
-					Name: "主线路",
+					Name: "选集",
 					Episodes: []Episode{
-						{Index: 0, ID: "ep1", Title: "第1集", Ref: 1001, DurationSec: 2700, URL: "", Extra: map[string]any{}},
+						{Index: 0, ID: "ep1", Title: "第1集", Ref: 1001, DurationSec: 2700, Extra: map[string]any{}},
 					},
 				},
 			},
@@ -165,14 +162,12 @@ func contractFixtures() map[string]any {
 			StreamURL:         "http://127.0.0.1:43211/s/xxxx/stream.m3u8",
 			StreamType:        "hls",
 			Headers:           map[string]string{},
-			AudioURL:          "",
 			DurationSec:       620,
 			ResumePositionSec: 145,
-			SkipIntroSec:      0,
-			SkipOutroSec:      0,
-			Qualities:         []Quality{{ID: "80", Label: "1080P 高清", Active: true}},
-			Routes:            []RouteRef{{ID: "route-0", Name: "主线路", Active: true}},
-			Episodes:          []Episode{},
+
+			Qualities: []Quality{{ID: "80", Label: "1080P 高清", Active: true}},
+			Routes:    []RouteRef{{ID: "route-0", Name: "选集", Active: true}},
+			Episodes:  []Episode{},
 			Subtitles: []Subtitle{
 				{ID: "zh-en", Label: "中英双语", Lang: "zh-Hans", URL: "http://127.0.0.1:43210/api/v1/subtitle?id=1", Format: "vtt", Bilingual: true},
 			},
@@ -192,7 +187,6 @@ func contractFixtures() map[string]any {
 				LikeCount:    1234,
 				CommentCount: 56,
 			},
-			NextCard: nil,
 		},
 		"progressReport": ProgressReport{
 			SessionID:    "sess-1",
@@ -276,14 +270,14 @@ func contractFixtures() map[string]any {
 			Latest:  "0.2.91",
 			Newer:   true,
 			Notes:   "- 修复九宫格输入",
-			Asset:   "mydouyin-tv-0.2.91-arm64-v8a.apk",
+			Asset:   "bijou-tv-0.2.91-arm64-v8a.apk",
 		},
 		"tvDownload": TVDownload{
 			State: "ready",
-			Asset: "mydouyin-tv-0.2.91-arm64-v8a.apk",
+			Asset: "bijou-tv-0.2.91-arm64-v8a.apk",
 			Done:  18145861,
 			Total: 18145861,
-			Path:  "/data/user/0/dev.margbug.mydouyin.tv/cache/core/update/1/mydouyin-tv-0.2.91-arm64-v8a.apk",
+			Path:  "/data/user/0/com.jasonxu.bijou.tv/cache/core/update/1/bijou-tv-0.2.91-arm64-v8a.apk",
 			Error: "",
 		},
 		"suggestResponse": map[string]any{
@@ -293,27 +287,6 @@ func contractFixtures() map[string]any {
 		},
 		"historyResponse": map[string]any{
 			"items": []MediaCard{card},
-		},
-		"tvboxSources": map[string]any{
-			"subscriptions": []tvboxSubView{{ID: "sub-1", Name: "主源", URL: "https://example.com/sub.json", Active: true}},
-			"disks":         []tvboxDiskView{},
-			"lives":         []tvboxLiveView{},
-			"activeSubId":   "sub-1",
-			"tmdbKey":       "",
-			"sites":         []tvboxSiteView{},
-			"skippedType3":  []string{},
-			"engineUrl":     "",
-			"filterAds":     true,
-		},
-		"diskListing": map[string]any{
-			"entries": []map[string]any{
-				{"id": "remote:d1:/a.mp4", "cover": "", "name": "a.mp4", "path": "/a.mp4", "isDir": false, "size": 1024, "isVideo": true, "url": ""},
-			},
-		},
-		"liveGroups": map[string]any{
-			"groups": []map[string]any{
-				{"name": "央视", "channels": []map[string]any{{"id": "c1", "name": "CCTV1", "logo": "", "urls": []string{"http://example.com/1.m3u8"}, "group": "央视"}}},
-			},
 		},
 		"authStatus": map[string]any{
 			"modes": map[Mode]AuthState{
@@ -383,7 +356,7 @@ func TestCoreBridgeJNIExportsMatchKotlinAndBuildScript(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read cmd/tvcore/main.go: %v", err)
 	}
-	ktSrc, err := os.ReadFile(filepath.Join("..", "..", "tv", "android", "app", "src", "main", "java", "dev", "margbug", "mydouyin", "tv", "core", "CoreBridge.kt"))
+	ktSrc, err := os.ReadFile(filepath.Join("..", "..", "tv", "android", "app", "src", "main", "java", "com", "jasonxu", "bijou", "tv", "core", "CoreBridge.kt"))
 	if err != nil {
 		t.Fatalf("read CoreBridge.kt: %v", err)
 	}
@@ -392,7 +365,7 @@ func TestCoreBridgeJNIExportsMatchKotlinAndBuildScript(t *testing.T) {
 		t.Fatalf("read scripts/build-android-tv-core.sh: %v", err)
 	}
 
-	prefix := "Java_dev_margbug_mydouyin_tv_core_CoreBridge_"
+	prefix := "Java_com_jasonxu_bijou_tv_core_CoreBridge_"
 	goSyms := extractMatches(string(goSrc), `//export\s+`+prefix+`(\w+)`)
 	ktSyms := extractMatches(string(ktSrc), `external\s+fun\s+(\w+)\s*\(`)
 	shSyms := extractMatches(string(shSrc), prefix+`(\w+)`)
@@ -415,7 +388,7 @@ func TestCoreRoutesCoverKotlinClientPaths(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read server.go: %v", err)
 	}
-	ktSrc, err := os.ReadFile(filepath.Join("..", "..", "tv", "android", "app", "src", "main", "java", "dev", "margbug", "mydouyin", "tv", "core", "CoreClient.kt"))
+	ktSrc, err := os.ReadFile(filepath.Join("..", "..", "tv", "android", "app", "src", "main", "java", "com", "jasonxu", "bijou", "tv", "core", "CoreClient.kt"))
 	if err != nil {
 		t.Fatalf("read CoreClient.kt: %v", err)
 	}
@@ -490,15 +463,15 @@ func TestCoreRoutesCoverKotlinClientPaths(t *testing.T) {
 // model introduced in Models.kt and referenced by CoreClient.kt is also covered
 // by ContractJsonTest.kt (preventing silent Go/Kotlin contract drift).
 func TestContractFixturesCoverCoreClientModels(t *testing.T) {
-	modelsSrc, err := os.ReadFile(filepath.Join("..", "..", "tv", "android", "app", "src", "main", "java", "dev", "margbug", "mydouyin", "tv", "core", "Models.kt"))
+	modelsSrc, err := os.ReadFile(filepath.Join("..", "..", "tv", "android", "app", "src", "main", "java", "com", "jasonxu", "bijou", "tv", "core", "Models.kt"))
 	if err != nil {
 		t.Fatalf("read Models.kt: %v", err)
 	}
-	clientSrc, err := os.ReadFile(filepath.Join("..", "..", "tv", "android", "app", "src", "main", "java", "dev", "margbug", "mydouyin", "tv", "core", "CoreClient.kt"))
+	clientSrc, err := os.ReadFile(filepath.Join("..", "..", "tv", "android", "app", "src", "main", "java", "com", "jasonxu", "bijou", "tv", "core", "CoreClient.kt"))
 	if err != nil {
 		t.Fatalf("read CoreClient.kt: %v", err)
 	}
-	testSrc, err := os.ReadFile(filepath.Join("..", "..", "tv", "android", "app", "src", "test", "java", "dev", "margbug", "mydouyin", "tv", "core", "ContractJsonTest.kt"))
+	testSrc, err := os.ReadFile(filepath.Join("..", "..", "tv", "android", "app", "src", "test", "java", "com", "jasonxu", "bijou", "tv", "core", "ContractJsonTest.kt"))
 	if err != nil {
 		t.Fatalf("read ContractJsonTest.kt: %v", err)
 	}
@@ -529,7 +502,7 @@ func TestCoreEventsMatchKotlinParser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read events.go: %v", err)
 	}
-	ktSrc, err := os.ReadFile(filepath.Join("..", "..", "tv", "android", "app", "src", "main", "java", "dev", "margbug", "mydouyin", "tv", "core", "Events.kt"))
+	ktSrc, err := os.ReadFile(filepath.Join("..", "..", "tv", "android", "app", "src", "main", "java", "com", "jasonxu", "bijou", "tv", "core", "Events.kt"))
 	if err != nil {
 		t.Fatalf("read Events.kt: %v", err)
 	}

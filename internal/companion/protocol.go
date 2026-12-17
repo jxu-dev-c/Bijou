@@ -1,8 +1,7 @@
-// Package companion is the LAN link between the desktop MyDouyin (the
+// Package companion is the LAN link between the Bijou desktop app (the
 // companion server, "客厅伴侣服务") and the Android TV core (its client):
 // discovery, pairing by a 6-digit code, config and session export, watch
-// history sync, offloaded YouTube signing and Douyin/TikTok page scripts,
-// the desktop's TVBox T3 engine, and handoff of what plays to the TV.
+// history sync, offloaded YouTube signing and playback handoff.
 //
 // Pairing agrees a key by X25519, so no later request carries a secret: each
 // is signed with an HMAC of the key, and every JSON body both ways is sealed
@@ -25,16 +24,16 @@ import (
 	"strings"
 	"time"
 
-	"douyin/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 const (
 	// ServiceType is the mDNS service the desktop registers.
-	ServiceType = "_mydouyin-companion._tcp"
+	ServiceType = "_bijou-companion._tcp"
 	// DiscoveryPort is the UDP port the desktop answers broadcast probes on,
 	// for networks that drop multicast.
 	DiscoveryPort = 43219
-	probeMessage  = "MYDOUYIN-COMPANION?"
+	probeMessage  = "BIJOU-COMPANION?"
 	// Version is the protocol's.
 	Version = "1"
 	// signSkew is how far a request's time may be from the server's.
@@ -43,12 +42,10 @@ const (
 
 // Capabilities a desktop offers.
 const (
-	CapExport   = "export"
-	CapHistory  = "history"
-	CapYTSign   = "yt-sign"
-	CapWebEval  = "web-eval"
-	CapTVEngine = "tvbox-engine"
-	CapHandoff  = "handoff"
+	CapExport  = "export"
+	CapHistory = "history"
+	CapYTSign  = "yt-sign"
+	CapHandoff = "handoff"
 )
 
 // Peer is a desktop found on the LAN.
@@ -88,13 +85,29 @@ type PingInfo struct {
 
 // Export parts.
 const (
-	PartConfig   = "config"   // settings and TVBox sources, disks, lives, TMDB key
-	PartSessions = "sessions" // the seven sites' sign-ins
+	PartConfig   = "config"   // shared settings
+	PartSessions = "sessions" // Bilibili and YouTube sign-ins
 )
 
-// Export is GET /companion/v1/export: files under the desktop's
-// os.UserConfigDir(), by slash path relative to it ("Douyin/settings.json"),
-// which the TV writes under its own.
+// DesktopSettings is the complete subset of desktop settings shared with a TV.
+type DesktopSettings struct {
+	ProxyURL     string   `json:"proxyUrl,omitempty"`
+	DanmakuBlock []string `json:"danmakuBlock,omitempty"`
+}
+
+// ProfileFiles is the complete file allowlist shared by both ends of a sync.
+// Wire paths are relative to the profile, never arbitrary filesystem paths.
+func ProfileFiles(part string) []string {
+	switch part {
+	case PartConfig:
+		return []string{"settings.json"}
+	case PartSessions:
+		return []string{"bilibili-session.json", "bilibili-device.json", "youtube-session.json"}
+	}
+	return nil
+}
+
+// Export is GET /companion/v1/export.
 type Export struct {
 	Files []File `json:"files"`
 }
@@ -124,34 +137,6 @@ type YTPrepareResult struct {
 	SolvedURL string `json:"solvedUrl"`
 	SolvedN   string `json:"solvedN"`
 	PoToken   []byte `json:"poToken"`
-}
-
-// Web ops: eval runs JS (the body of an async function) in the page, load
-// goes to URL, cookies reads the page's cookies.
-const (
-	OpEval    = "eval"
-	OpLoad    = "load"
-	OpCookies = "cookies"
-)
-
-// WebEvalRequest runs on the desktop's Douyin or TikTok page.
-type WebEvalRequest struct {
-	Platform string `json:"platform"` // douyin tiktok
-	Op       string `json:"op"`
-	URL      string `json:"url"`
-	JS       string `json:"js"`
-}
-
-type WebCookie struct {
-	Name   string `json:"name"`
-	Value  string `json:"value"`
-	Domain string `json:"domain"`
-	Path   string `json:"path"`
-}
-
-type WebEvalResult struct {
-	Value   json.RawMessage `json:"value"`
-	Cookies []WebCookie     `json:"cookies"`
 }
 
 // Event is one frame the desktop pushes to a TV.
@@ -185,7 +170,7 @@ func deriveKey(priv *ecdh.PrivateKey, peerPub, tvPub, desktopPub []byte) ([]byte
 		return nil, err
 	}
 	h := sha256.New()
-	h.Write([]byte("mydouyin-companion-v1"))
+	h.Write([]byte("bijou-companion-v1"))
 	h.Write(shared)
 	h.Write(tvPub)
 	h.Write(desktopPub)
@@ -292,7 +277,3 @@ func parseAuth(h string) (signedAuth, bool) {
 	}
 	return signedAuth{deviceID: parts[0], ts: parts[1], nonce: parts[2], mac: parts[3], at: time.Unix(sec, 0)}, true
 }
-
-// engineKey is the secret path segment of a device's route to the desktop's
-// TVBox engine, which the tvbox package calls with plain HTTP.
-func engineKey(key []byte) string { return hex.EncodeToString(subKey(key, "engine")[:16]) }

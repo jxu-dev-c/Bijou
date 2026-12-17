@@ -19,15 +19,15 @@ import (
 // strings enText lacks to FILE as Go map lines, to fill in.
 var i18nMissing = flag.String("i18n.missing", "", "write the strings enText lacks to this file")
 
-// -i18n.pkgs=../bili,../dy adds packages whose strings reach the window
+// -i18n.pkgs=../bili,../yt adds packages whose strings reach the window
 // (zones, presets, errors in toasts) to what -i18n.missing lists.
 var i18nPkgs = flag.String("i18n.pkgs", "", "other package folders to scan, comma-separated")
 
-// DY_I18N_MISSED=FILE go test . lists in FILE each string the tests' views
+// BIJOU_I18N_MISSED=FILE go test . lists in FILE each string the tests' views
 // showed whose English still has Chinese: what enText lacks, besides the
 // titles and names the fixtures hold.
 func init() {
-	path := os.Getenv("DY_I18N_MISSED")
+	path := os.Getenv("BIJOU_I18N_MISSED")
 	if path == "" {
 		return
 	}
@@ -263,9 +263,8 @@ func TestShownTextGoesThroughTl(t *testing.T) {
 			return true
 		case *ast.CallExpr:
 			pkg, name := selName(x.Fun)
-			// rawStr intentionally bypasses tl() for external novel prose, book
-			// titles, author names, and user bookmarks so Chinese prose matching
-			// enText keys is never corrupted and trSeen is not churned in English UI.
+
+			// External video titles and author names bypass translation.
 			if pkg == "" && (name == "tl" || name == "rawStr") || pkg == "strconv" {
 				return true
 			}
@@ -298,11 +297,9 @@ func TestShownTextGoesThroughTl(t *testing.T) {
 	}
 	for _, f := range files {
 		ast.Inspect(f, func(n ast.Node) bool {
-			// Allowlist rawText / rawRichText helper bodies: external novel
-			// prose, book titles, author names, chapter titles, and user
-			// bookmarks MUST bypass tl() to avoid corrupting Chinese prose that
-			// matches enText keys and churning trSeen when UI language is English.
-			if fn, ok := n.(*ast.FuncDecl); ok && fn.Recv == nil && (fn.Name.Name == "rawText" || fn.Name.Name == "rawRichText") {
+
+			// Preserve user and service content even when it matches a translation key.
+			if fn, ok := n.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "rawText" {
 				return false
 			}
 			switch x := n.(type) {

@@ -11,10 +11,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/aisub"
-	"douyin/internal/bili"
-	"douyin/internal/hub"
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/aisub"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 const biliProgressReportInterval = 15 * time.Second

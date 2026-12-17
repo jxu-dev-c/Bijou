@@ -90,18 +90,24 @@ func OpenLog(path string) (*Log, error) {
 		return nil, err
 	}
 	for _, it := range f.Watched {
-		if it.ID == "" {
+		if it.ID == "" || !it.Source.Supported() {
 			continue
 		}
 		l.watched[it.Key()] = it
 	}
-	l.searches = f.Searches
+	for _, q := range f.Searches {
+		if q.Source == "" || q.Source.Supported() {
+			l.searches = append(l.searches, q)
+		}
+	}
 	sort.SliceStable(l.searches, func(i, j int) bool { return l.searches[i].At.After(l.searches[j].At) })
 	for src, t := range f.Cleared {
-		l.cleared[src] = t
+		if src.Supported() {
+			l.cleared[src] = t
+		}
 	}
 	for k, t := range f.Hidden {
-		if k != "" && !t.IsZero() {
+		if src, _, ok := strings.Cut(k, ":"); ok && Source(src).Supported() && !t.IsZero() {
 			l.hidden[k] = t
 		}
 	}
@@ -125,7 +131,7 @@ func (l *Log) RecordBatch(items []Item) {
 	defer l.mu.Unlock()
 	changed := false
 	for _, it := range items {
-		if it.ID != "" && l.recordLocked(it) {
+		if it.ID != "" && it.Source.Supported() && l.recordLocked(it) {
 			changed = true
 		}
 	}
@@ -186,7 +192,7 @@ func (l *Log) Recent(limit int) []Item {
 // the front instead of listing it twice.
 func (l *Log) RecordSearch(q string, source Source) {
 	q = strings.TrimSpace(q)
-	if l == nil || q == "" {
+	if l == nil || q == "" || (source != "" && !source.Supported()) {
 		return
 	}
 	l.mu.Lock()
@@ -272,6 +278,9 @@ func (l *Log) Visible(items []Item) []Item {
 	defer l.mu.Unlock()
 	out := items[:0:0]
 	for _, it := range items {
+		if !it.Source.Supported() {
+			continue
+		}
 		if t, ok := l.cleared[it.Source]; ok && !it.WatchedAt.After(t) {
 			continue
 		}

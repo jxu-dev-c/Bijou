@@ -17,23 +17,17 @@ import (
 )
 
 type mygoConfig struct {
+	Name             string   `json:"name"`
+	Identifier       string   `json:"identifier"`
 	Out              string   `json:"out"`
 	ResourcesExclude []string `json:"resourcesExclude"`
 	MacOS            struct {
 		MinimumSystemVersion string `json:"minimumSystemVersion"`
 	} `json:"macos"`
-	Updates struct {
-		URL    string `json:"url"`
-		Deltas int    `json:"deltas"`
-		S3     struct {
-			Bucket string `json:"bucket"`
-			Prefix string `json:"prefix"`
-		} `json:"s3"`
-	} `json:"updates"`
+	Updates json.RawMessage `json:"updates"`
 }
 
-// TestReleaseConfigInvariants enforces release packaging, R2 mirror config,
-// delta count, and release retention defaults in code instead of prose.
+// Bijou packages must not inherit an update endpoint from another app.
 func TestReleaseConfigInvariants(t *testing.T) {
 	raw, err := os.ReadFile("mygo.json")
 	if err != nil {
@@ -51,11 +45,8 @@ func TestReleaseConfigInvariants(t *testing.T) {
 	if cfg.MacOS.MinimumSystemVersion != "13.0" {
 		t.Errorf("mygo.json macos.minimumSystemVersion = %q, want %q to match the binary's minos", cfg.MacOS.MinimumSystemVersion, "13.0")
 	}
-	if cfg.Updates.Deltas != 1 {
-		t.Errorf("mygo.json updates.deltas = %d, want 1 (avoid fetching many historical full archives)", cfg.Updates.Deltas)
-	}
-	if cfg.Updates.URL == "" || cfg.Updates.S3.Bucket == "" || cfg.Updates.S3.Prefix == "" {
-		t.Fatalf("mygo.json missing R2 update settings: %+v", cfg.Updates)
+	if cfg.Name != "Bijou" || cfg.Identifier != "com.jasonxu.bijou" || cfg.Updates != nil {
+		t.Fatalf("unexpected app identity or automatic update feed: %+v", cfg)
 	}
 
 	pubRaw, err := os.ReadFile(filepath.Join("scripts", "publish-release.sh"))
@@ -63,15 +54,9 @@ func TestReleaseConfigInvariants(t *testing.T) {
 		t.Fatalf("read scripts/publish-release.sh: %v", err)
 	}
 	pub := string(pubRaw)
-	checks := map[string]string{
-		"R2_BUCKET":     cfg.Updates.S3.Bucket,
-		"R2_PREFIX":     cfg.Updates.S3.Prefix,
-		"R2_PUBLIC_URL": cfg.Updates.URL,
-	}
-	for envKey, want := range checks {
-		wantAssign := "${" + envKey + ":-" + want + "}"
-		if !strings.Contains(pub, wantAssign) {
-			t.Errorf("scripts/publish-release.sh default for %s drifted from mygo.json (want %q)", envKey, wantAssign)
+	for _, want := range []string{"${GH_REPO:-jxu-dev-c/Bijou}", "${R2_BUCKET:-}", "${R2_PUBLIC_URL:-}", "Set R2_BUCKET and R2_PUBLIC_URL or use --github-only"} {
+		if !strings.Contains(pub, want) {
+			t.Errorf("scripts/publish-release.sh missing %q", want)
 		}
 	}
 
@@ -353,7 +338,7 @@ func TestDesignIconsExcludedFromAppResources(t *testing.T) {
 		}) {
 			continue
 		}
-		t.Errorf("resources/%s would ship next to MyDouyin.exe: exclude it in mygo.json, or change this test if the app reads it at run time", e.Name())
+		t.Errorf("resources/%s would ship next to Bijou.exe: exclude it in mygo.json, or change this test if the app reads it at run time", e.Name())
 	}
 }
 
@@ -368,7 +353,7 @@ func TestBijouCLIStaysHeadless(t *testing.T) {
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		pkg, cgo, _ := strings.Cut(line, " ")
 		switch {
-		case pkg == "douyin/internal/app" || strings.HasPrefix(pkg, "github.com/egoist/mygo"):
+		case pkg == "github.com/jxu-dev-c/Bijou/internal/app" || strings.HasPrefix(pkg, "github.com/egoist/mygo"):
 			t.Errorf("cmd/bijou imports %s", pkg)
 		case cgo != "0":
 			t.Errorf("cmd/bijou imports %s, which has cgo", pkg)
