@@ -33,8 +33,11 @@ func (f *fakeYT) MediaClient() *http.Client                               { retu
 func (f *fakeYT) SetSigning(string, int)                                  {}
 func (f *fakeYT) Watch(context.Context, string) (*yt.WatchSession, error) { return f.ws, nil }
 func (f *fakeYT) FetchText(context.Context, string) (string, error) {
-	// A player in the shape ytFindPlayerSigner reads.
-	return "var _yt_player={};(function(g){var window=this;\nSg=function(a,b,c){a=new g.Q(a,!0);a.set(\"alr\",\"yes\");return a};})(_yt_player);", nil
+	// The player can wrap the call onto the line after its setup.
+	return `var _yt_player={};(function(g){var window=this;g.D=[];
+Sg=function(a,b,c){var e=g.D[15]%28662;a=new g.Q(a,!0);a.set("alr","yes");return a};
+g.D[15]=12730163;
+  b=Sg("");})(_yt_player);`, nil
 }
 func (f *fakeYT) WaaGenerateIT(_ context.Context, bg, _ string) (string, int, error) {
 	if bg != "bg-snapshot" {

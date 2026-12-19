@@ -516,7 +516,7 @@ func ytFindPlayerSigner(code string) (ytPlayerSigner, error) {
 	if slot == nil {
 		return s, nil
 	}
-	call := regexp.MustCompile(`(` + regexp.QuoteMeta(slot[1]) + `=\d+;)[A-Za-z0-9_$]+=` + regexp.QuoteMeta(s.name) + `\(`)
+	call := regexp.MustCompile(`(` + regexp.QuoteMeta(slot[1]) + `=\d+;)\s*[A-Za-z0-9_$]+=` + regexp.QuoteMeta(s.name) + `\(`)
 	c := call.FindStringSubmatch(code)
 	if c == nil {
 		return ytPlayerSigner{}, fmt.Errorf("未在 base.js 中找到签名函数 %s 的密钥 %s", s.name, slot[1])

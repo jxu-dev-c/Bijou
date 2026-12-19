@@ -799,6 +799,12 @@ foo(){g.B[54]=1;g.B[55]=513383;b=Vr("");g.B[54]=6790049}`
 	if got, err := findYTPlayerSigner(obfuscated); err != nil || got != (ytPlayerSigner{name: "Vr", setup: "g.B[55]=513383;"}) {
 		t.Fatalf("findYTPlayerSigner(obfuscated) = %+v, %v; want Vr seeded by g.B[55]=513383;", got, err)
 	}
+	wrapped := `Bl=function(a,b=g.d[81],c=g.d[81]){var e=g.D[15]%28662;g.D[2]=e^30234916;a=new g.Lj(a,!0);return a};
+g.D[15]=12730163;
+b=Bl("");`
+	if got, err := findYTPlayerSigner(wrapped); err != nil || got != (ytPlayerSigner{name: "Bl", setup: "g.D[15]=12730163;"}) {
+		t.Fatalf("findYTPlayerSigner(wrapped) = %+v, %v", got, err)
+	}
 	body, err := unwrapYTPlayerIIFE(sample)
 	if err != nil {
 		t.Fatalf("unwrapYTPlayerIIFE error: %v", err)
