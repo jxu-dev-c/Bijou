@@ -227,6 +227,11 @@ func (a *app) updatePill(c *ui.Context) {
 
 	b := ui.ButtonBase(c.Key("update-pill")).Height(32).Padding(0, 11, 0, 9).Gap(6).Radius(16).
 		AlignItems(ui.Center).FocusRing(false).Label(tl("有新版本 v" + u.found.Version))
+	// The search field uses the previous frame's toolbar bounds. Measure
+	// the wider button group again as soon as the pill appears.
+	if b.Bounds().W == 0 {
+		c.Invalidate()
+	}
 	bg := onOff(b.Hovered(), pal.pillHoverBg, pal.pillBg)
 	bd := pal.accent.Alpha(onOff(b.Hovered(), float32(0.75), float32(0.45)))
 	b.Background(bg).Border(1, bd).Children(func() {
