@@ -263,3 +263,42 @@ func TestScopedSearchSuggestions(t *testing.T) {
 		t.Fatalf("suggestion ignored selection or overwrote channel query: %v", tt.Texts())
 	}
 }
+
+func TestVideoSearchEditAndBack(t *testing.T) {
+	a, tt := allModesApp(t)
+	var ytCalls atomic.Int32
+	a.ensureYT().svc.(*stubYTService).searchFn = func(context.Context, string, string) (yt.FeedPage, error) {
+		ytCalls.Add(1)
+		return yt.FeedPage{}, nil
+	}
+	a.ensureBili().svc.(*stubBiliService).searchFn = func(_ context.Context, q string, _ int, _ bili.SearchOrder) ([]bili.Video, bool, error) {
+		return []bili.Video{{BVID: "BV1", Title: "B站 · " + q}}, false, nil
+	}
+	a.openVideos(modeYouTube)
+	tt.Frame()
+	click(t, tt, "搜索来源")
+	click(t, tt, "选择哔哩哔哩")
+	submit := func(label, suffix, want string) {
+		t.Helper()
+		click(t, tt, label)
+		tt.Key(0, ui.KeyEnd)
+		tt.Type(suffix)
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		waitUntil(t, a, tt, want, func() bool { return tt.HasText("B站 · " + want) })
+		if ytCalls.Load() != 0 {
+			t.Fatal("Bilibili search also queried YouTube")
+		}
+	}
+	submit("搜索长视频", "猫", "猫")
+	if field, ok := tt.Access("搜索视频"); !ok || field.Value != "猫" {
+		t.Errorf("results search field missing or wrong query: %q", field.Value)
+	} else {
+		submit("搜索视频", "咪", "猫咪")
+	}
+	click(t, tt, "返回")
+	if picker, ok := tt.Access("搜索来源"); !ok || picker.Value != "哔哩哔哩" {
+		t.Fatalf("search source after Back: %q", picker.Value)
+	}
+	submit("搜索长视频", "头鹰", "猫头鹰")
+}
