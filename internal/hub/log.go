@@ -28,11 +28,12 @@ type Query struct {
 // file for both. Writes coalesce on a timer so the UI thread never waits on
 // the disk; Flush on the way out.
 type Log struct {
-	path     string
-	mu       sync.Mutex
-	saveMu   sync.Mutex
-	watched  map[string]Item
-	searches []Query
+	path          string
+	mu            sync.Mutex
+	saveMu        sync.Mutex
+	pendingBackup []byte // original file before filtering retired sources, guarded by saveMu
+	watched       map[string]Item
+	searches      []Query
 	// cleared is when each source's history was last cleared: what its
 	// site still lists from before then stays hidden.
 	cleared map[Source]time.Time
@@ -89,25 +90,34 @@ func OpenLog(path string) (*Log, error) {
 	if err := json.Unmarshal(data, &f); err != nil {
 		return nil, err
 	}
+	// Keep the original bytes, including fields older clients may need, until
+	// the first save. Merely opening a profile must not create a backup.
+	keepSource := func(src Source) bool {
+		if src.Supported() {
+			return true
+		}
+		l.pendingBackup = data
+		return false
+	}
 	for _, it := range f.Watched {
-		if it.ID == "" || !it.Source.Supported() {
+		if !keepSource(it.Source) || it.ID == "" {
 			continue
 		}
 		l.watched[it.Key()] = it
 	}
 	for _, q := range f.Searches {
-		if q.Source == "" || q.Source.Supported() {
+		if q.Source == "" || keepSource(q.Source) {
 			l.searches = append(l.searches, q)
 		}
 	}
 	sort.SliceStable(l.searches, func(i, j int) bool { return l.searches[i].At.After(l.searches[j].At) })
 	for src, t := range f.Cleared {
-		if src.Supported() {
+		if keepSource(src) {
 			l.cleared[src] = t
 		}
 	}
 	for k, t := range f.Hidden {
-		if src, _, ok := strings.Cut(k, ":"); ok && Source(src).Supported() && !t.IsZero() {
+		if src, _, ok := strings.Cut(k, ":"); ok && keepSource(Source(src)) && !t.IsZero() {
 			l.hidden[k] = t
 		}
 	}
@@ -379,16 +389,21 @@ func (l *Log) write() error {
 	l.mu.Unlock()
 
 	data, err := json.Marshal(logFile{Version: 1, Watched: items, Searches: searches, Cleared: cleared, Hidden: hidden})
-	if err != nil {
-		return err
+	if err == nil && l.pendingBackup != nil {
+		backup := path + ".retired-" + time.Now().UTC().Format("20060102T150405.000000000Z") + ".bak"
+		if err = writeFn(backup, l.pendingBackup); err == nil {
+			l.pendingBackup = nil
+		}
 	}
-	if werr := writeFn(path, data); werr != nil {
+	if err == nil {
+		err = writeFn(path, data)
+	}
+	if err != nil {
 		l.mu.Lock()
 		l.dirty = true // still owed
 		l.mu.Unlock()
-		return werr
 	}
-	return nil
+	return err
 }
 
 func (l *Log) pruneLocked() {

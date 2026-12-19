@@ -608,4 +608,51 @@ func TestHistoryRejectsUnsupportedSourcesOnLoadAndSync(t *testing.T) {
 	if err != nil || strings.Contains(string(got), "retired") {
 		t.Fatalf("unexpected history: %s %v", got, err)
 	}
+	l.RecordSearch("new", YouTube)
+	if err := l.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	backups, err := filepath.Glob(path + ".retired-*.bak")
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("expected one history backup, got %v, %v", backups, err)
+	}
+	if original, err := os.ReadFile(backups[0]); err != nil || string(original) != data {
+		t.Fatalf("backup differs from original: %s, %v", original, err)
+	}
+}
+
+func TestHistoryBackupFailurePreservesOriginalAndRetries(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hub.json")
+	const original = `{"version":1,"searches":[{"src":"retired","q":"old","extra":42}]}`
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := OpenLog(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.writeFn = func(p string, data []byte) error {
+		if p != path {
+			return os.ErrPermission
+		}
+		return writeAtomic(p, data)
+	}
+	l.RecordSearch("new", Bili)
+	if err := l.Flush(); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("expected backup failure, got %v", err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != original {
+		t.Fatalf("original was lost: %s, %v", got, err)
+	}
+	l.writeFn = writeAtomic
+	if err := l.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := OpenLog(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := again.Searches(0); len(got) != 1 || got[0].Text != "new" {
+		t.Fatalf("search after retry: %v", got)
+	}
 }
