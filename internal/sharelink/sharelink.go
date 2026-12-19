@@ -62,6 +62,9 @@ func Parse(text string) (Link, bool) {
 		if m := reBV.FindStringSubmatch(u.Path); m != nil {
 			return Link{Source: hub.Bili, ID: m[1]}, true
 		}
+		if id := u.Query().Get("bvid"); id != "" && reBV.FindString(id) == id {
+			return Link{Source: hub.Bili, ID: id}, true
+		}
 		return Link{Source: hub.Bili, URL: raw}, true
 	}
 	return Link{}, false

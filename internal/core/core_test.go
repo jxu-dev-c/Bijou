@@ -382,9 +382,14 @@ func TestPhoneRemotePushesEventsToTheTV(t *testing.T) {
 	if p := readEvent(t, events, EvRemoteSearch); p["query"] != "三体" || p["mode"] != "bili" {
 		t.Fatalf("search event = %v", p)
 	}
-	push("open", map[string]string{"text": "【标题】 https://www.bilibili.com/video/BV1xx411c7mD?share=1"})
-	if p := readEvent(t, events, EvRemoteOpen); p["source"] != "bili" || p["id"] != "BV1xx411c7mD" {
-		t.Fatalf("open event = %v", p)
+	for _, link := range []string{
+		"【标题】 https://www.bilibili.com/video/BV1xx411c7mD?share=1",
+		"https://player.bilibili.com/player.html?isOutside=true&bvid=BV1xx411c7mD&p=1",
+	} {
+		push("open", map[string]string{"text": link})
+		if p := readEvent(t, events, EvRemoteOpen); p["source"] != "bili" || p["id"] != "BV1xx411c7mD" {
+			t.Fatalf("open event for %q = %v", link, p)
+		}
 	}
 	push("open", map[string]string{"text": "https://youtu.be/M7lc1UVf-VE"})
 	if p := readEvent(t, events, EvRemoteOpen); p["source"] != "youtube" || p["id"] != "M7lc1UVf-VE" {
