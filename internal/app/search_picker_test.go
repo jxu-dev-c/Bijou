@@ -307,3 +307,44 @@ func TestVideoSearchEditAndBack(t *testing.T) {
 	}
 	submit("头鹰", "猫头鹰")
 }
+
+func TestPlayerSearchEditAndBack(t *testing.T) {
+	for _, src := range []hub.Source{hub.Bili, hub.YouTube} {
+		t.Run(string(src), func(t *testing.T) {
+			a, tt := allModesApp(t)
+			a.openVideos(hubSourceMode(src))
+			a.hubOpenItem(hub.Item{Source: src, ID: "original", Title: "Original"})
+			tt.Frame()
+			tt.Frame()
+			click(t, tt, "搜索来源")
+			click(t, tt, "选择哔哩哔哩")
+			const label = "在 哔哩哔哩 里搜索"
+			click(t, tt, label)
+			tt.Key(0, ui.KeyT)
+			tt.Frame()
+			if a.theater {
+				t.Fatal("typing in player search triggered the theater shortcut")
+			}
+			tt.Type("猫")
+			tt.Frame()
+			click(t, tt, "搜索按钮")
+			if !a.onPage(pageHub) || a.hubUI.searchSource != hub.Bili || a.hubUI.query != "猫" {
+				t.Fatal("player search ignored the selected source or query")
+			}
+			click(t, tt, label)
+			tt.Key(0, ui.KeyEnd)
+			tt.Type("咪")
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if a.hubUI.query != "猫咪" || a.hubUI.searchSource != hub.Bili {
+				t.Fatal("editing the player search lost the selected source")
+			}
+			click(t, tt, "返回")
+			tt.Frame()
+			field, ok := tt.Access(label)
+			if !ok || field.Value != "猫" || !a.longVideoPlaying() || a.mode != hubSourceMode(src) || a.onPage(pageHub) {
+				t.Fatalf("Back lost the player, source or original query: %+v", field)
+			}
+		})
+	}
+}

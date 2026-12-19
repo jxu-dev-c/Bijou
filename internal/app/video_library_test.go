@@ -323,15 +323,18 @@ func TestSharedWatchGeometry(t *testing.T) {
 				back, hasBack := tt.Find("返回")
 				home, hasHome := tt.Find("首页")
 				heading, hasHeading := tt.Find(title) // the bar's, drawn first
+				goBtn, hasGo := tt.Find("搜索按钮")
 				search, hasSearch := tt.Find("搜索长视频")
+				source, hasSource := tt.Find("搜索来源")
 				history, hasHistory := tt.Find("历史")
 				// #15: the bar names the video with no 正在播放 before it, and
 				// the search docks against the buttons on the right, leaving
 				// the title the rest of the bar.
-				if !hasBack || !hasHome || !hasHeading || !hasSearch || !hasHistory || tt.HasText(brandName) || tt.HasText("正在播放") ||
-					home.X < back.X+back.W || heading.X < home.X+home.W || heading.X+heading.W > search.X ||
-					heading.Y > 56 || history.X < search.X+search.W || history.X-(search.X+search.W) > 30 {
-					t.Fatalf("%v: back %+v, Home %+v, heading %+v, search %+v, history %+v, texts %v", size, back, home, heading, search, history, tt.Texts())
+				if !hasBack || !hasHome || !hasHeading || !hasGo || !hasSearch || !hasSource || !hasHistory || tt.HasText(brandName) || tt.HasText("正在播放") ||
+					home.X < back.X+back.W || heading.X < home.X+home.W || heading.X+heading.W > goBtn.X || heading.Y > 56 ||
+					goBtn.X+goBtn.W > search.X || search.W <= 0 || search.X+search.W > source.X ||
+					history.X < source.X+source.W || history.X-(source.X+source.W) > 30 {
+					t.Fatalf("%v: back %+v, Home %+v, heading %+v, button %+v, search %+v, source %+v, history %+v", size, back, home, heading, goBtn, search, source, history)
 				}
 				bar, ok := tt.Find("进度")
 				var text ui.Rect // the title under the video

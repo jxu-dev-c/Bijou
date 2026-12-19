@@ -151,6 +151,10 @@ func (a *app) videoSearch(c *ui.Context, center, w float32) {
 		return
 	}
 	row := ui.Row(c.Key("video-search")).Absolute().Left(center - w/2).Top(12)
+	a.videoSearchField(row, c, w)
+}
+
+func (a *app) videoSearchField(row ui.Element, c *ui.Context, w float32) {
 	src := a.searchScope(hubVideos)
 	in, submitted, changed := a.scopedSearchField(c, row, w, &a.query, src, "搜索来源")
 	in.Bind(&a.videos.search)
@@ -162,32 +166,6 @@ func (a *app) videoSearch(c *ui.Context, center, w float32) {
 	default:
 		a.searchHints(a.videos.search, in.Changed())
 	}
-}
-
-// videoSearchField draws the search field, w wide, into row.
-func (a *app) videoSearchField(row ui.Element, c *ui.Context, w float32) {
-	v := &a.videos
-	focused := c.Focused(v.search)
-	row.Width(w).Height(34).Gap(6).Padding(0, 12, 0, 5).Radius(17).AlignItems(ui.Center).
-		Background(onOff(focused, pal.searchFocus, pal.searchTint)).Border(1, onOff(focused, pal.focusBorder, pal.searchBorder)).Children(func() {
-		a.searchSourceMenu(c, w, hubVideos, a.query)
-		src := a.hubUI.picker.selected
-		ui.Box(c).Size(1, 16).Background(pal.hairline)
-		hint := onOff(src == hubVideos, "搜索长视频", "搜索…")
-		in := ui.TextInputBase(c.Key("video-query"), &a.query).Bind(&v.search).Grow(1).Shrink(1).MinWidth(0).Label(tl("搜索长视频")).Placeholder(tl(hint)).FontSize(13)
-		if in.Submitted() && !in.Composing() {
-			if src == hubVideos {
-				a.searchVideos(strings.TrimSpace(a.query))
-			} else {
-				a.openScopedSearch(a.query, src)
-			}
-		} else {
-			a.searchHints(v.search, in.Changed())
-		}
-		if a.query != "" && iconButton(c.Key("video-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
-			a.query = ""
-		}
-	})
 }
 
 func videoBiliItems(videos []bili.Video) []hub.Item {

@@ -62,17 +62,6 @@ func (a *app) scopedSearchField(c *ui.Context, row ui.Element, width float32, qu
 	return in, submitted, sourceChanged
 }
 
-func (a *app) searchSourceMenu(c *ui.Context, width float32, local hub.Source, q string) {
-	selected := a.searchScope(local)
-	if a.hubSourceSelect(c, "搜索来源", selected, width < 320) && strings.TrimSpace(q) != "" {
-		if local != "" && local != hubVideos {
-			a.submitChannelSearch(q)
-		} else {
-			a.openScopedSearch(q, *selected)
-		}
-	}
-}
-
 func hubSearchName(src hub.Source) string {
 	if src == hubVideos {
 		return "长视频"
