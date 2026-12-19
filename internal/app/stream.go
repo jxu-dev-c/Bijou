@@ -31,6 +31,7 @@ type streamPlayer struct {
 	bitmap               *ui.Bitmap
 	layer                *media.Layer
 	native               bool
+	playOnPicture        bool // start the paused Live when the first picture is ready
 	width, height        int
 	loop, paused, closed bool
 	err                  error
@@ -83,7 +84,10 @@ func (p *streamPlayer) Play() {
 	}
 	p.paused = false
 }
-func (p *streamPlayer) Pause()        { p.paused = true }
+func (p *streamPlayer) Pause() {
+	p.paused = true
+	p.playOnPicture = false
+}
 func (p *streamPlayer) Playing() bool { return !p.paused && !p.closed && p.Err() == nil }
 func (p *streamPlayer) Err() error {
 	if p.err != nil {
@@ -178,6 +182,10 @@ func (p *streamPlayer) update() {
 		}
 	} else if now.Sub(p.waitFrom) > noPictureFor {
 		p.err = errNoPicture
+	}
+	if p.playOnPicture && videoPictureReady(p) {
+		p.playOnPicture = false
+		p.live.Play()
 	}
 }
 

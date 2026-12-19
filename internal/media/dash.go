@@ -1,6 +1,7 @@
 package media
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"context"
@@ -32,6 +33,7 @@ const (
 // an fMP4 file with SegmentBase init and sidx byte ranges.
 type DASHTrack struct {
 	URLs       []string
+	RaceStart  bool   // try the next mirror on slow index and first segment requests
 	InitRange  string // e.g. "0-983"; if this or IndexRange is empty, moov and sidx are found in the file head
 	IndexRange string // e.g. "984-1527"
 	Bandwidth  int
@@ -136,8 +138,6 @@ func newDASHPlan(ctx context.Context, client *http.Client, src *DASHSource, head
 		client:  client,
 		headers: headers,
 		mode:    mode,
-		video:   vState,
-		audio:   aState,
 	}
 
 	// Fetch video and audio init+sidx headers concurrently.
@@ -150,16 +150,17 @@ func newDASHPlan(ctx context.Context, client *http.Client, src *DASHSource, head
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		vErr = p.initTrack(ctx, vState, parseInit)
+		vState, vErr = p.startTrack(ctx, vState, parseInit)
 	}()
 	if aState != nil {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			aErr = p.initTrack(ctx, aState, parseInit)
+			aState, aErr = p.startTrack(ctx, aState, parseInit)
 		}()
 	}
 	wg.Wait()
+	p.video, p.audio = vState, aState
 	if vErr != nil {
 		return nil, fmt.Errorf("media: load DASH video index: %w", vErr)
 	}
@@ -245,6 +246,94 @@ func newDASHTrackState(t DASHTrack) (*dashTrackState, error) {
 		indexEnd:   xEnd,
 		segCache:   make(map[int][]fMP4Sample),
 	}, nil
+}
+
+// raceDASH gives the preferred mirror a head start. On error or a slow
+// response, try one alternate and cancel the loser. The winner's context
+// stays alive until the caller finishes streaming its response.
+func raceDASH[T any](ctx context.Context, delay time.Duration, get func(context.Context, int) (T, error), discard func(T)) (T, int, context.CancelFunc, error) {
+	type result struct {
+		value T
+		index int
+		err   error
+	}
+	done := make(chan result)
+	primary, stopPrimary := context.WithCancel(ctx)
+	backup, stopBackup := context.WithCancel(ctx)
+	stops := [2]context.CancelFunc{stopPrimary, stopBackup}
+	run := func(child context.Context, i int) {
+		v, err := get(child, i)
+		select {
+		case done <- result{v, i, err}:
+		case <-child.Done():
+			if err == nil && discard != nil {
+				discard(v)
+			}
+		}
+	}
+	go run(primary, 0)
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	started, failed := false, false
+	for {
+		select {
+		case <-ctx.Done():
+			stopPrimary()
+			stopBackup()
+			var zero T
+			return zero, 0, nil, ctx.Err()
+		case <-timer.C:
+		case r := <-done:
+			if r.err == nil {
+				stops[1-r.index]()
+				return r.value, r.index, stops[r.index], nil
+			}
+			if failed {
+				stopPrimary()
+				stopBackup()
+				return r.value, 0, nil, r.err
+			}
+			failed = true
+		}
+		if !started {
+			started = true
+			go run(backup, 1)
+		}
+	}
+}
+
+// Each probe owns its cache, size and parsed index. Publish only the first
+// valid one and retain all the original URLs for later failover.
+func (p *dashPlan) startTrack(ctx context.Context, ts *dashTrackState, parseInit bool) (*dashTrackState, error) {
+	urls := ts.track.URLs
+	if !ts.track.RaceStart || len(urls) < 2 || ts.findRanges || max(ts.initEnd, ts.indexEnd) >= 64<<10 {
+		return ts, p.initTrack(ctx, ts, parseInit)
+	}
+	probe := func(ctx context.Context, i int) (*dashTrackState, error) {
+		t := ts.track
+		t.URLs = urls[i : i+1]
+		state, err := newDASHTrackState(t)
+		if err != nil {
+			return nil, err
+		}
+		return state, p.initTrack(ctx, state, parseInit)
+	}
+	winner, i, release, err := raceDASH(ctx, 50*time.Millisecond, probe, nil)
+	if err != nil {
+		if len(urls) == 2 || ctx.Err() != nil {
+			return nil, err
+		}
+		ts.track.URLs = urls[2:]
+		if err := p.initTrack(ctx, ts, parseInit); err != nil {
+			return nil, err
+		}
+		winner, i = ts, ts.activeURLIdx+2
+	} else {
+		release()
+	}
+	winner.track.URLs = urls
+	winner.activeURLIdx = i
+	return winner, nil
 }
 
 func (p *dashPlan) initTrack(ctx context.Context, ts *dashTrackState, parseInit bool) error {
@@ -630,58 +719,91 @@ func (p *dashPlan) serveM4S(ctx context.Context, w http.ResponseWriter, r *http.
 		method = http.MethodGet
 	}
 
-	var lastErr error
-	for _, idx := range ts.orderedURLIndices() {
-		if ctx.Err() != nil {
-			return
-		}
-		upReq, err := http.NewRequestWithContext(ctx, method, ts.track.URLs[idx], nil)
+	// Forward only Range, never a validator from a different mirror.
+	rangeHdr := r.Header.Get("Range")
+	order := ts.orderedURLIndices()
+	// An index may be cached even when the first segment is cold.
+	race := false
+	if ts.track.RaceStart && len(order) >= 2 && order[0] < 2 &&
+		method == http.MethodGet && ts.sidx != nil && len(ts.sidx.Refs) != 0 {
+		first := ts.sidx.Refs[0]
+		race = rangeHdr == fmt.Sprintf("bytes=%d-%d", first.Offset, first.Offset+first.Size-1)
+	}
+	get := func(ctx context.Context, i int) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, method, ts.track.URLs[order[i]], nil)
 		if err != nil {
-			lastErr = err
-			continue
+			return nil, err
 		}
 		for k, v := range p.headers {
-			upReq.Header.Set(k, v)
+			req.Header.Set(k, v)
 		}
-		// Forward only Range (never If-Range/If-None-Match) so multi-CDN mirror
-		// failover never receives mismatched validator responses (200/412).
-		if v := r.Header.Get("Range"); v != "" {
-			upReq.Header.Set("Range", v)
+		if rangeHdr != "" {
+			req.Header.Set("Range", rangeHdr)
 		}
-		resp, err := fetch(p.client, upReq)
+		resp, err := fetch(p.client, req)
 		if err != nil {
-			lastErr = err
-			continue
+			return nil, err
 		}
-		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound ||
-			resp.StatusCode == http.StatusGone || resp.StatusCode >= 500 {
+		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone || resp.StatusCode >= 500 {
 			resp.Body.Close()
-			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
-			continue
+			return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 		}
-		ts.setActiveURL(idx)
-		defer resp.Body.Close()
-		ct := strings.TrimSpace(resp.Header.Get("Content-Type"))
-		if ct == "" || strings.EqualFold(ct, "application/octet-stream") {
-			ct = defaultCT
-		}
-		w.Header().Set("Content-Type", ct)
-		for _, h := range []string{"Content-Length", "Content-Range", "Accept-Ranges"} {
-			if v := resp.Header.Get(h); v != "" {
-				w.Header().Set(h, v)
+		if race {
+			// Wait for actual media, not just headers. Keep the rest streaming.
+			want := "bytes " + strings.TrimPrefix(rangeHdr, "bytes=") + "/"
+			if resp.StatusCode != http.StatusPartialContent || !strings.HasPrefix(resp.Header.Get("Content-Range"), want) {
+				resp.Body.Close()
+				return nil, fmt.Errorf("media: unexpected DASH range response (HTTP %d)", resp.StatusCode)
 			}
+			reader := bufio.NewReader(resp.Body)
+			if _, err := reader.Peek(1); err != nil {
+				resp.Body.Close()
+				return nil, err
+			}
+			resp.Body = struct {
+				io.Reader
+				io.Closer
+			}{reader, resp.Body}
 		}
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(resp.StatusCode)
-		if method == http.MethodGet {
-			_, _ = io.Copy(w, resp.Body)
+		return resp, nil
+	}
+	var resp *http.Response
+	var err error
+	next, idx := 0, 0
+	if race {
+		var release context.CancelFunc
+		resp, idx, release, err = raceDASH(ctx, 250*time.Millisecond, get, func(r *http.Response) { r.Body.Close() })
+		if err == nil {
+			defer release()
+		}
+		next = 2
+	}
+	for ; resp == nil && next < len(order) && ctx.Err() == nil; next++ {
+		idx = next
+		resp, err = get(ctx, idx)
+	}
+	if resp == nil {
+		if ctx.Err() == nil {
+			http.Error(w, fmt.Sprint(err), http.StatusBadGateway)
 		}
 		return
 	}
-	if lastErr != nil {
-		http.Error(w, lastErr.Error(), http.StatusBadGateway)
-	} else {
-		http.Error(w, "upstream unavailable", http.StatusBadGateway)
+	ts.setActiveURL(order[idx])
+	defer resp.Body.Close()
+	ct := strings.TrimSpace(resp.Header.Get("Content-Type"))
+	if ct == "" || strings.EqualFold(ct, "application/octet-stream") {
+		ct = defaultCT
+	}
+	w.Header().Set("Content-Type", ct)
+	for _, h := range []string{"Content-Length", "Content-Range", "Accept-Ranges"} {
+		if v := resp.Header.Get(h); v != "" {
+			w.Header().Set(h, v)
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(resp.StatusCode)
+	if method == http.MethodGet {
+		_, _ = io.Copy(w, resp.Body)
 	}
 }
 

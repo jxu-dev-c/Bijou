@@ -1078,3 +1078,98 @@ func TestBuildDASHMuxedInitRenamesHEV1ToHVC1WithoutMutatingInput(t *testing.T) {
 		t.Fatalf("init.mp4 still contains hev1 box type")
 	}
 }
+
+func TestDASHStartSelectsResponsiveMirror(t *testing.T) {
+	t.Parallel()
+	file, _, initR, indexR, _, _ := buildSynthDASHFiles()
+	canceled := make(chan struct{})
+	var backupCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/stuck":
+			<-r.Context().Done()
+			close(canceled)
+			return
+		case "/corrupt":
+			http.ServeContent(w, r, "video", time.Time{}, bytes.NewReader(make([]byte, len(file))))
+			return
+		case "/backup":
+			backupCalls.Add(1)
+		}
+		http.ServeContent(w, r, "video", time.Time{}, bytes.NewReader(file))
+	}))
+	defer srv.Close()
+	for _, path := range []string{"/stuck", "/corrupt", "/fast"} {
+		t.Run(path[1:], func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			before := backupCalls.Load()
+			src := &DASHSource{Video: DASHTrack{URLs: []string{srv.URL + path, srv.URL + "/backup"}, InitRange: initR, IndexRange: indexR, RaceStart: true}}
+			plan, err := newDASHPlan(ctx, srv.Client(), src, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := 1
+			if path == "/fast" {
+				want = 0
+			}
+			if got := plan.video.orderedURLIndices(); len(got) != 2 || got[0] != want {
+				t.Fatalf("mirror order %v", got)
+			}
+			if path == "/stuck" {
+				select {
+				case <-canceled:
+				case <-ctx.Done():
+					t.Fatal("losing request not canceled")
+				}
+			}
+			if calls := backupCalls.Load() - before; calls != int32(want) {
+				t.Fatalf("backup received %d probes", calls)
+			}
+			if _, err := plan.fetchRangeFailover(ctx, plan.video, 0, 7); err != nil {
+				t.Fatal(err)
+			}
+			if calls := backupCalls.Load() - before; calls != int32(2*want) {
+				t.Fatal("next range did not reuse selected mirror")
+			}
+		})
+	}
+}
+
+func TestDASHFirstSegmentHedgesStalledBody(t *testing.T) {
+	t.Parallel()
+	file, _, initR, indexR, _, _ := buildSynthDASHFiles()
+	canceled := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/primary" && !strings.HasPrefix(r.Header.Get("Range"), "bytes=0-") {
+			w.Header().Set("Content-Range", "bytes "+strings.TrimPrefix(r.Header.Get("Range"), "bytes=")+"/"+strconv.Itoa(len(file)))
+			w.WriteHeader(http.StatusPartialContent)
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			close(canceled)
+			return
+		}
+		http.ServeContent(w, r, "video", time.Time{}, bytes.NewReader(file))
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	src := &DASHSource{Video: DASHTrack{URLs: []string{srv.URL + "/primary", srv.URL + "/backup"}, InitRange: initR, IndexRange: indexR, RaceStart: true}}
+	plan, err := newDASHPlan(ctx, srv.Client(), src, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := plan.video.sidx.Refs[0]
+	req := httptest.NewRequest("GET", "/video.m4s", nil)
+	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", first.Offset, first.Offset+first.Size-1))
+	w := httptest.NewRecorder()
+	plan.serveM4S(ctx, w, req, plan.video, "video/mp4")
+	if w.Code != 206 || !bytes.Equal(w.Body.Bytes(), file[first.Offset:first.Offset+first.Size]) || plan.video.orderedURLIndices()[0] != 1 {
+		t.Fatalf("bad first segment: status=%d bytes=%d", w.Code, w.Body.Len())
+	}
+	select {
+	case <-canceled:
+	case <-ctx.Done():
+		t.Fatal("stalled body left open")
+	}
+}

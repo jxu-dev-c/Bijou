@@ -835,6 +835,9 @@ func (a *app) biliVideoGrid(c *ui.Context, b *biliApp, key string, l *biliVideoL
 func (a *app) biliVideoCard(c *ui.Context, b *biliApp, v bili.Video, spec biliGridSpec) ui.Element {
 	wrap := ui.Column(c).AlignItems(ui.Stretch).Gap(onOff(spec.wide, float32(10), 8))
 	cardHov := wrap.Hovered()
+	if cardHov && v.Link == "" {
+		b.hoverVideo(c, v.BVID, v.CID)
+	}
 	if spec.framed {
 		wrap.Padding(10).Radius(8).Background(pal.raised).Border(1, onOff(cardHov, pal.cardHoverBd, pal.cardBorder))
 	}

@@ -186,6 +186,7 @@ func (a *app) biliOnLoginSuccess(acc bili.Account) {
 	if b == nil {
 		return
 	}
+	b.prefetch.clear()
 	b.signedIn = true
 	b.account = acc
 	a.biliCloseLogin()
@@ -237,6 +238,7 @@ func (a *app) biliLogout() {
 	if b == nil || b.svc == nil || b.logoutBusy {
 		return
 	}
+	b.prefetch.clear()
 	b.logoutBusy = true
 	svc := b.svc
 	go func() {

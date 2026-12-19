@@ -171,3 +171,19 @@ func TestHDRPlayURLBypassesSDROnly(t *testing.T) {
 		}
 	}
 }
+
+func TestOrderMediaURLsOverseasMirror(t *testing.T) {
+	const primary = "https://upos-hz-mirrorakam.akamaized.net/a"
+	const mirror = "https://upos-sz-mirrorcosov.bilivideo.com/a"
+	const peer = "https://a.mcdn.bilivideo.com/a"
+	const other = "https://else.example/a?from=upos-sz-mirrorcosov.bilivideo.com"
+	urls := OrderMediaURLs(primary, []string{peer, other, mirror, primary})
+	if len(urls) != 4 || urls[0] != primary || urls[1] != mirror || !CanRaceMirrors(urls) {
+		t.Fatalf("unexpected CDN order %v", urls)
+	}
+	for _, u := range []string{peer, other, primary + "?other=1", "https://upos-hz-mirrorakam.akamaized.net.example/a"} {
+		if CanRaceMirrors([]string{primary, u}) {
+			t.Errorf("unexpected concurrent probe of %s", u)
+		}
+	}
+}

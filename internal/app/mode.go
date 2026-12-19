@@ -101,6 +101,7 @@ func (a *app) ensureBili() *biliApp {
 // keeping the player page on the stack so returning resumes cleanly.
 func (a *app) biliSuspend() {
 	if a.bili != nil {
+		a.bili.prefetch.clear()
 		a.biliCloseLogin()
 		if a.bili.player != nil {
 			bp := a.bili.player
