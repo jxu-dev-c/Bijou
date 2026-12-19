@@ -502,7 +502,7 @@ func (a *app) hubResume(it hub.Item) {
 		if season := biliSeasonOf(it.ID); season > 0 {
 			a.biliOpenPGCAt(season, it.Ref, it.Title, it.Cover, it.Progress)
 		} else {
-			a.biliOpenVideoAt(bili.Video{BVID: it.ID, Title: it.Title, Cover: it.Cover, Duration: it.Duration}, it.Progress)
+			a.biliOpenVideoAt(bili.Video{BVID: it.ID, CID: it.Ref, Title: it.Title, Cover: it.Cover, Duration: it.Duration}, it.Progress)
 		}
 	case hub.YouTube:
 		a.ytOpenVideoAt(yt.Video{ID: it.ID, Title: it.Title, Author: it.Author, Cover: it.Cover}, it.Progress)

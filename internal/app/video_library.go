@@ -183,7 +183,7 @@ func videoBiliItems(videos []bili.Video) []hub.Item {
 	items := make([]hub.Item, 0, len(videos))
 	for _, v := range videos {
 		if v.BVID != "" {
-			items = append(items, hub.Item{Source: hub.Bili, ID: v.BVID, Title: v.Title, Author: v.Owner.Name, Cover: v.Cover, Duration: v.Duration})
+			items = append(items, hub.Item{Source: hub.Bili, ID: v.BVID, Ref: v.CID, Title: v.Title, Author: v.Owner.Name, Cover: v.Cover, Duration: v.Duration})
 		}
 	}
 	return items
@@ -390,12 +390,17 @@ func (a *app) videoCard(c *ui.Context, it hub.Item) ui.Element {
 	m := hubSourceMode(it.Source)
 	if saved, ok := a.hub.Get(it.Source, it.ID); ok && saved.Unfinished() && !it.Live {
 		it.Progress, it.Duration = saved.Progress, saved.Duration
-		it.Episode, it.Ref = saved.Episode, saved.Ref
+		if saved.Ref != 0 || saved.Episode != 0 {
+			it.Episode, it.Ref = saved.Episode, saved.Ref
+		}
 	}
 	title := hubItemTitle(it)
 	btn := ui.ButtonBase(c).Column().Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch).Gap(8).Label(rawStr(title))
 	source := sourceLabel(m)
 	btn.Description(tl(source))
+	if btn.Hovered() && it.Source == hub.Bili && !it.Live {
+		a.bili.hoverVideo(c, it.ID, it.Ref)
+	}
 	btn.Children(func() {
 		ui.Box(c).AspectRatio(16.0/9.0).Radius(13).Clip().Background(pal.well).AnimatePose(bijouCardPose(c, btn.Hovered(), btn.Pressed()), ui.Snappy).Children(func() {
 			bmp := a.hubCover(it.Source, it.Cover, coverEdge)

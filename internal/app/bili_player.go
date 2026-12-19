@@ -577,35 +577,6 @@ func (a *app) biliApplySpeed(speed float64) {
 	}
 }
 
-// biliOrderedMediaURLs deduplicates primary and backup CDN URLs and prefers
-// official bilivideo mirrors ahead of slower/stricter PCDN / MCDN edges.
-func biliOrderedMediaURLs(primary string, backups []string) []string {
-	var official, other []string
-	seen := map[string]bool{}
-	add := func(raw string) {
-		u := strings.TrimSpace(raw)
-		if u == "" || seen[u] {
-			return
-		}
-		seen[u] = true
-		low := strings.ToLower(u)
-		isPCDN := strings.Contains(low, "mcdn.bilivideo") ||
-			strings.Contains(low, "szbdyd.com") ||
-			strings.Contains(low, "mountaintoys.cn") ||
-			!strings.Contains(low, "bilivideo.com")
-		if !isPCDN {
-			official = append(official, u)
-		} else {
-			other = append(other, u)
-		}
-	}
-	add(primary)
-	for _, b := range backups {
-		add(b)
-	}
-	return append(official, other...)
-}
-
 // biliOpenVideo pushes or replaces the MyBili player page for v, loads its
 // full detail (pages, UGC season, stats), starts playback, and preloads
 // danmaku, comments, and related recommendations.
@@ -659,10 +630,17 @@ func (a *app) biliLoadDetail(bp *biliPlayer) {
 	bp.detailLoading = true
 	bp.detailErr = ""
 	gen, bvid, svc := bp.detailGen, bp.video.BVID, b.svc
+	prepared := b.prefetch.take(bvid, 0)
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), biliRequestTimeout)
-		detail, err := svc.VideoDetail(ctx, bvid)
+		var detail bili.VideoDetail
+		var err error
+		if prepared.ready(ctx) {
+			detail = prepared.detail
+		} else {
+			detail, err = svc.VideoDetail(ctx, bvid)
+		}
 		cancel()
 		a.post(func() {
 			if a.bili != b || b.player != bp || bp.detailGen != gen {
@@ -868,6 +846,10 @@ func (a *app) biliLoadStream(bp *biliPlayer, cid int64, resume time.Duration) {
 	svc := b.svc
 	native := a.win != nil && media.NativeAvailable
 	openFn := a.biliStreamOpener(bvid)
+	var prepared *biliPreparation
+	if pgcEPID == 0 && qn == 0 {
+		prepared = b.prefetch.take(bvid, cid)
+	}
 
 	go func() {
 		rctx, rcancel := context.WithTimeout(ctx, biliRequestTimeout)
@@ -877,6 +859,8 @@ func (a *app) biliLoadStream(bp *biliPlayer, cid int64, resume time.Duration) {
 		)
 		if pgcEPID > 0 {
 			pb, err = svc.PGCPlayURL(rctx, pgcEPID, cid, qn)
+		} else if prepared.ready(rctx) {
+			pb = prepared.play
 		} else {
 			pb, err = svc.PlayURL(rctx, bvid, cid, qn)
 		}
@@ -940,7 +924,7 @@ func (a *app) biliLoadStream(bp *biliPlayer, cid int64, resume time.Duration) {
 						Client:   svc.MediaClient(),
 						Loudness: pb.Loudness,
 					}
-					for i, u := range biliOrderedMediaURLs(pb.DurlURL, pb.DurlBackupURLs) {
+					for i, u := range bili.OrderMediaURLs(pb.DurlURL, pb.DurlBackupURLs) {
 						if ctx.Err() != nil {
 							break
 						}
@@ -964,7 +948,7 @@ func (a *app) biliLoadStream(bp *biliPlayer, cid int64, resume time.Duration) {
 				}
 				err = lastErr
 			} else {
-				candidates := biliOrderedMediaURLs(pb.URL, pb.BackupURLs)
+				candidates := bili.OrderMediaURLs(pb.URL, pb.BackupURLs)
 				opts := media.StreamOptions{
 					Headers:  pb.MediaHeaders,
 					Client:   svc.MediaClient(),
