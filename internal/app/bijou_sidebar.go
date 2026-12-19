@@ -194,12 +194,19 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 
 				// Channels section
 				sidebarSectionLabel(c, "来源", true)
-				shown := a.modes.shown()
-				if !a.split.on && sidebarNavRow(c, "sb-videos", iconPlayNow, "长视频", a.videos.active && !a.bijouHomeOpen, pal.accent) {
-					a.openVideos(a.mode)
-				}
-				for _, m := range shown {
-					a.sidebarChannelRow(c, m, len(shown) > 1, channelRoots)
+				if a.splitSources {
+					shown := a.modes.shown()
+					for _, m := range shown {
+						a.sidebarChannelRow(c, m, len(shown) > 1, channelRoots)
+					}
+				} else {
+					if sidebarNavRow(c, "sb-videos", iconPlayNow, "长视频", a.inVideoLibrary() && !a.bijouHomeOpen, pal.accent) {
+						a.openVideos(a.mode)
+					}
+					// A shortcut can still open a channel with its own navigation.
+					if !a.inVideoLibrary() && channelRoots != nil {
+						sidebarChannelRoots(c, a.mode, channelRoots)
+					}
 				}
 			})
 
@@ -271,7 +278,7 @@ func sidebarNavButton(c *ui.Context, key string, icon *ui.SVG, label string, act
 }
 
 func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelRoots func(dockLook)) {
-	active := !a.bijouHomeOpen && (!a.videos.active || a.split.on) && a.mode == m
+	active := !a.bijouHomeOpen && a.mode == m
 	inSide := a.split.on && a.split.side == m
 	b := ui.ButtonBase(c.Key("sb-ch:" + m.String())).Row().Height(32).PaddingX(8).Gap(9).Radius(8).
 		AlignItems(ui.Center).FocusRing(false).
@@ -319,10 +326,14 @@ func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelR
 		a.switchMode(m)
 	}
 	if active && channelRoots != nil {
-		ui.Column(c.Key("sb-roots-"+m.String())).Padding(2, 0, 6, 16).Gap(1).Children(func() {
-			channelRoots(dockLook{sidebar: true})
-		})
+		sidebarChannelRoots(c, m, channelRoots)
 	}
+}
+
+func sidebarChannelRoots(c *ui.Context, m appMode, channelRoots func(dockLook)) {
+	ui.Column(c.Key("sb-roots-"+m.String())).Padding(2, 0, 6, 16).Gap(1).Children(func() {
+		channelRoots(dockLook{sidebar: true})
+	})
 }
 
 // splitOpenMode opens mode m in the split-view side pane using the shared

@@ -6,7 +6,7 @@
   [Install](#install) · [Build](#build) · [FAQ](#faq) · [简体中文](README.md)
 </div>
 
-Bijou opens to a shared video library. Pick either channel in the sidebar to browse just that service, or search both and resume an unfinished video from your watch history.
+Bijou opens to a shared video library by default. To list Bilibili and YouTube individually in the sidebar, choose **Separate** under **Settings → Channels & Accounts → Sidebar sources**. You can search both services and resume videos from your watch history in either layout.
 
 | Bilibili | YouTube |
 | --- | --- |

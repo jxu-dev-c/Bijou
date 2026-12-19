@@ -60,6 +60,7 @@ type settings struct {
 	ClearScreen    bool          `json:"clearScreen,omitempty"`    // 清屏模式: video alone, no title/rail/danmaku or bar flash on switch (#247)
 	CommentsBelow  bool          `json:"commentsBelow,omitempty"`  // 互动面板位置 下方: every mode's comments and live chat open under the video (#207, #325)
 	CommentsHeight float32       `json:"commentsHeight,omitempty"` // their height there, as the divider left it; 0 for the default
+	SplitSources   bool          `json:"splitSources,omitempty"`   // 分开: list individual channels in the sidebar
 	DockLabels     bool          `json:"dockLabels,omitempty"`     // 侧栏显示文字: each dock entry's name under its icon (#151)
 	DockAway       bool          `json:"dockAway,omitempty"`       // 播放时隐藏侧栏: the dock out of the way while a video plays (#331)
 	Companion      bool          `json:"companion,omitempty"`      // 客厅伴侣服务: serve paired Bijou TVs on the LAN
@@ -145,6 +146,7 @@ func (s settings) equal(other settings) bool {
 		s.ClearScreen == other.ClearScreen &&
 		s.CommentsBelow == other.CommentsBelow &&
 		s.CommentsHeight == other.CommentsHeight &&
+		s.SplitSources == other.SplitSources &&
 		s.DockLabels == other.DockLabels &&
 		s.DockAway == other.DockAway &&
 		s.Companion == other.Companion &&
@@ -229,6 +231,7 @@ func (a *app) loadSettings(file string) {
 	}
 	a.setClear(s.ClearScreen)
 	a.commentsBelow, a.commentsH = s.CommentsBelow, max(0, s.CommentsHeight)
+	a.splitSources = s.SplitSources
 	a.dockLabels, a.dockAwayWhilePlaying = s.DockLabels, s.DockAway
 	a.comp.on = s.Companion // started once the hub's log is open (Run)
 	if slices.Contains(uiScales, s.UIScale) {
@@ -316,6 +319,7 @@ func (a *app) current() settings {
 		ClearScreen:    a.clear,
 		CommentsBelow:  a.commentsBelow,
 		CommentsHeight: a.commentsH,
+		SplitSources:   a.splitSources,
 		DockLabels:     a.dockLabels,
 		DockAway:       a.dockAwayWhilePlaying,
 		Companion:      a.comp.on,

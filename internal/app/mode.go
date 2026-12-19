@@ -548,7 +548,7 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 			})
 			return b.Clicked()
 		}
-		if !a.split.on && action("videos", iconPlayNow, "长视频", "影片与剧集", "") {
+		if !a.split.on && !a.splitSources && action("videos", iconPlayNow, "长视频", "影片与剧集", "") {
 			a.openVideos(a.mode)
 		}
 		_, playing := a.playback(a.mode)
@@ -693,6 +693,11 @@ func (a *app) dockItem(c *ui.Context, m appMode) {
 // and edge dock controls (#197).
 func (a *app) modeSettings(c *ui.Context, group func(string, func()), row func(string, string, func()), seg func(string, string, string, []string, func(string))) {
 	group("频道顺序与显示", func() {
+		row("侧栏来源", "聚合为「长视频」，或分开显示各频道", func() {
+			seg("sidebarSources", "侧栏来源", onOff(a.splitSources, "分开", "聚合"), []string{"聚合", "分开"}, func(v string) {
+				a.splitSources = v == "分开"
+			})
+		})
 		ms := a.modes.ordered()
 		lastShown := len(a.modes.shown()) == 1
 		moveBtn := func(key string, icon *ui.SVG, label string, disabled bool) bool {
@@ -729,8 +734,9 @@ func (a *app) modeSettings(c *ui.Context, group func(string, func()), row func(s
 		}
 		row("恢复默认", "顺序和显示同时用于左上角的模式菜单、左边缘浮窗和「循环切换模式」快捷键，至少留一个", func() {
 			order, hidden := a.modes.names()
-			if ui.Button(c.Key("modes-reset"), tl("恢复默认")).Disabled(order == nil && hidden == nil).Clicked() {
+			if ui.Button(c.Key("modes-reset"), tl("恢复默认")).Disabled(order == nil && hidden == nil && !a.splitSources).Clicked() {
 				a.modes = modeLayout{}
+				a.splitSources = false
 			}
 		})
 	})

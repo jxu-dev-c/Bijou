@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"runtime"
 	"slices"
 	"testing"
@@ -31,7 +32,7 @@ func TestBijouWindowTitleAndBrandIdentity(t *testing.T) {
 
 func TestBijouSidebarBreakpointAndToggleShortcut(t *testing.T) {
 	t.Parallel()
-	a := testApp(&app{})
+	a := testApp(&app{splitSources: true})
 
 	tt := newTester(a)
 
@@ -55,7 +56,7 @@ func TestBijouSidebarBreakpointAndToggleShortcut(t *testing.T) {
 	if got := a.pageLeft(); got != bijouSidebarPageLeft {
 		t.Fatalf("pageLeft at 1440 = %v, want %v", got, bijouSidebarPageLeft)
 	}
-	for _, want := range []string{"首页", "资料库", "继续观看", "来源", "YouTube", "长视频"} {
+	for _, want := range []string{"首页", "资料库", "继续观看", "来源", "YouTube", "哔哩哔哩"} {
 		if !tt.HasText(want) {
 			t.Errorf("expanded sidebar missing %q; texts=%q", want, tt.Texts())
 		}
@@ -86,6 +87,89 @@ func TestBijouSidebarBreakpointAndToggleShortcut(t *testing.T) {
 	if !slices.Contains(menu, "在副栏打开") || !slices.Contains(menu, "隐藏此频道") {
 		t.Fatalf("unexpected channel context menu: %q", menu)
 	}
+}
+
+func TestSidebarSourceLayout(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "settings.json")
+	a, tt := allModesApp(t)
+	a.loadSettings(file)
+	a.openVideos(modeBili)
+	tt.SetSize(1440, 900)
+	check := func(combined, bili, youtube bool) {
+		t.Helper()
+		tt.Frame()
+		tt.Frame()
+		for label, want := range map[string]bool{
+			"长视频":         combined,
+			"切换到 哔哩哔哩":    bili,
+			"切换到 YouTube": youtube,
+		} {
+			if _, ok := tt.AccessByRole(ui.RoleButton, label); ok != want {
+				t.Errorf("sidebar button %q present = %v, want %v", label, ok, want)
+			}
+		}
+	}
+	pick := func(choice string) {
+		t.Helper()
+		click(t, tt, "设置")
+		click(t, tt, "频道与账号")
+		click(t, tt, choice)
+		tt.Key(0, ui.KeyEscape)
+	}
+	check(true, false, false)
+	pick("分开")
+	check(false, true, true)
+	if a.videoRoot() || tt.HasText("长视频") {
+		t.Fatal("separate sources left the combined library open")
+	}
+	flushTestSettings(t, a)
+	next := &app{}
+	next.loadSettings(file)
+	if !next.splitSources {
+		t.Fatal("separate sources did not persist")
+	}
+	click(t, tt, "切换到 YouTube")
+	if a.mode != modeYouTube || a.videoRoot() {
+		t.Fatal("YouTube did not open its own feed")
+	}
+	a.modes.hide(modeBili, true)
+	a.playerHome()
+	check(false, false, true)
+	if a.videoRoot() || !tt.HasText("订阅") {
+		t.Fatal("player Home did not return to the separate channel")
+	}
+	pick("聚合")
+	check(true, false, false)
+	click(t, tt, "长视频")
+	if !a.videoRoot() || !a.modes.hidden[modeBili] {
+		t.Fatal("reopening the library should preserve channel visibility")
+	}
+	tt.Key(ui.Cmd, ui.Key2)
+	check(true, false, false)
+	if a.videoRoot() || !tt.HasText("订阅") {
+		t.Fatal("channel shortcut lost YouTube navigation")
+	}
+	flushTestSettings(t, a)
+	next.loadSettings(file)
+	if next.splitSources || next.mode != modeYouTube || !next.modes.hidden[modeBili] {
+		t.Fatal("combined layout or channel settings lost on reload")
+	}
+
+	a.openSettings(settingsChannels)
+	tt.Frame()
+	click(t, tt, "分开")
+	reset, ok := tt.AccessByRole(ui.RoleButton, "恢复默认")
+	if !ok {
+		t.Fatal("missing channel reset button")
+	}
+	tt.ClickAt(reset.Bounds.X+reset.Bounds.W/2, reset.Bounds.Y+reset.Bounds.H/2)
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	check(true, false, false)
+	if a.modes.hidden[modeBili] {
+		t.Fatal("reset did not restore channel visibility")
+	}
+	flushTestSettings(t, a)
 }
 
 func TestBijouCompactRailProvidesUpNextHomeAccess(t *testing.T) {
