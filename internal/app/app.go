@@ -594,6 +594,10 @@ func (a *app) followWhileMinimized(w *mygo.Window) {
 func (a *app) followVideo() {
 	follow := func(vp videoPlayer) {
 		if s, ok := vp.(*streamPlayer); ok {
+			// A minimized window never draws the next part's first frame.
+			if s.playOnPicture {
+				s.enableNative()
+			}
 			s.update()
 		}
 	}

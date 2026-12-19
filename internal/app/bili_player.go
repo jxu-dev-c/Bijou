@@ -502,6 +502,13 @@ func (bp *biliPlayer) playMedia(gain float64, muted bool) {
 	bp.pl.vp.Play()
 	bp.applyVolume(gain, muted)
 	if bp.pl.live != nil {
+		// WaitReady knows the picture size, but the UI may not even have
+		// attached the layer yet. Keep AVPlayer's audio clock paused until
+		// that layer has a picture to show (#50).
+		if sp, ok := bp.pl.vp.(*streamPlayer); ok && sp.engine == nil && !videoPictureReady(sp) {
+			sp.playOnPicture = true
+			return
+		}
 		bp.pl.live.Play()
 	}
 }
@@ -1821,6 +1828,11 @@ func (a *app) biliStallOverlay(c *ui.Context, bp *biliPlayer) bool {
 	playing := bp.pl.vp != nil && !bp.paused && !bp.finished && !bp.loading && !(bp.seeking && bp.isSeeking())
 	stood := bp.stall.stood(c, playing, at)
 	if stood < stallKickAfter {
+		// Keep the loading indication between resolving the stream and
+		// showing its first picture, including a seek to a saved position.
+		if sp, ok := bp.pl.vp.(*streamPlayer); ok && sp.playOnPicture {
+			return true
+		}
 		return playing && (bp.stall.kicked || stood >= stallSpinnerAfter)
 	}
 	if !bp.stall.kicked {
