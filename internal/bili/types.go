@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -806,6 +807,32 @@ func ResizeImageURL(raw string, width, height int) string {
 	return u + "@" + itoa(width) + "w_" + itoa(height) + "h_1c.jpg"
 }
 
+// Bilibili also supplies a dedicated overseas Akamai mirror. Classify only
+// the hostname: signed query strings can mention other CDNs.
+func mediaMirror(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "mcdn.bilivideo.com" || strings.HasSuffix(host, ".mcdn.bilivideo.com") {
+		return ""
+	}
+	if host == "upos-hz-mirrorakam.akamaized.net" || strings.HasSuffix(host, ".bilivideo.com") {
+		return host
+	}
+	return ""
+}
+
+// CanRaceMirrors keeps peer edges as last-resort fallbacks.
+func CanRaceMirrors(urls []string) bool {
+	if len(urls) < 2 {
+		return false
+	}
+	a, b := mediaMirror(urls[0]), mediaMirror(urls[1])
+	return a != "" && b != "" && a != b
+}
+
 // OrderMediaURLs deduplicates primary and backup CDN URLs and prefers official
 // bilivideo mirrors ahead of slower or stricter PCDN / MCDN edges.
 func OrderMediaURLs(primary string, backups []string) []string {
@@ -817,12 +844,7 @@ func OrderMediaURLs(primary string, backups []string) []string {
 			return
 		}
 		seen[u] = true
-		low := strings.ToLower(u)
-		isPCDN := strings.Contains(low, "mcdn.bilivideo") ||
-			strings.Contains(low, "szbdyd.com") ||
-			strings.Contains(low, "mountaintoys.cn") ||
-			!strings.Contains(low, "bilivideo.com")
-		if !isPCDN {
+		if mediaMirror(u) != "" {
 			official = append(official, u)
 		} else {
 			other = append(other, u)
