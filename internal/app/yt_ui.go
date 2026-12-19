@@ -119,38 +119,7 @@ func (a *app) ytTopBar(c *ui.Context, y *ytApp) {
 			}
 		})
 
-		left, fieldW := a.searchField(c)
-		focused := c.Focused(y.searchBox)
-		field := ui.Row(c.Key("yt-search-field")).Absolute().Top(10).Left(left).Width(fieldW).Height(36).
-			Radius(10).Padding(0, 4, 0, 14).Gap(6).AlignItems(ui.Center).
-			Background(onOff(focused, pal.searchFocus, pal.searchTint)).
-			Border(1, onOff(focused, pal.focusBorder, pal.searchBorder)).
-			Shadow(0, 6, 18, -8, pal.searchShadow)
-		y.searchFieldEl = field
-		field.Children(func() {
-			a.channelSearchInput(c, "yt-search", &y.searchBox, fieldW, "搜索 YouTube 视频、频道或粘贴链接/ID", "搜索 YouTube", 13.5)
-			if a.query != "" {
-				if iconButton(c.Key("yt-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
-					a.query = ""
-					y.sugs, y.sugFor = nil, ""
-				}
-			}
-			ui.Box(c).Width(1).Height(16).Background(pal.hairline)
-			goBtn := ui.ButtonBase(c.Key("yt-go")).Height(30).PaddingX(12).Gap(5).Radius(7).
-				AlignItems(ui.Center).FocusRing(false).Label(tl("搜索按钮"))
-			if goBtn.Hovered() {
-				goBtn.Background(pal.hover)
-			}
-			goBtn.Children(func() {
-				ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text))
-				if fieldW >= searchIconW {
-					ui.Text(c, tl("搜索")).FontSize(13).FontWeight(600).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text)).SingleLine()
-				}
-			})
-			if goBtn.Clicked() {
-				a.submitChannelSearch(a.query)
-			}
-		})
+		y.searchFieldEl = a.channelSearchField(c, &y.searchBox)
 	})
 }
 

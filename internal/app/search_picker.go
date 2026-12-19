@@ -36,18 +36,21 @@ func (a *app) searchScope(local hub.Source) *hub.Source {
 	return &p.selected
 }
 
-// Home and results share the field but own separate queries and source selections.
-func (a *app) scopedSearchField(c *ui.Context, row ui.Element, width float32, query *string, src *hub.Source, pickerLabel string) (in ui.Element, sourceChanged bool) {
+// The search field owns the controls. Its caller owns the query and decides
+// whether to open channel results, a video link or the shared results page.
+func (a *app) scopedSearchField(c *ui.Context, row ui.Element, width float32, query *string, src *hub.Source, pickerLabel string) (in ui.Element, submitted, sourceChanged bool) {
 	placeholder, label := "搜索全部来源…", "在全部来源中搜索"
-	if *src != "" {
+	if *src == hubVideos {
+		placeholder, label = "搜索长视频", "搜索长视频"
+	} else if *src != "" {
 		placeholder, label = "搜索…", "在 "+hubSearchName(*src)+" 里搜索"
 	}
-	row.Width(width).Height(32).Radius(8).Padding(0, 4, 0, 11).Gap(7).AlignItems(ui.Center).Children(func() {
-		icon := ui.Icon(c, iconSearch).Size(iconSM, iconSM)
+	row.Width(width).Height(32).Radius(8).Padding(0, 4).Gap(4).AlignItems(ui.Center).Children(func() {
+		goBtn := iconButton(c.Key("search-go"), iconSearch, iconSM, pal.muted, "搜索按钮")
 		in = ui.TextInputBase(c.Key("search-in"), query).Grow(1).Shrink(1).MinWidth(0).
 			Placeholder(tl(placeholder)).FontSize(13).Label(tl(label))
+		submitted = (goBtn.Clicked() || in.Submitted()) && !in.Composing()
 		focused := in.Focused()
-		icon.TextColor(onOff(focused, pal.text, pal.muted))
 		row.Background(onOff(focused, pal.searchFocus, pal.searchTint)).
 			Border(1, onOff(focused, pal.focusBorder, pal.searchBorder))
 		if *query != "" && iconButton(c.Key("search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
@@ -56,7 +59,7 @@ func (a *app) scopedSearchField(c *ui.Context, row ui.Element, width float32, qu
 		ui.Box(c).Size(1, 16).Background(pal.hairline)
 		sourceChanged = a.hubSourceSelect(c, pickerLabel, src, width < 320)
 	})
-	return in, sourceChanged
+	return in, submitted, sourceChanged
 }
 
 func (a *app) searchSourceMenu(c *ui.Context, width float32, local hub.Source, q string) {
@@ -157,20 +160,28 @@ func (a *app) channelSuggestions() bool {
 	return s == "" || s == a.currentHubSource()
 }
 
-func (a *app) channelSearchInput(c *ui.Context, key string, box *ui.Handle, width float32, hint, label string, size float32) {
+func (a *app) channelSearchField(c *ui.Context, box *ui.Handle) ui.Element {
+	left, width := a.searchField(c)
+	row := ui.Row(c.Key("channel-search")).Absolute().Top(12).Left(left)
 	local := a.currentHubSource()
-	a.searchSourceMenu(c, width, local, a.query)
-	ui.Box(c).Size(1, 16).Margin(0, 4).Background(pal.hairline)
-	if a.hubUI.picker.selected != local {
-		hint = "搜索…"
+	src := a.searchScope(local)
+	previous := a.query
+	in, submitted, changed := a.scopedSearchField(c, row, width, &a.query, src, "搜索来源")
+	in.Bind(box)
+	if *src == local {
+		switch local {
+		case hub.Bili:
+			in.Placeholder(tl("搜索视频、番剧、UP主或粘贴 BV 号")).Label(tl("搜索"))
+		case hub.YouTube:
+			in.Placeholder(tl("搜索 YouTube 视频、频道或粘贴链接/ID")).Label(tl("搜索 YouTube"))
+		}
 	}
-	in := ui.TextInputBase(c.Key(key), &a.query).Bind(box).Grow(1).Shrink(1).MinWidth(0).
-		Placeholder(tl(hint)).FontSize(size).Label(tl(label))
-	if in.Submitted() && !in.Composing() {
+	if submitted || changed && strings.TrimSpace(a.query) != "" {
 		a.submitChannelSearch(a.query)
 	} else {
-		a.searchHints(*box, in.Changed())
+		a.searchHints(*box, in.Changed() || a.query != previous)
 	}
+	return row
 }
 
 // The home field has its own text. Other main-pane fields share one query.

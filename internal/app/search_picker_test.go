@@ -49,7 +49,7 @@ func TestVideoSearchPickerAndPaging(t *testing.T) {
 	if a.onPage(pageHub) || biliCalls.Load() != 0 {
 		t.Fatal("empty selection started a request")
 	}
-	click(t, tt, "搜索长视频")
+	click(t, tt, "在 哔哩哔哩 里搜索")
 	tt.Type("gpt6.3")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -278,9 +278,10 @@ func TestVideoSearchEditAndBack(t *testing.T) {
 	tt.Frame()
 	click(t, tt, "搜索来源")
 	click(t, tt, "选择哔哩哔哩")
-	submit := func(label, suffix, want string) {
+	const fieldLabel = "在 哔哩哔哩 里搜索"
+	submit := func(suffix, want string) {
 		t.Helper()
-		click(t, tt, label)
+		click(t, tt, fieldLabel)
 		tt.Key(0, ui.KeyEnd)
 		tt.Type(suffix)
 		tt.Key(0, ui.KeyEnter)
@@ -290,8 +291,8 @@ func TestVideoSearchEditAndBack(t *testing.T) {
 			t.Fatal("Bilibili search also queried YouTube")
 		}
 	}
-	submit("搜索长视频", "猫", "猫")
-	field, ok := tt.Access("在 哔哩哔哩 里搜索")
+	submit("猫", "猫")
+	field, ok := tt.Access(fieldLabel)
 	if !ok || field.Value != "猫" {
 		t.Fatalf("results search field missing or wrong query: %q", field.Value)
 	}
@@ -299,10 +300,10 @@ func TestVideoSearchEditAndBack(t *testing.T) {
 	if field.Bounds.X < back.X+back.W || field.Bounds.Y >= back.Y+back.H || field.Bounds.Y+field.Bounds.H <= back.Y {
 		t.Fatalf("expected search to the right of Back in the title bar: search=%v back=%v", field.Bounds, back)
 	}
-	submit("在 哔哩哔哩 里搜索", "咪", "猫咪")
+	submit("咪", "猫咪")
 	click(t, tt, "返回")
 	if picker, ok := tt.Access("搜索来源"); !ok || picker.Value != "哔哩哔哩" {
 		t.Fatalf("search source after Back: %q", picker.Value)
 	}
-	submit("搜索长视频", "头鹰", "猫头鹰")
+	submit("头鹰", "猫头鹰")
 }

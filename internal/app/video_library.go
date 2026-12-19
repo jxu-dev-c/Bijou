@@ -150,7 +150,18 @@ func (a *app) videoSearch(c *ui.Context, center, w float32) {
 	if w == 0 {
 		return
 	}
-	a.videoSearchField(ui.Row(c.Key("video-search")).Absolute().Left(center-w/2).Top(11), c, w)
+	row := ui.Row(c.Key("video-search")).Absolute().Left(center - w/2).Top(12)
+	src := a.searchScope(hubVideos)
+	in, submitted, changed := a.scopedSearchField(c, row, w, &a.query, src, "搜索来源")
+	in.Bind(&a.videos.search)
+	switch {
+	case submitted && *src == hubVideos:
+		a.searchVideos(strings.TrimSpace(a.query))
+	case changed || submitted:
+		a.openScopedSearch(a.query, *src)
+	default:
+		a.searchHints(a.videos.search, in.Changed())
+	}
 }
 
 // videoSearchField draws the search field, w wide, into row.

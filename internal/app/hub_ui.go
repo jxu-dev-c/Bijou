@@ -525,10 +525,10 @@ func (a *app) hubPage(c *ui.Context) {
 		toolbar = func() {
 			r := a.hubUI.hubSearchResults
 			row := ui.Row(c.Key("hub-search-field"))
-			in, changed := a.scopedSearchField(c, row, min(searchMaxW, w/2), &r.draft, &r.searchSource, "结果来源")
+			_, submitted, changed := a.scopedSearchField(c, row, min(searchMaxW, w/2), &r.draft, &r.searchSource, "结果来源")
 			if changed {
 				a.openScopedSearch(r.query, r.searchSource)
-			} else if in.Submitted() && !in.Composing() {
+			} else if submitted {
 				a.openScopedSearch(r.draft, r.searchSource)
 			}
 		}
