@@ -17,10 +17,7 @@ cat >"$repo/mygo.json" <<'EOF'
   "name": "Bijou",
   "identifier": "com.jasonxu.bijou",
   "version": "0.2.99",
-  "out": "build.noindex",
-  "updates": {
-    "github": "jxu-dev-c/Bijou"
-  }
+  "out": "build.noindex"
 }
 EOF
 git -C "$repo" add mygo.json
@@ -126,6 +123,64 @@ set -euo pipefail
 printf 'GH %s %s\n' "$1" "$2" >>"$MOCK_PUB_LOG"
 EOF
 chmod +x "$fake_bin/wrangler" "$fake_bin/gh"
+
+# Stage both TV variants without a desktop manifest, SDK, or signing key.
+tv_rel="$tmp/tv-release"
+mkdir -p "$tv_rel" "$repo/scripts" "$repo/tv/android" "$tmp/sdk/platforms"
+cp "$script_dir/build-android-tv.sh" "$repo/scripts/"
+cat >"$repo/tv/android/gradlew" <<'EOF'
+#!/bin/bash
+set -eu
+build=app/build
+[[ "$*" != *-Papi22=true* ]] || build=app/build/api22
+out="$build/outputs/apk/release"
+mkdir -p "$out"
+for abi in arm64-v8a armeabi-v7a universal; do
+  echo "$build $abi ${REVISION:-1}" >"$out/app-$abi-release.apk"
+done
+EOF
+chmod +x "$repo/tv/android/gradlew"
+ln -s /usr/bin/true "$fake_bin/java"
+for libs in src/main/jniLibs build/api22-jni; do
+  for abi in arm64-v8a armeabi-v7a; do
+    mkdir -p "$repo/tv/android/app/$libs/$abi"
+    touch "$repo/tv/android/app/$libs/$abi/libbijou_core.so"
+  done
+done
+stage_tv() {
+  JAVA_HOME="$tmp" ANDROID_HOME="$tmp/sdk" "$repo/scripts/build-android-tv.sh" \
+    --skip-core --release-dir "$tv_rel" release "$@" >/dev/null
+}
+check_tv() {
+  (cd "$tv_rel/android-tv" && shasum -a 256 -c ../SHA256SUMS >/dev/null)
+  [[ $(wc -l <"$tv_rel/SHA256SUMS") -eq $1 ]]
+}
+stage_tv
+check_tv 3
+stage_tv --api22
+check_tv 6
+REVISION=2 stage_tv
+check_tv 6
+for prefix in bijou-tv bijou-tv-api22; do
+  for abi in arm64-v8a armeabi-v7a universal; do
+    grep -Fq "  $prefix-0.2.99-$abi.apk" "$tv_rel/SHA256SUMS"
+  done
+done
+publish_tv() {
+  PATH="$fake_bin:$PATH" BIJOU_REPO="$repo" "$publish_script" --github-only --dry-run "$tv_rel"
+}
+publish_tv >/dev/null
+echo changed >>"$tv_rel/android-tv/bijou-tv-api22-0.2.99-universal.apk"
+if publish_tv >/dev/null 2>&1; then
+  echo "TV publication must reject an APK with a stale checksum" >&2
+  exit 1
+fi
+stage_tv --api22
+mv "$tv_rel/SHA256SUMS" "$tmp/sums"
+if publish_tv >/dev/null 2>&1; then
+  echo "TV publication must reject a missing SHA256SUMS" >&2
+  exit 1
+fi
 
 : >"$pub_log"
 if PATH="$fake_bin:$PATH" BIJOU_REPO="$repo" MOCK_PUB_LOG="$pub_log" MOCK_WRANGLER_FAIL=1 \

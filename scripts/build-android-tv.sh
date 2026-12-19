@@ -109,17 +109,18 @@ if [[ -n $RELEASE_DIR ]]; then
 	fi
 	version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/mygo.json")
 	mkdir -p "$RELEASE_DIR/android-tv"
+	# The TV updater discovers APKs through SHA256SUMS, even when the
+	# desktop build did not generate a manifest.
+	sums="$RELEASE_DIR/SHA256SUMS"
+	touch "$sums"
 	for abi in arm64-v8a armeabi-v7a universal; do
 		apk="$out/app-$abi-release.apk"
 		[[ -f $apk ]] || { echo "missing $apk" >&2; exit 1; }
 		name="$asset_prefix-$version-$abi.apk"
 		cp "$apk" "$RELEASE_DIR/android-tv/$name"
-		# TV owners check the APK against SHA256SUMS before sideloading it (#93).
-		if [[ -f $RELEASE_DIR/SHA256SUMS ]]; then
-			grep -v "  $name\$" "$RELEASE_DIR/SHA256SUMS" > "$RELEASE_DIR/SHA256SUMS.tmp" || true
-			echo "$(shasum -a 256 "$apk" | cut -d' ' -f1)  $name" >> "$RELEASE_DIR/SHA256SUMS.tmp"
-			mv "$RELEASE_DIR/SHA256SUMS.tmp" "$RELEASE_DIR/SHA256SUMS"
-		fi
+		awk -v name="$name" '$2 != name && $2 != ("*" name)' "$sums" > "$sums.tmp"
+		(cd "$RELEASE_DIR/android-tv" && shasum -a 256 "$name") >> "$sums.tmp"
+		mv "$sums.tmp" "$sums"
 	done
 	echo "==> copied into ${RELEASE_DIR#"$ROOT"/}/android-tv"
 fi

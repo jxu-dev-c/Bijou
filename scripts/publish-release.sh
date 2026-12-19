@@ -126,6 +126,14 @@ done < <(find "$release_dir" -maxdepth 2 -type f -print0 | sort -z)
 
 [[ ${#all_files[@]} -gt 0 ]] || die "no release artifacts found in $release_dir"
 
+# Refuse partially staged TV releases before uploading any assets.
+for file in "${all_files[@]}"; do
+  name=${file##*/}
+  [[ $name == bijou-tv-*.apk ]] || continue
+  expected=$(cd "$(dirname "$file")" && shasum -a 256 "$name")
+  grep -Fxq "$expected" "$release_dir/SHA256SUMS" || die "missing or incorrect SHA256SUMS entry for $name"
+done
+
 detect_version() {
   if [[ -n $version_override ]]; then
     printf '%s\n' "${version_override#v}"
