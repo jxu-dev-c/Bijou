@@ -36,6 +36,29 @@ func (a *app) searchScope(local hub.Source) *hub.Source {
 	return &p.selected
 }
 
+// Home and results share the field but own separate queries and source selections.
+func (a *app) scopedSearchField(c *ui.Context, row ui.Element, width float32, query *string, src *hub.Source, pickerLabel string) (in ui.Element, sourceChanged bool) {
+	placeholder, label := "搜索全部来源…", "在全部来源中搜索"
+	if *src != "" {
+		placeholder, label = "搜索…", "在 "+hubSearchName(*src)+" 里搜索"
+	}
+	row.Width(width).Height(32).Radius(8).Padding(0, 4, 0, 11).Gap(7).AlignItems(ui.Center).Children(func() {
+		icon := ui.Icon(c, iconSearch).Size(iconSM, iconSM)
+		in = ui.TextInputBase(c.Key("search-in"), query).Grow(1).Shrink(1).MinWidth(0).
+			Placeholder(tl(placeholder)).FontSize(13).Label(tl(label))
+		focused := in.Focused()
+		icon.TextColor(onOff(focused, pal.text, pal.muted))
+		row.Background(onOff(focused, pal.searchFocus, pal.searchTint)).
+			Border(1, onOff(focused, pal.focusBorder, pal.searchBorder))
+		if *query != "" && iconButton(c.Key("search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
+			*query = ""
+		}
+		ui.Box(c).Size(1, 16).Background(pal.hairline)
+		sourceChanged = a.hubSourceSelect(c, pickerLabel, src, width < 320)
+	})
+	return in, sourceChanged
+}
+
 func (a *app) searchSourceMenu(c *ui.Context, width float32, local hub.Source, q string) {
 	selected := a.searchScope(local)
 	if a.hubSourceSelect(c, "搜索来源", selected, width < 320) && strings.TrimSpace(q) != "" {

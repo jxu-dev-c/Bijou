@@ -187,7 +187,7 @@ type hubUIState struct {
 // Search responses and scroll positions belong to the request, not the window.
 // A collapsed shelf can finish loading while its full results are in front.
 type hubSearchResults struct {
-	query                     string
+	query, draft              string
 	searchSource              hub.Source
 	biliOrder                 bili.SearchOrder
 	sections                  []hub.Section
@@ -318,7 +318,7 @@ func (a *app) startHubSearch(q string, src hub.Source, parent *hubSearchResults)
 		return
 	}
 	u := &a.hubUI
-	r := &hubSearchResults{query: q, searchSource: src, pending: map[hub.Source]bool{}, parent: parent}
+	r := &hubSearchResults{query: q, draft: q, searchSource: src, pending: map[hub.Source]bool{}, parent: parent}
 	a.pushPage(pageHub)
 	u.mode, u.hubSearchResults = hubPanelSearch, r
 
@@ -520,15 +520,26 @@ func (a *app) hubPage(c *ui.Context) {
 		cols = 2
 	}
 	title := "观看历史"
+	var toolbar func()
 	if a.hubUI.mode == hubPanelSearch {
+		toolbar = func() {
+			r := a.hubUI.hubSearchResults
+			row := ui.Row(c.Key("hub-search-field"))
+			in, changed := a.scopedSearchField(c, row, min(searchMaxW, w/2), &r.draft, &r.searchSource, "结果来源")
+			if changed {
+				a.openScopedSearch(r.query, r.searchSource)
+			} else if in.Submitted() && !in.Composing() {
+				a.openScopedSearch(r.draft, r.searchSource)
+			}
+		}
 		title = "在全部来源中搜索「" + a.hubUI.query + "」"
 		if a.hubUI.searchSource != "" {
 			title = "搜索「" + a.hubUI.query + "」"
 		}
 	}
-	a.pageBody(c, "hub", title, panelW, func(panel ui.Element) {
-		ui.Row(c.Key("hub-head")).Height(48).Padding(0, 22, 0, pageGridInset(panelW)).Gap(10).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-			if a.hubUI.mode == hubPanelHistory {
+	a.pageBodyWithToolbar(c, "hub", title, panelW, toolbar, func(panel ui.Element) {
+		if a.hubUI.mode == hubPanelHistory {
+			ui.Row(c.Key("hub-head")).Height(48).Padding(0, 22, 0, pageGridInset(panelW)).Gap(10).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 				if a.hubUI.loading {
 					ui.Text(c, tl("正在同步各站历史…")).FontSize(12).TextColor(pal.faint).SingleLine()
 				}
@@ -536,26 +547,22 @@ func (a *app) hubPage(c *ui.Context) {
 				if refreshIconButton(c.Key("hub-reload"), iconMD, pal.muted, "刷新历史").Clicked() {
 					a.refreshHubHistory()
 				}
-				return
-			}
-			if r := a.hubUI.hubSearchResults; r.videoGrid() && r.sections[0].Source == hub.Bili {
+			})
+			a.hubFilters(c)
+			a.hubHistoryBody(c, panelW, cols)
+			return
+		}
+		if r := a.hubUI.hubSearchResults; r.videoGrid() && r.sections[0].Source == hub.Bili {
+			ui.Row(c.Key("hub-head")).Height(48).Padding(0, pageGridInset(panelW)).AlignItems(ui.Center).Children(func() {
 				if order := biliSearchOrderBar(c, r.biliOrder); order != r.biliOrder {
 					// Keep the back path, but let outstanding pages finish on the old results.
 					a.hubUI.hubSearchResults = &hubSearchResults{
-						query: r.query, searchSource: r.searchSource, parent: r.parent,
+						query: r.query, draft: r.draft, searchSource: r.searchSource, parent: r.parent,
 						biliOrder: order, pending: map[hub.Source]bool{},
 					}
 					a.searchHubSource(hub.Bili)
 				}
-			}
-			if a.hubSourceSelect(c, "结果来源", &a.hubUI.searchSource, false) {
-				a.openScopedSearch(a.hubUI.query, a.hubUI.searchSource)
-			}
-		})
-		if a.hubUI.mode == hubPanelHistory {
-			a.hubFilters(c)
-			a.hubHistoryBody(c, panelW, cols)
-			return
+			})
 		}
 		if a.hubUI.videoGrid() {
 			a.videoSearchBody(c, panelW)

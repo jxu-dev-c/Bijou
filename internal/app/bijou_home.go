@@ -142,33 +142,15 @@ func (a *app) bijouHomeTopBar(c *ui.Context) {
 		}
 
 		left, fieldW := a.searchField(c)
-		src := *a.searchScope("")
-		focused := c.Focused(a.bijouHomeSearch)
-		field := ui.Row(c.Key("bijou-home-search-field")).Absolute().Top(12).Left(left).Width(fieldW).Height(32).
-			Radius(8).Padding(0, 4, 0, 11).Gap(7).AlignItems(ui.Center).
-			Background(onOff(focused, pal.searchFocus, pal.searchTint)).
-			Border(1, onOff(focused, pal.focusBorder, pal.searchBorder))
-		field.Children(func() {
-			ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(onOff(focused, pal.text, pal.muted))
-			placeholder, label := "搜索全部来源…", "在全部来源中搜索"
-			if src != "" {
-				placeholder, label = "搜索…", "在 "+hubSearchName(src)+" 里搜索"
-			}
-			in := ui.TextInputBase(c.Key("bijou-home-search-in"), &a.bijouHomeQuery).Bind(&a.bijouHomeSearch).
-				Grow(1).Shrink(1).MinWidth(0).Placeholder(tl(placeholder)).FontSize(13).Label(tl(label))
-			if in.Submitted() && !in.Composing() {
-				a.openScopedSearch(a.bijouHomeQuery, src)
-			} else {
-				a.searchHints(a.bijouHomeSearch, in.Changed())
-			}
-			if a.bijouHomeQuery != "" {
-				if iconButton(c.Key("bijou-home-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
-					a.bijouHomeQuery = ""
-				}
-			}
-			ui.Box(c).Size(1, 16).Background(pal.hairline)
-			a.searchSourceMenu(c, fieldW, "", a.bijouHomeQuery)
-		})
+		row := ui.Row(c.Key("bijou-home-search-field")).Absolute().Top(12).Left(left)
+		src := a.searchScope("")
+		in, changed := a.scopedSearchField(c, row, fieldW, &a.bijouHomeQuery, src, "搜索来源")
+		in.Bind(&a.bijouHomeSearch)
+		if changed || in.Submitted() && !in.Composing() {
+			a.openScopedSearch(a.bijouHomeQuery, *src)
+		} else {
+			a.searchHints(a.bijouHomeSearch, in.Changed())
+		}
 	})
 }
 

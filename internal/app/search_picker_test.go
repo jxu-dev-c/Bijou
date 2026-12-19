@@ -291,11 +291,15 @@ func TestVideoSearchEditAndBack(t *testing.T) {
 		}
 	}
 	submit("搜索长视频", "猫", "猫")
-	if field, ok := tt.Access("搜索视频"); !ok || field.Value != "猫" {
-		t.Errorf("results search field missing or wrong query: %q", field.Value)
-	} else {
-		submit("搜索视频", "咪", "猫咪")
+	field, ok := tt.Access("在 哔哩哔哩 里搜索")
+	if !ok || field.Value != "猫" {
+		t.Fatalf("results search field missing or wrong query: %q", field.Value)
 	}
+	back, _ := tt.Find("返回")
+	if field.Bounds.X < back.X+back.W || field.Bounds.Y >= back.Y+back.H || field.Bounds.Y+field.Bounds.H <= back.Y {
+		t.Fatalf("expected search to the right of Back in the title bar: search=%v back=%v", field.Bounds, back)
+	}
+	submit("在 哔哩哔哩 里搜索", "咪", "猫咪")
 	click(t, tt, "返回")
 	if picker, ok := tt.Access("搜索来源"); !ok || picker.Value != "哔哩哔哩" {
 		t.Fatalf("search source after Back: %q", picker.Value)
