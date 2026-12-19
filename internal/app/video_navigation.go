@@ -104,7 +104,7 @@ func (a *app) videoBack(escape bool) {
 		a.biliPop()
 	case a.mode == modeYouTube && a.yt.top() != nil:
 		a.ytPop()
-	case a.videos.active && !a.split.on:
+	case a.inVideoLibrary():
 		a.openVideos(a.mode)
 	}
 }

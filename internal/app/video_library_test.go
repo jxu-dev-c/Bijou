@@ -19,8 +19,8 @@ func TestVideosLibraryAndBack(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	for _, m := range []appMode{modeBili, modeYouTube} {
-		if _, found := tt.Access("切换到 " + modeTitle(m)); !found {
-			t.Fatalf("missing sidebar destination for %v", m)
+		if _, found := tt.Access("切换到 " + modeTitle(m)); found {
+			t.Fatalf("combined sidebar also lists %v", m)
 		}
 	}
 	b := a.ensureBili().homeList(0)

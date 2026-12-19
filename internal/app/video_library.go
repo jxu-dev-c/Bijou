@@ -24,8 +24,14 @@ func longVideoMode(m appMode) bool {
 	return m == modeBili || m == modeYouTube
 }
 
+// Keep the library in navigation history, but show the channel's own
+// home when sources are separate, including after Back or a restart.
+func (a *app) inVideoLibrary() bool {
+	return a.videos.active && !a.splitSources && !a.split.on
+}
+
 func (a *app) videoRoot() bool {
-	if !a.videos.active || a.split.on || a.bijouHomeOpen {
+	if !a.inVideoLibrary() || a.bijouHomeOpen {
 		return false
 	}
 	switch a.mode {

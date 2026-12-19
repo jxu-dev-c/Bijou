@@ -107,6 +107,7 @@ type app struct {
 	topLeftEnd           float32 // the top bar's left group's right edge, as laid out last (searchField)
 	topRightX            float32 // the top-right buttons' left edge, as laid out last
 	sidebarCollapsed     bool
+	splitSources         bool
 	videos               videoLibrary
 	bijouHomeOpen        bool
 	bijouHomeFocusSearch bool
