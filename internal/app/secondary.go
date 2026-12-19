@@ -15,19 +15,7 @@ const (
 	pageSettings secondaryPage = iota + 1
 	pageUpdate
 	pageHub
-	pageDownloads
 	pagePictures
-	pageLogin
-	pageTikTokWeb
-	pageRelations
-	pageGroup
-	pageShare
-	pageGifts
-	pageCollectFolders
-	pageNewCollectFolder
-	pageLocalManage
-	pageHGLogin
-	pageHGAccount
 	pageBiliLogin
 	pageBiliAccount
 	pageBiliFav
@@ -35,15 +23,6 @@ const (
 	pageYTAccount
 	pageYTVerify
 	pageYTDownloads
-	pageRRLogin
-	pageRRWebLogin
-	pageRRAccount
-	pageTVSites
-	pageTVSubs
-	pageTVRemote
-	pageTVPanLogin
-	pageFQAuth
-	pageFQSources
 )
 
 func (a *app) currentPage() secondaryPage {
@@ -62,12 +41,7 @@ func (a *app) pushPage(p secondaryPage) {
 		return
 	}
 	if p == pageSettings {
-		switch a.mode {
-		case modeHongguo, modeTVBox, modeFanqie:
-			a.settingsPage = settingsChannels
-		default:
-			a.settingsPage = settingsWatch
-		}
+		a.settingsPage = settingsWatch
 		a.settingsScroll = [len(settingsPageNames)]ui.ScrollState{}
 	}
 	a.secondary = append(a.secondary, p)
@@ -83,18 +57,9 @@ func (a *app) dropPage(p secondaryPage) {
 	switch p {
 	case pageSettings:
 		a.closeSettings()
-	case pageShare:
-		a.shareSlot = nil
 	case pageHub:
-		if a.tv != nil && !a.split.on {
-			a.tv.pendingOpen = nil
-		}
 		a.hubUI.picker = searchPicker{}
 		a.hubUI.hubSearchResults = nil
-	case pageTikTokWeb:
-		a.ttWeb.pageGen++
-		a.ttWeb.login, a.ttWeb.importOpen, a.ttWeb.title = false, false, ""
-		a.ttWeb.cookieDraft = ""
 	}
 }
 
@@ -107,28 +72,12 @@ func (a *app) backPage() {
 			return
 		}
 		a.dropPage(p)
-	case pageLogin:
-		a.cancelLogin()
-	case pageHGLogin:
-		a.hgCloseLogin()
 	case pageBiliLogin:
 		a.biliCloseLogin()
 	case pageYTLogin:
 		a.ytCloseLogin()
 	case pageYTVerify:
 		a.ytCloseVerify()
-	case pageRRWebLogin:
-		a.rrCloseWebLogin()
-	case pageRRLogin:
-		a.rrCloseLogin()
-	case pageTVSubs, pageTVRemote:
-		a.tvCloseSourcePage()
-	case pageTVPanLogin:
-		a.tvClosePanLogin()
-	case pageFQAuth:
-		a.fqCloseAuthPage()
-	case pageFQSources:
-		a.fqCloseSourcesPage()
 	default:
 		a.dropPage(p)
 	}
@@ -139,7 +88,7 @@ func (a *app) pageBlocked() bool {
 }
 
 func (a *app) overlayOpen() bool {
-	return a.brandMenuOpen || a.tvPromptOpen() || a.isShortVideo() && a.lv.confirm != nil
+	return a.brandMenuOpen
 }
 
 // A dialog acts on the item or account in the view underneath it. Only the
@@ -148,16 +97,6 @@ func (p secondaryPage) dialog() func(*app, *ui.Context) {
 	switch p {
 	case pagePictures:
 		return (*app).picViewerDialog
-	case pageGroup:
-		return (*app).commentGroupDialog
-	case pageShare:
-		return (*app).shareDialog
-	case pageGifts:
-		return (*app).liveGiftDialog
-	case pageCollectFolders, pageNewCollectFolder:
-		return (*app).collectFoldersDialog
-	case pageHGAccount:
-		return (*app).hgAccountDialog
 	case pageBiliLogin:
 		return (*app).biliLoginDialog
 	case pageBiliAccount:
@@ -166,8 +105,6 @@ func (p secondaryPage) dialog() func(*app, *ui.Context) {
 		return (*app).biliFavDialog
 	case pageYTAccount:
 		return (*app).ytAccountDialog
-	case pageRRAccount:
-		return (*app).rrAccountDialog
 	}
 	return nil
 }
@@ -195,58 +132,17 @@ func (a *app) secondaryView(c *ui.Context, p secondaryPage) {
 		a.updatePage(c)
 	case pageHub:
 		a.hubPage(c)
-	case pageDownloads:
-		a.downloadsPage(c)
-	case pageLogin:
-		a.loginPanel(c)
-	case pageTikTokWeb:
-		a.tikTokWebPage(c)
-	case pageRelations:
-		a.relationsPage(c)
-	case pageLocalManage:
-		a.localManagePage(c)
-	case pageHGLogin:
-		a.hgLoginPage(c)
 	case pageYTLogin:
 		a.ytLoginPage(c)
 	case pageYTVerify:
 		a.ytVerifyPage(c)
 	case pageYTDownloads:
 		a.ytDownloadsPage(c)
-	case pageRRLogin:
-		a.rrLoginPage(c)
-	case pageRRWebLogin:
-		a.rrWebLoginPage(c)
-	case pageTVSites:
-		a.tvSitesPage(c)
-	case pageTVSubs:
-		a.tvSubPage(c)
-	case pageTVRemote:
-		a.tvRemotePage(c, a.tv)
-	case pageTVPanLogin:
-		a.tvPanLoginPage(c, a.tv)
-	case pageFQAuth:
-		a.fqAuthPage(c)
-	case pageFQSources:
-		a.fqSourcesPage(c)
 	}
 }
 
 // The hidden players still advance their progress clocks and handle retries.
 func (a *app) tickBehindPage(c *ui.Context, m appMode) {
-	if m == modeDouyin || m == modeTikTok {
-		if s := a.shownVideo(); s != nil && !a.paused {
-			if s.albumOpen() {
-				if wait := a.tickAlbum(s, a.clockNow()); wait > 0 {
-					c.After(wait)
-				}
-			} else if s.vp != nil {
-				a.followVideo()
-				c.After(minimizedTick)
-			}
-		}
-		return
-	}
 	if sp, ok := a.playback(m); ok && sp.tick != nil {
 		sp.tick()
 		if !sp.paused {

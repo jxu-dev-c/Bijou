@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	qrcode "github.com/skip2/go-qrcode"
 
-	"douyin/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
 )
 
 const biliQRPollInterval = 2 * time.Second

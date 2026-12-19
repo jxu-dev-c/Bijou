@@ -39,14 +39,6 @@ func (a *app) pausePlayback() func() {
 func (a *app) playToggle() func() {
 	var toggle func()
 	switch {
-	case a.isShortVideo():
-		if !a.paused {
-			toggle = a.toggle
-		}
-	case a.hgPlaying():
-		if hp := a.hg.player; hp != nil && !hp.paused && !hp.finished {
-			toggle = a.hgTogglePlay
-		}
 	case a.biliPlaying():
 		if bp := a.bili.player; bp != nil && !bp.paused && !bp.finished {
 			toggle = a.biliTogglePlay
@@ -58,14 +50,6 @@ func (a *app) playToggle() func() {
 	case a.ytPlaying():
 		if yp := a.yt.player; yp != nil && !yp.paused && !yp.finished {
 			toggle = a.ytTogglePlay
-		}
-	case a.rrPlaying():
-		if rp := a.rr.player; rp != nil && !rp.paused && !rp.finished {
-			toggle = a.rrTogglePlay
-		}
-	case a.tvPlaying() || a.tvLivePlaying():
-		if tp := a.tv.player; tp != nil && !tp.paused && !tp.finished {
-			toggle = a.tvTogglePlay
 		}
 	}
 	return toggle
@@ -95,11 +79,11 @@ func (a *app) leftApp() {
 	}
 	switch a.blurAction {
 	case blurPause:
-		if a.blurResume == nil && (!a.isShortVideo() || a.cur().plays()) {
+		if a.blurResume == nil {
 			a.blurResume = a.pausePlayback()
 		}
 	case blurPip:
-		pip := a.isShortVideo() && a.cur().plays() || a.hgPlaying() || a.biliPlaying() || a.biliLivePlaying() // what 小窗 plays
+		pip := a.biliPlaying() || a.biliLivePlaying() // what 小窗 plays
 		if pip && a.playToggle() != nil {
 			a.setPip(true)
 			a.blurPip = a.pipOn
@@ -126,9 +110,7 @@ func (a *app) cameBack() {
 func (a *app) pauseOnScreenLock() {
 	a.screenLocked = true
 	a.screenLocks++
-	if !a.isShortVideo() || a.cur().plays() {
-		a.pausePlayback()
-	}
+	a.pausePlayback()
 	if sp, ok := a.sidePlayback(); ok && !sp.paused && sp.vp != nil && sp.vp.Playing() {
 		sp.toggle()
 	}
@@ -183,7 +165,7 @@ func (a *app) applyBossKey() {
 		return
 	}
 	if err := mygo.GlobalShortcut.Register(want, a.bossKey); err != nil {
-		log.Printf("douyin: 老板键 %s: %v", want, err)
+		log.Printf("bijou: 老板键 %s: %v", want, err)
 		a.bossErr = "这个键被别的程序占用了，换一个"
 		return
 	}
@@ -205,7 +187,7 @@ func (a *app) hideToTray() {
 		ToolTip:        tl(brandName),
 	})
 	if err != nil {
-		log.Printf("douyin: tray: %v", err)
+		log.Printf("bijou: tray: %v", err)
 		a.showFromTray() // without a tray nothing could bring the window back
 		return
 	}

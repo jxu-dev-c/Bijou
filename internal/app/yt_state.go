@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/hub"
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 type ytRootKind uint8

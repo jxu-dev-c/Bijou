@@ -12,8 +12,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/bili"
-	"douyin/internal/netproxy"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/netproxy"
 )
 
 // 空降助手 (#278): the segments a SponsorBlock-compatible server marks on B 站

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"douyin/internal/hub"
-
 	"github.com/egoist/mygo/ui"
+
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 // sidebarExpanded reports whether the full 220px Apple TV macOS sidebar is
@@ -74,11 +74,8 @@ func (a *app) openBijouHome() {
 
 // openActiveDownloads opens the downloads page appropriate for the active channel.
 func (a *app) openActiveDownloads() {
-	if a.mode == modeYouTube && a.yt != nil {
-		a.pushPage(pageYTDownloads)
-		return
-	}
-	a.pushPage(pageDownloads)
+	a.ensureYT()
+	a.pushPage(pageYTDownloads)
 }
 
 // openBijouSearch opens the cross-source search experience from the sidebar.
@@ -96,13 +93,6 @@ func (a *app) navigationTitle() string {
 		return "继续观看"
 	case a.videoRoot():
 		return "长视频"
-	case a.isShortVideo() && len(a.pages) > 0:
-		return a.cur().title
-	case a.mode == modeHongguo && a.hg != nil:
-		if p := a.hg.top(); p != nil {
-			return p.title
-		}
-		return a.hg.root.title()
 	case a.mode == modeBili && a.bili != nil:
 		if p := a.bili.top(); p != nil {
 			return p.title
@@ -113,29 +103,6 @@ func (a *app) navigationTitle() string {
 			return p.title
 		}
 		return a.yt.root.title()
-	case a.mode == modeRenren && a.rr != nil:
-		if p := a.rr.top(); p != nil {
-			return p.title
-		}
-		return a.rr.root.title()
-	case a.mode == modeTVBox && a.tv != nil:
-		if p := a.tv.top(); p != nil {
-			return p.title
-		}
-		for _, item := range tvRoots {
-			if item.root == a.tv.root {
-				return item.label
-			}
-		}
-	case a.mode == modeFanqie && a.fq != nil:
-		if p := a.fq.top(); p != nil {
-			return p.title
-		}
-		for _, item := range fqRoots {
-			if item.root == a.fq.root {
-				return item.label
-			}
-		}
 	}
 	return sourceLabel(a.mode)
 }
@@ -227,26 +194,11 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 
 				// Channels section
 				sidebarSectionLabel(c, "来源", true)
-				shown := a.navigationModes()
+				shown := a.modes.shown()
+				if !a.split.on && sidebarNavRow(c, "sb-videos", iconPlayNow, "长视频", a.videos.active && !a.bijouHomeOpen, pal.accent) {
+					a.openVideos(a.mode)
+				}
 				for _, m := range shown {
-					if longVideoMode(m) && !a.split.on {
-						btn := sidebarNavButton(c, "sb-videos", iconPlayNow, "长视频", longVideoMode(a.mode) && !a.bijouHomeOpen, pal.accent).Drag(modeDrag{mode: m})
-						btn.ContextMenu(func(menu *ui.Menu) {
-							for _, source := range a.modes.shown() {
-								if longVideoMode(source) && sideable(source) && menu.Item(tl("在副栏打开")+" · "+tl(sourceLabel(source))).Chosen() {
-									a.bijouHomeOpen = false
-									a.splitOpenMode(source)
-								}
-							}
-						})
-						if btn.Clicked() {
-							a.openVideos(m)
-						}
-						if !a.videos.active && longVideoMode(a.mode) && channelRoots != nil && !a.bijouHomeOpen {
-							ui.Column(c.Key("sb-video-roots")).Padding(2, 0, 6, 16).Gap(1).Children(func() { channelRoots(dockLook{sidebar: true}) })
-						}
-						continue
-					}
 					a.sidebarChannelRow(c, m, len(shown) > 1, channelRoots)
 				}
 			})
@@ -319,7 +271,7 @@ func sidebarNavButton(c *ui.Context, key string, icon *ui.SVG, label string, act
 }
 
 func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelRoots func(dockLook)) {
-	active := !a.bijouHomeOpen && a.mode == m
+	active := !a.bijouHomeOpen && (!a.videos.active || a.split.on) && a.mode == m
 	inSide := a.split.on && a.split.side == m
 	b := ui.ButtonBase(c.Key("sb-ch:" + m.String())).Row().Height(32).PaddingX(8).Gap(9).Radius(8).
 		AlignItems(ui.Center).FocusRing(false).

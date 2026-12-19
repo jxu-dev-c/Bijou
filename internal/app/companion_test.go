@@ -4,11 +4,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
-	"time"
 
-	"douyin/internal/companion"
-	"douyin/internal/tvbox"
+	"github.com/jxu-dev-c/Bijou/internal/companion"
 )
 
 // Turning on 客厅伴侣服务 serves a TV that pairs by the code shown: it gets
@@ -21,13 +20,13 @@ func TestCompanionServiceServesAPairedTV(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess := filepath.Join(root, "Douyin", "bilibili-session.json")
+	sess := filepath.Join(root, "Bijou", "bilibili-session.json")
 	if err := os.MkdirAll(filepath.Dir(sess), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	os.WriteFile(sess, []byte(`{"SESSDATA":"desk"}`), 0o600)
 
-	a := &app{settingsFile: filepath.Join(root, "Douyin", "settings.json")}
+	a := &app{settingsFile: filepath.Join(root, "Bijou", "settings.json")}
 	a.setCompanion(true, false)
 	defer a.setCompanion(false, false)
 	if a.comp.srv == nil || !a.current().Companion {
@@ -39,11 +38,15 @@ func TestCompanionServiceServesAPairedTV(t *testing.T) {
 	if _, err := tv.Pair(ctx, "127.0.0.1", a.comp.srv.Port(), code); err != nil {
 		t.Fatal(err)
 	}
+	info, err := tv.Ping(ctx)
+	if err != nil || !slices.Contains(info.Capabilities, companion.CapYTSign) {
+		t.Fatalf("YouTube unavailable on paired desktop: %v, %v", info, err)
+	}
 	exp, err := tv.Export(ctx, companion.PartSessions)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(exp.Files) != 1 || exp.Files[0].Path != "Douyin/bilibili-session.json" || string(exp.Files[0].Data) != `{"SESSDATA":"desk"}` {
+	if len(exp.Files) != 1 || exp.Files[0].Path != "bilibili-session.json" || string(exp.Files[0].Data) != `{"SESSDATA":"desk"}` {
 		t.Fatalf("export = %+v", exp.Files)
 	}
 	a.setCompanion(false, false)
@@ -52,34 +55,25 @@ func TestCompanionServiceServesAPairedTV(t *testing.T) {
 	}
 }
 
-func TestTVSendToLivingRoomEpisode(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name                                string
-		count, epIdx, wantNumber, wantIndex int
-	}{
-		{"movie", 1, 0, 1, 0},
-		{"series first", 3, 0, 1, 0},
-		{"series last", 3, 2, 3, 2},
-		{"unknown episode", 1, -1, 0, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			tp := &tvPlayer{
-				site:   tvbox.Site{Key: "cms"},
-				vod:    tvbox.Vod{ID: "42"},
-				detail: tvbox.VodDetail{Routes: []tvbox.PlayRoute{{Episodes: make([]tvbox.Episode, tc.count)}}},
-				epIdx:  tc.epIdx,
-				resume: 42 * time.Second,
-			}
-			var a app
-			var h companion.Handoff
-			a.tvSendToLivingRoom(tp, func(sent companion.Handoff) int {
-				h = sent
-				return 1
-			})
-			if h.Item.Episode != tc.wantNumber || h.Episode != tc.wantIndex || h.Item.Progress != 42*time.Second || h.PositionSec != 42 {
-				t.Fatalf("handoff = %+v, want item episode %d and playback index %d at 42s", h, tc.wantNumber, tc.wantIndex)
-			}
-		})
+func TestCompanionOnlyExportsTVSettings(t *testing.T) {
+	home := t.TempDir()
+	for _, env := range []string{"HOME", "APPDATA", "XDG_CONFIG_HOME"} {
+		t.Setenv(env, home)
+	}
+	root, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "Bijou")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	config := `{"proxyUrl":"http://localhost:7890","danmakuBlock":["spoiler"],"aiSub":{"apiKey":"private"},"unknown":"obsolete"}`
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	exp, err := companionExport(t.Context(), []string{companion.PartConfig, "unknown"})
+	if err != nil || len(exp.Files) != 1 || exp.Files[0].Path != "settings.json" || string(exp.Files[0].Data) != `{"proxyUrl":"http://localhost:7890","danmakuBlock":["spoiler"]}` {
+		t.Fatalf("settings sent to TV = %+v, %v", exp.Files, err)
 	}
 }

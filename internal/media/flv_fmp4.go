@@ -23,7 +23,7 @@ const (
 	fragTarget = 400 // ms: a fragment ends at the first frame past it, or at a keyframe
 	// fragWindow is the fragments a live stream keeps once it plays, 4.8 s:
 	// Media Foundation plays 3.4 to 4.6 s behind the newest, past what 8
-	// would list. 8 and 12 played 6 Douyin rooms for 30 s alike.
+	// would list. 8 and 12 played 6 live rooms for 30 s alike.
 	fragWindow = 12
 	// fragCatchUp is how long the first playlist waits for the GOP cache to
 	// run out, after which it starts anyway.
@@ -79,7 +79,7 @@ func newFragCutter(p *flvPlan) *fragCutter {
 	return &fragCutter{p: p, base: -1, apos: -1, init: -1}
 }
 
-func (c *fragCutter) add(f flvFrame, d frameReader) (bool, error) {
+func (c *fragCutter) add(f flvFrame, d *flvReader) (bool, error) {
 	if c.base < 0 {
 		c.base = f.dts
 	}
@@ -134,7 +134,7 @@ func (c *fragCutter) add(f flvFrame, d frameReader) (bool, error) {
 
 // addAudio adds an AAC or MP3 audio tag at t ms, each frame right after the
 // one before unless its time is over 2 frames off it.
-func (c *fragCutter) addAudio(t int64, data []byte, d frameReader) {
+func (c *fragCutter) addAudio(t int64, data []byte, d *flvReader) {
 	if c.cur == nil || c.rate == 0 {
 		return
 	}
@@ -192,7 +192,7 @@ func (c *fragCutter) addAudio(t int64, data []byte, d frameReader) {
 
 // open starts a fragment at t ms, with an init.mp4 of its own where the
 // stream's configs changed.
-func (c *fragCutter) open(t int64, key bool, d frameReader) error {
+func (c *fragCutter) open(t int64, key bool, d *flvReader) error {
 	c.cur = &frag{start: t, key: key}
 	if key {
 		c.p.mu.Lock()
@@ -365,13 +365,7 @@ func initLeaf(leaf string) (int, bool) {
 	return n, ok && ok2 && err == nil && n >= 0
 }
 
-// fragInit is the init.mp4 of a live stream's fragments: its video, H.264
-// or HEVC, on track 1 and its AAC or MP3 audio, if any, on track 2.
-func fragInit(video, audio *InitTrackMeta) ([]byte, error) {
-	init, _, err := fragInitConfig(video, audio)
-	return init, err
-}
-
+// fragInitConfig builds a live H.264 or HEVC track and optional AAC or MP3 audio.
 func fragInitConfig(video, audio *InitTrackMeta) ([]byte, *fmp4AudioConfig, error) {
 	if video == nil || len(video.SPS) == 0 || len(video.PPS) == 0 {
 		return nil, nil, errors.New("media: live stream has no video config")

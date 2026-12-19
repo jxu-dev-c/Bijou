@@ -54,7 +54,7 @@ func tl(s string) string {
 	return english(s)
 }
 
-// trMissed, set by the tests' audit (DY_I18N_MISSED), hears each string tl
+// trMissed, set by the tests' audit (BIJOU_I18N_MISSED), hears each string tl
 // is given whose English still has Chinese, in either language.
 var trMissed func(zh, en string)
 

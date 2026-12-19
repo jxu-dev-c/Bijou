@@ -20,7 +20,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"douyin/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 // Pairing is what the TV keeps of a pairing.
@@ -263,23 +263,6 @@ func (c *Client) YTPrepare(ctx context.Context, req YTPrepareRequest) (YTPrepare
 	var out YTPrepareResult
 	err := c.call(ctx, http.MethodPost, "/companion/v1/offload/yt/prepare-sabr", req, &out)
 	return out, err
-}
-
-// WebEval runs on the desktop's Douyin or TikTok page.
-func (c *Client) WebEval(ctx context.Context, req WebEvalRequest) (WebEvalResult, error) {
-	var out WebEvalResult
-	err := c.call(ctx, http.MethodPost, "/companion/v1/offload/web/eval", req, &out)
-	return out, err
-}
-
-// EngineURL is the base URL of the desktop's TVBox engine for this TV, ""
-// when not paired.
-func (c *Client) EngineURL() string {
-	p, key, err := c.current()
-	if err != nil {
-		return ""
-	}
-	return "http://" + net.JoinHostPort(p.Peer.Host, strconv.Itoa(p.Peer.Port)) + "/companion/v1/tvbox/engine/" + engineKey(key)
 }
 
 // Run holds the desktop's event stream open while paired, reconnecting

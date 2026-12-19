@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/bili"
-	"douyin/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 type biliPGCList struct {

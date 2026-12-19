@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 // Bilibili sends volume only to a playurl request that has voice_balance=1.

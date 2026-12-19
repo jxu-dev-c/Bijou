@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"sync"
 
-	"douyin/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 // adapter is one mode's way into the core: what the API asks of a mode,
@@ -34,8 +34,8 @@ type adapter interface {
 	// LiveDanmaku calls connected when profile setup is done, then streams
 	// roomID's bullet comments until ctx ends.
 	LiveDanmaku(ctx context.Context, roomID string, connected func(), send func(DanmakuItem)) error
-	// Image fetches a cover the site guards (Referer, signed HEIC, proxy);
-	// ok false leaves it to the plain fetch.
+	// Image fetches a cover the site guards (Referer, proxy);
+	// ok false reports an unsupported image request.
 	Image(ctx context.Context, rawURL string) (data []byte, contentType string, ok bool, err error)
 	Auth(ctx context.Context) AuthState
 	QRStart(ctx context.Context) (QRStart, error)
@@ -62,9 +62,8 @@ type FeedQuery struct {
 
 // DetailQuery is GET /modes/{mode}/detail.
 type DetailQuery struct {
-	ID      string
-	SiteKey string
-	Extra   map[string]any
+	ID    string
+	Extra map[string]any
 }
 
 // base answers ErrUnsupported to everything; modes embed it.
@@ -122,25 +121,16 @@ func (base) Close()                                     {}
 
 // modeMeta is each mode's static card.
 var modeMeta = map[Mode]ModeInfo{
-	ModeTVBox:   {ID: ModeTVBox, Name: "TV", Label: "影视", AccentColor: "#0EA5E9"},
 	ModeBili:    {ID: ModeBili, Name: "Bilibili", Label: "哔哩哔哩", AccentColor: "#FB7299"},
-	ModeHongguo: {ID: ModeHongguo, Name: "Hongguo", Label: "红果短剧", AccentColor: "#FF4D4F", IsVertical: true},
-	ModeRenren:  {ID: ModeRenren, Name: "Renren", Label: "人人视频", AccentColor: "#00B2FF"},
 	ModeYouTube: {ID: ModeYouTube, Name: "YouTube", Label: "YouTube", AccentColor: "#FF0033"},
-	ModeDouyin:  {ID: ModeDouyin, Name: "Douyin", Label: "抖音", AccentColor: "#FE2C55", IsVertical: true},
-	ModeTikTok:  {ID: ModeTikTok, Name: "TikTok", Label: "TikTok", AccentColor: "#25F4EE", IsVertical: true},
 }
 
 // sessionFiles is where each mode that signs in keeps its login, relative to
-// the config dir (os.UserConfigDir()), as on the desktop. A login listing
+// the profile directory, as on the desktop. A login listing
 // builds a mode not yet entered only when its file is there.
 var sessionFiles = map[Mode]string{
-	ModeBili:    "Douyin/bilibili-session.json",
-	ModeHongguo: "Douyin/hongguo-session.json",
-	ModeRenren:  "Douyin/renren-session.json",
-	ModeYouTube: "Douyin/youtube-session.json",
-	ModeDouyin:  "Douyin/cookies.json",
-	ModeTikTok:  "TikTok/cookies.json",
+	ModeBili:    "bilibili-session.json",
+	ModeYouTube: "youtube-session.json",
 }
 
 // hubSource maps a mode to the hub's source; they share their ids.
@@ -174,9 +164,6 @@ func (l *lazyMode) get(e *env) (adapter, error) {
 		return nil, err
 	}
 	l.a = a
-	if e.built != nil {
-		e.built(l.mode, a)
-	}
 	return a, nil
 }
 

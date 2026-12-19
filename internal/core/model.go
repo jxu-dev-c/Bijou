@@ -8,21 +8,16 @@ import (
 // Wire JSON types shared with tv/android (Models.kt), verified by
 // internal/core/contract_test.go and ContractJsonTest.kt.
 
-// Mode is one of the seven modes, by the id the contract gives it.
+// Mode is one of the supported sources, by the id the contract gives it.
 type Mode string
 
 const (
-	ModeTVBox   Mode = "tvbox"
 	ModeBili    Mode = "bili"
-	ModeHongguo Mode = "hongguo"
-	ModeRenren  Mode = "renren"
 	ModeYouTube Mode = "youtube"
-	ModeDouyin  Mode = "douyin"
-	ModeTikTok  Mode = "tiktok"
 )
 
 // modes is every mode, in the order the TV shows them.
-var modes = []Mode{ModeTVBox, ModeBili, ModeHongguo, ModeRenren, ModeYouTube, ModeDouyin, ModeTikTok}
+var modes = []Mode{ModeBili, ModeYouTube}
 
 func parseMode(s string) (Mode, bool) {
 	for _, m := range modes {
@@ -38,7 +33,6 @@ type ModeInfo struct {
 	Name        string `json:"name"`
 	Label       string `json:"label"`
 	AccentColor string `json:"accentColor"`
-	IsVertical  bool   `json:"isVertical"`
 	Ready       bool   `json:"ready"`
 	SignedIn    bool   `json:"signedIn"`
 	NeedsLogin  bool   `json:"needsLogin"`
@@ -48,20 +42,19 @@ type ModeInfo struct {
 // Aspect is a card's shape.
 const (
 	Aspect16x9 = "16:9"
-	Aspect2x3  = "2:3"
 	Aspect3x4  = "3:4"
 	Aspect9x16 = "9:16"
 )
 
 type MediaCard struct {
-	Source        Mode           `json:"source"`
-	ID            string         `json:"id"`
-	Title         string         `json:"title"`
-	Subtitle      string         `json:"subtitle"`
-	Author        string         `json:"author"`
-	AuthorID      string         `json:"authorId"`
-	Cover         string         `json:"cover"`
-	CoverFormat   string         `json:"coverFormat"`
+	Source   Mode   `json:"source"`
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Subtitle string `json:"subtitle"`
+	Author   string `json:"author"`
+	AuthorID string `json:"authorId"`
+	Cover    string `json:"cover"`
+
 	Aspect        string         `json:"aspect"`
 	Badge         string         `json:"badge"`
 	Score         string         `json:"score"`
@@ -79,7 +72,7 @@ type MediaCard struct {
 type ChannelTab struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
-	Kind  string `json:"kind"` // shelves grid short_feed live mine sources disk
+	Kind  string `json:"kind"` // shelves grid live mine
 }
 
 type FilterOption struct {
@@ -117,7 +110,6 @@ type Episode struct {
 	Title       string         `json:"title"`
 	Ref         int64          `json:"ref"`
 	DurationSec int            `json:"durationSec"`
-	URL         string         `json:"url"`
 	Extra       map[string]any `json:"extra"`
 }
 
@@ -133,7 +125,6 @@ type Detail struct {
 	Tags               []string    `json:"tags"`
 	Year               string      `json:"year"`
 	Area               string      `json:"area"`
-	Actors             []string    `json:"actors"`
 	Routes             []Route     `json:"routes"`
 	ResumeRouteID      string      `json:"resumeRouteId"`
 	ResumeEpisodeIndex int         `json:"resumeEpisodeIndex"`
@@ -211,32 +202,29 @@ type PlayActions struct {
 }
 
 type PlaySession struct {
-	SessionID           string            `json:"sessionId"`
-	Source              Mode              `json:"source"`
-	ID                  string            `json:"id"`
-	Title               string            `json:"title"`
-	Subtitle            string            `json:"subtitle"`
-	Author              string            `json:"author"`
-	Cover               string            `json:"cover"`
-	IsLive              bool              `json:"isLive"`
-	IsVertical          bool              `json:"isVertical"`
-	AspectRatio         float64           `json:"aspectRatio"`
-	StreamURL           string            `json:"streamUrl"`
-	StreamType          string            `json:"streamType"` // hls dash progressive
-	Headers             map[string]string `json:"headers"`
-	AudioURL            string            `json:"audioUrl"`
-	DurationSec         int               `json:"durationSec"`
-	ResumePositionSec   int               `json:"resumePositionSec"`
-	SkipIntroSec        int               `json:"skipIntroSec"`
-	SkipOutroSec        int               `json:"skipOutroSec"`
-	Qualities           []Quality         `json:"qualities"`
-	Routes              []RouteRef        `json:"routes"`
-	Episodes            []Episode         `json:"episodes"`
-	CurrentEpisodeIndex int               `json:"currentEpisodeIndex"`
-	Subtitles           []Subtitle        `json:"subtitles"`
-	Danmaku             DanmakuInfo       `json:"danmaku"`
-	Actions             PlayActions       `json:"actions"`
-	NextCard            *MediaCard        `json:"nextCard"`
+	SessionID         string            `json:"sessionId"`
+	Source            Mode              `json:"source"`
+	ID                string            `json:"id"`
+	Title             string            `json:"title"`
+	Subtitle          string            `json:"subtitle"`
+	Author            string            `json:"author"`
+	Cover             string            `json:"cover"`
+	IsLive            bool              `json:"isLive"`
+	IsVertical        bool              `json:"isVertical"`
+	AspectRatio       float64           `json:"aspectRatio"`
+	StreamURL         string            `json:"streamUrl"`
+	StreamType        string            `json:"streamType"` // hls progressive
+	Headers           map[string]string `json:"headers"`
+	DurationSec       int               `json:"durationSec"`
+	ResumePositionSec int               `json:"resumePositionSec"`
+
+	Qualities           []Quality   `json:"qualities"`
+	Routes              []RouteRef  `json:"routes"`
+	Episodes            []Episode   `json:"episodes"`
+	CurrentEpisodeIndex int         `json:"currentEpisodeIndex"`
+	Subtitles           []Subtitle  `json:"subtitles"`
+	Danmaku             DanmakuInfo `json:"danmaku"`
+	Actions             PlayActions `json:"actions"`
 }
 
 // ProgressReport is POST /api/v1/play/progress.

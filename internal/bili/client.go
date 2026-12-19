@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 const (

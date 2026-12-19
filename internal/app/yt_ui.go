@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 // ytView renders MyYouTube with the app's floating glass left Dock, clean top
@@ -413,7 +413,7 @@ func (a *app) ytChannelView(c *ui.Context, y *ytApp, p *ytPage) {
 	}
 	info, l := st.info, st.videos
 	v := videoCreator{
-		name: ytFirstNonEmpty(info.Name, info.ID), meta: tvJoin(info.Handle, info.SubCountText), description: info.Description,
+		name: ytFirstNonEmpty(info.Name, info.ID), meta: joinMeta(info.Handle, info.SubCountText), description: info.Description,
 		list:   &l.list,
 		avatar: func() { a.ytAvatar(c, y, info.Avatar, info.Name, 62) },
 		follow: func() {

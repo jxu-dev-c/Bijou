@@ -37,13 +37,13 @@ func TestVideoStream(t *testing.T) {
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		if r.Header.Get("Referer") != "https://www.douyin.com/" {
+		if r.Header.Get("Referer") != "https://www.bilibili.com/" {
 			t.Error("missing referer")
 		}
 		http.ServeFile(w, r, path)
 	}))
 	defer srv.Close()
-	l, err := OpenVideo(t.Context(), srv.URL+"/v.mp4", map[string]string{"Referer": "https://www.douyin.com/"})
+	l, err := OpenVideo(t.Context(), srv.URL+"/v.mp4", map[string]string{"Referer": "https://www.bilibili.com/"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,85 +107,6 @@ func TestVideoStreamSkipsDiskCache(t *testing.T) {
 	repo, _ := os.ReadFile(filepath.Join(os.TempDir(), "MediaCache", "diskcacherepository.plist"))
 	if bytes.Contains(repo, []byte(srv.URL)) {
 		t.Fatal("the video went into CoreMedia's disk cache")
-	}
-}
-
-func TestPreloadedAssetOpensWithoutPixelOutput(t *testing.T) {
-	t.Parallel()
-	path, err := filepath.Abs("../../testdata/silent.mp4")
-	if err != nil {
-		t.Fatal(err)
-	}
-	requested := make(chan struct{}, 1)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case requested <- struct{}{}:
-		default:
-		}
-		if r.Header.Get("Referer") != "https://www.douyin.com/" {
-			t.Error("preload lost its playback headers")
-		}
-		http.ServeFile(w, r, path)
-	}))
-	defer srv.Close()
-	warm := PreloadVideo(srv.URL+"/clip.mp4", map[string]string{"Referer": "https://www.douyin.com/"})
-	if warm == nil {
-		t.Fatal("could not preload the video")
-	}
-	defer warm.Close()
-	select {
-	case <-requested:
-	case <-time.After(5 * time.Second):
-		t.Fatal("preload did not start before opening the player")
-	}
-	live, err := warm.OpenContext(t.Context(), true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer live.Close()
-	warm.Close() // promotion transfers ownership to the player
-	if w, h, err := live.WaitReady(); err != nil || w != 160 || h != 90 || live.out != 0 {
-		t.Fatalf("preloaded player: %dx%d, pixel output %v, error %v", w, h, live.out != 0, err)
-	}
-}
-
-func TestDiscardedPreloadCancelsRequest(t *testing.T) {
-	t.Parallel()
-	entered, canceled, finish := make(chan struct{}, 1), make(chan struct{}, 1), make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case entered <- struct{}{}:
-		default:
-		}
-		select {
-		case <-r.Context().Done():
-			select {
-			case canceled <- struct{}{}:
-			default:
-			}
-		case <-finish:
-		}
-	}))
-	defer srv.Close()
-	defer close(finish)
-	warm := PreloadVideo(srv.URL+"/clip.mp4", nil)
-	if warm == nil {
-		t.Fatal("could not preload the video")
-	}
-	defer warm.Close()
-	select {
-	case <-entered:
-	case <-time.After(5 * time.Second):
-		t.Fatal("preload did not make a request")
-	}
-	warm.Close()
-	select {
-	case <-canceled:
-	case <-time.After(5 * time.Second):
-		t.Fatal("discarded preload left an active request")
-	}
-	if live, err := warm.OpenContext(t.Context(), true); err == nil || live != nil {
-		t.Fatal("discarded preload could still open a player")
 	}
 }
 
@@ -286,9 +207,9 @@ func (w meteredResponse) Write(p []byte) (int, error) {
 
 func TestVideoStartsBeforeFullTransfer(t *testing.T) {
 	t.Parallel()
-	path := os.Getenv("DY_TEST_MP4")
+	path := os.Getenv("BIJOU_TEST_MP4")
 	if path == "" {
-		t.Skip("DY_TEST_MP4 not set")
+		t.Skip("BIJOU_TEST_MP4 not set")
 	}
 	stat, err := os.Stat(path)
 	if err != nil {

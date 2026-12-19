@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -31,23 +32,11 @@ func (a *app) playerHome() {
 	if a.theater || a.fullScreen() {
 		a.setFullScreen(false)
 	}
-	switch a.mode {
-	case modeDouyin, modeTikTok:
-		home := onOff(a.isTikTok(), a.ttFeed, a.home)
-		if home != nil {
-			// The dock restores a root's saved subpages. Home always lands on the root.
-			delete(a.stacks, home)
-			a.root(home)
-		}
-	case modeHongguo:
-		a.hgSelectRoot(hgRootOrbit)
-	default:
-		a.openVideos(a.mode)
-	}
+	a.openVideos(a.mode)
 }
 
 func (a *app) longVideoPlaying() bool {
-	return a.biliPlaying() || a.ytPlaying() || a.rrPlaying() || a.tvPlaying() || a.tvLivePlaying()
+	return a.biliPlaying() || a.ytPlaying()
 }
 
 func (a *app) watchView(c *ui.Context, v watchPage) {
@@ -159,13 +148,10 @@ func (a *app) watchAccount(c *ui.Context) {
 	case a.mode == modeYouTube && a.yt != nil:
 		y := a.yt
 		name, signedIn, account, login = y.account.Name, y.signedIn, pageYTAccount, a.ytOpenLogin
-	case a.mode == modeRenren && a.rr != nil:
-		r := a.rr
-		name, signedIn, account, login = r.account.Nickname, r.signedIn, pageRRAccount, a.rrOpenLogin
 	default:
 		return
 	}
-	label := onOff(signedIn, tvFirst(name, "已登录"), "登录")
+	label := onOff(signedIn, cmp.Or(name, "已登录"), "登录")
 	if iconButton(c.Key("watch-account"), iconUser, iconLG, pal.muted, label).Tooltip(tl(label)).Clicked() {
 		if signedIn {
 			a.pushPage(account)

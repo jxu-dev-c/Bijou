@@ -1,6 +1,6 @@
 package app
 
-import "douyin/internal/hub"
+import "github.com/jxu-dev-c/Bijou/internal/hub"
 
 // Pending opens follow the visible page. Edits to the search field don't
 // change that page, but a new search or a different history filter does.
@@ -90,14 +90,6 @@ func (a *app) videoBack(escape bool) {
 			yp.qualityOpen, yp.speedOpen, yp.volumeOpen, yp.subtitleOpen = false, false, false, false
 			return
 		}
-	case a.rrPlaying():
-		if a.rrPlayerEscape() {
-			return
-		}
-	case a.tvPlaying() || a.tvLivePlaying():
-		if a.tvPlayerEscape() {
-			return
-		}
 	}
 	if a.theater || escape && a.fullScreen() {
 		a.setFullScreen(false)
@@ -112,12 +104,6 @@ func (a *app) videoBack(escape bool) {
 		a.biliPop()
 	case a.mode == modeYouTube && a.yt.top() != nil:
 		a.ytPop()
-	case a.mode == modeRenren && a.rr.top() != nil:
-		a.rrPop()
-	case a.mode == modeTVBox && a.tv.top() != nil:
-		a.tvPop()
-	case a.mode == modeTVBox && a.tvFolderBack():
-		return
 	case a.videos.active && !a.split.on:
 		a.openVideos(a.mode)
 	}

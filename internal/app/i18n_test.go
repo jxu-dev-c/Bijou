@@ -8,12 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/dy"
-
 	"github.com/egoist/mygo/ui"
 )
 
-// han lists what of texts still has Chinese, but for skip.
 func han(texts []string, skip ...string) []string {
 	var out []string
 	for _, s := range texts {
@@ -52,7 +49,7 @@ func chooseLang(t *testing.T, tt *ui.Tester, name string) {
 func TestEnglishLanguageSetting(t *testing.T) {
 	defer setUILang("")
 	file := filepath.Join(t.TempDir(), "settings.json")
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}})
+	a := testApp(&app{})
 	a.loadSettings(file)
 	tt := newTester(a)
 	tt.Frame()
@@ -93,7 +90,7 @@ func TestEnglishLanguageSetting(t *testing.T) {
 		t.Fatalf("English not saved: %s %v", b, err)
 	}
 	setUILang("")
-	next := withRoots(&app{pages: []*page{stub("推荐", 1)}})
+	next := testApp(&app{})
 	next.loadSettings(file)
 	if uiLang() != langEnglish {
 		t.Fatal("the next launch did not read English back")
@@ -120,10 +117,10 @@ func TestEnglishLanguageSetting(t *testing.T) {
 func TestEnglishKeepsChoicesWorking(t *testing.T) {
 	setUILang(langEnglish)
 	defer setUILang("")
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}, secondary: []secondaryPage{pageSettings}})
+	a := testApp(&app{secondary: []secondaryPage{pageSettings}})
 	tt := newTester(a)
 	tt.Frame()
-	tvClickScrolled(t, a, tt, tl("下方"))
+	clickScrolled(t, a, tt, tl("下方"))
 	tt.Frame()
 	if !a.commentsBelow {
 		t.Fatalf("评论区下方 %v", a.commentsBelow)
@@ -132,67 +129,13 @@ func TestEnglishKeepsChoicesWorking(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	tvClickScrolled(t, a, tt, tl("自动暂停"))
+	clickScrolled(t, a, tt, tl("自动暂停"))
 	tt.Frame()
 	if a.blurAction != blurPause || a.current().BlurAction != blurPause {
 		t.Fatalf("自动暂停 saved as %q", a.blurAction)
 	}
 }
 
-// 关注's 排序 in English sorts the newest first, as 最新发布 does (#227).
-func TestEnglishFollowOrder(t *testing.T) {
-	setUILang(langEnglish)
-	defer setUILang("")
-	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local)
-	vs := []dy.Video{{ID: "v1", Created: day}, {ID: "v3", Created: day.AddDate(0, 0, 2)}, {ID: "v2", Created: day.AddDate(0, 0, 1)}}
-	for i := range vs {
-		vs[i].Author = "x"
-	}
-	feed := func() dy.Pager[dy.Video] {
-		done := false
-		return func() ([]dy.Video, error) {
-			if done {
-				return nil, nil
-			}
-			done = true
-			return vs, nil
-		}
-	}
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}, posted: make(chan func(), 16)})
-	a.follow = a.followPage(feed)
-	a.pages = []*page{a.follow}
-	tt := newTester(a)
-	loaded := func() string {
-		t.Helper()
-		for !a.follow.done {
-			tt.Frame()
-			select {
-			case fn := <-a.posted:
-				fn()
-			case <-time.After(2 * time.Second):
-				t.Fatal("关注 did not load")
-			}
-		}
-		var ids []string
-		for _, s := range a.follow.list {
-			ids = append(ids, s.v.ID)
-		}
-		return fmt.Sprint(ids)
-	}
-	loaded()
-	for _, label := range []string{tl("关注排序"), tl("最新发布")} {
-		if err := tt.Click(label); err != nil {
-			t.Fatalf("%s: %v; %q", label, err, tt.Texts())
-		}
-		tt.Frame()
-	}
-	if got := loaded(); !a.followLatest || got != "[v3 v2 v1]" {
-		t.Fatalf("Latest in English: followLatest %v, %s", a.followLatest, got)
-	}
-}
-
-// A string made of a template and its values comes out in English with
-// each value translated, and what enText does not know stays as it is.
 func TestTlTemplates(t *testing.T) {
 	setUILang(langEnglish)
 	defer setUILang("")
@@ -253,8 +196,9 @@ func TestEnglishModes(t *testing.T) {
 			t.Errorf("%s shows Chinese: %q", a.mode, left)
 		}
 	}
-	t.Run("douyin", func(t *testing.T) {
-		a := withRoots(&app{pages: []*page{stub("推荐", 1)}, posted: make(chan func(), 64)})
+	t.Run("youtube", func(t *testing.T) {
+		a := testApp(&app{posted: make(chan func(), 64)})
+		a.switchMode(modeYouTube)
 		tt := newTester(a)
 		look(t, a, tt, 3)
 		if err := tt.Click(tl("切换模式")); err != nil { // the brand menu: every mode
@@ -266,28 +210,6 @@ func TestEnglishModes(t *testing.T) {
 		a, tt, _ := newBiliTestApp(t, &stubBiliService{})
 		a.switchMode(modeBili)
 		look(t, a, tt, 20)
-	})
-	t.Run("hongguo", func(t *testing.T) {
-		a, tt := newHGTestApp(t, &stubHGService{})
-		a.switchMode(modeHongguo)
-		look(t, a, tt, 20)
-	})
-	t.Run("mytv", func(t *testing.T) {
-		a, tt, _ := newTVTestApp(t, newFakeTVService())
-		a.switchMode(modeTVBox)
-		look(t, a, tt, 20)
-	})
-	t.Run("renren", func(t *testing.T) {
-		a, tt, _ := newRRTestApp(t, &stubRRService{}, nil)
-		a.switchMode(modeRenren)
-		look(t, a, tt, 20)
-	})
-	t.Run("fanqie", func(t *testing.T) {
-		a, tt := newFQTestApp(t, nil)
-		a.switchMode(modeFanqie)
-		look(t, a, tt, 5)
-		a.fqSelectRoot(fqRootRecent)
-		look(t, a, tt, 3)
 	})
 	t.Run("hub", func(t *testing.T) {
 		a := newHubApp(t) // loads settings, Chinese in them

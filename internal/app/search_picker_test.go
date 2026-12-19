@@ -7,20 +7,16 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"douyin/internal/bili"
-	"douyin/internal/hg"
-	"douyin/internal/hub"
-	"douyin/internal/yt"
-
 	"github.com/egoist/mygo/ui"
+
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 func TestVideoSearchPickerAndPaging(t *testing.T) {
 	a, tt := allModesApp(t)
 	a.openHubLog()
-	for _, m := range []appMode{modeTikTok, modeRenren, modeTVBox, modeFanqie} {
-		a.modes.hide(m, true)
-	}
 	var biliCalls, ytCalls atomic.Int32
 	a.ensureBili().svc.(*stubBiliService).searchFn = func(_ context.Context, q string, page int, _ bili.SearchOrder) ([]bili.Video, bool, error) {
 		n := biliCalls.Add(1)
@@ -46,7 +42,7 @@ func TestVideoSearchPickerAndPaging(t *testing.T) {
 		t.Fatalf("default video scope: %+v", picker)
 	}
 	click(t, tt, "搜索来源")
-	if tt.HasText("人人视频") || !tt.HasText("全局") {
+	if !tt.HasText("哔哩哔哩") || !tt.HasText("YouTube") || !tt.HasText("全局") {
 		t.Fatalf("wrong choices: %q", tt.Texts())
 	}
 	click(t, tt, "选择哔哩哔哩")
@@ -170,7 +166,7 @@ func TestHubBiliSearchOrder(t *testing.T) {
 }
 
 func TestChannelSearchPickerUsesSelectedSource(t *testing.T) {
-	for _, mode := range []appMode{modeDouyin, modeHongguo, modeBili, modeYouTube, modeRenren, modeTVBox, modeFanqie} {
+	for _, mode := range []appMode{modeBili, modeYouTube} {
 		t.Run(mode.String(), func(t *testing.T) {
 			a, tt := allModesApp(t)
 			a.switchMode(mode)
@@ -265,59 +261,5 @@ func TestScopedSearchSuggestions(t *testing.T) {
 	click(t, tt, "猫的联想词")
 	if !a.onPage(pageHub) || a.hubUI.searchSource != hub.Bili || a.hubUI.query != "猫的联想词" || a.query != "other channel" || a.yt != nil {
 		t.Fatalf("suggestion ignored selection or overwrote channel query: %v", tt.Texts())
-	}
-}
-
-func TestHubExpandKeepsScrollAndLateResponses(t *testing.T) {
-	a := newHubApp(t)
-	a.openBijouHome()
-	a.bijouHomeQuery = "猫"
-	ready := make(chan struct{})
-	defer func() {
-		select {
-		case <-ready:
-		default:
-			close(ready)
-		}
-	}()
-	a.ensureBili().svc.(*stubBiliService).searchFn = func(context.Context, string, int, bili.SearchOrder) ([]bili.Video, bool, error) {
-		<-ready
-		return []bili.Video{{BVID: "BVcat", Title: "来自 B 站"}}, false, nil
-	}
-	a.newHGService = func(hg.Config) (hg.Service, error) {
-		return &stubHGService{searchFn: func(context.Context, string, string, hg.SearchFilter) (hg.Page[hg.Series], error) {
-			var items []hg.Series
-			for i := range 10 {
-				items = append(items, hg.Series{ID: fmt.Sprint(i + 1), Title: fmt.Sprintf("短剧 %d", i+1)})
-			}
-			return hg.Page[hg.Series]{Items: items}, nil
-		}}, nil
-	}
-	tt := newTesterSized(a, 840, 500)
-	a.openHubSearch("猫")
-	waitUntil(t, a, tt, "preview", func() bool { return tt.HasText("在红果查看全部") })
-	tt.Frame()
-	grouped := a.hubUI.hubSearchResults
-	grouped.searchScroll.Y = 12
-	tt.Frame()
-	if grouped.searchScroll.Y != 12 || tt.HasText("短剧 7") {
-		t.Fatalf("unexpected preview scroll or limit: %+v", grouped.searchScroll)
-	}
-	click(t, tt, "在红果查看全部")
-	waitUntil(t, a, tt, "expanded", func() bool { return tt.HasText("短剧 10") })
-	close(ready)
-	waitUntil(t, a, tt, "late response", func() bool { return len(grouped.pending) == 0 })
-	if tt.HasText("来自 B 站") || len(a.hubUI.sections) != 1 || a.mode != modeDouyin || !a.bijouHomeOpen {
-		t.Fatalf("late reply changed current search: %v", tt.Texts())
-	}
-	click(t, tt, "返回")
-	tt.Frame()
-	if !tt.HasText("来自 B 站") || grouped.searchScroll.Y != 12 || a.hubUI.hubSearchResults != grouped {
-		t.Fatalf("missing original results or scroll: %+v %v", grouped.searchScroll, tt.Texts())
-	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if a.onPage(pageHub) || !a.bijouHomeOpen || a.bijouHomeQuery != "猫" {
-		t.Fatal("back did not return to home")
 	}
 }

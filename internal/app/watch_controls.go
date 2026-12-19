@@ -110,14 +110,6 @@ func watchControlBackground(c *ui.Context) ui.Color {
 	return ui.RGBA(22, 22, 26, 0.78)
 }
 
-func pausedPlayIcon(c *ui.Context) {
-	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
-		ui.Box(c).Size(72, 72).Radius(36).Center().Background(watchControlBackground(c)).Children(func() {
-			ui.Icon(c, iconPlay).Size(iconDisplay, iconDisplay).TextColor(white)
-		})
-	})
-}
-
 func watchGlass(c *ui.Context) ui.Element {
 	return ui.Row(c).Height(watchGlassHeight).Padding(watchGlassPad).Radius(watchGlassHeight/2).Gap(2).AlignItems(ui.Center).
 		Background(watchControlBackground(c)).Border(watchGlassBorder, ui.RGBA(255, 255, 255, 0.14))
@@ -209,7 +201,7 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 	})
 }
 
-// Bilibili and Renren group captions and quality in a single popover.
+// Bilibili groups captions and quality in a single popover.
 // Captions remain available on trailers and single-stream sources.
 type watchSettings struct {
 	open, subtitles bool
@@ -271,11 +263,7 @@ func (a *app) watchSpeed(c *ui.Context, h watchHUD) {
 		*h.speed = open
 	}
 	barMenu(c, "watch-speed-menu", btn, h.speed, 88, func() {
-		values := speeds
-		if h.source == modeTVBox || h.source == modeRenren {
-			values = rrPlayerSpeeds
-		}
-		for _, s := range values {
+		for _, s := range speeds {
 			if choice(c, fmt.Sprintf("%gx", s), s == sp).Clicked() {
 				*h.speed = false
 				a.setSpeed(h.source, s)
@@ -396,10 +384,10 @@ func (t watchTimeline) draw(c *ui.Context) {
 		at := time.Duration(float64(t.duration) * float64(pointer))
 		tip := formatClock(at) + " / " + formatClock(t.duration)
 		if t.chapter != nil {
-			tip = tvJoin(tip, t.chapter(at))
+			tip = joinMeta(tip, t.chapter(at))
 		}
 		if name := sponsorMarkAt(t.marks, pointer, w); name != "" {
-			tip = tvJoin(tip, tl(name))
+			tip = joinMeta(tip, tl(name))
 		}
 		tipW := min(w, 280, max(116, float32(len([]rune(tip))*9+24)))
 		x := max(0, min(w-tipW, w*pointer-tipW/2))

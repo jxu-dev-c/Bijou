@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
 )
 
 const (
@@ -999,7 +999,7 @@ func (a *app) biliSpaceView(c *ui.Context, b *biliApp, p *biliPage) {
 		v.meta = "粉丝 " + biliCount(prof.Fans)
 	}
 	if sp.guestFallback && !b.signedIn {
-		v.meta = tvJoin(v.meta, tl("游客模式受风控限制，仅展示部分视频"))
+		v.meta = joinMeta(v.meta, tl("游客模式受风控限制，仅展示部分视频"))
 	}
 	v.batch.items = videoBiliItems(l.items)
 	v.batch.feedStatus(l.loading, l.loaded, l.hasMore, l.err, func() { a.biliLoadSpaceVideos(sp, false) })

@@ -6,17 +6,8 @@ import (
 	"strings"
 )
 
-// HEVC from ByteDance's encoder (红果's episodes, #52) declares Level 6.2,
-// the level of 8K, in its hvcC and its VPS and SPS, though it is 1080p at
-// most. A decoder that decodes less than the level a stream declares may
-// refuse it, as players did AMD's encoder's 6.2 until OBS and Sunshine
-// declared less; on the AMD card of #52 every episode fails, the HEVC Video
-// Extension installed, while NVIDIA's decoder ignores the level (it plays
-// the same episode declared 6.2, or 255). A picture no larger than Level 4's
-// largest (1080p) fits Level 5.1 with as many pictures in its decoder's
-// buffer as the standard allows (16) and at up to 257 frames a second, so
-// where such a stream declares more than 5.1, the hvcC Media Foundation
-// reads declares 5.1.
+// Some hardware decoders reject a stream based on its advertised HEVC
+// level. Limit only 1080p and smaller frames that fit Level 5.1.
 const (
 	hevcLevel51         = 153 // general_level_idc of Level 5.1
 	hevcLevel4MaxLumaPs = 2228224
@@ -69,70 +60,6 @@ func lowerNALLevel(nal []byte, typ byte) {
 	}
 	if i := rbspByte(nal, at); i >= 0 && nal[i] > hevcLevel51 {
 		nal[i] = hevcLevel51
-	}
-}
-
-// hevcSample identifies a length-prefixed sample whose configuration was lowered.
-// The NAL length field is one to four bytes, as specified by its hvcC.
-type hevcSample struct {
-	start, end  uint64
-	lengthBytes int
-}
-
-// hevcSampleCursor follows NAL boundaries across consecutive decrypted chunks.
-// Only the length field and the beginning of a parameter set need to span reads.
-type hevcSampleCursor struct {
-	samples []hevcSample
-	nal     uint64
-	head    [4 + 32]byte // up to 18 RBSP bytes, including emulation prevention and the length field
-}
-
-func (c *hevcSampleCursor) lower(buf []byte, off uint64) {
-	end := off + uint64(len(buf))
-	for len(c.samples) > 0 && c.samples[0].start < end {
-		s := c.samples[0]
-		if c.nal == 0 && s.start < off {
-			// A partial fragment has no length field from which to start.
-			c.samples = c.samples[1:]
-			continue
-		}
-		c.nal = max(c.nal, s.start)
-		for c.nal < min(end, s.end) {
-			// Keep enough prefix to recover the length and level even when the
-			// read boundary falls in the middle of either field.
-			from := max(off, c.nal)
-			to := min(end, s.end, c.nal+uint64(len(c.head)))
-			copy(c.head[from-c.nal:], buf[from-off:to-off])
-			h := c.head[:to-c.nal]
-			if len(h) < s.lengthBytes {
-				break
-			}
-			var size uint64
-			for _, b := range h[:s.lengthBytes] {
-				size = size<<8 | uint64(b)
-			}
-			payload := c.nal + uint64(s.lengthBytes)
-			if size < 2 || size > s.end-payload {
-				c.nal = s.end
-				break
-			}
-			next := payload + size
-			prefixEnd := min(next, c.nal+uint64(len(c.head)))
-			if to > payload {
-				nal := h[s.lengthBytes : min(to, next)-c.nal]
-				lowerNALLevel(nal, (nal[0]>>1)&63)
-				copy(buf[from-off:], h[from-c.nal:min(to, next)-c.nal])
-			}
-			if to < prefixEnd {
-				break
-			}
-			c.nal = next
-		}
-		if s.end > end {
-			return
-		}
-		c.samples = c.samples[1:]
-		c.nal = 0
 	}
 }
 

@@ -10,11 +10,11 @@ import (
 
 // TestIconShot renders the icon catalog, the source badges in the sidebar and
 // the shared player controls to PNGs for a look by eye. It runs only with
-// DY_ICON_SHOT=dir.
+// BIJOU_ICON_SHOT=dir.
 func TestIconShot(t *testing.T) {
-	dir := os.Getenv("DY_ICON_SHOT")
+	dir := os.Getenv("BIJOU_ICON_SHOT")
 	if dir == "" {
-		t.Skip("no DY_ICON_SHOT")
+		t.Skip("no BIJOU_ICON_SHOT")
 	}
 
 	for _, dark := range []bool{false, true} {

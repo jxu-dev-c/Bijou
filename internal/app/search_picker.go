@@ -4,9 +4,9 @@ import (
 	"slices"
 	"strings"
 
-	"douyin/internal/hub"
-
 	"github.com/egoist/mygo/ui"
+
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 // Only the picker and results page use this group. Requests and the history
@@ -28,7 +28,7 @@ func (a *app) searchScope(local hub.Source) *hub.Source {
 	case hubVideos:
 		hidden = !slices.ContainsFunc(a.modes.shown(), longVideoMode)
 	default:
-		hidden = a.modes.hidden[hubSourceMode(p.selected)]
+		hidden = !p.selected.Supported() || a.modes.hidden[hubSourceMode(p.selected)]
 	}
 	if p.local != local || hidden {
 		*p = searchPicker{local: local, selected: local}
@@ -122,20 +122,10 @@ func (a *app) submitChannelSearch(q string) {
 		return
 	}
 	switch a.mode {
-	case modeHongguo:
-		a.hgSearch(q)
 	case modeBili:
 		a.biliSearch(q)
 	case modeYouTube:
 		a.ytSearch(q)
-	case modeRenren:
-		a.rrSearch(q)
-	case modeTVBox:
-		a.tvSearch(q)
-	case modeFanqie:
-		a.fqSearch(q)
-	default:
-		a.search(q)
 	}
 }
 
@@ -154,10 +144,6 @@ func (a *app) channelSearchInput(c *ui.Context, key string, box *ui.Handle, widt
 	in := ui.TextInputBase(c.Key(key), &a.query).Bind(box).Grow(1).Shrink(1).MinWidth(0).
 		Placeholder(tl(hint)).FontSize(size).Label(tl(label))
 	if in.Submitted() && !in.Composing() {
-		a.orbit.hotOpen = false
-		if a.hg != nil {
-			a.hg.orbit.hotOpen = false
-		}
 		a.submitChannelSearch(a.query)
 	} else {
 		a.searchHints(*box, in.Changed())
@@ -185,20 +171,12 @@ func (a *app) searchHints(input ui.Handle, changed bool) {
 		src = p.local
 	}
 	switch src {
-	case hub.Douyin:
-		a.suggest()
 	case hub.Bili:
 		a.ensureBili()
 		a.biliSuggest()
 	case hub.YouTube:
 		a.ensureYT()
 		a.ytSuggest()
-	case hub.Hongguo:
-		a.ensureHG()
-		a.hgSuggest()
-	case hub.Renren:
-		a.ensureRR()
-		a.rrSuggest()
 	}
 }
 
@@ -213,14 +191,6 @@ func (a *app) scopedSuggestions(c *ui.Context) {
 	q := strings.TrimSpace(*query)
 	var words []string
 	switch p.selected {
-	case hub.Douyin:
-		if q == "" {
-			for _, h := range a.hot {
-				words = append(words, h.Word)
-			}
-		} else if q == a.sugFor {
-			words = a.sugs
-		}
 	case hub.Bili:
 		b := a.ensureBili()
 		if q == "" {
@@ -235,29 +205,6 @@ func (a *app) scopedSuggestions(c *ui.Context) {
 		y := a.ensureYT()
 		if q != "" && q == y.sugFor {
 			words = y.sugs
-		}
-	case hub.Hongguo:
-		h := a.ensureHG()
-		if q == "" {
-			a.hgLoadHotSearch()
-			words = append(words, h.hot.Guesses...)
-			for _, board := range h.hot.Boards {
-				for _, it := range board.Items {
-					words = append(words, it.Word)
-				}
-			}
-		} else if q == h.sugFor {
-			words = h.sugs
-		}
-	case hub.Renren:
-		r := a.ensureRR()
-		if q == "" {
-			a.rrLoadHotSearch()
-			for _, h := range r.hotSearch {
-				words = append(words, h.Title)
-			}
-		} else if q == r.sugFor {
-			words = r.suggests
 		}
 	}
 	if len(words) == 0 {

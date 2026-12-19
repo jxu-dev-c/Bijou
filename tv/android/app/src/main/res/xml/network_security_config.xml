@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The Go core serves the API and media proxy on 127.0.0.1 over plain HTTP;
-     TVBox/M3U live sources and LAN companions are frequently HTTP as well. -->
+     LAN companions may use plain HTTP as well. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>

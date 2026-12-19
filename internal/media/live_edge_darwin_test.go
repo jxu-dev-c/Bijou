@@ -18,7 +18,7 @@ import (
 	"github.com/ebitengine/purego/objc"
 )
 
-// liveEdgeServer serves a live HLS room as Douyin's CDN does (#41): a window
+// liveEdgeServer serves a live HLS room at the live edge (#41): a window
 // of the last three whole-GOP segments, each published once its media is
 // over, on the wall clock. Every segment carries its program date time, so
 // the player's currentDate tells how far behind the live edge it plays.
@@ -246,7 +246,7 @@ func measureLiveEdge(t *testing.T, s *liveEdgeServer, phase float64, d time.Dura
 	return run
 }
 
-// A Douyin live room, opened as the app opens one, plays on without a stall
+// A live room, opened as the app opens one, plays on without a stall
 // and no further behind its live edge than AVPlayer's hold-back allows: it
 // starts no nearer than three target durations from the end of the playlist
 // (#41), so, with whole-GOP segments, 6 to 8 s behind for 2 s GOPs and 12 to
@@ -254,11 +254,11 @@ func measureLiveEdge(t *testing.T, s *liveEdgeServer, phase float64, d time.Dura
 // before or after the item is ready, with a seek to the live edge),
 // preferredForwardBufferDuration, nor a first playlist of fewer segments
 // brings it nearer; a HOLD-BACK under three target durations fails the item.
-// Opt-in, as it plays each room for 25 s: DY_TEST_LIVE_EDGE=1.
+// Opt-in, as it plays each room for 25 s: BIJOU_TEST_LIVE_EDGE=1.
 func TestLiveEdgeLag(t *testing.T) {
 	t.Parallel()
-	if os.Getenv("DY_TEST_LIVE_EDGE") == "" {
-		t.Skip("DY_TEST_LIVE_EDGE not set")
+	if os.Getenv("BIJOU_TEST_LIVE_EDGE") == "" {
+		t.Skip("BIJOU_TEST_LIVE_EDGE not set")
 	}
 	for _, room := range []struct {
 		name, fps, hlsTime string

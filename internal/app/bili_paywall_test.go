@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
 )
 
 // #317: a 充电专属 video is labelled on its home card, its page says only a
@@ -31,7 +31,7 @@ func TestBiliPaywallNotice(t *testing.T) {
 	if !tt.HasText("充电专属") {
 		t.Fatal("home card carries no 充电专属 label")
 	}
-	shot := os.Getenv("DY_PAYWALL_SHOT")
+	shot := os.Getenv("BIJOU_PAYWALL_SHOT")
 	if shot != "" {
 		shoot(t, tt, filepath.Join(shot, "bili-paywall-card.png"))
 	}

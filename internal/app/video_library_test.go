@@ -6,23 +6,21 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/bili"
-	"douyin/internal/hub"
-	"douyin/internal/rr"
-	"douyin/internal/tvbox"
-	"douyin/internal/yt"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 func TestVideosLibraryAndBack(t *testing.T) {
 	a, tt := allModesApp(t)
-	a.pages[0].grid = true
 	tt.SetSize(1440, 900)
 	tt.Frame()
 	tt.Frame()
-	for _, m := range []appMode{modeBili, modeYouTube, modeRenren, modeTVBox} {
-		if _, found := tt.Access("切换到 " + modeTitle(m)); found {
-			t.Fatalf("extra sidebar destination for %v", m)
+	for _, m := range []appMode{modeBili, modeYouTube} {
+		if _, found := tt.Access("切换到 " + modeTitle(m)); !found {
+			t.Fatalf("missing sidebar destination for %v", m)
 		}
 	}
 	b := a.ensureBili().homeList(0)
@@ -31,30 +29,22 @@ func TestVideosLibraryAndBack(t *testing.T) {
 	y := a.ensureYT().home
 	y.loaded, y.hasMore = true, false
 	y.items = []yt.Video{{ID: "short", Title: "Vertical", IsShort: true}, {ID: "yt1", Title: "Y1", Author: "Touring"}}
-	r := a.ensureRR()
-	r.chanLoaded = true
-	r.channels = []rr.Channel{{ID: "rec"}}
-	f := r.homeFeed("rec")
-	f.loaded, f.hasMore = true, false
-	f.sections = []rr.Section{{Items: []rr.Drama{{ID: "series", Title: "R1"}}}, {Items: []rr.Drama{{ID: "series", Title: "R1"}}}}
-	tv := a.ensureTV()
-	tv.homeItems = []tvbox.Vod{{SiteKey: "nas", ID: "tv1", Title: "T1"}}
 	if err := tt.Click("长视频"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	tt.Frame()
 	shot(t, tt, "video-library.png")
-	if mixed := a.videoFeed(false).items; !a.videoRoot() || tt.HasText("Vertical") || len(mixed) != 5 {
+	if mixed := a.videoFeed(false).items; !a.videoRoot() || tt.HasText("Vertical") || len(mixed) != 3 {
 		t.Fatalf("mixed library: %v", tt.Texts())
 	}
-	for card, source := range map[string]string{"B1": "哔哩哔哩", "Y1": "YouTube", "R1": "人人视频", "T1": "影视"} {
+	for card, source := range map[string]string{"B1": "哔哩哔哩", "Y1": "YouTube"} {
 		if got, _ := tt.AccessByRole(ui.RoleButton, card); got.Description != source {
 			t.Errorf("card %s describes %q, want source %q", card, got.Description, source)
 		}
 	}
 	var last ui.Rect
-	for _, name := range []string{"B1", "Y1", "R1", "T1", "B2"} {
+	for _, name := range []string{"B1", "Y1", "B2"} {
 		card, ok := tt.Access(name)
 		if !ok || card.Bounds.W < 200 || card.Bounds.H < 110 || card.Bounds.Y < last.Y || (card.Bounds.Y == last.Y && card.Bounds.X <= last.X) {
 			t.Fatalf("%s bounds %+v after %+v, texts %v", name, card.Bounds, last, tt.Texts())
@@ -82,40 +72,8 @@ func TestVideosLibraryAndBack(t *testing.T) {
 	}
 }
 
-func TestVideoLibraryLiveSubscription(t *testing.T) {
-	svc := newFakeTVService()
-	svc.cfg.Sites = nil
-	a, tt, opened := newTVTestApp(t, svc)
-	for _, m := range []appMode{modeBili, modeYouTube, modeRenren} {
-		a.modes.hide(m, true)
-	}
-	a.openVideos(modeTVBox)
-	a.tvAddSubscription("IPTV", "http://live/iptv.m3u")
-	waitTV(t, a, tt, "playlist", func() bool { return a.tv.liveLoaded })
-	tt.Frame()
-	if !a.videoRoot() || !tt.HasText("长视频") || !tt.HasText("CCTV-1") {
-		t.Fatalf("import left the library: %v", tt.Texts())
-	}
-	if err := tt.Click("浙江卫视"); err != nil {
-		t.Fatal(err)
-	}
-	waitTV(t, a, tt, "live channel", func() bool { return a.tvLivePlaying() && a.tv.player.pl.vp != nil })
-	if url, vod, _, _ := opened.last(); url != "http://good/zj.m3u8" || vod || a.tv.liveGroupIdx != 1 || !tt.HasText("直播频道") {
-		t.Fatalf("wrong channel or panel: %s, vod=%v, %v", url, vod, tt.Texts())
-	}
-	if err := tt.Click("返回"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !a.videoRoot() || !tt.HasText("CCTV-1") {
-		t.Fatalf("back lost channels: %v", tt.Texts())
-	}
-}
-
 func TestVideoSearchEnabledSources(t *testing.T) {
 	a, tt := allModesApp(t)
-	a.modes.hide(modeRenren, true)
-	a.modes.hide(modeTVBox, true)
 	a.ensureBili().svc.(*stubBiliService).searchFn = func(_ context.Context, q string, _ int, _ bili.SearchOrder) ([]bili.Video, bool, error) {
 		return []bili.Video{{BVID: "BV1", Title: q + " first"}}, false, nil
 	}
@@ -133,7 +91,7 @@ func TestVideoSearchEnabledSources(t *testing.T) {
 	waitUntil(t, a, tt, "grouped search", func() bool { return len(a.hubUI.pending) == 0 })
 	tt.Frame()
 	shot(t, tt, "video-search.png")
-	if len(a.hubUI.sections) != 2 || tt.HasText("Vertical") || !tt.HasText("Harbour first") || !tt.HasText("Harbour second") || a.rr != nil || a.tv != nil || a.hg != nil || a.hubUI.searchSource != hubVideos {
+	if len(a.hubUI.sections) != 2 || tt.HasText("Vertical") || !tt.HasText("Harbour first") || !tt.HasText("Harbour second") || a.hubUI.searchSource != hubVideos {
 		t.Fatalf("search opened unrelated sources or omitted results: %+v, %v", a.hubUI.sections, tt.Texts())
 	}
 	if !tt.HasText("在B站查看全部") || !tt.HasText("在YouTube查看全部") || tt.HasText("全部视频") {
@@ -286,9 +244,7 @@ func TestPlayerHomeSkipsNestedVideoPages(t *testing.T) {
 }
 
 func TestVideoLibraryLoadMore(t *testing.T) {
-	a, tt := allModesApp(t)
-	a.modes.hide(modeRenren, true)
-	a.modes.hide(modeTVBox, true)
+	a := testApp(&app{})
 	b := a.ensureBili()
 	b.svc.(*stubBiliService).recommendFn = func(_ context.Context, page int) ([]bili.Video, error) {
 		if page == 1 {
@@ -304,6 +260,7 @@ func TestVideoLibraryLoadMore(t *testing.T) {
 		return yt.FeedPage{Items: []yt.Video{{ID: "2", Title: "Second"}}}, nil
 	}
 	a.openVideos(modeBili)
+	tt := newTester(a)
 	tt.Frame()
 	waitUntil(t, a, tt, "initial pages", func() bool { return tt.HasText("One") && tt.HasText("First") })
 	if err := tt.Click("加载更多"); err != nil {
@@ -316,7 +273,7 @@ func TestVideoLibraryLoadMore(t *testing.T) {
 }
 
 func TestSharedWatchGeometry(t *testing.T) {
-	for _, m := range []appMode{modeBili, modeYouTube, modeRenren, modeTVBox} {
+	for _, m := range []appMode{modeBili, modeYouTube} {
 		t.Run(m.String(), func(t *testing.T) {
 			const title = "A film in winter"
 			a := &app{mode: m}
@@ -329,13 +286,6 @@ func TestSharedWatchGeometry(t *testing.T) {
 			case modeYouTube:
 				a.yt = &ytApp{player: &ytPlayer{paused: true, video: yt.Video{ID: "id", Title: title}, comments: newYTCommentFeed(), drawerTab: ytDrawerTabComments}}
 				view = func(c *ui.Context) { a.ytPlayerView(c, a.yt) }
-			case modeRenren:
-				a.rr = &rrApp{player: &rrPlayer{paused: true, drama: rr.Drama{ID: "id", Title: title}, comments: newRRCommentFeed("id"), drawerTab: rrPlayerTabComments}}
-				view = func(c *ui.Context) { a.rrPlayerView(c, a.rr, nil) }
-			case modeTVBox:
-				label, tab = "Cinema", "选集"
-				a.tv = &tvApp{player: &tvPlayer{paused: true, subIdx: -1, site: tvbox.Site{Name: label}, vod: tvbox.Vod{ID: "id", Title: title}}}
-				view = func(c *ui.Context) { a.tvPlayerView(c, a.tv) }
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
 				testViewMu.Lock()
@@ -381,11 +331,9 @@ func TestSharedWatchGeometry(t *testing.T) {
 				}
 				if m == modeYouTube {
 					controls = append(controls, "字幕")
-				} else if m == modeTVBox {
-					controls = append(controls, "字幕：字幕关")
 				}
 				controls = append(controls, "倍速")
-				if m == modeRenren || m == modeBili {
+				if m == modeBili {
 					controls = append(controls, "播放设置")
 					if _, ok := tt.Access("字幕"); ok {
 						t.Error("captions must be inside playback settings")
@@ -500,36 +448,23 @@ func TestSidebarShowsAgainAfterHiding(t *testing.T) {
 }
 
 // #17: a card's source shows as the logo alone in the cover's corner. The
-// card still names the source to assistive technology, a MyTV card names its
-// site under the title, and a click on the logo opens the card.
+// card names the source to assistive technology. Clicking the logo opens it.
 func TestVideoCardSourceShowsOnlyTheLogo(t *testing.T) {
 	a, tt := allModesApp(t)
-	a.pages[0].grid = true
 	tt.SetSize(1440, 900)
 	b := a.ensureBili().homeList(0)
 	b.loaded, b.hasMore = true, false
 	b.items = []bili.Video{{BVID: "BV1", Title: "B1", Duration: time.Minute}}
-	tv := a.ensureTV()
-	tv.loaded = &tvbox.LoadedConfig{Sites: tvTestSites}
-	tv.homeItems = []tvbox.Vod{{SiteKey: "alist", ID: "tv1", Title: "T1", Year: "2023"}}
 	if err := tt.Click("长视频"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	tt.Frame()
-	for _, c := range []struct{ card, source string }{{"B1", "哔哩哔哩"}, {"T1", "Alist T4"}} {
+	for _, c := range []struct{ card, source string }{{"B1", "哔哩哔哩"}} {
 		card, ok := tt.AccessByRole(ui.RoleButton, c.card)
 		if !ok || card.Description != c.source {
 			t.Errorf("card %s describes %q, want %q", c.card, card.Description, c.source)
 		}
-	}
-	for _, s := range tt.Texts() {
-		if s == "哔哩哔哩" || s == "Alist T4" {
-			t.Errorf("source name %q drawn on a card", s)
-		}
-	}
-	if !tt.HasText("Alist T4 · 2023") {
-		t.Errorf("MyTV card lost its site: %v", tt.Texts())
 	}
 	card, _ := tt.AccessByRole(ui.RoleButton, "B1")
 	tt.ClickAt(card.Bounds.X+10+badgeSM/2, card.Bounds.Y+10+badgeSM/2)

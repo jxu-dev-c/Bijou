@@ -472,7 +472,7 @@ func demuxTSMode(data []byte, probeOnly, audioOnly bool) (*tsDemuxResult, error)
 		if !ok || len(payload) == 0 {
 			return
 		}
-		if res.audioTyp == tsStreamMP3a || res.audioTyp == tsStreamMP3b {
+		if res.audioTyp == tsStreamMP3 || res.audioTyp == tsStreamMPEG2Audio {
 			buf := payload
 			basePTS := pts
 			if len(mp3Tail) > 0 {
@@ -716,7 +716,7 @@ func parsePMT(payload []byte, pusi bool) (videoPID, audioPID uint16, audioType b
 				videoPID = elemPID
 				hasHEVC = true
 			}
-		case tsStreamAAC, tsStreamMP3a, tsStreamMP3b:
+		case tsStreamAAC, tsStreamMP3, tsStreamMPEG2Audio:
 			if audioPID == 0 {
 				audioPID = elemPID
 				audioType = streamType
@@ -982,12 +982,6 @@ func (b *bitFields) ue() uint64 {
 	v, err := b.br.readUE()
 	b.err = err
 	return v
-}
-
-func (b *bitFields) skip(n int) {
-	if b.err == nil {
-		b.err = b.br.skipBits(n)
-	}
 }
 
 func (br *bitReader) readUE() (uint64, error) {

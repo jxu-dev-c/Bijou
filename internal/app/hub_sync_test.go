@@ -4,10 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/bili"
-	"douyin/internal/hg"
-	"douyin/internal/hub"
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 func TestHubBiliProgressThrottleAndFinish(t *testing.T) {
@@ -16,7 +15,7 @@ func TestHubBiliProgressThrottleAndFinish(t *testing.T) {
 	a.ensureBili()
 
 	dur := 2 * time.Minute
-	vp := &fakeHGVideoPlayer{playing: true, pos: 5 * time.Second, dur: dur}
+	vp := &fakeVideoPlayer{playing: true, pos: 5 * time.Second, dur: dur}
 	bp := &biliPlayer{
 		video: bili.Video{
 			AID:      101,
@@ -79,7 +78,7 @@ func TestHubYouTubeCheckpointLiveSeekAndFinish(t *testing.T) {
 	a.ensureYT()
 
 	// 1. Livestream: must record Live:true with zero Progress/Duration and throttle ticks.
-	liveVP := &fakeHGVideoPlayer{playing: true, pos: 45 * time.Second, dur: 0}
+	liveVP := &fakeVideoPlayer{playing: true, pos: 45 * time.Second, dur: 0}
 	liveYP := &ytPlayer{
 		video: yt.Video{
 			ID:     "yt-live-1",
@@ -113,7 +112,7 @@ func TestHubYouTubeCheckpointLiveSeekAndFinish(t *testing.T) {
 
 	// 2. VOD: periodic throttle, seek checkpoint, and finish completion.
 	dur := 3 * time.Minute
-	vodVP := &fakeHGVideoPlayer{playing: true, pos: 10 * time.Second, dur: dur}
+	vodVP := &fakeVideoPlayer{playing: true, pos: 10 * time.Second, dur: dur}
 	vodYP := &ytPlayer{
 		video: yt.Video{
 			ID:          "yt-vod-1",
@@ -189,70 +188,5 @@ func TestHubYouTubeCheckpointLiveSeekAndFinish(t *testing.T) {
 	}
 	if txt := hubProgressText(vodItem); txt != "已看完" {
 		t.Fatalf("finished vod hubProgressText = %q, want 已看完", txt)
-	}
-}
-
-func TestHubHongguoRecordsDuration(t *testing.T) {
-	a := newHubApp(t)
-	t.Cleanup(func() { _ = a.hub.Flush() })
-	h := a.ensureHG()
-	t.Cleanup(func() { _ = h.hist.Flush() })
-
-	dur := 90 * time.Second
-	vp := &fakeHGVideoPlayer{playing: true, pos: 30 * time.Second, dur: dur}
-	series := hg.Series{ID: "hg-s1", Title: "红果测试短剧", CoverURL: "https://example.com/c.jpg"}
-	ep := hg.Episode{ID: "ep-1", Index: 1, Title: "第1集"}
-	hp := &hgPlayer{
-		series:   series,
-		episodes: []hg.Episode{ep},
-		epIdx:    0,
-		pl:       players{vp: vp},
-	}
-	h.player = hp
-
-	a.hgCheckpoint(true)
-
-	items := a.hub.Recent(0)
-	if len(items) != 1 {
-		t.Fatalf("hub items = %+v, want 1", items)
-	}
-	it := items[0]
-	if it.Source != hub.Hongguo || it.ID != "hg-s1" || it.Episode != 1 {
-		t.Fatalf("unexpected hub item = %+v", it)
-	}
-	if it.Duration != dur || it.Progress != 30*time.Second {
-		t.Fatalf("hub item duration=%v progress=%v, want %v / 30s", it.Duration, it.Progress, dur)
-	}
-	if txt := hubProgressText(it); txt != "看到 00:30 / 01:30" {
-		t.Fatalf("hubProgressText = %q, want 看到 00:30 / 01:30", txt)
-	}
-
-	// HistoryStore should also preserve Duration so hgHubItem returns it.
-	entry, ok := h.hist.Get("hg-s1")
-	if !ok {
-		t.Fatal("missing hongguo history entry")
-	}
-	if got := hgHubItem(entry); got.Duration != dur {
-		t.Fatalf("hgHubItem duration = %v, want %v", got.Duration, dur)
-	}
-
-	// Finishing the final episode records completion in Hub.
-	vp.pos = dur - 100*time.Millisecond
-	a.hgTick(hp, dur-100*time.Millisecond, dur)
-	if !hp.finished {
-		t.Fatal("expected hp.finished = true")
-	}
-	items = a.hub.Recent(0)
-	if len(items) != 1 || items[0].Progress != dur || items[0].Duration != dur {
-		t.Fatalf("finished hongguo hub item = %+v, want progress=dur=%v", items, dur)
-	}
-	if txt := hubProgressText(items[0]); txt != "已看完" {
-		t.Fatalf("finished hongguo hubProgressText = %q, want 已看完", txt)
-	}
-	if err := h.hist.Flush(); err != nil {
-		t.Fatalf("flush hongguo history: %v", err)
-	}
-	if err := a.hub.Flush(); err != nil {
-		t.Fatalf("flush hub log: %v", err)
 	}
 }

@@ -17,22 +17,16 @@ import (
 	"sync"
 	"time"
 
-	"douyin/internal/netproxy"
+	"github.com/jxu-dev-c/Bijou/internal/netproxy"
 )
 
-// The TV updates itself from the release the desktop updates from (#304).
-// Its SHA256SUMS names every APK, mydouyin-tv[-api22]-<version>-<abi>.apk,
-// with its hash, and a desktop update manifest carries the release notes.
-// The core fetches them, not the app: its TLS and CA bundle work on API 22
-// boxes, it goes through the TV's proxy, and a reset connection to R2 is
-// retried on GitHub (netproxy.WithReleaseMirror).
-
-// releaseBase is where the release files are; tests point it elsewhere.
-var releaseBase = "https://dl.imclawd.tech/mydouyin/"
+// Only Bijou releases may provide TV updates. A desktop-only release
+// has no TV checksums or APKs.
+var releaseBase = "https://github.com/jxu-dev-c/Bijou/releases/latest/download/"
 
 var updateProxy netproxy.Resolver
 
-var updateClient = &http.Client{Transport: netproxy.WithReleaseMirror(netproxy.NewTransport(updateProxy.Proxy))}
+var updateClient = &http.Client{Transport: netproxy.NewTransport(updateProxy.Proxy)}
 
 // TVUpdate is GET /api/v1/update: the newest release, and the APK that
 // upgrades this install in place.
@@ -75,9 +69,9 @@ func legacyBuild(appVersion string) bool { return strings.HasSuffix(appVersion, 
 
 func tvPrefix(legacy bool) string {
 	if legacy {
-		return "mydouyin-tv-api22-"
+		return "bijou-tv-api22-"
 	}
-	return "mydouyin-tv-"
+	return "bijou-tv-"
 }
 
 // parseVersion reads 0.2.91 from 0.2.91, v0.2.91, 0.2.91-tv or 0.2.91-tv-api22.
@@ -114,7 +108,7 @@ func compareVersions(a, b string) int {
 }
 
 // latestTVVersion is the newest version among the variant's APK names, as
-// mydouyin-tv-0.2.91-arm64-v8a.apk gives 0.2.91.
+// bijou-tv-0.2.91-arm64-v8a.apk gives 0.2.91.
 func latestTVVersion(sums map[string]string, legacy bool) string {
 	prefix, latest := tvPrefix(legacy), ""
 	for name := range sums {
@@ -155,12 +149,25 @@ func parseSums(r io.Reader) map[string]string {
 	sc := bufio.NewScanner(r)
 	for sc.Scan() {
 		f := strings.Fields(sc.Text())
-		if len(f) == 2 && len(f[0]) == 64 {
-			out[strings.TrimPrefix(f[1], "*")] = strings.ToLower(f[0])
+		if len(f) == 0 {
+			continue
 		}
+		if len(f) != 2 || len(f[0]) != sha256.Size*2 {
+			return nil
+		}
+		name := strings.TrimPrefix(f[1], "*")
+		if _, err := hex.DecodeString(f[0]); err != nil || name == "" || filepath.Base(name) != name {
+			return nil
+		}
+		out[name] = strings.ToLower(f[0])
+	}
+	if sc.Err() != nil {
+		return nil
 	}
 	return out
 }
+
+var errNoTVRelease = errors.New("no TV release")
 
 func releaseGet(ctx context.Context, name string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releaseBase+name, nil)
@@ -173,6 +180,9 @@ func releaseGet(ctx context.Context, name string) (*http.Response, error) {
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
+		if name == "SHA256SUMS" && resp.StatusCode == http.StatusNotFound {
+			return nil, errNoTVRelease
+		}
 		return nil, fmt.Errorf("%s：HTTP %d", name, resp.StatusCode)
 	}
 	return resp, nil
@@ -183,18 +193,27 @@ func (c *Core) checkUpdate(r *http.Request) (any, error) {
 	_ = updateProxy.Set(c.env.settings.Get().ProxyURL)
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
+	current, _, _ := strings.Cut(c.cfg.AppVersion, "-")
 	resp, err := releaseGet(ctx, "SHA256SUMS")
-	if err != nil {
+	if err != nil && !errors.Is(err, errNoTVRelease) {
 		return nil, ErrUpstream(fmt.Errorf("连不上更新服务器：%w", err))
 	}
-	sums := parseSums(resp.Body)
-	resp.Body.Close()
+	var sums map[string]string
+	if resp != nil {
+		sums = parseSums(resp.Body)
+		resp.Body.Close()
+	}
 
 	legacy := legacyBuild(c.cfg.AppVersion)
-	current, _, _ := strings.Cut(c.cfg.AppVersion, "-")
 	latest := latestTVVersion(sums, legacy)
 	if latest == "" {
-		return nil, ErrUpstream(errors.New("最新的发布里没有电视版安装包"))
+		c.update.mu.Lock()
+		c.update.sums = nil
+		c.update.mu.Unlock()
+		if resp != nil && len(sums) == 0 {
+			return nil, ErrUpstream(errors.New("无法读取更新校验清单"))
+		}
+		return TVUpdate{Current: current, Latest: current}, nil
 	}
 	out := TVUpdate{Current: current, Latest: latest, Newer: compareVersions(latest, current) > 0}
 	if out.Newer {
@@ -254,7 +273,7 @@ func (c *Core) startDownload(r *http.Request) (any, error) {
 		return u.dl, nil
 	}
 	sum := u.sums[body.Asset]
-	if sum == "" || !strings.HasPrefix(body.Asset, "mydouyin-tv-") {
+	if sum == "" || !strings.HasPrefix(body.Asset, "bijou-tv-") {
 		return nil, errBadRequest("先检查更新")
 	}
 	ctx, cancel := context.WithCancel(context.Background())

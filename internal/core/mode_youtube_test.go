@@ -16,7 +16,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 // fakeYT is the YouTube a test plays against: one video, signed by
@@ -109,9 +109,6 @@ type fakeCompanion struct {
 }
 
 func (f *fakeCompanion) Online() bool { return true }
-func (f *fakeCompanion) WebEval(context.Context, string, string, string, string) (WebResult, error) {
-	return WebResult{}, errors.New("not here")
-}
 func (f *fakeCompanion) YTPrepare(_ context.Context, req YTPrepare) (YTPrepared, error) {
 	f.mu.Lock()
 	f.asks = append(f.asks, req)

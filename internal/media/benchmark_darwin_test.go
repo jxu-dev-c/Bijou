@@ -7,9 +7,9 @@ import (
 )
 
 func BenchmarkDecodeFrames(b *testing.B) {
-	path := os.Getenv("DY_TEST_MP4")
+	path := os.Getenv("BIJOU_TEST_MP4")
 	if path == "" {
-		b.Skip("DY_TEST_MP4 not set")
+		b.Skip("BIJOU_TEST_MP4 not set")
 	}
 	f, err := Open(path)
 	if err != nil {

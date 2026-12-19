@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -51,38 +50,6 @@ func TestWindowsMFOpenAndDecodeSilentMP4(t *testing.T) {
 	}
 }
 
-func TestWindowsSourceReaderPlaybackSeeksAndCleansUp(t *testing.T) {
-	path, err := filepath.Abs("../../testdata/silent.mp4")
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, path)
-	}))
-	defer srv.Close()
-	dir := t.TempDir()
-	t.Setenv("TMP", dir)
-	l, err := OpenVideoWithOptions(t.Context(), srv.URL+"/clip.mp4", StreamOptions{SourceReader: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	w, h, err := l.WaitReady()
-	if err != nil || w == 0 || h == 0 || l.Duration() < time.Second {
-		t.Fatalf("first frame %dx%d, duration %v: %v", w, h, l.Duration(), err)
-	}
-	seek := 1250 * time.Millisecond
-	l.Seek(seek)
-	l.Sync()
-	if pos := l.Position(); pos < seek || pos > seek+100*time.Millisecond || l.Seeking() || l.Player().Err() != nil {
-		t.Fatalf("seek position %v, seeking %t, error %v", pos, l.Seeking(), l.Player().Err())
-	}
-	l.Close()
-	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
-		t.Fatalf("temporary files after close: %v, error %v", entries, err)
-	}
-}
-
 func TestWindowsMFLiveStreamWithHeaders(t *testing.T) {
 	t.Parallel()
 	path, err := filepath.Abs("../../testdata/silent.mp4")
@@ -90,7 +57,7 @@ func TestWindowsMFLiveStreamWithHeaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Referer") != "https://www.douyin.com/" {
+		if r.Header.Get("Referer") != "https://www.bilibili.com/" {
 			http.Error(w, "missing referer", http.StatusForbidden)
 			return
 		}
@@ -101,7 +68,7 @@ func TestWindowsMFLiveStreamWithHeaders(t *testing.T) {
 	if _, err := OpenVideo(t.Context(), srv.URL+"/clip.mp4", map[string]string{"Referer": "x\r\nInjected: 1"}); err == nil {
 		t.Fatal("accepted header injection")
 	}
-	l, err := OpenVideo(t.Context(), srv.URL+"/clip.mp4", map[string]string{"Referer": "https://www.douyin.com/"})
+	l, err := OpenVideo(t.Context(), srv.URL+"/clip.mp4", map[string]string{"Referer": "https://www.bilibili.com/"})
 	if err != nil {
 		t.Fatal(err)
 	}

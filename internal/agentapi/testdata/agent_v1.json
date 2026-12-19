@@ -28,23 +28,11 @@
     "version": "0.3.0",
     "agentRead": true,
     "agentControl": false,
-    "dataDir": "/home/me/.config/Douyin",
-    "cacheDir": "/home/me/.cache/Douyin",
-    "logFile": "/home/me/.config/Douyin/logs/app.log",
-    "socket": "/home/me/.config/Douyin/agent.sock",
+    "dataDir": "/home/me/.config/Bijou",
+    "cacheDir": "/home/me/.cache/Bijou",
+    "logFile": "/home/me/.config/Bijou/logs/app.log",
+    "socket": "/home/me/.config/Bijou/agent.sock",
     "modes": [
-      {
-        "source": "douyin",
-        "enabled": true
-      },
-      {
-        "source": "hongguo",
-        "enabled": true
-      },
-      {
-        "source": "tiktok",
-        "enabled": false
-      },
       {
         "source": "bili",
         "enabled": true
@@ -52,18 +40,6 @@
       {
         "source": "youtube",
         "enabled": true
-      },
-      {
-        "source": "renren",
-        "enabled": true
-      },
-      {
-        "source": "tvbox",
-        "enabled": true
-      },
-      {
-        "source": "fanqie",
-        "enabled": false
       }
     ]
   },
@@ -72,23 +48,11 @@
     "running": false,
     "agentRead": false,
     "agentControl": false,
-    "dataDir": "/home/me/.config/Douyin",
-    "cacheDir": "/home/me/.cache/Douyin",
-    "logFile": "/home/me/.config/Douyin/logs/app.log",
-    "socket": "/home/me/.config/Douyin/agent.sock",
+    "dataDir": "/home/me/.config/Bijou",
+    "cacheDir": "/home/me/.cache/Bijou",
+    "logFile": "/home/me/.config/Bijou/logs/app.log",
+    "socket": "/home/me/.config/Bijou/agent.sock",
     "modes": [
-      {
-        "source": "douyin",
-        "enabled": true
-      },
-      {
-        "source": "hongguo",
-        "enabled": true
-      },
-      {
-        "source": "tiktok",
-        "enabled": false
-      },
       {
         "source": "bili",
         "enabled": true
@@ -96,18 +60,6 @@
       {
         "source": "youtube",
         "enabled": true
-      },
-      {
-        "source": "renren",
-        "enabled": true
-      },
-      {
-        "source": "tvbox",
-        "enabled": true
-      },
-      {
-        "source": "fanqie",
-        "enabled": false
       }
     ]
   },

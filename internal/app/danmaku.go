@@ -11,7 +11,6 @@ import (
 	"time"
 	"unicode"
 
-	"douyin/internal/dy"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -72,10 +71,6 @@ var (
 		{18, "标准"},
 		{21, "大"},
 		{25, "超大"},
-	}
-	dmWeightChoices = []dmChoice[int]{
-		{dmWeightBold, "粗体"},
-		{dmWeightNormal, "常规"},
 	}
 	dmStrokeChoices = []dmChoice[string]{
 		{dmStrokeThick, "重墨"},
@@ -187,32 +182,6 @@ func (a *app) dmLaneCount(h float32) int {
 	return max(2, min(dmLanesMax, int(usable)/max(1, a.dmLaneHeight())))
 }
 
-func dmChoiceLabels[T comparable](choices []dmChoice[T]) []string {
-	out := make([]string, len(choices))
-	for i, ch := range choices {
-		out[i] = ch.label
-	}
-	return out
-}
-
-func dmLabelFor[T comparable](choices []dmChoice[T], val T, fallback string) string {
-	for _, ch := range choices {
-		if ch.val == val {
-			return ch.label
-		}
-	}
-	return fallback
-}
-
-func dmValueFor[T comparable](choices []dmChoice[T], label string, fallback T) T {
-	for _, ch := range choices {
-		if ch.label == label {
-			return ch.val
-		}
-	}
-	return fallback
-}
-
 // laneTail is the last comment given a lane: when it set off, how wide it was
 // then, which sets how fast it flies, and the merged comment it is, if it is
 // one, whose count's pill can widen it as it flies.
@@ -253,7 +222,7 @@ func (t laneTail) keepsClear(room float32, from, at time.Duration, tw, w float32
 // repeats fold in, and what set off next behind it in its lane, which a wider
 // pill must not run into.
 type dmGroup struct {
-	d      dy.Danmaku
+	d      bullet
 	n      int
 	w      float32
 	until  time.Duration
@@ -263,18 +232,18 @@ type dmGroup struct {
 // dmField is where the bullet comments over a video fly: the lane each took
 // as it set off, kept as it flies.
 type dmField struct {
-	lane   map[dy.Danmaku]int // -1: blocked, folded into a repeat, or no room: not shown
+	lane   map[bullet]int // -1: blocked, folded into a repeat, or no room: not shown
 	tail   [dmLanesMax]laneTail
-	own    dy.Danmaku    // the user's last sent: shown even when the lanes are full
+	own    bullet        // the user's last sent: shown even when the lanes are full
 	flight time.Duration // flight duration used when these lanes were computed
 	size   float32       // font size used when these lanes were computed
 	lanes  int           // active lane count used when these lanes were computed
 	merge  bool          // repeats merging when these lanes were computed
 	block  []string      // blocked words when these lanes were computed
-	group  map[dy.Danmaku]*dmGroup
-	repeat map[string]*dmGroup    // by dmFoldKey: the latest shown, which repeats fold into
-	linger time.Duration          // how long past its flight a merged comment's pill can be on screen
-	held   map[dy.Danmaku]*dmHeld // those the pointer held still, until they have flown on and gone
+	group  map[bullet]*dmGroup
+	repeat map[string]*dmGroup // by dmFoldKey: the latest shown, which repeats fold into
+	linger time.Duration       // how long past its flight a merged comment's pill can be on screen
+	held   map[bullet]*dmHeld  // those the pointer held still, until they have flown on and gone
 }
 
 // dmPointer is where the pointer is over the comments' layer, when over it.
@@ -292,16 +261,16 @@ type dmHeld struct {
 }
 
 // age is how far into its flight d, held as h, is at at.
-func (h *dmHeld) age(d dy.Danmaku, at time.Duration) time.Duration {
+func (h *dmHeld) age(d bullet, at time.Duration) time.Duration {
 	if h.still {
 		at = h.since
 	}
 	return at - d.At - h.by
 }
 
-func (f *dmField) hide(d dy.Danmaku) {
+func (f *dmField) hide(d bullet) {
 	if f.lane == nil {
-		f.lane = map[dy.Danmaku]int{}
+		f.lane = map[bullet]int{}
 	}
 	f.lane[d] = -1
 }
@@ -349,7 +318,7 @@ func dmFoldKey(text string) string {
 const dmBadgeGap = 5 // px between a merged comment's text and its count
 
 // dmBadge is the pill a merged comment's count is drawn in after its text,
-// hotter as more say it: gold, then orange from 10, then Douyin's red from 50.
+// hotter as more say it: gold, then orange from 10, then red from 50.
 type dmBadge struct {
 	l             *ui.TextLayout // ×12, the × smaller, on one baseline
 	lw, lh, w, h  float32        // the text's size; the pill's
@@ -485,7 +454,7 @@ func (a *app) setDanmakuBlock(words []string) {
 // or for the lanes being full. A folded one keeps its room in a lane empty, so
 // merging only takes comments away and never lets in one the lanes had no
 // room for.
-func (a *app) dmSetOff(f *dmField, d dy.Danmaku, w float32, flightDur time.Duration, lanes int) int {
+func (a *app) dmSetOff(f *dmField, d bullet, w float32, flightDur time.Duration, lanes int) int {
 	own := d == f.own
 	if !own && a.dmBlocked(d.Text) {
 		f.hide(d)
@@ -508,7 +477,7 @@ func (a *app) dmSetOff(f *dmField, d dy.Danmaku, w float32, flightDur time.Durat
 	g := &dmGroup{d: d, n: 1, w: tw, until: d.At + time.Duration(float64(flightDur)*float64(w/2)/float64(w+tw))}
 	f.tail[l].g = g
 	if f.group == nil {
-		f.group, f.repeat = map[dy.Danmaku]*dmGroup{}, map[string]*dmGroup{}
+		f.group, f.repeat = map[bullet]*dmGroup{}, map[string]*dmGroup{}
 	}
 	f.group[d], f.repeat[k] = g, g
 	return l
@@ -531,13 +500,13 @@ func (a *app) dmFold(f *dmField, g *dmGroup, at time.Duration, w float32, flight
 }
 
 // place assigns d a lane using the default flight duration.
-func (f *dmField) place(d dy.Danmaku, tw, w float32) int {
+func (f *dmField) place(d bullet, tw, w float32) int {
 	return f.placeIn(d, tw, w, flight, dmLanes)
 }
 
 // placeIn gives a comment setting off at at, tw wide, the topmost lane where it
-// keeps clear of the last one: -1 when none, as Douyin's drops a crowd's excess.
-func (f *dmField) placeIn(d dy.Danmaku, tw, w float32, flightDur time.Duration, maxLanes int) int {
+// keeps clear of the last one: -1 when none.
+func (f *dmField) placeIn(d bullet, tw, w float32, flightDur time.Duration, maxLanes int) int {
 	if flightDur <= 0 {
 		flightDur = flight
 	}
@@ -568,7 +537,7 @@ func (f *dmField) placeIn(d dy.Danmaku, tw, w float32, flightDur time.Duration, 
 		f.tail[lane] = t
 	}
 	if f.lane == nil {
-		f.lane = map[dy.Danmaku]int{}
+		f.lane = map[bullet]int{}
 	}
 	f.lane[d] = lane
 	return lane
@@ -577,7 +546,7 @@ func (f *dmField) placeIn(d dy.Danmaku, tw, w float32, flightDur time.Duration, 
 // dmFlying is a bullet comment where it is at a moment, in the layer, how
 // many identical ones it stands for, and whether the pointer holds it still.
 type dmFlying struct {
-	d    dy.Danmaku
+	d    bullet
 	x, y float32
 	n    int
 	held bool
@@ -585,13 +554,13 @@ type dmFlying struct {
 
 // flyDanmaku returns the VOD comments of list, in time order, flying at at over
 // a video w wide, using the playback-speed-compensated flight duration.
-func flyDanmaku[D any](a *app, f *dmField, list []D, key func(D) dy.Danmaku, at time.Duration, w float32) (out []dmFlying, next time.Duration) {
+func flyDanmaku[D any](a *app, f *dmField, list []D, key func(D) bullet, at time.Duration, w float32) (out []dmFlying, next time.Duration) {
 	return flyDanmakuIn(a, f, list, key, at, w, 0, a.dmVideoFlight(), dmPointer{})
 }
 
 // flyDanmakuArea returns the VOD comments flying at at over a video w×h,
 // sizing the number of lanes to the user's configured display area.
-func flyDanmakuArea[D any](a *app, f *dmField, list []D, key func(D) dy.Danmaku, at time.Duration, w, h float32, pt dmPointer) (out []dmFlying, next time.Duration) {
+func flyDanmakuArea[D any](a *app, f *dmField, list []D, key func(D) bullet, at time.Duration, w, h float32, pt dmPointer) (out []dmFlying, next time.Duration) {
 	return flyDanmakuIn(a, f, list, key, at, w, h, a.dmVideoFlight(), pt)
 }
 
@@ -602,7 +571,7 @@ func flyDanmakuArea[D any](a *app, f *dmField, list []D, key func(D) dy.Danmaku,
 // let go, it flies on from there across the rest of the way (holdUnder).
 // Those held come last, over the rest. next is how long until the next one
 // sets off, -1 when none is to come.
-func flyDanmakuIn[D any](a *app, f *dmField, list []D, key func(D) dy.Danmaku, at time.Duration, w, h float32, flightDur time.Duration, pt dmPointer) (out []dmFlying, next time.Duration) {
+func flyDanmakuIn[D any](a *app, f *dmField, list []D, key func(D) bullet, at time.Duration, w, h float32, flightDur time.Duration, pt dmPointer) (out []dmFlying, next time.Duration) {
 	next = -1
 	if w <= 0 {
 		return nil, next
@@ -619,7 +588,7 @@ func flyDanmakuIn[D any](a *app, f *dmField, list []D, key func(D) dy.Danmaku, a
 		f.flight, f.size, f.lanes, f.merge, f.block = flightDur, st.Size, lanes, merge, a.dmBlock
 	}
 	laneH := a.dmLaneHeight()
-	fly := func(d dy.Danmaku, l int, age time.Duration) {
+	fly := func(d bullet, l int, age time.Duration) {
 		tw := a.danmakuText(d.Text).w
 		x, room := w-float32(age)/float32(flightDur)*(w+tw), tw
 		if g := f.group[d]; g != nil {
@@ -654,7 +623,7 @@ func flyDanmakuIn[D any](a *app, f *dmField, list []D, key func(D) dy.Danmaku, a
 		}
 	}
 	if len(f.held) > 0 {
-		for _, d := range slices.SortedFunc(maps.Keys(f.held), func(x, y dy.Danmaku) int {
+		for _, d := range slices.SortedFunc(maps.Keys(f.held), func(x, y bullet) int {
 			return cmp.Or(cmp.Compare(x.At, y.At), strings.Compare(x.Text, y.Text))
 		}) {
 			h := f.held[d]
@@ -689,7 +658,7 @@ func flyDanmakuIn[D any](a *app, f *dmField, list []D, key func(D) dy.Danmaku, a
 // moves to the nearest lane it flies clear in (fliesClear), and when none is
 // clear it flies on in its own, over the rest; it never just goes.
 func (f *dmField) holdUnder(a *app, out []dmFlying, pt dmPointer, at time.Duration, w float32, flightDur time.Duration, lanes, laneH int) []dmFlying {
-	still := func(d dy.Danmaku) bool { h := f.held[d]; return h != nil && h.still }
+	still := func(d bullet) bool { h := f.held[d]; return h != nil && h.still }
 	hit := -1
 	if pt.over {
 		for i, fl := range out {
@@ -738,7 +707,7 @@ func (f *dmField) holdUnder(a *app, out []dmFlying, pt dmPointer, at time.Durati
 		h := f.held[d]
 		if h == nil {
 			if f.held == nil {
-				f.held = map[dy.Danmaku]*dmHeld{}
+				f.held = map[bullet]*dmHeld{}
 			}
 			h = &dmHeld{}
 			f.held[d] = h
@@ -790,42 +759,38 @@ const (
 	dmPruneRepeatLimit = 256 // prune expired repeat entries once map exceeds this size
 )
 
-// dmShaped is a bullet comment's text shaped once to paint in every frame
-// that it flies, and the pictures of its emoji, in the order of its objects.
+// dmShaped holds one shaped bullet comment across frames.
 type dmShaped struct {
 	l        *ui.TextLayout
 	outline  *ui.TextLayout // non-nil when stroke mode draws an outline pass
 	offsets  [][2]float32
 	outColor ui.Color
 	w, h     float32
-	pics     []string
 	stroke   string
 }
 
 // dmSprite caches one bullet comment's pre-composited outline, shadow, text,
-// and emoji in a GPU canvas so each flying frame blits one textured quad.
+// in a GPU canvas so each flying frame blits one textured quad.
 type dmSprite struct {
-	sh          *dmShaped
-	cv          *ui.Canvas
-	scale       float32
-	pxW, pxH    int
-	picsReady   []bool
-	picsMissing int
-	used        uint64
-	bakedNow    time.Time
-	bakedPass   uint32
+	sh        *dmShaped
+	cv        *ui.Canvas
+	scale     float32
+	pxW, pxH  int
+	used      uint64
+	bakedNow  time.Time
+	bakedPass uint32
 }
 
 type danmakuShapeCache struct {
-	items map[emojiKey]*dmShaped
-	order []emojiKey
+	items map[shapeKey]*dmShaped
+	order []shapeKey
 	next  int
 }
 
-func (c *danmakuShapeCache) put(key emojiKey, shape *dmShaped) {
+func (c *danmakuShapeCache) put(key shapeKey, shape *dmShaped) {
 	const capacity = 512
 	if c.items == nil {
-		c.items = make(map[emojiKey]*dmShaped)
+		c.items = make(map[shapeKey]*dmShaped)
 	}
 	if _, ok := c.items[key]; !ok {
 		if len(c.order) < capacity {
@@ -902,14 +867,6 @@ func (a *app) danmakuSprite(p *ui.Painter, sh *dmShaped) *dmSprite {
 	sp := c.m[sh]
 	stalePass := sp != nil && !c.frameNow.IsZero() && sp.bakedNow.Equal(c.frameNow) && sp.bakedPass < c.framePass
 	needBake := sp == nil || sp.sh != sh || sp.scale != scale || stalePass
-	if !needBake && sp.picsMissing > 0 {
-		for i, u := range sh.pics {
-			if i < len(sp.picsReady) && !sp.picsReady[i] && a.img.getSized(u, emojiEdge) != nil {
-				needBake = true
-				break
-			}
-		}
-	}
 	if !needBake {
 		sp.used = c.seq
 		return sp
@@ -924,11 +881,6 @@ func (a *app) danmakuSprite(p *ui.Painter, sh *dmShaped) *dmSprite {
 	} else {
 		cv = ui.NewCanvas(pxW, pxH)
 	}
-	var ready []bool
-	missing := 0
-	if len(sh.pics) > 0 {
-		ready = make([]bool, len(sh.pics))
-	}
 	cv.Draw(p, func(cp *ui.Painter) {
 		paintScaled(cp, scale, func() {
 			cp.Transform(ui.Translation(dmSpritePad, dmSpritePad), 0, 0, func() {
@@ -938,30 +890,18 @@ func (a *app) danmakuSprite(p *ui.Painter, sh *dmShaped) *dmSprite {
 					}
 				}
 				cp.TextLayout(sh.l, 0, 0, white)
-				for i, o := range sh.l.Objects() {
-					if i < len(sh.pics) {
-						if bmp := a.img.getSized(sh.pics[i], emojiEdge); bmp != nil {
-							cp.Image(bmp, ui.Rect{X: o.Rect.X, Y: o.Rect.Y, W: o.Rect.W, H: o.Rect.H}, ui.Contain)
-							ready[i] = true
-						} else {
-							missing++
-						}
-					}
-				}
 			})
 		})
 	})
 	sp = &dmSprite{
-		sh:          sh,
-		cv:          cv,
-		scale:       scale,
-		pxW:         pxW,
-		pxH:         pxH,
-		picsReady:   ready,
-		picsMissing: missing,
-		used:        c.seq,
-		bakedNow:    c.frameNow,
-		bakedPass:   c.framePass,
+		sh:        sh,
+		cv:        cv,
+		scale:     scale,
+		pxW:       pxW,
+		pxH:       pxH,
+		used:      c.seq,
+		bakedNow:  c.frameNow,
+		bakedPass: c.framePass,
 	}
 	if c.m == nil {
 		c.m = make(map[*dmShaped]*dmSprite, 32)
@@ -1005,19 +945,16 @@ var (
 	}
 )
 
-// danmakuText is text shaped as a bullet comment, kept with its emoji spans,
-// so that loading the emoji or changing style shapes it again.
+// danmakuText caches shaped text at the current font size and weight.
 // Text and outline are always shaped at full opacity; st.Opacity is applied as
 // a composited group in danmakuLayer so semi-transparent white never grays out
 // over its own black outline.
 func (a *app) danmakuText(text string) *dmShaped {
 	st := a.danmakuStyle()
-	key := emojiKey{text: text, size: st.Size, weight: st.Weight}
+	key := shapeKey{text: text, size: st.Size, weight: st.Weight}
 	if shape := a.dmShapes.items[key]; shape != nil && shape.stroke == st.Stroke {
 		return shape
 	}
-	a.emojiSpans(text, st.Size, st.Weight)
-	e := a.emojiCache[key]
 	var (
 		shadow   ui.TextShadow
 		offsets  [][2]float32
@@ -1036,20 +973,12 @@ func (a *app) danmakuText(text string) *dmShaped {
 		outColor = ui.RGBA(0, 0, 0, 0.78)
 		shadow = ui.NewTextShadow(1.2, 1.4, 1.8, ui.RGBA(0, 0, 0, 0.75))
 	}
-	spans := make([]ui.Span, len(e.spans))
-	for i, sp := range e.spans {
-		sp.Color, sp.Shadow = white, shadow
-		spans[i] = sp
-	}
+	spans := []ui.Span{{Text: text, Size: st.Size, Weight: st.Weight, Color: white, Shadow: shadow}}
 	font := ui.Font{Size: st.Size, Weight: st.Weight}
 	l := ui.ShapeRichText(spans, font, 0)
 	var outline *ui.TextLayout
 	if len(offsets) > 0 {
-		outSpans := make([]ui.Span, len(e.spans))
-		for i, sp := range e.spans {
-			sp.Color, sp.Shadow = outColor, ui.TextShadow{}
-			outSpans[i] = sp
-		}
+		outSpans := []ui.Span{{Text: text, Size: st.Size, Weight: st.Weight, Color: outColor}}
 		outline = ui.ShapeRichText(outSpans, font, 0)
 	}
 	sh := &dmShaped{
@@ -1057,13 +986,9 @@ func (a *app) danmakuText(text string) *dmShaped {
 		outline:  outline,
 		offsets:  offsets,
 		outColor: outColor,
-		pics:     make([]string, len(e.refs)),
 		stroke:   st.Stroke,
 	}
 	sh.w, sh.h = l.Size()
-	for i, r := range e.refs {
-		sh.pics[i] = r.url
-	}
 	a.dmShapes.put(key, sh)
 	return sh
 }
@@ -1072,7 +997,7 @@ func (a *app) danmakuText(text string) *dmShaped {
 // layer's size and, while they move, where the pointer is over it, the one it
 // holds still on a dark pill. They move in repaint-only frames at the
 // display's native refresh rate: each comment is pre-composited into its own
-// cached GPU canvas (outline, shadow, text, emoji), so a frame blits one
+// cached GPU canvas (outline, shadow, text), so a frame blits one
 // textured quad per comment with GPU subpixel translation and direct opacity
 // tinting, keeping partial GPU dirty rects intact even below 100% opacity.
 //
@@ -1090,8 +1015,7 @@ func (a *app) danmakuLayer(c *ui.Context, key string, moving bool, fly func(w, h
 	a.drawDanmakuLayer(c, key, moving, fly)
 }
 
-// Bilibili has its own on-screen switch. Rendering its layer must not
-// change the saved toggle used by the short-video players.
+// Bilibili video has its own on-screen switch, independent of live chat.
 func (a *app) drawDanmakuLayer(c *ui.Context, key string, moving bool, fly func(w, h float32, late time.Duration, pt dmPointer) ([]dmFlying, time.Duration)) {
 	st := a.danmakuStyle()
 	var tint ui.Color
@@ -1274,4 +1198,15 @@ func dmOptionButtons[T comparable](c *ui.Context, key, title string, choices []d
 			}
 		}
 	})
+}
+
+type bullet struct {
+	At   time.Duration
+	Text string
+}
+
+type shapeKey struct {
+	text   string
+	size   float32
+	weight int
 }

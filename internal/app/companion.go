@@ -12,15 +12,14 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/companion"
-	"douyin/internal/dy"
-	"douyin/internal/hub"
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/companion"
+	"github.com/jxu-dev-c/Bijou/internal/profile"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
-// 客厅伴侣服务: the desktop serves paired MyDouyin TVs on the LAN (package
+// 客厅伴侣服务: the desktop serves paired Bijou TVs on the LAN (package
 // companion): its config and sign-ins, the watch history, its YouTube
-// signer, its Douyin and TikTok pages, and its TVBox engine. Off by default.
+// signer. Off by default.
 type companionSvc struct {
 	on      bool // the setting
 	srv     *companion.Server
@@ -115,31 +114,7 @@ func (a *app) companionHandlers() companion.Handlers {
 		Export:    companionExport,
 		History:   a.hub,
 		YTPrepare: a.companionYT,
-		WebEval:   a.companionWebEval,
-		EngineURL: a.companionEngine,
 	}
-}
-
-// companionFiles are what an export takes, by part: paths under
-// os.UserConfigDir(). Douyin's guard keys stay: they bind its writes to
-// this machine, and the TV's go through this machine's page.
-var companionFiles = map[string][]string{
-	companion.PartConfig: {
-		"Douyin/settings.json",
-		"Douyin/tvbox/tvbox-state.json",
-		"Douyin/tvbox/tvbox-favorites.json",
-		"Douyin/tvbox/tvbox-history.json",
-	},
-	companion.PartSessions: {
-		"Douyin/bilibili-session.json",
-		"Douyin/bilibili-device.json",
-		"Douyin/youtube-session.json",
-		"Douyin/renren-session.json",
-		"Douyin/hongguo-session.json",
-		"Douyin/hongguo-device.json",
-		"Douyin/cookies.json",
-		"TikTok/cookies.json",
-	},
 }
 
 func companionExport(_ context.Context, parts []string) (companion.Export, error) {
@@ -149,10 +124,22 @@ func companionExport(_ context.Context, parts []string) (companion.Export, error
 	}
 	var out companion.Export
 	for _, part := range parts {
-		for _, rel := range companionFiles[part] {
-			b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		for _, rel := range companion.ProfileFiles(part) {
+			b, err := os.ReadFile(filepath.Join(profile.Dir(root), rel))
 			if err != nil {
 				continue // not signed in there, or never set up
+			}
+			if part == companion.PartConfig {
+				// Only send what the TV imports. The desktop file can also
+				// contain private AI keys and settings for obsolete channels.
+				var shared companion.DesktopSettings
+				if err := json.Unmarshal(b, &shared); err != nil {
+					return companion.Export{}, err
+				}
+				b, err = json.Marshal(shared)
+				if err != nil {
+					return companion.Export{}, err
+				}
 			}
 			out.Files = append(out.Files, companion.File{Path: rel, Data: b})
 		}
@@ -185,100 +172,9 @@ func (a *app) companionYT(ctx context.Context, req companion.YTPrepareRequest) (
 	return companion.YTPrepareResult{}, errors.New("缺少要签名的视频")
 }
 
-// companionWebEval runs a TV's script on this machine's Douyin or TikTok
-// page, signed in as here.
-func (a *app) companionWebEval(ctx context.Context, req companion.WebEvalRequest) (companion.WebEvalResult, error) {
-	var w dy.Web = &a.web
-	if req.Platform == "tiktok" {
-		w = &a.ttWeb
-	}
-	var out companion.WebEvalResult
-	switch req.Op {
-	case companion.OpEval:
-		v, err := w.Eval(ctx, req.JS)
-		if err != nil {
-			return out, err
-		}
-		if len(v) == 0 || !json.Valid(v) {
-			v = []byte("null")
-		}
-		out.Value = v
-	case companion.OpLoad:
-		if err := w.Load(ctx, req.URL, false); err != nil {
-			return out, err
-		}
-		out.Value = []byte("true")
-	case companion.OpCookies:
-		cs, err := w.Cookies()
-		if err != nil {
-			return out, err
-		}
-		for _, k := range cs {
-			out.Cookies = append(out.Cookies, companion.WebCookie{Name: k.Name, Value: k.Value, Domain: k.Domain, Path: k.Path})
-		}
-		out.Value = []byte("null")
-	default:
-		return out, fmt.Errorf("未知操作 %q", req.Op)
-	}
-	return out, nil
-}
-
-// companionEngine starts this machine's TVBox T3 engine for a TV.
-func (a *app) companionEngine(ctx context.Context) (string, error) {
-	var t *tvApp
-	a.call(func() { t = a.ensureTV() })
-	cs := t.companion()
-	if cs == nil {
-		return "", errors.New("电脑上没有安卓源引擎")
-	}
-	st, err := cs.StartCompanion(ctx)
-	if err != nil {
-		return "", err
-	}
-	if st.BaseURL == "" {
-		return "", errors.New("电脑上的安卓源引擎没有运行")
-	}
-	return st.BaseURL, nil
-}
-
-// tvSendToLivingRoom sends what MyTV plays to the TV, at the point it is at, as
-// the player records it on the hub's timeline.
-func (a *app) tvSendToLivingRoom(tp *tvPlayer, send func(companion.Handoff) int) {
-	if send == nil {
-		a.toast = "先在设置里打开「客厅伴侣服务」"
-		return
-	}
-	pos := tp.currentPos()
-	it := hub.Item{
-		Source:    hub.TVBox,
-		ID:        tvHubEncodeID(tp.site.Key, tp.vod.ID),
-		Episode:   tp.epIdx + 1,
-		Title:     tp.title(),
-		Author:    tp.site.Name,
-		Cover:     tp.vod.CoverURL,
-		Duration:  tp.duration(),
-		Progress:  pos,
-		WatchedAt: time.Now(),
-	}
-	h := companion.Handoff{Item: it, PositionSec: int(pos.Seconds()), Episode: max(0, tp.epIdx)}
-	if send(h) == 0 {
-		a.toast = "没有在线的客厅电视"
-		return
-	}
-	a.toast = "已发送到客厅电视，从 " + fmtClock(pos) + " 继续"
-}
-
-func fmtClock(d time.Duration) string {
-	s := int(d.Seconds())
-	if s >= 3600 {
-		return fmt.Sprintf("%d:%02d:%02d", s/3600, s/60%60, s%60)
-	}
-	return fmt.Sprintf("%d:%02d", s/60, s%60)
-}
-
 // companionRows are the settings' rows of 客厅伴侣服务.
 func (a *app) companionRows(c *ui.Context, row func(label, note string, control func())) {
-	row("客厅伴侣服务", "让同一局域网的 Bijou 电视版同步这台电脑的订阅、登录和观看记录，并代算 YouTube、抖音、TikTok 签名", func() {
+	row("客厅伴侣服务", "让同一局域网的 Bijou 电视版同步这台电脑的设置、登录和观看记录，并代算 YouTube 签名", func() {
 		on := a.comp.on
 		if ui.Switch(c.Key("companion"), &on).Label(tl("客厅伴侣服务开关")).Changed() {
 			a.setCompanion(on, true)

@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"strings"
 
-	"douyin/internal/sharelink"
+	"github.com/jxu-dev-c/Bijou/internal/sharelink"
 )
 
 // The phone's web remote: the TV shows remoteWebUrl as a QR code, and the
-// phone's browser pushes searches, links, sources, a proxy, cookies and
+// phone's browser pushes searches, links, a proxy, cookies and
 // remote keys to the TV without an app or typing on the TV.
 
 //go:embed remote.html
@@ -41,7 +41,6 @@ func (c *Core) remoteRoutes() http.Handler {
 	}
 	h("POST /remote/api/search", c.remoteSearch)
 	h("POST /remote/api/open", c.remoteOpen)
-	h("POST /remote/api/source", c.usingModes(c.remoteSource))
 	h("POST /remote/api/proxy", c.usingModes(c.remoteProxy))
 	h("POST /remote/api/cookie", c.usingModes(c.remoteCookie))
 	h("POST /remote/api/key", c.remotePressKey)
@@ -74,8 +73,10 @@ func (c *Core) remoteSearch(r *http.Request) (any, error) {
 	if body.Query == "" {
 		return nil, errBadRequest("搜索词是空的")
 	}
-	if _, ok := parseMode(body.Mode); !ok {
+	if body.Mode == "" {
 		body.Mode = "all"
+	} else if _, ok := parseMode(body.Mode); !ok && body.Mode != "all" {
+		return nil, errBadRequest("未知模式：" + body.Mode)
 	}
 	c.env.events.Emit(EvRemoteSearch, map[string]string{"query": body.Query, "mode": body.Mode})
 	return map[string]bool{"ok": true}, nil
@@ -91,6 +92,9 @@ func (c *Core) remoteOpen(r *http.Request) (any, error) {
 	target, ok := parseOpen(body.Text)
 	if !ok {
 		q := strings.TrimSpace(body.Text)
+		if strings.Contains(strings.ToLower(q), "://") {
+			return nil, errBadRequest("仅支持哔哩哔哩或 YouTube 视频链接")
+		}
 		if q == "" {
 			return nil, errBadRequest("内容是空的")
 		}
@@ -113,14 +117,6 @@ type openTarget struct {
 func parseOpen(text string) (openTarget, bool) {
 	l, ok := sharelink.Parse(text)
 	return openTarget{Source: Mode(l.Source), ID: l.ID, URL: l.URL}, ok
-}
-
-func (c *Core) remoteSource(r *http.Request) (any, error) {
-	var in TVSourceInput
-	if err := decodeBody(r, &in); err != nil {
-		return nil, err
-	}
-	return c.addTVSource(r.Context(), in)
 }
 
 func (c *Core) remoteProxy(r *http.Request) (any, error) {

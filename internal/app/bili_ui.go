@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
 )
 
 // The live room has its own width cap for the player and chat.
@@ -150,7 +150,7 @@ func (a *app) biliView(c *ui.Context) {
 	})
 }
 
-// biliDock mirrors MyDouyin / MyHongguo's floating glass left dock for MyBili's
+// biliDock shows a floating glass dock for Bilibili's
 // primary roots (首页 / 动态 / 热门 / 排行榜 / 番剧 / 直播 / 我的).
 func (a *app) biliDock(c *ui.Context, b *biliApp, winH float32) {
 	type biliDockItem struct {
@@ -164,7 +164,7 @@ func (a *app) biliDock(c *ui.Context, b *biliApp, winH float32) {
 		{key: "dynamic", icon: iconFollow, label: "动态", root: biliRootDynamic},
 		{key: "popular", icon: iconSpark, label: "热门", root: biliRootPopular},
 		{key: "rank", icon: iconTrend, label: "排行榜", root: biliRootRank},
-		{key: "pgc", icon: iconDrama, label: "番剧", root: biliRootPGC},
+		{key: "pgc", icon: iconBangumi, label: "番剧", root: biliRootPGC},
 		{key: "live", icon: iconLive, label: "直播", root: biliRootLive},
 		{key: "mine", icon: iconUser, label: "我的", root: biliRootMine},
 	}
@@ -185,7 +185,7 @@ func (a *app) biliDock(c *ui.Context, b *biliApp, winH float32) {
 	}, drawRoots)
 }
 
-// biliTopBar matches MyDouyin / MyHongguo's clean top bar geometry: brand
+// biliTopBar uses the shared top bar layout: brand
 // switcher or back+title on the left, centered Bilibili search bar in the
 // middle, DragWindow on empty space, and shared topRight controls on the right.
 func (a *app) biliTopBar(c *ui.Context, b *biliApp) {

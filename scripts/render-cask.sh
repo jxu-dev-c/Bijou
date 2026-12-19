@@ -29,7 +29,7 @@ cask "bijou" do
 
   url "https://github.com/jxu-dev-c/Bijou/releases/download/v#{version}/Bijou-#{version}.zip"
   name "Bijou"
-  desc "Pocket theater for YouTube, TikTok, and beyond"
+  desc "Pocket theater for YouTube and Bilibili"
   homepage "https://github.com/jxu-dev-c/Bijou"
 
   depends_on arch: :arm64

@@ -7,13 +7,13 @@ package agentapi
 import (
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"douyin/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/profile"
 )
 
 // Schemas name each answer's shape and version, in its schema field.
@@ -108,22 +108,12 @@ var Modes = []struct {
 	Source  hub.Source
 	Setting string
 }{
-	{hub.Douyin, "douyin"},
-	{hub.Hongguo, "hongguo"},
-	{hub.TikTok, "tiktok"},
 	{hub.Bili, "bilibili"},
 	{hub.YouTube, "youtube"},
-	{hub.Renren, "renren"},
-	{hub.TVBox, "tvbox"},
-	{hub.Fanqie, "fanqie"},
 }
 
-// FreshHidden are the modes a first launch, with no settings.json, leaves
-// out of the lists.
-var FreshHidden = []string{"tiktok", "fanqie"}
-
 // ModeStates are Modes with each one hidden left out of the lists.
-func ModeStates(hidden []string) []ModeState {
+func ModeStates(order, hidden []string) []ModeState {
 	out := make([]ModeState, len(Modes))
 	for i, m := range Modes {
 		out[i] = ModeState{Source: m.Source, Enabled: true}
@@ -134,12 +124,28 @@ func ModeStates(hidden []string) []ModeState {
 			}
 		}
 	}
+	// Upgrading a profile can leave both remaining sources hidden.
+	// Match the desktop's first visible channel, not always the first ID.
+	for _, m := range out {
+		if m.Enabled {
+			return out
+		}
+	}
+	for _, name := range order {
+		for i, m := range Modes {
+			if name == m.Setting {
+				out[i].Enabled = true
+				return out
+			}
+		}
+	}
+	out[0].Enabled = true
 	return out
 }
 
 // Paths are where the app keeps what bijou reads.
 type Paths struct {
-	Data     string // beside the settings: Douyin under the config folder
+	Data     string // beside the settings: Bijou under the config folder
 	Cache    string
 	Settings string
 	Log      string
@@ -156,10 +162,10 @@ func DefaultPaths() (Paths, error) {
 	if err != nil {
 		return Paths{}, err
 	}
-	data := filepath.Join(config, "Douyin")
+	data := profile.Dir(config)
 	return Paths{
 		Data:     data,
-		Cache:    filepath.Join(cache, "Douyin"),
+		Cache:    filepath.Join(cache, "Bijou"),
 		Settings: filepath.Join(data, "settings.json"),
 		Log:      filepath.Join(data, "logs", "app.log"),
 		Socket:   filepath.Join(data, "agent.sock"),
@@ -173,12 +179,11 @@ func OfflineStatus(p Paths) Status {
 	var s struct {
 		AgentRead    bool     `json:"agentRead"`
 		AgentControl bool     `json:"agentControl"`
+		ModeOrder    []string `json:"modeOrder"`
 		HiddenModes  []string `json:"hiddenModes"`
 	}
 	if b, err := os.ReadFile(p.Settings); err == nil {
 		_ = json.Unmarshal(b, &s)
-	} else if errors.Is(err, fs.ErrNotExist) {
-		s.HiddenModes = FreshHidden
 	}
 	return Status{
 		Schema:       StatusSchema,
@@ -188,6 +193,6 @@ func OfflineStatus(p Paths) Status {
 		CacheDir:     p.Cache,
 		LogFile:      p.Log,
 		Socket:       p.Socket,
-		Modes:        ModeStates(s.HiddenModes),
+		Modes:        ModeStates(s.ModeOrder, s.HiddenModes),
 	}
 }

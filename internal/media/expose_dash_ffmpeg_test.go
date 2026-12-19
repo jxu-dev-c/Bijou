@@ -119,8 +119,14 @@ func TestExposeProxyDASHPlaysWithBothTracksInFFmpeg(t *testing.T) {
 
 			// Decode 2 s from tc.from, as mpv --start would: both tracks
 			// give their frames there.
-			out, err = exec.Command(ffmpeg, "-v", "error", "-ss", tc.from, "-i", u, "-t", "2",
-				"-map", "0:v:0", "-map", "0:a:0", "-f", "framemd5", "-").CombinedOutput()
+			args := []string{"-v", "error"}
+			// The app passes no seek flag when starting from the beginning.
+			// Even -ss 0 makes FFmpeg 8 seek each split rendition independently.
+			if tc.from != "0" {
+				args = append(args, "-ss", tc.from)
+			}
+			args = append(args, "-i", u, "-t", "2", "-map", "0:v:0", "-map", "0:a:0", "-f", "framemd5", "-")
+			out, err = exec.Command(ffmpeg, args...).CombinedOutput()
 			if err != nil {
 				t.Fatalf("ffmpeg decode from %s s: %v\n%s", tc.from, err, out)
 			}

@@ -41,24 +41,11 @@ func (l *Live) SetLoudnessMeta(meta LoudnessMeta) {
 }
 
 // volumeLocked returns the user's volume, levelled when levelling is on,
-// for the caller to hand the engine once mu is unlocked (Live). It gives the
-// split sound its volume and starts or stops the meter to match.
+// for the caller to hand the engine once mu is unlocked (Live).
 func (l *Live) volumeLocked() float64 {
 	l.appliedVol = l.leveler.EffectiveVolume(l.userVol, l.normEnabled)
 	l.lastEffVol.Store(math.Float64bits(l.appliedVol))
-	if l.split != nil && l.split.p != nil {
-		l.split.p.SetVolume(l.splitVolumeLocked())
-	}
 	l.syncMeterLocked()
-	return l.appliedVol
-}
-
-// splitVolumeLocked is the volume of the split sound, which mygo/audio plays
-// apart from the engine's mute.
-func (l *Live) splitVolumeLocked() float64 {
-	if l.muted {
-		return 0
-	}
 	return l.appliedVol
 }
 

@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"time"
 
-	"douyin/internal/media"
-	"douyin/internal/netproxy"
+	"github.com/jxu-dev-c/Bijou/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/netproxy"
 )
 
 type subtitleAudio interface {
@@ -26,7 +26,7 @@ type subtitleEngine struct {
 func NewEngine() Engine {
 	return subtitleEngine{openAudio: func(ctx context.Context, src StreamSource) (subtitleAudio, error) {
 		return media.OpenSubtitleAudio(ctx, src.Media, src.URL, media.StreamOptions{
-			Headers: src.Headers, DecryptKey: src.DecryptKey, Client: src.Client,
+			Headers: src.Headers, Client: src.Client,
 		}, src.Live)
 	}}
 }

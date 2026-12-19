@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 // flexInt64 unmarshals Bilibili JSON integer fields that may arrive as a JSON

@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"douyin/internal/bili"
-	"douyin/internal/hub"
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 func init() { constructors[ModeBili] = newBiliMode }
@@ -277,8 +277,8 @@ func (b *biliMode) videoCard(v bili.Video) MediaCard {
 	return MediaCard{
 		Source: ModeBili, ID: v.BVID, Title: v.Title, Subtitle: sub,
 		Author: v.Owner.Name, AuthorID: adaptID(v.Owner.MID),
-		Cover:       b.e.ImageURL(ModeBili, bili.ResizeImageURL(bili.NormalizeImageURL(v.Cover), 640, 360)),
-		CoverFormat: "auto", Aspect: Aspect16x9, Badge: v.RcmdReason,
+		Cover:  b.e.ImageURL(ModeBili, bili.ResizeImageURL(bili.NormalizeImageURL(v.Cover), 640, 360)),
+		Aspect: Aspect16x9, Badge: v.RcmdReason,
 		DurationSec: int(v.Duration.Seconds()), Extra: map[string]any{"aid": v.AID},
 	}
 }
@@ -290,8 +290,8 @@ func biliSeasonKey(id int64) string { return "ss" + strconv.FormatInt(id, 10) }
 func (b *biliMode) seasonCard(s bili.PGCSeason) MediaCard {
 	return MediaCard{
 		Source: ModeBili, ID: biliSeasonKey(s.SeasonID), Title: s.Title, Subtitle: s.IndexShow,
-		Cover:       b.e.ImageURL(ModeBili, bili.NormalizeImageURL(s.Cover)),
-		CoverFormat: "auto", Aspect: Aspect3x4, Badge: s.Badge, Score: s.Score,
+		Cover:  b.e.ImageURL(ModeBili, bili.NormalizeImageURL(s.Cover)),
+		Aspect: Aspect3x4, Badge: s.Badge, Score: s.Score,
 		TotalEpisodes: len(s.Episodes), Extra: map[string]any{"seasonType": s.SeasonType},
 	}
 }
@@ -310,8 +310,8 @@ func (b *biliMode) liveCard(r bili.LiveRoom) MediaCard {
 	return MediaCard{
 		Source: ModeBili, ID: biliLiveKey(r.RoomID), Title: r.Title, Subtitle: sub,
 		Author: r.UName, AuthorID: adaptID(r.UID),
-		Cover:       b.e.ImageURL(ModeBili, bili.NormalizeImageURL(cover)),
-		CoverFormat: "auto", Aspect: Aspect16x9, Badge: "直播", IsLive: r.LiveStatus == 1,
+		Cover:  b.e.ImageURL(ModeBili, bili.NormalizeImageURL(cover)),
+		Aspect: Aspect16x9, Badge: "直播", IsLive: r.LiveStatus == 1,
 		Extra: map[string]any{"roomId": r.RoomID},
 	}
 }

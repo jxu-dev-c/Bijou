@@ -12,13 +12,12 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/bili"
-	"douyin/internal/hg"
-	"douyin/internal/media"
-	"douyin/internal/tvbox"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/external"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
-// 外部播放器 (#185) hands 红果's episode to a player that upscales and
+// 外部播放器 (#185) hands a video to a player that upscales and
 // interpolates on its own: mpv with NVIDIA's RTX Video Super Resolution
 // (d3d11vpp), Anime4K's shaders or SVP, PotPlayer, IINA, VLC. The built-in
 // player can do neither: on Windows Media Foundation converts each decoded
@@ -27,8 +26,8 @@ import (
 // stream extension on; on macOS AVPlayerLayer draws the frames itself.
 type extPlayback struct {
 	id, path, args string // kept in the settings: the player chosen, one picked by hand, its options
-	showInVideos   bool   // long-video shortcut only, independent of MyTV's automatic handoff
-	players        []tvbox.ExternalPlayer
+	showInVideos   bool   // show the player shortcut in the video controls
+	players        []external.ExternalPlayer
 	scanned        bool
 	argsBox        ui.Handle
 	picking        bool
@@ -90,19 +89,19 @@ func splitArgs(s string) []string {
 }
 
 // extPlayers are the players found on this computer, looked for once.
-func (a *app) extPlayers() []tvbox.ExternalPlayer {
+func (a *app) extPlayers() []external.ExternalPlayer {
 	if !a.ext.scanned {
-		a.ext.players, a.ext.scanned = tvbox.DetectExternalPlayers(a.ext.path), true
+		a.ext.players, a.ext.scanned = external.DetectExternalPlayers(a.ext.path), true
 	}
 	return a.ext.players
 }
 
 // extPlayer is the player 外部播放 opens, with its options: the one chosen,
 // else the first found.
-func (a *app) extPlayer() (tvbox.ExternalPlayer, bool) {
+func (a *app) extPlayer() (external.ExternalPlayer, bool) {
 	ps := a.extPlayers()
 	if len(ps) == 0 {
-		return tvbox.ExternalPlayer{}, false
+		return external.ExternalPlayer{}, false
 	}
 	p := ps[0]
 	for _, q := range ps {
@@ -154,7 +153,7 @@ const extHandoffTimeout = 60 * time.Second
 // extHandoff, 外部播放, opens s in the external player where the built-in one
 // got to, pausing it with pause. The stream reaches the player through the
 // loopback proxy as the built-in one gets it: its headers, the app's proxy,
-// 红果's decryption, DASH and SABR tracks put together. The route of the
+// DASH and SABR tracks put together. The route of the
 // stream handed over before is let go once this one opens.
 func (a *app) extHandoff(s extStream, pause func()) {
 	if a.ext.handing {
@@ -171,7 +170,7 @@ func (a *app) extHandoff(s extStream, pause func()) {
 	pause()
 	launch := a.launchExternalPlayer
 	if launch == nil {
-		launch = tvbox.LaunchExternalPlayer
+		launch = external.LaunchExternalPlayer
 	}
 	expose := a.exposeStream
 	if expose == nil {
@@ -208,44 +207,7 @@ func (a *app) extHandoff(s extStream, pause func()) {
 	}()
 }
 
-// hgHandoff hands 红果's episode over, decrypted as the built-in player gets it.
-func (a *app) hgHandoff() {
-	h := a.hg
-	if h == nil || h.svc == nil || h.player == nil {
-		return
-	}
-	hp := h.player
-	var key []byte
-	if hp.pb.Protected {
-		var err error
-		if key, err = hg.DecodeKeyHex(hp.pb.KeyHex); err != nil {
-			a.toast = "这一集的密钥读不出来：" + err.Error()
-			return
-		}
-	}
-	cands := hgCandidates(hp.pb, hp.quality, key)
-	if len(cands) == 0 {
-		a.toast = "这一集还没有播放地址，等它开始播放后再试"
-		return
-	}
-	cand := cands[0]
-	s := extStream{url: cand.url, opts: media.StreamOptions{Client: h.svc.MediaClient(), DASH: cand.dash}, title: hp.series.Title, at: hp.at()}
-	if cand.dash == nil {
-		s.opts.DecryptKey = key
-	}
-	if _, ok := hp.currentEpisode(); ok {
-		s.title += fmt.Sprintf(" 第%d集", hp.episodeNumber(hp.epIdx))
-	}
-	a.extHandoff(s, func() {
-		if !hp.paused {
-			a.hgTogglePlay() // pauses, keeping where it got to
-		}
-	})
-}
-
-// biliHDRSource is a B 站 service whose built-in player shows SDR only
-// (Windows: MyGo draws video as 8-bit BGRA, so PQ HDR plays at half its
-// brightness) and can still fetch the HDR tier for a player that shows it.
+// biliHDRSource lets the external player choose a supported HDR tier.
 type biliHDRSource interface {
 	SDROnly() bool
 	HDRPlayURL(ctx context.Context, bvid string, epID, cid int64) (bili.Playback, error)
@@ -366,36 +328,6 @@ func (a *app) ytHandoff() {
 	})
 }
 
-// rrHandoff hands the 人人 episode, or the trailer, over at the address it plays.
-func (a *app) rrHandoff() {
-	r := a.rr
-	if r == nil || r.svc == nil || r.player == nil {
-		return
-	}
-	rp := r.player
-	if rp.pl.vp == nil || strings.TrimSpace(rp.pb.URL) == "" {
-		a.toast = "视频还没开始播放，等它开始播放后再试"
-		return
-	}
-	s := extStream{
-		url:   rp.pb.URL,
-		opts:  media.StreamOptions{Headers: rrPlayerMergeHeaders(r.svc.MediaHeaders(), rp.pb.Headers), Client: r.svc.MediaClient()},
-		title: rp.drama.Title,
-		at:    rp.at(),
-	}
-	switch {
-	case rp.playingTrailer:
-		s.title = strings.TrimSpace(s.title + " " + rp.trailerTitle)
-	case rp.currentEpisodeNo() > 0 && len(rp.detail.Episodes) > 1:
-		s.title += fmt.Sprintf(" 第%d集", rp.currentEpisodeNo())
-	}
-	a.extHandoff(s, func() {
-		if !rp.paused {
-			a.rrTogglePlay()
-		}
-	})
-}
-
 // extPlayerButton is a player bar's 外部播放, which handoff carries out.
 func (a *app) extPlayerButton(c *ui.Context, key string, handoff func()) {
 	label := "外部播放"
@@ -407,12 +339,10 @@ func (a *app) extPlayerButton(c *ui.Context, key string, handoff func()) {
 	}
 }
 
-// extPlayerRow is the unified 外部播放器 row in 设置 → 通用, shared by 红果, B 站,
-// YouTube, 人人 and MyTV. 清空 drops a program picked by hand (#332), back
-// to the first player found.
+// extPlayerRow selects a shared player for both channels.
 func (a *app) extPlayerRow(c *ui.Context, row func(string, string, func())) {
 	ps := a.extPlayers()
-	note := "红果、B 站、YouTube、人人与影视的「外部播放」共用"
+	note := "B 站和 YouTube 共用一个外部播放器"
 	if len(ps) == 0 {
 		note = "没找到 mpv、PotPlayer、IINA 或 VLC，点「选择程序」手动指定"
 	}
@@ -450,16 +380,7 @@ func (a *app) extPlayerRow(c *ui.Context, row func(string, string, func())) {
 }
 
 // extPlayerAdvRows renders the collapsible 外部播放器高级选项 rows in 设置 → 通用:
-// MyTV default-external toggle, launch arguments, and mpv presets.
 func (a *app) extPlayerAdvRows(c *ui.Context, row func(string, string, func())) {
-	if a.tv != nil {
-		row("影视模式默认使用外部播放器打开", "点播影片选集后直接交给外部播放器，直播频道不受影响", func() {
-			on := a.tv.state.DefaultExternalPlayer
-			if ui.Switch(c.Key("tv-set-ext-default"), &on).Label(tl("默认使用外部播放器打开开关")).Changed() {
-				a.tvToggleDefaultExternal()
-			}
-		})
-	}
 	row("启动参数", "交给播放器的选项，对 mpv、VLC、PotPlayer 和自选的程序有效", func() {
 		ui.Row(c.Key("ext-args-wrap")).Width(240).Height(32).PaddingX(10).Radius(8).AlignItems(ui.Center).
 			Background(pal.searchTint).Border(1, onOff(c.Focused(a.ext.argsBox), pal.focusBorder, pal.searchBorder)).Children(func() {
@@ -491,7 +412,7 @@ func (a *app) extPick() {
 			if err != nil || len(paths) == 0 {
 				return
 			}
-			a.ext.path, a.ext.id, a.ext.scanned = paths[0], tvbox.CustomPlayerID, false
+			a.ext.path, a.ext.id, a.ext.scanned = paths[0], external.CustomPlayerID, false
 		})
 	}()
 }

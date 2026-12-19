@@ -20,6 +20,7 @@ import (
 	"log"
 	"math"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -53,123 +54,6 @@ const (
 )
 
 const sampleRate = 48000
-
-// WarmVideo pre-registers a loopback proxy route (buffering the initial head
-// bytes and optional CENC decryption plan in RAM) without creating a Media
-// Foundation engine or D3D11 device until Open is called.
-type WarmVideo struct {
-	mu       sync.Mutex
-	done     chan struct{}
-	cancel   context.CancelFunc
-	proxyURL string
-	release  func()
-	err      error
-	closed   bool
-	opened   bool
-
-	loudness StreamOptions // its Loudness and LoudnessNorm, for the Live opened
-}
-
-func PreloadVideo(source string, headers map[string]string) *WarmVideo {
-	return PreloadStream(context.Background(), source, StreamOptions{Headers: headers})
-}
-
-func PreloadStream(ctx context.Context, source string, opts StreamOptions) *WarmVideo {
-	if source == "" {
-		return nil
-	}
-	norm, isLocal, err := normalizeLocalSource(source)
-	if err != nil || isLocal {
-		return nil
-	}
-	if len(opts.DecryptKey) != 0 && len(opts.DecryptKey) != 16 {
-		return nil
-	}
-	wctx, cancel := context.WithCancel(ctx)
-	w := &WarmVideo{
-		done:     make(chan struct{}),
-		cancel:   cancel,
-		loudness: StreamOptions{Loudness: opts.Loudness, LoudnessNorm: opts.LoudnessNorm},
-	}
-	var hdrCopy map[string]string
-	if len(opts.Headers) > 0 {
-		hdrCopy = make(map[string]string, len(opts.Headers))
-		for k, v := range opts.Headers {
-			hdrCopy[k] = v
-		}
-	}
-	var keyCopy []byte
-	if len(opts.DecryptKey) > 0 {
-		keyCopy = append([]byte(nil), opts.DecryptKey...)
-	}
-	go func() {
-		defer close(w.done)
-		pu, rel, rerr := localProxy.registerOptions(wctx, norm, StreamOptions{Headers: hdrCopy, DecryptKey: keyCopy, Client: opts.Client, SplitMP4Audio: opts.SplitMP4Audio}, true)
-		w.mu.Lock()
-		if w.closed {
-			w.mu.Unlock()
-			if rel != nil {
-				rel()
-			}
-			return
-		}
-		w.proxyURL, w.release, w.err = pu, rel, rerr
-		w.mu.Unlock()
-	}()
-	return w
-}
-
-func (w *WarmVideo) Close() {
-	if w == nil {
-		return
-	}
-	w.mu.Lock()
-	if w.closed {
-		w.mu.Unlock()
-		return
-	}
-	w.closed = true
-	cancel := w.cancel
-	rel := w.release
-	w.release = nil
-	w.mu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
-	if rel != nil {
-		rel()
-	}
-}
-
-func (w *WarmVideo) OpenContext(ctx context.Context, _ bool) (*Live, error) {
-	if w == nil {
-		return nil, errors.New("media: nil warm video")
-	}
-	select {
-	case <-w.done:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	w.mu.Lock()
-	if w.closed || w.opened {
-		w.mu.Unlock()
-		return nil, errors.New("media: video preload already consumed or closed")
-	}
-	if w.err != nil || w.proxyURL == "" {
-		err := w.err
-		w.mu.Unlock()
-		if err == nil {
-			err = errors.New("media: video preload failed")
-		}
-		return nil, err
-	}
-	w.opened = true
-	pu, rel := w.proxyURL, w.release
-	w.release = nil
-	w.mu.Unlock()
-
-	return openProxiedVideo(ctx, pu, rel, true, w.loudness)
-}
 
 // Live wraps a mygo/ui/video player (Media Foundation + D3D11 GPU textures)
 // and owns any loopback proxy route created for custom HTTP headers / HLS.
@@ -206,10 +90,7 @@ type Live struct {
 	pins      int
 	afterPins []func()
 
-	// split plays the sound of a stream the proxy split (SplitAudio); nil
-	// while Media Foundation plays it with the picture.
-	split *splitAudio
-	loop  bool
+	loop bool
 
 	// Loudness levelling (loudness_windows.go): the leveler drives the
 	// engine's volume, from LoudnessMeta or, without it, from the peaks
@@ -292,9 +173,6 @@ func OpenVideo(ctx context.Context, source string, headers map[string]string) (*
 	return openStreamOptions(ctx, source, StreamOptions{Headers: headers}, true)
 }
 func OpenVideoWithOptions(ctx context.Context, source string, opts StreamOptions) (*Live, error) {
-	if opts.SourceReader {
-		return openSourceReaderStream(ctx, source, opts)
-	}
 	return openStreamOptions(ctx, source, opts, true)
 }
 func OpenNativeWithOptions(ctx context.Context, source string, opts StreamOptions, vod bool) (*Live, error) {
@@ -304,9 +182,6 @@ func OpenNativeWithOptions(ctx context.Context, source string, opts StreamOption
 func openStreamOptions(ctx context.Context, source string, opts StreamOptions, vod bool) (*Live, error) {
 	if source == "" && opts.DASH == nil && opts.SABR == nil {
 		return nil, errors.New("media: empty stream address")
-	}
-	if len(opts.DecryptKey) != 0 && len(opts.DecryptKey) != 16 {
-		return nil, errors.New("media: decrypt key must be 16 bytes")
 	}
 	var (
 		norm    string
@@ -320,9 +195,6 @@ func openStreamOptions(ctx context.Context, source string, opts StreamOptions, v
 		}
 	}
 	if isLocal {
-		if len(opts.DecryptKey) != 0 {
-			return nil, errors.New("media: encrypted local files are not supported")
-		}
 		if _, err := validateHTTPHeaders(opts.Headers); err != nil {
 			return nil, err
 		}
@@ -334,12 +206,11 @@ func openStreamOptions(ctx context.Context, source string, opts StreamOptions, v
 		l.subtitleInput.url = norm
 		return l, nil
 	}
-	opts.mfRawMP2 = !vod
 	proxyURL, rel, err := localProxy.registerOptions(ctx, norm, opts, vod)
 	if err != nil {
 		return nil, err
 	}
-	return openProxiedVideo(ctx, proxyURL, rel, vod, opts)
+	return openProxiedVideo(proxyURL, rel, vod, opts)
 }
 
 // Player returns the underlying mygo/ui/video player so ui.Video presents the
@@ -356,13 +227,10 @@ func (l *Live) Sync() {
 	if !l.lockOpen() {
 		return
 	}
-	pending, needPos := l.hasPending, l.seeking || l.split != nil || l.heldCheck
+	pending, needPos := l.hasPending, l.seeking || l.heldCheck
 	vp := l.unlockPinned()
 	defer l.unpin()
 	err := vp.Err()
-	if l.restoreNative(vp, err) {
-		return // the next frame syncs the player it opened
-	}
 	ready := pending && (vp.Ready() || vp.Duration() > 0)
 	var (
 		pos      time.Duration
@@ -401,7 +269,7 @@ func (l *Live) Sync() {
 			if diff >= 1500*time.Millisecond {
 				// A seek the picture never followed reads as a bar that does
 				// nothing (#310): app.log tells it apart from one that landed.
-				log.Printf("player: a seek to %v had not landed after 1.5 s: the picture at %v, %s", l.seekTarget.Round(time.Millisecond), pos.Round(time.Millisecond), l.playsAs())
+				log.Printf("player: a seek to %v had not landed after 1.5 s: the picture at %v", l.seekTarget.Round(time.Millisecond), pos.Round(time.Millisecond))
 			}
 			l.seeking = false
 		}
@@ -412,17 +280,7 @@ func (l *Live) Sync() {
 		// confirms the seek, so the check above takes one it never confirms
 		// for one that landed, while the picture plays on elsewhere.
 		if n := pictures - l.seekPictures; pos == l.seekTarget && n >= 10 {
-			log.Printf("player: a seek to %v had not landed after 1.5 s: Media Foundation never confirmed it, %d new pictures showed meanwhile, %s", l.seekTarget.Round(time.Millisecond), n, l.playsAs())
-		}
-	}
-	var splitDone *splitAudio
-	if l.split != nil {
-		switch l.split.state() {
-		case splitOn:
-			l.split.syncLocked(l, pos)
-		case splitOff:
-			// Media Foundation plays the sound, as the proxy now serves it.
-			splitDone, l.split = l.split, nil
+			log.Printf("player: a seek to %v had not landed after 1.5 s: Media Foundation never confirmed it, %d new pictures showed meanwhile", l.seekTarget.Round(time.Millisecond), n)
 		}
 	}
 	l.mu.Unlock()
@@ -432,9 +290,6 @@ func (l *Live) Sync() {
 	}
 	if seekTo >= 0 {
 		vp.Seek(seekTo)
-	}
-	if splitDone != nil {
-		splitDone.close()
 	}
 }
 
@@ -488,9 +343,6 @@ func (l *Live) Pause() {
 		return
 	}
 	l.paused = true
-	if l.split != nil && l.split.p != nil {
-		l.split.p.Pause()
-	}
 	l.syncMeterLocked()
 	vp := l.unlockPinned()
 	defer l.unpin()
@@ -506,9 +358,6 @@ func (l *Live) SetSpeed(speed float64) {
 		return
 	}
 	l.speed = speed
-	if l.split != nil && l.split.p != nil {
-		l.split.setSpeed(speed)
-	}
 	// A paused player takes the speed when it plays: the preloaded ones
 	// would each make Media Foundation change rate on the UI thread (#26).
 	playing := !l.paused
@@ -569,10 +418,6 @@ func (l *Live) Seek(at time.Duration) {
 	if l.closed || l.vp != vp {
 		l.mu.Unlock()
 		return
-	}
-	if l.split != nil && l.split.mp4 != nil {
-		l.split.p.Pause()
-		l.split.seek(at, now)
 	}
 	pending := !ready && dur == 0
 	if pending {
@@ -738,17 +583,14 @@ func (l *Live) Close() error {
 	noteLiveClose()
 	l.syncMeterLocked()
 	// Detach under mu so concurrent setup/control calls immediately become no-ops.
-	vp, split, rel := l.vp, l.split, l.release
-	l.vp, l.split, l.release, l.diagRoute = nil, nil, nil, nil
+	vp, rel := l.vp, l.release
+	l.vp, l.release, l.diagRoute = nil, nil, nil
 	// The engine shuts down on the thread of the last call on it: this one,
 	// the UI thread for a player it showed, unless a call is still under way
 	// (unlockPinned). mygo's VideoPlayer has no lock, and the frame after this
 	// still sweeps the old player (unseen -> Pause), so closing it from
 	// another goroutine could free the engine under that Pause.
 	l.afterPins = append(l.afterPins, func() {
-		if split != nil {
-			split.close()
-		}
 		if vp != nil {
 			vp.Close()
 		}
@@ -1475,4 +1317,20 @@ func (a *AudioDecoder) Close() error {
 	a.pending = nil
 	mfRelease(&a.reader)
 	return nil
+}
+
+func openProxiedVideo(original string, release func(), vod bool, opts StreamOptions) (*Live, error) {
+	route := localProxy.routeOf(original)
+	vp, err := openVideoURL(original)
+	if err != nil {
+		if route != nil {
+			route.logMFPlaybackFailure(strings.ReplaceAll(err.Error(), original, "<proxy>"))
+		}
+		release()
+		return nil, err
+	}
+	l := newLive(vp, release, vod, opts)
+	l.diagRoute = route
+	l.subtitleInput.url = original
+	return l, nil
 }

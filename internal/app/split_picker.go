@@ -6,11 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"douyin/internal/hg"
-	"douyin/internal/hub"
-	"douyin/internal/tvbox"
-
 	"github.com/egoist/mygo/ui"
+
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 // splitPicker is the side pane's own way to choose what it plays: a search of
@@ -42,17 +40,11 @@ const (
 	splitPickRecent = 10
 	splitPickFeed   = 12
 
-	// A pick is a poster for the portrait sources (红果, 人人, MyTV) and a
-	// 16:9 cover for the rest, as many to a row as are this wide, a list
-	// row each where two 16:9 covers do not fit.
-	splitPickPad    = float32(12)
-	splitPickGap    = float32(10)
-	splitPosterMin  = float32(104)
-	splitWideMin    = float32(168)
-	splitShelfPost  = float32(96) // 继续看's, scrolled sideways
-	splitShelfWide  = float32(164)
-	splitPosterTall = float32(4) / 3
-	splitWideTall   = float32(9) / 16
+	splitPickPad   = float32(12)
+	splitPickGap   = float32(10)
+	splitWideMin   = float32(168)
+	splitShelfWide = float32(164)
+	splitWideTall  = float32(9) / 16
 )
 
 // splitPlay starts it in the side pane, from where it stopped: no mode
@@ -159,16 +151,6 @@ func (a *app) splitRecent(src hub.Source) []hub.Item {
 // lists the mode shows in the main pane, whose own loading waits for that.
 func (a *app) splitFeed(m appMode) (items []hub.Item, loading bool, errText string) {
 	switch m {
-	case modeHongguo:
-		h := a.ensureHG()
-		l := h.discoverList(hgDiscoverChannels[0])
-		if !l.loaded && !l.loading && l.err.Kind == hg.ErrKindNone {
-			a.hgLoadDiscover(hgDiscoverChannels[0], true)
-		}
-		for _, s := range l.items {
-			items = append(items, hub.Item{Source: hub.Hongguo, ID: s.ID, Title: s.Title, Author: strings.Join(s.Actors, " "), Cover: s.CoverURL})
-		}
-		return items, l.loading, l.err.Message
 	case modeBili:
 		b := a.ensureBili()
 		if b == nil {
@@ -191,72 +173,11 @@ func (a *app) splitFeed(m appMode) (items []hub.Item, loading bool, errText stri
 			a.ytLoadHome(true)
 		}
 		return ytHubItems(y.home.items), y.home.loading, y.home.err
-	case modeRenren:
-		r := a.ensureRR()
-		if r == nil {
-			return nil, false, ""
-		}
-		ch, ok := r.activeChannel()
-		if !ok {
-			if !r.chanLoaded && !r.chanLoading && r.chanErr == "" {
-				a.rrLoadChannels() // and the channel's home after
-			}
-			return nil, r.chanLoading, r.chanErr
-		}
-		feed := r.homeFeed(rrChannelFeedKey(ch))
-		if !feed.loaded && !feed.loading && feed.err == "" {
-			a.rrLoadHome(ch, false)
-		}
-		for _, sec := range feed.sections {
-			for _, d := range sec.Items {
-				items = append(items, hub.Item{Source: hub.Renren, ID: d.ID, Title: d.Title, Author: strings.Join(rrNonEmpty(d.Area, d.Year), " · "), Cover: d.CoverURL})
-			}
-		}
-		for _, d := range feed.flowItems {
-			items = append(items, hub.Item{Source: hub.Renren, ID: d.ID, Title: d.Title, Cover: d.CoverURL})
-		}
-		return items, feed.loading, feed.err
-	case modeTVBox:
-		t := a.ensureTV()
-		if t.svc == nil {
-			return nil, false, ""
-		}
-		if t.loaded == nil {
-			if !t.configLoading && t.configErr == "" {
-				sub, ok := t.initialSub()
-				if !ok {
-					return nil, false, "先在「影视」里添加订阅"
-				}
-				a.tvActivateSub(sub)
-			}
-			return nil, t.configLoading, t.configErr
-		}
-		if !t.homeLoaded && !t.homeLoading && t.homeErr == "" {
-			a.tvLoadHome()
-		}
-		vods := t.homeItems
-		if len(vods) == 0 && t.vodList != nil {
-			vods = t.vodList.items
-		}
-		for _, v := range vods {
-			if tvPlayable(v) {
-				items = append(items, hub.Item{Source: hub.TVBox, ID: tvHubEncodeID(v.SiteKey, v.ID), Title: v.Title, Author: tvJoin(v.Remarks), Cover: v.CoverURL})
-			}
-		}
-		return items, t.homeLoading, t.homeErr
 	}
 	return nil, false, ""
 }
 
-// tvPlayable reports whether v opens a player: not a folder, an action card
-// or a wall entry that only searches.
-func tvPlayable(v tvbox.Vod) bool {
-	return v.SiteKey != "" && v.ID != "" && v.ID != "msearchdetail" && v.ID != "no_data" && !v.Folder && v.Action == ""
-}
-
-// sidePicker fills the side's stage, w wide, with the picker: the search box,
-// and below it the search's results or, before one, the main pane's video to
-// take, what was watched in the side's mode and what its home offers.
+// sidePicker shows search, recent videos and recommendations for the secondary channel.
 func (a *app) sidePicker(c *ui.Context, playing bool, w float32) {
 	m := a.split.side
 	p := &a.split.picker
@@ -393,13 +314,12 @@ func (a *app) sideModeSwitcher(c *ui.Context) {
 func (a *app) sideModeItem(c *ui.Context, m appMode) {
 	beside, inMain := m == a.split.side, m == a.mode
 	mainPlaying := inMain && a.movable(m)
-	book := m == modeFanqie
 	sub := modeAbout[m].sub
 	switch {
 	case beside:
-		sub = onOff(book, "在副栏阅读", "在副栏播放")
+		sub = "在副栏播放"
 	case inMain && mainPlaying:
-		sub = onOff(book, "主栏在读 · 点这里放到副栏", "主栏在播 · 点这里放到副栏")
+		sub = "主栏在播 · 点这里放到副栏"
 	case inMain:
 		sub = "主栏在用"
 	}
@@ -449,16 +369,11 @@ func (a *app) sidePickerShelf(c *ui.Context, items []hub.Item) {
 	if len(items) == 0 {
 		return
 	}
-	portrait := hubPortrait(items[0].Source)
-	// Under the cover, two lines of title, and on a 16:9 one who made it.
 	w, tall, textH := splitShelfWide, splitWideTall, float32(58)
-	if portrait {
-		w, tall, textH = splitShelfPost, splitPosterTall, 42
-	}
 	ui.ScrollHorizontal(c.Key("split-pick-shelf")).TrackScroll(&a.split.picker.shelf).Height(w*tall+textH+barGutter).
 		Padding(0, splitPickPad, barGutter, splitPickPad).Gap(splitPickGap).AlignItems(ui.Start).Children(func() {
 		for _, it := range items {
-			a.sidePickerTile(c, "recent", it, w, portrait)
+			a.sidePickerTile(c, "recent", it, w)
 		}
 	})
 }
@@ -470,9 +385,8 @@ func (a *app) sidePickerGrid(c *ui.Context, section string, items []hub.Item, w 
 	if len(items) == 0 {
 		return
 	}
-	portrait := hubPortrait(items[0].Source)
 	room := w - 2*splitPickPad - 4 // the divider and rounding
-	cols, tileW := splitPickCols(room, portrait)
+	cols, tileW := splitPickCols(room)
 	if cols < 2 {
 		for _, it := range items {
 			a.sidePickerCard(c, section, it)
@@ -482,15 +396,15 @@ func (a *app) sidePickerGrid(c *ui.Context, section string, items []hub.Item, w 
 	for i := 0; i < len(items); i += cols {
 		ui.Row(c.Key(fmt.Sprintf("split-pick-row:%s:%d", section, i))).Padding(4, splitPickPad, 8, splitPickPad).Gap(splitPickGap).AlignItems(ui.Start).Children(func() {
 			for _, it := range items[i:min(i+cols, len(items))] {
-				a.sidePickerTile(c, section, it, tileW, portrait)
+				a.sidePickerTile(c, section, it, tileW)
 			}
 		})
 	}
 }
 
 // splitPickCols is how many picks a row room wide holds, and how wide each is.
-func splitPickCols(room float32, portrait bool) (int, float32) {
-	minW := onOff(portrait, splitPosterMin, splitWideMin)
+func splitPickCols(room float32) (int, float32) {
+	minW := splitWideMin
 	cols := max(1, int((room+splitPickGap)/(minW+splitPickGap)))
 	return cols, float32(int((room - splitPickGap*float32(cols-1)) / float32(cols)))
 }
@@ -509,9 +423,9 @@ func splitPickable(items []hub.Item) []hub.Item {
 // sidePickerTile is one pick, w wide: its cover, with the episode (posters)
 // or the length (16:9) on it and how far it was watched under it, its title
 // and who made it. A click plays it in the side pane.
-func (a *app) sidePickerTile(c *ui.Context, section string, it hub.Item, w float32, portrait bool) {
+func (a *app) sidePickerTile(c *ui.Context, section string, it hub.Item, w float32) {
 	title := hubItemTitle(it)
-	h := w * onOff(portrait, splitPosterTall, splitWideTall)
+	h := w * splitWideTall
 	b := ui.ButtonBase(c.Key("split-pick:" + section + ":" + it.Key())).Column().Width(w).Shrink(0).Gap(6).AlignItems(ui.Stretch).FocusRing(false).Label(tl(title))
 	hot := b.Hovered() || b.FocusVisible()
 	b.Children(func() {
@@ -523,19 +437,12 @@ func (a *app) sidePickerTile(c *ui.Context, section string, it hub.Item, w float
 				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGBA(255, 255, 255, 0.1))
 			}
 			badge := ""
-			switch {
-			case portrait && it.Episode > 0:
-				badge = fmt.Sprintf("第 %d 集", it.Episode)
-			case !portrait && it.Progress <= 0 && it.Duration > 0:
+			if it.Progress <= 0 && it.Duration > 0 {
 				badge = clock(it.Duration)
 			}
 			if badge != "" {
 				pill := ui.Row(c).Absolute().Padding(1, 5).Radius(4).Background(ui.RGBA(0, 0, 0, 0.62))
-				if portrait {
-					pill.Top(5).Left(5)
-				} else {
-					pill.Bottom(5).Right(5)
-				}
+				pill.Bottom(5).Right(5)
 				pill.Children(func() { ui.Text(c, tl(badge)).FontSize(10.5).FontWeight(600).TextColor(white).SingleLine() })
 			}
 			if it.Progress > 0 && it.Duration > 0 {
@@ -548,13 +455,11 @@ func (a *app) sidePickerTile(c *ui.Context, section string, it hub.Item, w float
 		if s := strings.TrimSpace(it.Author); s != "" && s != strings.TrimSpace(title) {
 			sub = append(sub, s)
 		}
-		if !portrait { // a poster has these on it
-			if it.Episode > 0 {
-				sub = append(sub, fmt.Sprintf("第 %d 集", it.Episode))
-			}
-			sub = append(sub, hubProgressText(it))
+		if it.Episode > 0 {
+			sub = append(sub, fmt.Sprintf("第 %d 集", it.Episode))
 		}
-		if s := strings.Join(rrNonEmpty(sub...), " · "); s != "" {
+		sub = append(sub, hubProgressText(it))
+		if s := joinMeta(sub...); s != "" {
 			ui.Text(c, tl(s)).FontSize(11).TextColor(pal.muted).TextAlign(ui.Start).SingleLine()
 		}
 	})
@@ -577,7 +482,7 @@ func (a *app) sidePickerCard(c *ui.Context, section string, it hub.Item) {
 	b.Children(func() {
 		ui.Box(c.Key("thumb")).Width(thumbW).Height(thumbH).Shrink(0).Radius(7).Clip().Background(pal.well).Children(func() {
 			if bmp := a.hubCover(it.Source, it.Cover, coverEdge); bmp != nil {
-				ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(onOff(hubPortrait(it.Source), ui.Contain, ui.Cover)).Transition(coverFade)
+				ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).Transition(coverFade)
 			}
 			if it.Progress > 0 && it.Duration > 0 {
 				frac := min(1, float32(it.Progress)/float32(it.Duration))
@@ -590,7 +495,7 @@ func (a *app) sidePickerCard(c *ui.Context, section string, it hub.Item) {
 			if meta == "" && it.Duration > 0 {
 				meta = clock(it.Duration)
 			}
-			if sub := strings.Join(rrNonEmpty(hubItemSub(it), meta), " · "); sub != "" {
+			if sub := joinMeta(hubItemSub(it), meta); sub != "" {
 				ui.Text(c, tl(sub)).FontSize(11.5).TextColor(pal.muted).SingleLine()
 			}
 		})

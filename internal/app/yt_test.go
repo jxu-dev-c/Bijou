@@ -16,8 +16,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/media"
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 type stubYTService struct {
@@ -375,8 +375,7 @@ func TestYTModeSwitchLazyInitAndPersistence(t *testing.T) {
 	}
 	dir := t.TempDir()
 	settingsPath := filepath.Join(dir, "settings.json")
-	a := withRoots(&app{
-		pages:        []*page{stub("推荐", 1)},
+	a := testApp(&app{
 		posted:       make(chan func(), 64),
 		settingsFile: settingsPath,
 		volume:       1,
@@ -390,18 +389,18 @@ func TestYTModeSwitchLazyInitAndPersistence(t *testing.T) {
 
 	tt.Frame()
 	if a.yt != nil || initCalls != 0 {
-		t.Fatalf("expected lazy YT init in Douyin mode, got yt=%v calls=%d", a.yt, initCalls)
+		t.Fatalf("expected lazy YT init in Bilibili mode, got yt=%v calls=%d", a.yt, initCalls)
 	}
 
-	// This fixture has only one video service. Its shortcut opens Videos.
-	for _, m := range []appMode{modeBili, modeRenren, modeTVBox} {
+	// This fixture has only one video service. Its shortcut opens the native channel.
+	for _, m := range []appMode{modeBili} {
 		a.modes.hide(m, true)
 	}
-	tt.Key(ui.Cmd, ui.Key5)
+	tt.Key(ui.Cmd, ui.Key2)
 	waitYTPost(t, a, tt, func() bool {
 		return a.yt != nil && a.yt.home.loaded && len(a.yt.home.items) == 1
 	})
-	if !a.videoRoot() || a.mode != modeYouTube || a.windowTitle() != brandName || a.brandLogo() != youtubeLogo {
+	if a.videoRoot() || a.mode != modeYouTube || a.windowTitle() != brandName || a.brandLogo() != youtubeLogo {
 		t.Fatalf("mode=%v title=%q logo=%v", a.mode, a.windowTitle(), a.brandLogo())
 	}
 	if p := paletteFor(true, modeYouTube); p.accent != bijouAccentDark {
@@ -457,15 +456,15 @@ func TestYTDisplayRejectsHDRAndResumesWithSDR(t *testing.T) {
 					}, nil
 				},
 			}
-			a := withRoots(&app{
-				pages: []*page{stub("推荐", 1)}, posted: make(chan func(), 128),
+			a := testApp(&app{
+				posted:       make(chan func(), 128),
 				settingsFile: filepath.Join(t.TempDir(), "settings.json"), volume: 1,
 				newYTService: func(yt.Config) yt.Service { return svc },
 				prepareYTSABR: func(_ context.Context, _ yt.Service, ws *yt.WatchSession) (string, []byte, error) {
 					return ws.ServerABRURL, nil, nil
 				},
 				openYTStream: func(_ context.Context, _ string, opts media.StreamOptions, _ bool) (players, error) {
-					fp := &fakeHGVideoPlayer{opts: opts, dur: time.Minute}
+					fp := &fakeVideoPlayer{opts: opts, dur: time.Minute}
 					opened.add(fp)
 					if tc.duringOpen && opts.SABR.Video.Itag == 571 {
 						return players{vp: fp}, media.ErrNoCompatibleDisplayVideo
@@ -566,8 +565,7 @@ func TestYTDirectVideoURLOpensSABRPlayerWithSubtitlesAndChapters(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	a := withRoots(&app{
-		pages:        []*page{stub("推荐", 1)},
+	a := testApp(&app{
 		posted:       make(chan func(), 128),
 		settingsFile: filepath.Join(dir, "settings.json"),
 		volume:       1,
@@ -577,7 +575,7 @@ func TestYTDirectVideoURLOpensSABRPlayerWithSubtitlesAndChapters(t *testing.T) {
 			return strings.Replace(ws.ServerABRURL, "rawN", "solvedN", 1), []byte("po-token-bytes"), nil
 		},
 		openYTStream: func(_ context.Context, rawURL string, opts media.StreamOptions, _ bool) (players, error) {
-			fp := &fakeHGVideoPlayer{
+			fp := &fakeVideoPlayer{
 				url:    rawURL,
 				opts:   opts,
 				dur:    5 * time.Minute,
@@ -662,7 +660,7 @@ func TestYTDirectVideoURLOpensSABRPlayerWithSubtitlesAndChapters(t *testing.T) {
 	}
 
 	// Switching mode away suspends playback while preserving player stack page.
-	a.switchMode(modeDouyin)
+	a.switchMode(modeBili)
 	tt.Frame()
 	if a.yt.player.pl.vp != nil {
 		t.Fatal("expected ytSuspend to release active player on mode switch")
@@ -717,8 +715,7 @@ func TestYTProxyPropagationAndDeviceOAuthLogin(t *testing.T) {
 			}, nil
 		},
 	}
-	a := withRoots(&app{
-		pages:        []*page{stub("推荐", 1)},
+	a := testApp(&app{
 		posted:       make(chan func(), 64),
 		newYTService: func(yt.Config) yt.Service { return svc },
 		openExternalURL: func(rawURL string) error {
@@ -955,8 +952,7 @@ func TestYTWatchBelowStageScrollAndStageHeight(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	a := withRoots(&app{
-		pages:        []*page{stub("推荐", 1)},
+	a := testApp(&app{
 		posted:       make(chan func(), 128),
 		settingsFile: filepath.Join(dir, "settings.json"),
 		volume:       1,
@@ -968,7 +964,7 @@ func TestYTWatchBelowStageScrollAndStageHeight(t *testing.T) {
 			if opts.SABR == nil || opts.SABR.OnSolveN == nil {
 				t.Errorf("expected OnSolveN wired on SABRSource")
 			}
-			return players{vp: &fakeHGVideoPlayer{url: rawURL, opts: opts, dur: 4 * time.Minute, volume: 1, speed: 1}}, nil
+			return players{vp: &fakeVideoPlayer{url: rawURL, opts: opts, dur: 4 * time.Minute, volume: 1, speed: 1}}, nil
 		},
 	})
 	tt := newTester(a)
@@ -1039,7 +1035,7 @@ func TestYTWatchBelowStageScrollAndStageHeight(t *testing.T) {
 // its bounds, which panicked, so every click and drag was dropped.
 func TestYTProgressBarClickSeeks(t *testing.T) {
 	t.Parallel()
-	var fp *fakeHGVideoPlayer
+	var fp *fakeVideoPlayer
 	svc := &stubYTService{
 		watchFn: func(_ context.Context, videoID string) (*yt.WatchSession, error) {
 			return &yt.WatchSession{
@@ -1053,8 +1049,7 @@ func TestYTProgressBarClickSeeks(t *testing.T) {
 			}, nil
 		},
 	}
-	a := withRoots(&app{
-		pages:        []*page{stub("推荐", 1)},
+	a := testApp(&app{
 		posted:       make(chan func(), 128),
 		settingsFile: filepath.Join(t.TempDir(), "settings.json"),
 		volume:       1,
@@ -1063,7 +1058,7 @@ func TestYTProgressBarClickSeeks(t *testing.T) {
 			return ws.ServerABRURL, nil, nil
 		},
 		openYTStream: func(context.Context, string, media.StreamOptions, bool) (players, error) {
-			fp = &fakeHGVideoPlayer{dur: 1000 * time.Second, volume: 1, speed: 1}
+			fp = &fakeVideoPlayer{dur: 1000 * time.Second, volume: 1, speed: 1}
 			return players{vp: fp}, nil
 		},
 	})
@@ -1096,8 +1091,7 @@ func TestYTHomeCardsTakeAvatarsAfterShowing(t *testing.T) {
 			items[0].ChannelID = "UCurabus"
 		},
 	}
-	a := withRoots(&app{
-		pages:        []*page{stub("推荐", 1)},
+	a := testApp(&app{
 		posted:       make(chan func(), 128),
 		settingsFile: filepath.Join(t.TempDir(), "settings.json"),
 		newYTService: func(yt.Config) yt.Service { return svc },
@@ -1134,8 +1128,7 @@ func TestYTSignInRefusalOffersVerify(t *testing.T) {
 				ws.VideoID = videoID
 				return &ws, nil
 			}}
-			a := withRoots(&app{
-				pages:        []*page{stub("推荐", 1)},
+			a := testApp(&app{
 				posted:       make(chan func(), 128),
 				settingsFile: filepath.Join(t.TempDir(), "settings.json"),
 				volume:       1,
@@ -1202,7 +1195,7 @@ func TestYTAccountSettingsReturnToPlayingVideo(t *testing.T) {
 // a video waiting for its first picture shows none (its cover shows).
 func TestYTSeekShowsSpinnerUntilVideoPlaysOn(t *testing.T) {
 	t.Parallel()
-	var fp *fakeHGVideoPlayer
+	var fp *fakeVideoPlayer
 	svc := &stubYTService{
 		watchFn: func(_ context.Context, videoID string) (*yt.WatchSession, error) {
 			return &yt.WatchSession{
@@ -1214,8 +1207,7 @@ func TestYTSeekShowsSpinnerUntilVideoPlaysOn(t *testing.T) {
 			}, nil
 		},
 	}
-	a := withRoots(&app{
-		pages:        []*page{stub("推荐", 1)},
+	a := testApp(&app{
 		posted:       make(chan func(), 128),
 		settingsFile: filepath.Join(t.TempDir(), "settings.json"),
 		volume:       1,
@@ -1224,7 +1216,7 @@ func TestYTSeekShowsSpinnerUntilVideoPlaysOn(t *testing.T) {
 			return ws.ServerABRURL, nil, nil
 		},
 		openYTStream: func(context.Context, string, media.StreamOptions, bool) (players, error) {
-			fp = &fakeHGVideoPlayer{dur: 1000 * time.Second, volume: 1, speed: 1}
+			fp = &fakeVideoPlayer{dur: 1000 * time.Second, volume: 1, speed: 1}
 			return players{vp: fp}, nil
 		},
 	})
@@ -1291,8 +1283,7 @@ func TestYTWatchStartsStreamBeforeDetailArrives(t *testing.T) {
 			return yt.CommentPage{TotalText: "5", Items: []yt.Comment{{ID: "c1", Author: "Bob", Text: token}}}, nil
 		},
 	}
-	a := withRoots(&app{
-		pages:        []*page{stub("推荐", 1)},
+	a := testApp(&app{
 		posted:       make(chan func(), 128),
 		settingsFile: filepath.Join(t.TempDir(), "settings.json"),
 		volume:       1,
@@ -1304,7 +1295,7 @@ func TestYTWatchStartsStreamBeforeDetailArrives(t *testing.T) {
 			if opts.SABR.ClientNameID != 7 || opts.SABR.ClientVersion != "7.tv" {
 				t.Error("SABR lost the signed-in player identity")
 			}
-			return players{vp: &fakeHGVideoPlayer{dur: 120 * time.Second, volume: 1, speed: 1}}, nil
+			return players{vp: &fakeVideoPlayer{dur: 120 * time.Second, volume: 1, speed: 1}}, nil
 		},
 	})
 	tt := newTester(a)
@@ -1387,7 +1378,7 @@ func TestYTWebJSCacheSigningSeedAndIdlePolicy(t *testing.T) {
 	if got := w.idleTimeout(); got != ytWebIdleInYT {
 		t.Fatalf("idleTimeout in YouTube = %v, want %v", got, ytWebIdleInYT)
 	}
-	a.mode = modeDouyin
+	a.mode = modeBili
 	if got := w.idleTimeout(); got != ytWebIdleAway {
 		t.Fatalf("idleTimeout away from YouTube = %v, want %v", got, ytWebIdleAway)
 	}
@@ -1429,8 +1420,7 @@ func TestYTHoverPrefetchDebouncesConsumesOnceAndPreconnects(t *testing.T) {
 			}, nil
 		},
 	}
-	a := withRoots(&app{
-		pages:        []*page{stub("推荐", 1)},
+	a := testApp(&app{
 		posted:       make(chan func(), 128),
 		settingsFile: filepath.Join(t.TempDir(), "settings.json"),
 		volume:       1,
@@ -1439,7 +1429,7 @@ func TestYTHoverPrefetchDebouncesConsumesOnceAndPreconnects(t *testing.T) {
 			return ws.ServerABRURL, nil, nil
 		},
 		openYTStream: func(context.Context, string, media.StreamOptions, bool) (players, error) {
-			return players{vp: &fakeHGVideoPlayer{dur: 120 * time.Second, volume: 1, speed: 1}}, nil
+			return players{vp: &fakeVideoPlayer{dur: 120 * time.Second, volume: 1, speed: 1}}, nil
 		},
 	})
 	tt := newTester(a)
@@ -1513,8 +1503,8 @@ func ytPlayerHarness(t *testing.T, settingsFile string, formats map[string][]yt.
 			return &yt.WatchSession{VideoID: id, ServerABRURL: "https://example.test/sabr", UstreamerConfig: []byte("cfg"), Formats: f}, nil
 		},
 	}
-	a := withRoots(&app{
-		pages: []*page{stub("推荐", 1)}, posted: make(chan func(), 128),
+	a := testApp(&app{
+		posted:       make(chan func(), 128),
 		settingsFile: settingsFile, volume: 1,
 		newYTService: func(yt.Config) yt.Service { return svc },
 		prepareYTSABR: func(_ context.Context, _ yt.Service, ws *yt.WatchSession) (string, []byte, error) {
@@ -1524,7 +1514,7 @@ func ytPlayerHarness(t *testing.T, settingsFile string, formats map[string][]yt.
 			if hold != nil {
 				hold(opts)
 			}
-			fp := &fakeHGVideoPlayer{opts: opts, dur: 10 * time.Minute}
+			fp := &fakeVideoPlayer{opts: opts, dur: 10 * time.Minute}
 			opened.add(fp)
 			return players{vp: fp}, nil
 		},

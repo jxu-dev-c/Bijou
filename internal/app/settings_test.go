@@ -10,55 +10,14 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
-	"douyin/internal/dy"
 )
 
-func TestVideoSheetKeepsReboundFullscreen(t *testing.T) {
-	t.Parallel()
-	file := filepath.Join(t.TempDir(), "settings.json")
-	previous := withRoots(&app{pages: []*page{stub("推荐", 1)}})
-	previous.loadSettings(file)
-	previous.bindKey(actFullscreen, keyCombo{0, ui.KeyF})
-	if err := previous.flushSettings(); err != nil {
-		t.Fatal(err)
-	}
-
-	p := stub("推荐", 1)
-	s := p.list[0]
-	s.v = dy.Video{ID: "video", AuthorID: "author"}
-	s.comments = &sheet{v: s.v, done: true}
-	ready(t, s)
-	a := withRoots(&app{pages: []*page{p}})
-	a.loadSettings(file)
-	tt := newTester(a)
-	tt.Frame()
-	tt.Key(0, ui.KeyF)
-	tt.Frame()
-	if !a.theater || a.sheet != nil {
-		t.Fatal("F should enter fullscreen without opening the author panel")
-	}
-	tt.Key(0, ui.KeyH)
-	tt.Frame()
-	if a.sheet == nil || a.sheet.tab != sheetTabAuthor {
-		t.Fatal("the swapped author key H did not open the panel")
-	}
-	tt.Key(0, ui.KeyH)
-	tt.Frame()
-	if a.sheet != nil || !a.theater {
-		t.Fatal("H should close the panel and keep the player fullscreen")
-	}
-}
-
-// The settings start from the defaults, open from the dock, take a
-// switch, and are written once changed, as the bar's changes are; the next
-// launch reads them back.
 func TestSettings(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "settings.json")
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}})
+	a := testApp(&app{})
 	a.loadSettings(file)
-	if a.autoNext || a.dmOff || a.volume != 1 || a.playSpeed() != 1 || !a.upd.auto {
+	if a.loudnessNorm || a.dmOff || a.volume != 1 || a.playSpeed() != 1 || !a.upd.auto {
 		t.Fatalf("defaults: %+v", a.current())
 	}
 	tt := newTester(a)
@@ -66,7 +25,7 @@ func TestSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.onPage(pageSettings) || !tt.HasText("播完自动连播") || !tt.HasText("跳过直播间") || !tt.HasText("音量均衡") {
+	if !a.onPage(pageSettings) || !tt.HasText("互动面板位置") || !tt.HasText("音量均衡") {
 		t.Fatalf("dialog: %q", tt.Texts())
 	}
 	// Each page shows alone, chosen at the side.
@@ -74,32 +33,32 @@ func TestSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("开发版") || !tt.HasText("这个版本不是正式打包的，不能自动更新") || tt.HasText("播完自动连播") {
+	if !tt.HasText("开发版") || !tt.HasText("这个版本不是正式打包的，不能自动更新") || tt.HasText("互动面板位置") {
 		t.Fatalf("通用 page: %q", tt.Texts())
 	}
 	if err := tt.Click("观影"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("连播开关"); err != nil {
+	if err := tt.Click("音量均衡开关"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	a.setSpeed(a.mode, 2)
 	if a.playSpeed() != 2 || math.Float64frombits(a.speedBits.Load()) != 2 {
-		t.Fatalf("抖音 playback speed: %v", a.playSpeed())
+		t.Fatalf("playback speed: %v", a.playSpeed())
 	}
 	a.setVolume(0.4, false) // as the bar's volume
 	a.setDanmakuStyle(danmakuStyle{Speed: 0.75, Size: 21, Weight: dmWeightNormal, Stroke: dmStrokeThick, Opacity: 0.75, Area: 0.75})
 	tt.Frame()
 	flushTestSettings(t, a)
 	b, err := os.ReadFile(file)
-	if err != nil || !strings.Contains(string(b), `"autoNext": true`) || !strings.Contains(string(b), `"volume": 0.4`) || !strings.Contains(string(b), `"danmakuStroke": "thick"`) || !strings.Contains(string(b), `"danmakuWeight": 500`) || !strings.Contains(string(b), `"danmakuArea": 0.75`) {
+	if err != nil || !strings.Contains(string(b), `"loudnessNorm": true`) || !strings.Contains(string(b), `"volume": 0.4`) || !strings.Contains(string(b), `"danmakuStroke": "thick"`) || !strings.Contains(string(b), `"danmakuWeight": 500`) || !strings.Contains(string(b), `"danmakuArea": 0.75`) {
 		t.Fatalf("written: %s, %v", b, err)
 	}
 	next := &app{}
 	next.loadSettings(file)
-	if !next.autoNext || next.volume != 0.4 || next.playSpeed() != 2 || next.dmOff {
+	if !next.loudnessNorm || next.volume != 0.4 || next.playSpeed() != 2 || next.dmOff {
 		t.Fatalf("read back: %+v", next.current())
 	}
 	if got := next.danmakuStyle(); got.Speed != 0.75 || got.Size != 21 || got.Weight != dmWeightNormal || got.Stroke != dmStrokeThick || got.Opacity != 0.75 || got.Area != 0.75 {
@@ -112,7 +71,7 @@ func TestSettings(t *testing.T) {
 func TestSeeThroughKeys(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "settings.json")
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}})
+	a := testApp(&app{})
 	a.loadSettings(file)
 	tt := newTester(a)
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyBracketRight)
@@ -141,7 +100,7 @@ func TestSeeThroughKeys(t *testing.T) {
 func TestSeeThroughMenuAndSlider(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "settings.json")
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}})
+	a := testApp(&app{})
 	a.loadSettings(file)
 	tt := newTester(a)
 	if err := tt.RightClick("窗口置顶"); err != nil {
@@ -178,7 +137,7 @@ func TestSeeThroughMenuAndSlider(t *testing.T) {
 	if !tt.HasText("透明度") || !tt.HasText("0%") {
 		t.Fatalf("settings 外观与窗口: %q", tt.Texts())
 	}
-	tvClickScrolled(t, a, tt, "窗口透明度")
+	clickScrolled(t, a, tt, "窗口透明度")
 	tt.Key(0, ui.KeyEnd)
 	tt.Frame()
 	if a.seeThrough != maxSeeThrough || a.alwaysOnTop || !tt.HasText("70%") {
@@ -222,7 +181,7 @@ func TestPlaybackSpeedSettings(t *testing.T) {
 func TestSpeedStepSetting(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "settings.json")
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}})
+	a := testApp(&app{})
 	a.loadSettings(file)
 	if a.playSpeedStep() != 0.25 {
 		t.Fatalf("default step %g", a.playSpeedStep())
@@ -231,7 +190,7 @@ func TestSpeedStepSetting(t *testing.T) {
 	a.openSettings(settingsWatch)
 	tt := newTester(a)
 	tt.Frame()
-	tvClickScrolled(t, a, tt, "0.5x")
+	clickScrolled(t, a, tt, "0.5x")
 	tt.Frame()
 	flushTestSettings(t, a)
 	next := &app{}
@@ -258,7 +217,7 @@ func TestKeyBindingSettings(t *testing.T) {
 	if err := os.WriteFile(file, []byte(`{"keyBindings":{"fullscreen":"Bogus+H","theater":"T","gone":"K"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}})
+	a := testApp(&app{})
 	a.loadSettings(file)
 	if got := a.bound(actTheater).combos; len(got) != 1 || got[0] != (keyCombo{0, ui.KeyT}) {
 		t.Fatalf("theater read as %v", got)
@@ -273,13 +232,13 @@ func TestKeyBindingSettings(t *testing.T) {
 	a.openSettings(settingsKeys)
 	tt := newTester(a)
 	tt.Frame()
-	tvClickScrolled(t, a, tt, "修改加速的快捷键")
+	clickScrolled(t, a, tt, "修改加速的快捷键")
 	tt.Frame()
 	tt.Key(ui.Shift, ui.KeyUnknown)
-	tt.Key(0, ui.KeyW)
+	tt.Key(0, ui.KeyUp)
 	tt.Frame()
-	if a.keyRec == nil || !tt.HasText("W 留给了「上一个/下一个」") {
-		t.Fatalf("W while recording: %q", tt.Texts())
+	if a.keyRec == nil || !tt.HasText("↑ 留给了「调音量」") {
+		t.Fatalf("Up while recording: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyJ)
 	tt.Frame()
@@ -291,7 +250,7 @@ func TestKeyBindingSettings(t *testing.T) {
 	if a.keyRec != nil || !a.onPage(pageSettings) || a.bound(actSpeedUp).name != "]" {
 		t.Fatalf("Esc at 交换: recording %v, 设置 open %v", a.keyRec, a.onPage(pageSettings))
 	}
-	tvClickScrolled(t, a, tt, "修改加速的快捷键")
+	clickScrolled(t, a, tt, "修改加速的快捷键")
 	tt.Frame()
 	tt.Key(0, ui.KeyJ)
 	tt.Frame()
@@ -303,7 +262,7 @@ func TestKeyBindingSettings(t *testing.T) {
 		t.Fatalf("after 交换: 加速 %q, 清屏 %q", a.bound(actSpeedUp).name, a.bound(actClear).name)
 	}
 
-	tvClickScrolled(t, a, tt, "修改减速的快捷键")
+	clickScrolled(t, a, tt, "修改减速的快捷键")
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
@@ -318,7 +277,7 @@ func TestKeyBindingSettings(t *testing.T) {
 		t.Fatalf("read back: %v", next.keyOverrides)
 	}
 
-	tvClickScrolled(t, a, tt, "恢复默认")
+	clickScrolled(t, a, tt, "恢复默认")
 	tt.Frame()
 	flushTestSettings(t, a)
 	if b, _ := os.ReadFile(file); strings.Contains(string(b), "keyBindings") || a.bound(actSpeedUp).name != "]" {
@@ -330,7 +289,7 @@ func TestKeyBindingSettings(t *testing.T) {
 	tt.Scroll(550, 200, 0, -5000) // back to the top of 快捷键
 	tt.Advance(time.Second)
 	tt.Frame()
-	tvClickScrolled(t, a, tt, "修改清屏的快捷键")
+	clickScrolled(t, a, tt, "修改清屏的快捷键")
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.Key1)
 	tt.Frame()
@@ -348,7 +307,7 @@ func TestKeyBindingSettings(t *testing.T) {
 	if a.bound(actBoss).name != "未设置" {
 		t.Fatalf("老板键 by default: %q", a.bound(actBoss).name)
 	}
-	tvClickScrolled(t, a, tt, "修改老板键的快捷键")
+	clickScrolled(t, a, tt, "修改老板键的快捷键")
 	tt.Frame()
 	tt.Key(0, ui.KeyB)
 	tt.Frame()
@@ -366,27 +325,17 @@ func TestKeyBindingSettings(t *testing.T) {
 	if again.bound(actBoss).name != a.bound(actBoss).name {
 		t.Fatalf("老板键 read back as %q", again.bound(actBoss).name)
 	}
-	tvClickScrolled(t, a, tt, "修改老板键的快捷键")
+	clickScrolled(t, a, tt, "修改老板键的快捷键")
 	tt.Frame()
 	tt.Key(0, ui.KeyBackspace)
 	tt.Frame()
 	if a.keyRec != nil || a.bound(actBoss).name != "未设置" {
 		t.Fatalf("⌫ for 老板键: %q", a.bound(actBoss).name)
 	}
-	tvClickScrolled(t, a, tt, "恢复默认")
+	clickScrolled(t, a, tt, "恢复默认")
 	tt.Frame()
-
-	// Rebinding a global player key onto X must swap both Douyin's X and
-	// Hongguo's X so neither disjoint mode stays in conflict with it.
-	a.bindKey(actSpeedUp, keyCombo{0, ui.KeyX})
-	if a.bound(actSpeedUp).name != "X" || a.bound(actComments).name != "]" || a.bound(actHGComments).name != "]" {
-		t.Fatalf("swap across disjoint scopes: speedUp=%q comments=%q hgComments=%q",
-			a.bound(actSpeedUp).name, a.bound(actComments).name, a.bound(actHGComments).name)
-	}
 }
 
-// Existing settings without a speed stay at 1x; invalid values cannot reach
-// the audio/video players, and any other speed is kept within 0.25x to 4x.
 func TestLoadPlaybackSpeed(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -424,225 +373,5 @@ func TestLoadPlaybackSpeed(t *testing.T) {
 				t.Fatalf("invalid speed reached players: %v", a.playSpeed())
 			}
 		})
-	}
-}
-
-// Logged out, the dock and the settings offer the login; logged in, the
-// settings name the account and offer to log out, and the dock does not.
-func TestLoginEntries(t *testing.T) {
-	t.Parallel()
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}, c: &dy.Client{}})
-	tt := newTester(a)
-	tt.Frame()
-	if !tt.HasText("登录") {
-		t.Fatalf("logged out dock: %q", tt.Texts())
-	}
-	openAccount := func() {
-		a.pushPage(pageSettings)
-		tt.Frame()
-		if err := tt.Click("频道与账号"); err != nil {
-			t.Fatal(err)
-		}
-		tt.Frame()
-	}
-	openAccount()
-	if !tt.HasText("没登录") || !tt.HasText("扫码登录") {
-		t.Fatalf("logged out settings: %q", tt.Texts())
-	}
-	a.signedIn, a.me = true, dy.User{Name: "小明"}
-	a.dropPage(pageSettings)
-	tt.Frame()
-	if tt.HasText("登录") {
-		t.Fatalf("logged in dock: %q", tt.Texts())
-	}
-	openAccount()
-	if !tt.HasText("小明") || !tt.HasText("退出登录") || tt.HasText("扫码登录") {
-		t.Fatalf("logged in settings: %q", tt.Texts())
-	}
-}
-
-// The login shows natively: the code's place and how the scan goes, a way
-// out, and no page of Douyin's.
-func TestLoginPanel(t *testing.T) {
-	t.Parallel()
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}, c: &dy.Client{}})
-	a.pushPage(pageLogin)
-	a.login = login{status: "已扫码，请在手机上确认登录"}
-	tt := newTester(a)
-	tt.Frame()
-	if !tt.HasText("扫码登录抖音") || !tt.HasText("已扫码，请在手机上确认登录") {
-		t.Fatalf("panel: %q", tt.Texts())
-	}
-	if err := tt.Click("以后再说"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if a.hasPage(pageLogin) || tt.HasText("扫码登录抖音") {
-		t.Fatal("以后再说 left it open")
-	}
-}
-
-// Settings dropdown popups must paint an opaque panel background even though
-// the window theme leaves Background transparent for the native video layer.
-func TestSettingsSelectPopupBackgroundOpaque(t *testing.T) {
-	t.Parallel()
-	for _, theme := range []string{"dark", "light"} {
-		t.Run(theme, func(t *testing.T) {
-			a := withRoots(&app{pages: []*page{stub("推荐", 1)}, secondary: []secondaryPage{pageSettings}})
-			a.orbit.theme = theme
-			tt := newTester(a)
-			tt.Frame()
-			if err := tt.Click("频道与账号"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
-			if err := tt.Click("TikTok 区域选择"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
-			if !tt.HasText("JP") || !tt.HasText("TW") {
-				t.Fatalf("select popup did not open: %q", tt.Texts())
-			}
-			r, ok := tt.Find("TW")
-			if !ok {
-				t.Fatal("missing TW option")
-			}
-			want := paletteFor(theme == "dark", modeDouyin).popover
-			img := tt.Image()
-			px := img.RGBAAt(int(r.X+r.W+24), int(r.Y+r.H/2))
-			diff := func(a, b uint8) int {
-				if a > b {
-					return int(a - b)
-				}
-				return int(b - a)
-			}
-			if diff(px.R, want.R) > 3 || diff(px.G, want.G) > 3 || diff(px.B, want.B) > 3 || px.A != 255 {
-				t.Fatalf("theme=%s select popup pixel at (%d,%d) = rgba(%d,%d,%d,%d), want opaque popover rgb(%d,%d,%d)",
-					theme, int(r.X+r.W+24), int(r.Y+r.H/2), px.R, px.G, px.B, px.A, want.R, want.G, want.B)
-			}
-		})
-	}
-}
-
-// In 红果, 频道与账号 shows 红果账号.
-func TestHongguoSettingsAccount(t *testing.T) {
-	t.Parallel()
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}, c: &dy.Client{}, mode: modeHongguo})
-	tt := newTester(a)
-	a.openSettings(settingsChannels)
-	tt.Frame()
-	if !tt.HasText("红果账号") {
-		t.Fatalf("红果 channels page: %q", tt.Texts())
-	}
-}
-
-// #151: 侧栏显示文字 puts each dock entry's name under its icon with the
-// pointer away, the dock no wider than at rest, and it stays on after a restart.
-func TestDockLabelsSetting(t *testing.T) {
-	t.Parallel()
-	file := filepath.Join(t.TempDir(), "settings.json")
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}})
-	a.loadSettings(file)
-	tt := newTester(a)
-	tt.Frame()
-	names := func() int { return strings.Count(strings.Join(tt.Texts(), "\n"), "精选") }
-	if n := names(); n != 1 {
-		t.Fatalf("dock at rest should name 精选 once, for its button: %d in %q", n, tt.Texts())
-	}
-	rest, _ := tt.Find("精选")
-
-	if err := tt.Click("设置"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("外观与窗口"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("侧栏显示文字开关"); err != nil {
-		t.Fatalf("settings missing 侧栏显示文字: %v; %q", err, tt.Texts())
-	}
-	a.dropPage(pageSettings)
-	tt.Move(600, 400)
-	tt.Frame()
-	if n := names(); n != 2 {
-		t.Fatalf("侧栏显示文字 on: 精选 should show as text under its icon: %d in %q", n, tt.Texts())
-	}
-	if on, _ := tt.Find("精选"); on.W > rest.W+0.5 {
-		t.Fatalf("侧栏显示文字 widened the dock: %v, at rest %v", on.W, rest.W)
-	}
-
-	flushTestSettings(t, a)
-	reloaded := &app{}
-	reloaded.loadSettings(file)
-	if !reloaded.dockLabels {
-		t.Fatal("reloaded settings lost 侧栏显示文字")
-	}
-}
-
-// 抖音启动页 (#257), chosen in 设置, is the root 抖音 opens on at the next
-// launch; settings written before it open on 引力场 as they did.
-func TestLaunchPageSetting(t *testing.T) {
-	t.Parallel()
-	file := filepath.Join(t.TempDir(), "settings.json")
-	if err := os.WriteFile(file, []byte(`{"autoNext":true,"mode":"douyin"}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	old := withRoots(&app{pages: []*page{stub("推荐", 1)}, home: &page{title: "引力场"}})
-	old.loadSettings(file)
-	if old.launchRoot() != old.home {
-		t.Fatalf("settings from before #257 open on %q", old.launchRoot().title)
-	}
-
-	a := withRoots(&app{pages: []*page{stub("推荐", 1)}, settingsFile: file})
-	a.openSettings(settingsChannels)
-	tt := newTester(a)
-	tt.Frame()
-	tvClickScrolled(t, a, tt, "抖音启动页")
-	tt.Scroll(550, 200, 0, 120)
-	tt.Advance(100 * time.Millisecond)
-	tt.Frame()
-	r, ok := tt.Find("抖音启动页选择")
-	if !ok {
-		t.Fatalf("missing 抖音启动页选择: %q", tt.Texts())
-	}
-	tt.ClickAt(r.X+r.W*0.56, r.Y+r.H/2)
-	tt.Frame()
-	if a.launchPage != "picks" {
-		t.Fatalf("launchPage = %q after clicking 精选 (rect=%+v)", a.launchPage, r)
-	}
-	flushTestSettings(t, a)
-	next := withRoots(&app{pages: []*page{stub("推荐", 1)}})
-	next.loadSettings(file)
-	if next.launchRoot() != next.picks {
-		t.Fatalf("精选 chosen: the next launch opens on %q", next.launchRoot().title)
-	}
-}
-
-func TestSettingsKeepScrollAndHomeWhenManagingAnotherChannel(t *testing.T) {
-	a, tt, _ := newTVTestApp(t, newFakeTVService())
-	a.cur().grid = true
-	a.openBijouHome()
-	tt.SetSize(1100, 760)
-	tt.Frame()
-	click(t, tt, "设置")
-	click(t, tt, "频道与账号")
-	tvClickScrolled(t, a, tt, "管理片源")
-	tt.Frame()
-	if !tt.HasText("片源管理") || tt.HasText("平台账号") || a.mode != modeDouyin {
-		t.Fatalf("opening MyTV from settings switched channels or left settings visible: %v, %q", a.mode, tt.Texts())
-	}
-	scroll := a.settingsScroll[settingsChannels].Y
-	if scroll <= 0 {
-		t.Fatal("expected 管理片源 below the fold")
-	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if !tt.HasText("平台账号") || a.settingsScroll[settingsChannels].Y != scroll {
-		t.Fatalf("expected the same settings tab at %v, got %v and %q", scroll, a.settingsScroll[settingsChannels].Y, tt.Texts())
-	}
-	click(t, tt, "返回")
-	if !a.bijouHomeOpen || !tt.HasText("按频道浏览") || tt.HasText("平台账号") {
-		t.Fatalf("expected 继续观看, got %q", tt.Texts())
 	}
 }

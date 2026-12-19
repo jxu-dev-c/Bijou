@@ -2,7 +2,6 @@ package app
 
 import (
 	"cmp"
-	"context"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -12,74 +11,36 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/bili"
-	"douyin/internal/fq"
-	"douyin/internal/hg"
-	"douyin/internal/rr"
-	"douyin/internal/tvbox"
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 // appMode selects which top-level product surface is active in the window.
 type appMode uint8
 
-// modeTikTok shows TikTok on MyDouyin's short-video surface: the same pages
-// and player, with TikTok's state swapped in (swapVideoState).
 const (
-	modeDouyin appMode = iota
-	modeHongguo
-	modeTikTok
-	modeBili
+	modeBili appMode = iota
 	modeYouTube
-	modeRenren
-	modeTVBox
-	modeFanqie
 )
 
 func (m appMode) String() string {
 	switch m {
-	case modeHongguo:
-		return "hongguo"
-	case modeTikTok:
-		return "tiktok"
 	case modeBili:
 		return "bilibili"
 	case modeYouTube:
 		return "youtube"
-	case modeRenren:
-		return "renren"
-	case modeTVBox:
-		return "tvbox"
-	case modeFanqie:
-		return "fanqie"
 	}
-	return "douyin"
+	return ""
 }
 
 func parseAppMode(s string) appMode {
 	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "hongguo":
-		return modeHongguo
-	case "tiktok":
-		return modeTikTok
 	case "bilibili", "bili":
 		return modeBili
 	case "youtube", "yt":
 		return modeYouTube
-	case "renren", "rrtv", "rrsp":
-		return modeRenren
-	case "tvbox", "tv", "mytv":
-		return modeTVBox
-	case "fanqie", "fq", "novel", "myfanqie":
-		return modeFanqie
 	}
-	return modeDouyin
-}
-
-// isShortVideo reports whether the shared Douyin/TikTok short-video surface
-// owns the active window state.
-func (a *app) isShortVideo() bool {
-	return a.mode == modeDouyin || a.mode == modeTikTok
+	return modeBili
 }
 
 func (a *app) windowTitle() string { return brandName }
@@ -90,192 +51,12 @@ func modeTitle(m appMode) string { return sourceLabel(m) }
 
 func modeLogo(m appMode) *ui.Bitmap {
 	switch m {
-	case modeHongguo:
-		return hongguoLogo
-	case modeTikTok:
-		return tiktokLogo
 	case modeBili:
 		return biliLogo
 	case modeYouTube:
 		return youtubeLogo
-	case modeRenren:
-		return renrenLogo
-	case modeTVBox:
-		return tvboxLogo
-	case modeFanqie:
-		return fanqieLogo
 	}
-	return douyinLogo
-}
-
-// hgDir returns the persistent directory for Hongguo profile and history files,
-// or "" when running without a settings file (such as in tests).
-func (a *app) hgDir() string {
-	if a.settingsFile == "" {
-		return ""
-	}
-	return filepath.Dir(a.settingsFile)
-}
-
-func (a *app) hgConfig() hg.Config {
-	return hg.Config{
-		ProfileDir:  a.hgDir(),
-		SignerURL:   strings.TrimSpace(a.hgSignerURL),
-		SignerToken: strings.TrimSpace(a.hgSignerToken),
-		Direct:      a.hgDirect,
-	}
-}
-
-// ensureHG lazily creates the MyHongguo service and its stores on first entry
-// into MyHongguo mode, or for a timed check of reservations still to come
-// (hgReleaseTick). Staying in MyDouyin mode without them never calls this.
-func (a *app) ensureHG() *hgApp {
-	if a.hg != nil {
-		return a.hg
-	}
-	cfg := a.hgConfig()
-	h := newHGApp(cfg)
-	newSvc := a.newHGService
-	if newSvc == nil {
-		newSvc = func(c hg.Config) (hg.Service, error) {
-			return hg.New(c)
-		}
-	}
-	svc, err := newSvc(cfg)
-	if err != nil {
-		h.err = err.Error()
-	} else {
-		h.svc = svc
-		h.initImages(a)
-	}
-	histPath := ""
-	if dir := a.hgDir(); dir != "" {
-		histPath = filepath.Join(dir, "hongguo-history.json")
-	}
-	hist, herr := hg.NewHistoryStore(histPath)
-	if herr != nil {
-		if h.err == "" {
-			h.err = herr.Error()
-		}
-		hist, _ = hg.NewHistoryStore("")
-	}
-	h.hist = hist
-	resPath := ""
-	if dir := a.hgDir(); dir != "" {
-		resPath = filepath.Join(dir, hgReservationsFile)
-	}
-	res, rerr := hg.NewReservationStore(resPath)
-	if rerr != nil {
-		if h.err == "" {
-			h.err = rerr.Error()
-		}
-		res, _ = hg.NewReservationStore("")
-	}
-	h.res = res
-	for _, ch := range hgDiscoverChannels {
-		a.loadHGDiscoverCache(h, ch)
-	}
-	a.hgPrefetchOrbitCovers(h)
-	a.hgPrefetchDiscoverCovers(h, hgDiscoverChannels[0])
-	a.hg = h
-	return h
-}
-
-// reconfigureHG applies updated Hongguo settings when the service is already
-// initialized, leaving pure Douyin sessions untouched.
-func (a *app) reconfigureHG() {
-	if a.hg == nil {
-		return
-	}
-	cfg := a.hgConfig()
-	if a.hg.svc != nil {
-		if err := a.hg.svc.Reconfigure(cfg); err != nil {
-			a.hg.err = err.Error()
-			a.toast = "红果配置应用失败：" + err.Error()
-			return
-		}
-		a.hg.cfg = cfg
-		a.hg.err = ""
-		if api := a.hg.auth.api; api != nil {
-			api.Reconfigure(cfg)
-		}
-		a.hg.initImages(a)
-		a.hgRetryIfErrored()
-		return
-	}
-	newSvc := a.newHGService
-	if newSvc == nil {
-		newSvc = func(c hg.Config) (hg.Service, error) {
-			return hg.New(c)
-		}
-	}
-	svc, err := newSvc(cfg)
-	if err != nil {
-		a.hg.err = err.Error()
-		a.toast = "红果配置应用失败：" + err.Error()
-		return
-	}
-	a.hg.svc, a.hg.cfg, a.hg.err = svc, cfg, ""
-	a.hg.initImages(a)
-	a.hgRetryIfErrored()
-}
-
-// resetHGDevice resets the anonymous Hongguo device identity asynchronously.
-func (a *app) resetHGDevice() {
-	if a.hgResetBusy {
-		return
-	}
-	h := a.ensureHG()
-	if h.svc == nil {
-		a.toast = "红果服务未就绪：" + h.err
-		return
-	}
-	a.hgResetBusy = true
-	svc := h.svc
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		err := svc.ResetDevice(ctx)
-		cancel()
-		a.post(func() {
-			a.hgResetBusy = false
-			if err != nil {
-				a.toast = "重置匿名设备失败：" + err.Error()
-				return
-			}
-			a.toast = "已重置红果匿名设备"
-			a.hgRetryIfErrored()
-		})
-	}()
-}
-
-// hgSuspend checkpoints active Hongguo episode progress and releases media
-// playback when leaving MyHongguo mode, while keeping hgPagePlayer on the stack
-// so returning to MyHongguo resumes at the saved position.
-func (a *app) hgSuspend() {
-	if a.hg != nil {
-		a.hgCloseLogin()
-		a.hg.closeStackPrefetch()
-		if a.hg.player != nil {
-			hp := a.hg.player
-			a.hgCheckpoint(true)
-			hp.releasePlayer()
-			hp.closePrefetch()
-		}
-		a.hg.img.clear()
-	}
-	a.dropPicture(modeHongguo)
-}
-
-// hgClose cleans up Hongguo resources on window close.
-func (a *app) hgClose() {
-	a.hgSuspend()
-	if a.hg != nil {
-		a.hg.discardStack()
-		if a.hg.hist != nil {
-			_ = a.hg.hist.Flush()
-		}
-	}
-	a.hg = nil
+	return logo
 }
 
 func (a *app) biliDir() string {
@@ -417,221 +198,20 @@ func (a *app) ytClose() {
 	a.yt = nil
 }
 
-func (a *app) rrDir() string {
-	if a.settingsFile == "" {
-		return ""
-	}
-	return filepath.Dir(a.settingsFile)
-}
-
-func (a *app) rrConfig() rr.Config {
-	return rr.Config{
-		ProfileDir:   a.rrDir(),
-		Direct:       true,
-		AllowHEVC:    false,
-		PreferAliCDN: true,
-	}
-}
-
-// ensureRR lazily creates the MyRenren state and pure-Go Renren Video client on
-// first entry into MyRenren mode.
-func (a *app) ensureRR() *rrApp {
-	if a.rr != nil {
-		return a.rr
-	}
-	cfg := a.rrConfig()
-	r := newRRApp(cfg)
-	newSvc := a.newRRService
-	if newSvc == nil {
-		newSvc = func(c rr.Config) rr.Service {
-			return rr.New(c)
-		}
-	}
-	r.svc = newSvc(cfg)
-	r.initImages(a)
-	a.rr = r
-	return r
-}
-
-// rrSuspend checkpoints active Renren Video episode progress and releases media
-// playback when leaving MyRenren mode, keeping the player page on the stack so
-// returning resumes cleanly.
-func (a *app) rrSuspend() {
-	if a.rr != nil {
-		a.rrCloseLogin()
-		a.rrCheckpoint(true)
-		if a.rr.player != nil {
-			rp := a.rr.player
-			if rp.pl.vp != nil && !rp.finished {
-				rp.resume = rp.currentPos()
-			}
-			rp.releasePlayer()
-		}
-		a.rr.img.clear()
-	}
-	a.dropPicture(modeRenren)
-}
-
-// rrClose cleans up Renren Video resources on window close.
-func (a *app) rrClose() {
-	a.rrSuspend()
-	a.rr = nil
-}
-
-func (a *app) tvDir() string {
-	if a.settingsFile == "" {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(a.settingsFile), "tvbox")
-}
-
-func (a *app) tvConfig() tvbox.Config {
-	return tvbox.Config{
-		ProfileDir: a.tvDir(),
-		ProxyURL:   strings.TrimSpace(a.proxyURL),
-	}
-}
-
-// ensureTV lazily creates the MyTV state, pure-Go TVBox client and local
-// subscription/history store on first entry into MyTV mode.
-func (a *app) ensureTV() *tvApp {
-	if a.tv != nil {
-		return a.tv
-	}
-	cfg := a.tvConfig()
-	newSvc := a.newTVService
-	if newSvc == nil {
-		newSvc = func(c tvbox.Config) tvbox.Service { return tvbox.New(c) }
-	}
-	t := newTVApp(cfg, newSvc(cfg), tvbox.NewStore(cfg.ProfileDir))
-	t.initImages(a)
-	a.tv = t
-	return t
-}
-
-// tvSuspend checkpoints VOD progress and releases media playback when leaving
-// MyTV mode, keeping the player page on the stack so returning resumes.
-func (a *app) tvSuspend() {
-	if a.tv != nil {
-		a.tvCheckpoint(true)
-		if tp := a.tv.player; tp != nil {
-			if tp.pl.vp != nil && !tp.finished {
-				tp.resume = tp.currentPos()
-			}
-			tp.releasePlayer()
-		}
-		a.tv.img.clear()
-	}
-	a.dropPicture(modeTVBox)
-}
-
-// tvClose cleans up MyTV resources on window close.
-func (a *app) tvClose() {
-	a.tvSuspend()
-	if a.tv != nil {
-		if a.tv.compUICancel != nil {
-			a.tv.compUICancel() // the dialog poller, which would outlive this MyTV
-		}
-		a.tv.releaseExtProxy()
-		if a.tv.store != nil {
-			_ = a.tv.store.Flush()
-		}
-		if cs := a.tv.companion(); cs != nil {
-			_ = cs.Close() // reaps the local Java T3 engine
-		}
-	}
-	a.tv = nil
-}
-
-func (a *app) fqDir() string {
-	if a.settingsFile == "" {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(a.settingsFile), "fanqie")
-}
-
-func (a *app) fqConfig() fq.Config {
-	cfg := fq.DefaultConfig(a.fqDir())
-	cfg.CacheLimitMB = a.fqCacheLimitMBValue()
-	cfg.Secrets = a.fqNewSecretStore()
-	cfg.Sidecar = fq.SidecarConfig{
-		BaseURL:     strings.TrimSpace(a.fqSidecarURL),
-		AllowRemote: a.fqSidecarAllowRemote,
-		ChapterPath: strings.TrimSpace(a.fqSidecarChapterPath),
-	}
-	return cfg
-}
-
-// ensureFQ lazily creates the MyFanqie state and pure-Go Fanqie novel service
-// on first entry into MyFanqie mode.
-func (a *app) ensureFQ() *fqApp {
-	if a.fq != nil {
-		return a.fq
-	}
-	cfg := a.fqConfig()
-	f := newFQApp(cfg)
-	newSvc := a.newFQService
-	if newSvc == nil {
-		newSvc = fq.NewService
-	}
-	svc, err := newSvc(cfg)
-	if err != nil {
-		f.err = err.Error()
-	} else {
-		f.svc = svc
-		f.initImages(a)
-		f.reloadLocal()
-	}
-	a.fq = f
-	return f
-}
-
-// fqSuspend checkpoints reading progress and releases decoded cover bitmaps
-// when leaving MyFanqie mode, keeping the page stack intact to resume cleanly.
-func (a *app) fqSuspend() {
-	if a.fq != nil {
-		a.fqCloseAccountPages()
-		a.fqReaderCheckpoint()
-		a.fq.img.clear()
-	}
-	a.dropPicture(modeFanqie)
-}
-
-// fqClose cleans up MyFanqie resources on window close.
-func (a *app) fqClose() {
-	a.fqSuspend()
-	if a.fq != nil {
-		if a.fq.imgHTTP != nil {
-			a.fq.imgHTTP.CloseIdleConnections()
-		}
-		if a.fq.svc != nil {
-			_ = a.fq.svc.Close()
-		}
-	}
-	a.fq = nil
-}
-
-// switchMode transitions cleanly between MyDouyin, MyHongguo, MyTikTok, MyBili,
-// MyYouTube, and MyRenren, releasing active media from the outgoing mode and
-// lazily initializing the target mode.
 func (a *app) switchMode(next appMode) {
+	if int(next) >= modeCount {
+		return
+	}
 	a.videos.active = false
 	a.brandMenuOpen = false
 	a.bijouHomeOpen = false
-	if next == a.mode {
-		return
-	}
-	if next == modeTikTok && a.ensureTikTokClient() == nil {
+	if next == a.mode && (next == modeBili && a.bili != nil || next == modeYouTube && a.yt != nil) {
 		return
 	}
 	a.closeAISubSession()
-	a.sheet, a.notes, a.dms = nil, nil, nil
-	a.sugSeq++
 	for a.currentPage() != 0 {
 		a.backPage()
 	}
-	a.moreOpen, a.qualityOpen, a.speedOpen, a.volumeOpen, a.dmSettingsOpen = false, false, false, false, false
-	a.orbit.hotOpen = false
 	if a.theater {
 		a.setFullScreen(false)
 	}
@@ -650,9 +230,6 @@ func (a *app) switchMode(next appMode) {
 	}
 	a.clearDanmakuCanvases()
 
-	if (a.mode == modeTikTok) != (next == modeTikTok) {
-		a.swapVideoState(next == modeTikTok)
-	}
 	leftYouTube := a.mode == modeYouTube && next != modeYouTube && !(a.split.on && a.split.side == modeYouTube)
 	a.split.prev = a.mode
 	a.mode = next
@@ -663,11 +240,7 @@ func (a *app) switchMode(next appMode) {
 		a.win.SetTitle(a.windowTitle())
 	}
 	a.enterMode(next)
-	if a.isShortVideo() && len(a.pages) > 0 {
-		a.paused = a.cur().paused
-		a.fill()
-	}
-	a.applyRate() // a.pages may now be the other short mode's, at its own speed (#217)
+	a.applyRate()
 	if a.split.on {
 		a.setVolume(a.volume, a.muted) // each player to the mute of the pane it is in now
 		a.redrawerMode(next)
@@ -676,7 +249,7 @@ func (a *app) switchMode(next appMode) {
 	a.redraw()
 }
 
-const modeCount = int(modeFanqie) + 1
+const modeCount = int(modeYouTube) + 1
 
 // modeLayout is the order the modes are listed in and the ones the lists
 // leave out (#197), which the brand menu, the edge dock and 循环切换模式 go
@@ -783,20 +356,15 @@ func parseModeLayout(order, hidden []string) modeLayout {
 	return l
 }
 
-// cycleMode switches to the mode after this one in the lists (#194), past
-// the one 分屏 plays beside it and any that cannot open now, as TikTok
-// without its client; from a mode they leave out, to their first.
 func (a *app) cycleMode() {
-	ms := a.navigationModes()
-	i := slices.IndexFunc(ms, func(m appMode) bool {
-		return m == a.mode || !a.split.on && longVideoMode(m) && longVideoMode(a.mode)
-	})
+	ms := a.modes.shown()
+	i := slices.Index(ms, a.mode)
 	for n := 1; n <= len(ms); n++ {
 		next := ms[(i+n)%len(ms)]
 		if a.split.on && next == a.split.side {
 			continue
 		}
-		if a.openChannel(next); a.mode == next {
+		if a.switchMode(next); a.mode == next {
 			return
 		}
 	}
@@ -806,44 +374,13 @@ func (a *app) cycleMode() {
 // keeping where each got to for when it comes back.
 func (a *app) suspendMode(m appMode) {
 	switch m {
-	case modeDouyin, modeTikTok:
-		if len(a.pages) > 0 {
-			a.cur().paused = a.paused
-		}
-		a.setPip(false)
-		a.preload.close()
-		a.clipPreload.close()
-		a.closeLiveRoom()
-		if a.held != nil {
-			a.release(a.held)
-		}
-		for _, p := range a.pages {
-			for _, s := range p.list {
-				a.release(s)
-			}
-		}
-		a.img.clear()
-		a.photos.clear()
-		a.mainVideo.hide()
-		a.mainVideo.player = nil
-	case modeHongguo:
-		if m == a.mode { // 小窗 shows the main pane's episode, not the side's
-			a.setPip(false)
-		}
-		a.hgSuspend()
 	case modeBili:
-		if m == a.mode { // as 红果's: 小窗 shows the main pane's video (#297)
+		if m == a.mode { // 小窗 shows the main pane's video (#297)
 			a.setPip(false)
 		}
 		a.biliSuspend()
 	case modeYouTube:
 		a.ytSuspend()
-	case modeRenren:
-		a.rrSuspend()
-	case modeTVBox:
-		a.tvSuspend()
-	case modeFanqie:
-		a.fqSuspend()
 	}
 }
 
@@ -851,9 +388,6 @@ func (a *app) suspendMode(m appMode) {
 // loaded, its player opened again where it was left.
 func (a *app) enterMode(m appMode) {
 	switch m {
-	case modeHongguo:
-		a.ensureHG()
-		a.hgEnsureActiveLoaded()
 	case modeBili:
 		a.ensureBili()
 		a.biliEnsureActiveLoaded()
@@ -861,21 +395,6 @@ func (a *app) enterMode(m appMode) {
 		a.ensureYT()
 		a.ytEnsureActiveLoaded()
 		a.ytPrewarm()
-	case modeRenren:
-		a.ensureRR()
-		a.rrEnsureActiveLoaded()
-	case modeTVBox:
-		a.ensureTV()
-		a.tvEnsureActiveLoaded()
-	case modeFanqie:
-		a.ensureFQ()
-		a.fqEnsureActiveLoaded()
-	case modeTikTok:
-		if a.win != nil && (!a.signedIn || a.me.ID == "") {
-			a.startTikTokLogin()
-		}
-	default:
-		a.startDouyinServices()
 	}
 }
 
@@ -927,7 +446,7 @@ func (a *app) brandSwitcher(c *ui.Context) {
 		if a.bijouHomeOpen {
 			badge = logo
 		} else if !a.splitHorizontal() {
-			title = tvJoin(tl(sourceLabel(a.mode)), title)
+			title = joinMeta(tl(sourceLabel(a.mode)), title)
 		}
 		brandBadge(c, badge, badgeMD)
 		name := rawText(c, title).FontSize(15.5).FontWeight(700).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0)
@@ -944,17 +463,11 @@ func (a *app) brandSwitcher(c *ui.Context) {
 // modeAbout is what the brand menu says under each mode's name, and the
 // short name the edge dock gives it.
 var modeAbout = [modeCount]struct{ short, sub string }{
-	modeDouyin:  {"抖音", "刷抖音 · 直播 · 精选"},
-	modeHongguo: {"红果", "免费短剧 · 漫剧 · 榜单"},
-	modeTikTok:  {"TikTok", "For You · 字幕翻译 · 直播"},
 	modeBili:    {"B站", "B站首页 · 热门 · 弹幕"},
 	modeYouTube: {"YouTube", "YouTube · 双语字幕 · 订阅"},
-	modeRenren:  {"人人", "人人视频 · 美剧韩剧 · 弹幕"},
-	modeTVBox:   {"影视", "TVBox 订阅 · T4 / CMS · 直播"},
-	modeFanqie:  {"番茄", "番茄小说 · 书架 · 阅读"},
 }
 
-// modeKeyName is the window key that switches to m, ⌘1 to ⌘8 in appMode's
+// modeKeyName is the window key that switches to m, ⌘1 to ⌘2 in appMode's
 // order whatever order the lists have.
 func modeKeyName(m appMode) string {
 	return onOff(runtime.GOOS == "darwin", "⌘", "Ctrl+") + strconv.Itoa(int(m)+1)
@@ -977,14 +490,9 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 
 	ui.Column(c.Key("brand-menu")).Absolute().Top(50).Left(x).Width(272).Padding(6).Gap(4).Radius(14).
 		Background(pal.popover).Border(1, pal.popoverBd).Shadow(0, 14, 34, -6, pal.cardShadow).ZIndex(75).Children(func() {
-		for _, m := range a.navigationModes() {
-			videos := longVideoMode(m) && !a.split.on
+		for _, m := range a.modes.shown() {
 			active := a.mode == m
 			name, label, subtitle, badge := modeTitle(m), "切换到 "+modeTitle(m), modeAbout[m].sub, modeLogo(m)
-			if videos {
-				name, label, subtitle, badge = "长视频", "长视频", "影片与剧集", logo
-				active = longVideoMode(a.mode)
-			}
 			if a.split.on && m == a.split.side {
 				subtitle = "在副栏播放 · 点这里换到主栏"
 			}
@@ -1004,9 +512,7 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 					ui.Text(c, tl(subtitle)).FontSize(11.5).TextColor(pal.muted).SingleLine()
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					if !videos {
-						ui.Text(c, tl(modeKeyName(m))).FontSize(11).TextColor(pal.faint).SingleLine()
-					}
+					ui.Text(c, tl(modeKeyName(m))).FontSize(11).TextColor(pal.faint).SingleLine()
 					ui.Box(c).Size(14, 14).Center().Children(func() {
 						if active {
 							ui.Icon(c, iconCheck).Size(iconSM, iconSM).TextColor(pal.accent)
@@ -1040,6 +546,9 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 				}
 			})
 			return b.Clicked()
+		}
+		if !a.split.on && action("videos", iconPlayNow, "长视频", "影片与剧集", "") {
+			a.openVideos(a.mode)
 		}
 		_, playing := a.playback(a.mode)
 		splitKey, pinKey, closeKey := a.splitKeyName(), "", ""
@@ -1225,18 +734,6 @@ func (a *app) modeSettings(c *ui.Context, group func(string, func()), row func(s
 		})
 	})
 	group("启动与快捷切换", func() {
-		row("抖音启动页", "进入抖音时优先打开的页面，下次启动生效", func() {
-			labels, cur := make([]string, len(launchPages)), ""
-			for i, l := range launchPages {
-				labels[i] = l.label
-				if l.value == a.launchPage {
-					cur = l.label
-				}
-			}
-			seg("startPage", "抖音启动页选择", cur, labels, func(v string) {
-				a.launchPage = launchPages[slices.Index(labels, v)].value
-			})
-		})
 		row("左边缘呼出频道浮窗", "播放时把鼠标停在窗口最左边，弹出频道列表", func() {
 			on := !a.dockOff
 			if ui.Switch(c.Key("edgeDock"), &on).Label(tl("左边缘模式浮窗开关")).Changed() {

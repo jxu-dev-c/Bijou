@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"sync"
 
-	"douyin/internal/hub"
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 // env is what every mode shares: where data goes, the settings, the hub's
@@ -17,7 +17,7 @@ type env struct {
 	dataDir  string
 	cacheDir string
 	// profileDir is the desktop's settings directory, laid out the same
-	// (os.UserConfigDir()/Douyin): the session files a companion exports
+	// as on the desktop: the session files a companion exports
 	// land where the packages read them.
 	profileDir string
 
@@ -30,35 +30,15 @@ type env struct {
 	bridge   *bridge
 	// offload is the paired desktop companion; nil until paired.
 	offload offloader
-	// built is told of each adapter as it is built.
-	built func(Mode, adapter)
-	// paired tells whether a desktop companion is paired, online or not.
-	paired func() bool
 
 	mu        sync.Mutex
 	subtitles map[string]subtitleEntry
 }
 
-// offloader is the paired desktop's heavy work: its Douyin and TikTok pages
-// and its YouTube signer. Online is false while it does not answer.
+// offloader asks the paired desktop to prepare YouTube playback.
 type offloader interface {
 	Online() bool
-	WebEval(ctx context.Context, platform, op, pageURL, js string) (WebResult, error)
 	YTPrepare(ctx context.Context, req YTPrepare) (YTPrepared, error)
-}
-
-// WebResult is what a page answered: the JSON its script returned and the
-// page's cookies.
-type WebResult struct {
-	Value   []byte
-	Cookies []webCookie
-}
-
-type webCookie struct {
-	Name   string `json:"name"`
-	Value  string `json:"value"`
-	Domain string `json:"domain"`
-	Path   string `json:"path"`
 }
 
 // YTPrepare asks for YouTube's playback signing: with ServerABRURL and
@@ -95,7 +75,7 @@ func (e *env) setOffload(o offloader) {
 }
 
 // ImageURL is the core's proxy of a cover: the TV's image loader fetches it
-// without the site's Referer, proxy or HEIC signing to know of.
+// without the site's Referer or proxy to know of.
 func (e *env) ImageURL(m Mode, raw string) string {
 	if raw == "" {
 		return ""

@@ -14,7 +14,7 @@ import (
 
 // muxFramesToFMP4 drives fragCutter over d and concatenates the active init.mp4
 // and its matching moof+mdat fragments into a single playable fragmented MP4.
-func muxFramesToFMP4(t *testing.T, d frameReader) []byte {
+func muxFramesToFMP4(t *testing.T, d *flvReader) []byte {
 	t.Helper()
 	p := &flvPlan{grew: make(chan struct{}), live: true, frag: true, keySeq: -1, startSeq: 0}
 	c := newFragCutter(p)
@@ -128,14 +128,6 @@ func TestMP3FMP4MediaFoundationDecode(t *testing.T) {
 				if err != nil {
 					t.Fatalf("openFLVReader: %v", err)
 				}
-				return muxFramesToFMP4(t, d)
-			},
-		},
-		{
-			name:     "ts_avc_mp3",
-			fileName: "ts_avc_mp3.mp4",
-			build: func(t *testing.T) []byte {
-				d := &tsReader{r: bytes.NewReader(readTSFixture(t, "avc_mp3.ts"))}
 				return muxFramesToFMP4(t, d)
 			},
 		},

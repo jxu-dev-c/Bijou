@@ -61,7 +61,7 @@ jobs:
                   headers={
                       "Accept": "application/vnd.github+json",
                       "Authorization": f"Bearer {token}",
-                      "User-Agent": "mydouyin-pr-gate",
+                      "User-Agent": "bijou-pr-gate",
                   },
               )
               with urllib.request.urlopen(req, timeout=15) as resp:
@@ -251,7 +251,7 @@ jobs:
         run: |
           GOOS=windows GOARCH=amd64 go vet . ./cmd/bijou ./cmd/hevcdiag ./internal/... &
           pid_win=$!
-          GOOS=darwin GOARCH=arm64 go vet . ./cmd/bijou ./cmd/hevcdiag ./cmd/hgdiag ./cmd/nativevideo ./cmd/play ./cmd/spike ./internal/... &
+          GOOS=darwin GOARCH=arm64 go vet . ./cmd/bijou ./cmd/hevcdiag ./cmd/nativevideo ./cmd/play ./internal/... &
           pid_mac=$!
           wait "$pid_win"
           wait "$pid_mac"
@@ -275,7 +275,7 @@ jobs:
           fi
 
       - name: Run short unit tests across workspace
-        run: go test -short . ./cmd/bijou ./cmd/hevcdiag ./cmd/hgdiag ./cmd/spike ./internal/...
+        run: go test -short . ./cmd/bijou ./cmd/hevcdiag ./internal/...
 
       - name: Verify release scripts
         run: ./scripts/test-build-release.sh
@@ -295,15 +295,10 @@ jobs:
         run: |
           go test -race -short \
             ./internal/media \
-            ./internal/tvbox \
             ./internal/core \
             ./internal/companion \
-            ./internal/dy \
-            ./internal/hg/... \
             ./internal/bili \
             ./internal/yt \
-            ./internal/rr \
-            ./internal/tiktok \
             ./internal/hub \
             ./internal/netproxy \
-            ./internal/sign/...
+            ./internal/external ./internal/agentapi ./internal/sharelink ./internal/profile

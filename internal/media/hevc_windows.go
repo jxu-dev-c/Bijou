@@ -158,7 +158,7 @@ try {
   $null = [Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallManager, Windows.ApplicationModel.Store.Preview, ContentType = WindowsRuntime]
   $m = New-Object Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallManager
   if (-not (Await ($m.GetIsAppAllowedToInstallAsync($id)) ([bool]))) { 'error notallowed'; exit 1 }
-  $items = Await ($m.StartProductInstallAsync($id, '', 'MyDouyin', '', $null)) ([System.Collections.Generic.IReadOnlyList[Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallItem]])
+  $items = Await ($m.StartProductInstallAsync($id, '', 'Bijou', '', $null)) ([System.Collections.Generic.IReadOnlyList[Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallItem]])
   if ($items.Count -eq 0) { 'error noitems'; exit 1 }
   $deadline = (Get-Date).AddMinutes(10)
   while ((Get-Date) -lt $deadline) {
@@ -238,7 +238,7 @@ func sideloadHEVC(ctx context.Context, progress func(int)) error {
 	if err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp("", "mydouyin-hevc-")
+	dir, err := os.MkdirTemp("", "bijou-hevc-")
 	if err != nil {
 		return err
 	}

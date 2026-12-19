@@ -6,7 +6,7 @@ import (
 	"os"
 	"runtime/debug"
 
-	"douyin/internal/app"
+	"github.com/jxu-dev-c/Bijou/internal/app"
 )
 
 func main() {
@@ -14,7 +14,7 @@ func main() {
 	// at 25); the default 100 let idle garbage add ~50 MB to the footprint.
 	debug.SetGCPercent(25)
 	if err := app.Run(); err != nil {
-		log.Printf("douyin: fatal: %v", err)
+		log.Printf("bijou: fatal: %v", err)
 		showStartupError(formatStartupError(err, app.LogFile()))
 		os.Exit(1)
 	}

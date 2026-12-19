@@ -12,10 +12,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/aisub"
-	"douyin/internal/bili"
-	"douyin/internal/dy"
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/aisub"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 const biliLiveMaxMessages = 300
@@ -85,7 +84,7 @@ type biliLivePlayer struct {
 	errMsg  string
 	paused  bool
 
-	hud            hgStageHUD
+	hud            stageHUD
 	qualityOpen    bool
 	volumeOpen     bool
 	subtitleOpen   bool
@@ -148,7 +147,7 @@ func (lp *biliLivePlayer) applyVolume(gain float64, muted bool) {
 		lp.pl.live.SetMuted(muted)
 		lp.pl.live.SetVolume(gain)
 	}
-	if cp, ok := lp.pl.vp.(hgClockPlayer); ok {
+	if cp, ok := lp.pl.vp.(playbackClock); ok {
 		cp.SetMuted(muted)
 		cp.SetVolume(gain)
 	}
@@ -512,7 +511,7 @@ func (a *app) biliHandleLiveEvent(lp *biliLivePlayer, ev bili.LiveEvent) {
 		})
 		if drop := len(lp.screenDMs) - biliLiveMaxMessages; drop > 0 {
 			for _, old := range lp.screenDMs[:drop] {
-				d := dy.Danmaku{At: old.At, Text: old.Text}
+				d := bullet{At: old.At, Text: old.Text}
 				if lp.dm.held[d] != nil {
 					continue
 				}
@@ -600,8 +599,8 @@ func (a *app) biliLiveSetQuality(lp *biliLivePlayer, opt bili.LiveQuality) {
 // for a frame late as danmakuLayer gives it.
 func (a *app) biliLiveFly(lp *biliLivePlayer, w, h float32, late time.Duration, pt dmPointer) ([]dmFlying, time.Duration) {
 	t := time.Since(lp.startedAt) - late
-	return flyDanmakuArea(a, &lp.dm, lp.screenDMs, func(d bili.Danmaku) dy.Danmaku {
-		return dy.Danmaku{At: d.At, Text: d.Text}
+	return flyDanmakuArea(a, &lp.dm, lp.screenDMs, func(d bili.Danmaku) bullet {
+		return bullet{At: d.At, Text: d.Text}
 	}, t, w, h, pt)
 }
 

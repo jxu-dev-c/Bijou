@@ -13,8 +13,9 @@ import (
 	"strings"
 	"sync"
 
-	"douyin/internal/media"
 	"github.com/egoist/mygo"
+
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 // The app's log keeps what happened for a report to bring: log.Printf's
@@ -58,7 +59,7 @@ func setCrashLog(dir string) {
 	}
 	if f, err := os.OpenFile(crash, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
-			log.Printf("douyin: crash log: %v", err)
+			log.Printf("bijou: crash log: %v", err)
 		}
 		f.Close() // SetCrashOutput holds its own copy
 	}
@@ -71,12 +72,12 @@ func startLog(dir string) {
 		return
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		log.Printf("douyin: log folder: %v", err)
+		log.Printf("bijou: log folder: %v", err)
 		return
 	}
 	l := &logFile{path: filepath.Join(dir, "app.log")}
 	if err := l.open(); err != nil {
-		log.Printf("douyin: log: %v", err)
+		log.Printf("bijou: log: %v", err)
 		return
 	}
 	// The file first: io.MultiWriter stops at the first error, and a
@@ -85,7 +86,7 @@ func startLog(dir string) {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
 
 	setCrashLog(dir)
-	log.Printf("douyin: start %s, %s %s/%s", appVersion(), osVersion(), runtime.GOOS, runtime.GOARCH)
+	log.Printf("bijou: start %s, %s %s/%s", appVersion(), osVersion(), runtime.GOOS, runtime.GOARCH)
 }
 
 // logFile is app.log, which becomes app.1.log at logRotateAt bytes, so the

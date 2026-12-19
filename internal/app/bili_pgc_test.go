@@ -10,9 +10,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin/internal/bili"
-	"douyin/internal/hub"
-	"douyin/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
 func pgcTestSeason() bili.PGCSeason {
@@ -68,7 +68,7 @@ func newPGCResumeApp(t *testing.T, svc *stubBiliService) (*app, *ui.Tester, *bil
 	svc.pgcDetailFn = func(context.Context, int64, int64) (bili.PGCSeason, error) { return pgcTestSeason(), nil }
 	a, tt, opened := newBiliTestApp(t, svc)
 	a.openBiliStream = func(_ context.Context, rawURL string, opts media.StreamOptions, _ bool) (players, error) {
-		fp := &fakeHGVideoPlayer{url: rawURL, opts: opts, dur: 24 * time.Minute, volume: 1, speed: 1}
+		fp := &fakeVideoPlayer{url: rawURL, opts: opts, dur: 24 * time.Minute, volume: 1, speed: 1}
 		opened.add(fp)
 		return players{vp: fp}, nil
 	}

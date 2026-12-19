@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"douyin/internal/yt"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 // ytSigner is how YouTube playback gets signed on the TV: its n parameter
@@ -242,7 +242,7 @@ func (w *ytWebSigner) eval(ctx context.Context, js string, out any) error {
 		Err     string `json:"err"`
 		Missing bool   `json:"missing"`
 	}
-	if err := json.Unmarshal(r.Value, &st); err != nil {
+	if err := json.Unmarshal(r, &st); err != nil {
 		return fmt.Errorf("签名页面的回复看不懂：%w", err)
 	}
 	if st.Missing {
@@ -252,7 +252,7 @@ func (w *ytWebSigner) eval(ctx context.Context, js string, out any) error {
 		return errors.New(st.Err)
 	}
 	if out != nil {
-		return json.Unmarshal(r.Value, out)
+		return json.Unmarshal(r, out)
 	}
 	return nil
 }

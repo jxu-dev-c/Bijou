@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"douyin/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/bili"
 )
 
 // A B 站 DASH video opens at once, as HLS, and opens again where it is to

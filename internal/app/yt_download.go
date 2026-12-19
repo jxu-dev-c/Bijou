@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"douyin/internal/dy"
-	"douyin/internal/media"
-	"douyin/internal/yt"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/jxu-dev-c/Bijou/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 type ytDownloadJob struct {
@@ -135,7 +135,7 @@ func (a *app) ytQueueDownload(yp *ytPlayer, h int, cover bool, sub *yt.SubtitleT
 		a.toast = "下载失败：" + err.Error()
 		return
 	}
-	name := fileName("YouTube", dy.Video{Author: ytFirstNonEmpty(ws.Detail.Author, yp.video.Author), ID: ws.VideoID})
+	name := fileName("YouTube", ytFirstNonEmpty(ws.Detail.Author, yp.video.Author), ws.VideoID)
 	stem := strings.TrimSuffix(name, ".mp4") + fmt.Sprintf("-%dp", h)
 	for n := 1; ; n++ {
 		leaf := stem
