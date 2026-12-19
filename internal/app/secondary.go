@@ -58,7 +58,6 @@ func (a *app) dropPage(p secondaryPage) {
 	case pageSettings:
 		a.closeSettings()
 	case pageHub:
-		a.hubUI.picker = searchPicker{}
 		a.hubUI.hubSearchResults = nil
 	}
 }
@@ -152,6 +151,10 @@ func (a *app) tickBehindPage(c *ui.Context, m appMode) {
 }
 
 func (a *app) pageBody(c *ui.Context, key, title string, maxWidth float32, body func(ui.Element)) {
+	a.pageBodyWithToolbar(c, key, title, maxWidth, nil, body)
+}
+
+func (a *app) pageBodyWithToolbar(c *ui.Context, key, title string, maxWidth float32, toolbar func(), body func(ui.Element)) {
 	w, _ := c.Size()
 	bar := c.TitleBar()
 	theme := *c.Theme()
@@ -162,6 +165,9 @@ func (a *app) pageBody(c *ui.Context, key, title string, maxWidth float32, body 
 			Padding(0, 16+windowTitleBarRight(c), 0, max(float32(16), bar.Left+8)).Gap(8).AlignItems(ui.Center).DragWindow().Children(func() {
 			back = iconButton(c.Key(key+"-back"), iconBack, iconLG, pal.strong, "返回").Tooltip(tl("返回")).Clicked()
 			ui.Text(c, tl(title)).FontSize(17).FontWeight(700).TextColor(pal.strong).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+			if toolbar != nil {
+				toolbar()
+			}
 		})
 		if back {
 			a.escape()

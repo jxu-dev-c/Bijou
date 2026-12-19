@@ -49,7 +49,7 @@ func TestVideoSearchPickerAndPaging(t *testing.T) {
 	if a.onPage(pageHub) || biliCalls.Load() != 0 {
 		t.Fatal("empty selection started a request")
 	}
-	click(t, tt, "搜索长视频")
+	click(t, tt, "在 哔哩哔哩 里搜索")
 	tt.Type("gpt6.3")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -261,5 +261,90 @@ func TestScopedSearchSuggestions(t *testing.T) {
 	click(t, tt, "猫的联想词")
 	if !a.onPage(pageHub) || a.hubUI.searchSource != hub.Bili || a.hubUI.query != "猫的联想词" || a.query != "other channel" || a.yt != nil {
 		t.Fatalf("suggestion ignored selection or overwrote channel query: %v", tt.Texts())
+	}
+}
+
+func TestVideoSearchEditAndBack(t *testing.T) {
+	a, tt := allModesApp(t)
+	var ytCalls atomic.Int32
+	a.ensureYT().svc.(*stubYTService).searchFn = func(context.Context, string, string) (yt.FeedPage, error) {
+		ytCalls.Add(1)
+		return yt.FeedPage{}, nil
+	}
+	a.ensureBili().svc.(*stubBiliService).searchFn = func(_ context.Context, q string, _ int, _ bili.SearchOrder) ([]bili.Video, bool, error) {
+		return []bili.Video{{BVID: "BV1", Title: "B站 · " + q}}, false, nil
+	}
+	a.openVideos(modeYouTube)
+	tt.Frame()
+	click(t, tt, "搜索来源")
+	click(t, tt, "选择哔哩哔哩")
+	const fieldLabel = "在 哔哩哔哩 里搜索"
+	submit := func(suffix, want string) {
+		t.Helper()
+		click(t, tt, fieldLabel)
+		tt.Key(0, ui.KeyEnd)
+		tt.Type(suffix)
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		waitUntil(t, a, tt, want, func() bool { return tt.HasText("B站 · " + want) })
+		if ytCalls.Load() != 0 {
+			t.Fatal("Bilibili search also queried YouTube")
+		}
+	}
+	submit("猫", "猫")
+	field, ok := tt.Access(fieldLabel)
+	if !ok || field.Value != "猫" {
+		t.Fatalf("results search field missing or wrong query: %q", field.Value)
+	}
+	back, _ := tt.Find("返回")
+	if field.Bounds.X < back.X+back.W || field.Bounds.Y >= back.Y+back.H || field.Bounds.Y+field.Bounds.H <= back.Y {
+		t.Fatalf("expected search to the right of Back in the title bar: search=%v back=%v", field.Bounds, back)
+	}
+	submit("咪", "猫咪")
+	click(t, tt, "返回")
+	if picker, ok := tt.Access("搜索来源"); !ok || picker.Value != "哔哩哔哩" {
+		t.Fatalf("search source after Back: %q", picker.Value)
+	}
+	submit("头鹰", "猫头鹰")
+}
+
+func TestPlayerSearchEditAndBack(t *testing.T) {
+	for _, src := range []hub.Source{hub.Bili, hub.YouTube} {
+		t.Run(string(src), func(t *testing.T) {
+			a, tt := allModesApp(t)
+			a.openVideos(hubSourceMode(src))
+			a.hubOpenItem(hub.Item{Source: src, ID: "original", Title: "Original"})
+			tt.Frame()
+			tt.Frame()
+			click(t, tt, "搜索来源")
+			click(t, tt, "选择哔哩哔哩")
+			const label = "在 哔哩哔哩 里搜索"
+			click(t, tt, label)
+			tt.Key(0, ui.KeyT)
+			tt.Frame()
+			if a.theater {
+				t.Fatal("typing in player search triggered the theater shortcut")
+			}
+			tt.Type("猫")
+			tt.Frame()
+			click(t, tt, "搜索按钮")
+			if !a.onPage(pageHub) || a.hubUI.searchSource != hub.Bili || a.hubUI.query != "猫" {
+				t.Fatal("player search ignored the selected source or query")
+			}
+			click(t, tt, label)
+			tt.Key(0, ui.KeyEnd)
+			tt.Type("咪")
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if a.hubUI.query != "猫咪" || a.hubUI.searchSource != hub.Bili {
+				t.Fatal("editing the player search lost the selected source")
+			}
+			click(t, tt, "返回")
+			tt.Frame()
+			field, ok := tt.Access(label)
+			if !ok || field.Value != "猫" || !a.longVideoPlaying() || a.mode != hubSourceMode(src) || a.onPage(pageHub) {
+				t.Fatalf("Back lost the player, source or original query: %+v", field)
+			}
+		})
 	}
 }

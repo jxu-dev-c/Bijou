@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // A newer version shows as a compact pill in the top-right bar (never over the
@@ -15,6 +17,7 @@ func TestUpdatePillAndPage(t *testing.T) {
 	t.Parallel()
 	a := testApp(&app{posted: make(chan func(), 8)})
 	tt := newTester(a)
+	tt.SetTitleBar(ui.TitleBar{Right: 138}) // Windows and Linux caption buttons
 
 	a.upd.check = func(context.Context) (*release, error) { return nil, nil }
 	a.checkUpdate(false)
@@ -45,8 +48,10 @@ func TestUpdatePillAndPage(t *testing.T) {
 	if pillRect.Y+pillRect.H > topBarHeight {
 		t.Fatalf("update pill must stay in top bar (<= %d), got %+v", topBarHeight, pillRect)
 	}
-	if searchRect, ok := tt.Find("搜索"); ok && searchRect.X+searchRect.W > pillRect.X {
-		t.Fatalf("update pill overlaps search box: search=%+v pill=%+v", searchRect, pillRect)
+	searchRect, hasSearch := tt.Find("搜索")
+	sourceRect, hasSource := tt.Find("搜索来源")
+	if !hasSearch || !hasSource || searchRect.W <= 0 || searchRect.X+searchRect.W > sourceRect.X || sourceRect.X+sourceRect.W > pillRect.X {
+		t.Fatalf("expected search, source and update pill in order: search=%+v source=%+v pill=%+v", searchRect, sourceRect, pillRect)
 	}
 
 	if err := tt.Click("有新版本 v9.9.9"); err != nil {

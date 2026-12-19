@@ -97,11 +97,34 @@ func TestVideoSearchEnabledSources(t *testing.T) {
 	if !tt.HasText("在B站查看全部") || !tt.HasText("在YouTube查看全部") || tt.HasText("全部视频") {
 		t.Fatalf("missing source previews: %q", tt.Texts())
 	}
+	edit := func(label, query, suffix string) {
+		t.Helper()
+		field, ok := tt.Access(label)
+		if !ok || field.Value != query || field.Bounds.W <= 0 || field.Bounds.Y >= topBarHeight {
+			t.Fatalf("missing editable query %q in the toolbar: %+v", query, field)
+		}
+		click(t, tt, label)
+		tt.Key(0, ui.KeyEnd)
+		tt.Type(suffix)
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		waitUntil(t, a, tt, "edited search", func() bool {
+			return tt.HasText(query+suffix+" second") && len(a.hubUI.pending) == 0
+		})
+	}
+	edit("搜索长视频", "Harbour", " Lights")
+	if !tt.HasText("Harbour Lights first") || tt.HasText("Vertical") {
+		t.Fatalf("editing changed the long-video scope: %q", tt.Texts())
+	}
 	grouped := a.hubUI.hubSearchResults
 	click(t, tt, "在YouTube查看全部")
 	waitUntil(t, a, tt, "YouTube results", func() bool { return len(a.hubUI.pending) == 0 })
-	if tt.HasText("Vertical") || tt.HasText("Harbour first") || !tt.HasText("Harbour second") {
+	if tt.HasText("Vertical") || tt.HasText("Harbour Lights first") || !tt.HasText("Harbour Lights second") {
 		t.Fatalf("expanded YouTube results lost their scope: %q", tt.Texts())
+	}
+	edit("在 YouTube 里搜索", "Harbour Lights", " Live")
+	if tt.HasText("Harbour Lights Live first") || tt.HasText("Vertical") {
+		t.Fatalf("editing changed the YouTube scope: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
@@ -300,15 +323,18 @@ func TestSharedWatchGeometry(t *testing.T) {
 				back, hasBack := tt.Find("返回")
 				home, hasHome := tt.Find("首页")
 				heading, hasHeading := tt.Find(title) // the bar's, drawn first
+				goBtn, hasGo := tt.Find("搜索按钮")
 				search, hasSearch := tt.Find("搜索长视频")
+				source, hasSource := tt.Find("搜索来源")
 				history, hasHistory := tt.Find("历史")
 				// #15: the bar names the video with no 正在播放 before it, and
 				// the search docks against the buttons on the right, leaving
 				// the title the rest of the bar.
-				if !hasBack || !hasHome || !hasHeading || !hasSearch || !hasHistory || tt.HasText(brandName) || tt.HasText("正在播放") ||
-					home.X < back.X+back.W || heading.X < home.X+home.W || heading.X+heading.W > search.X ||
-					heading.Y > 56 || history.X < search.X+search.W || history.X-(search.X+search.W) > 30 {
-					t.Fatalf("%v: back %+v, Home %+v, heading %+v, search %+v, history %+v, texts %v", size, back, home, heading, search, history, tt.Texts())
+				if !hasBack || !hasHome || !hasHeading || !hasGo || !hasSearch || !hasSource || !hasHistory || tt.HasText(brandName) || tt.HasText("正在播放") ||
+					home.X < back.X+back.W || heading.X < home.X+home.W || heading.X+heading.W > goBtn.X || heading.Y > 56 ||
+					goBtn.X+goBtn.W > search.X || search.W <= 0 || search.X+search.W > source.X ||
+					history.X < source.X+source.W || history.X-(source.X+source.W) > 30 {
+					t.Fatalf("%v: back %+v, Home %+v, heading %+v, button %+v, search %+v, source %+v, history %+v", size, back, home, heading, goBtn, search, source, history)
 				}
 				bar, ok := tt.Find("进度")
 				var text ui.Rect // the title under the video
