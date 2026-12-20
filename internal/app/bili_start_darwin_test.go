@@ -58,23 +58,36 @@ func testNativeStart(t *testing.T, mode appMode, hd bool) {
 	files := http.FileServer(http.Dir(dir))
 	release := make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
-	var holdFrom int64
+	var holdFrom, holdRest int64
+	rest := make(chan struct{})
+	// Keep one second less than each service needs for a 1080p start.
+	startSeconds := 6
+	if mode == modeYouTube {
+		startSeconds = 3
+	}
 	if hd {
 		data, err := os.ReadFile(filepath.Join(dir, "v.mp4"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		index, err := media.ParseSIDX(data, 0)
-		if err != nil || len(index.Refs) < 6 {
+		if err != nil || len(index.Refs) < startSeconds+2 {
 			t.Fatalf("missing segment index: %v", err)
 		}
-		holdFrom = int64(index.Refs[5].Offset)
+		holdFrom = int64(index.Refs[startSeconds-1].Offset)
+		// After release, allow the profile to start but keep the old
+		// eight-second threshold out of reach.
+		holdRest = int64(index.Refs[startSeconds+1].Offset)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start, _, ok := media.ParseByteRange(strings.TrimPrefix(r.Header.Get("Range"), "bytes="))
 		if hd && r.URL.Path == "/v.mp4" && ok && start >= holdFrom {
+			wait := release
+			if start >= holdRest {
+				wait = rest
+			}
 			select {
-			case <-release:
+			case <-wait:
 			case <-r.Context().Done():
 				return
 			}
@@ -82,6 +95,7 @@ func testNativeStart(t *testing.T, mode appMode, hd bool) {
 		files.ServeHTTP(w, r)
 	}))
 	defer srv.Close()
+	defer close(rest)
 	defer unblock()
 	src := &media.DASHSource{
 		Video: media.DASHTrack{URLs: []string{srv.URL + "/v.mp4"}, Width: width, Height: height},
@@ -146,9 +160,9 @@ func testNativeStart(t *testing.T, mode appMode, hd bool) {
 		for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 			at := position()
 			buffered := pl.live.BufferedUntil(at) - at
-			if videoPictureReady(sp) && buffered >= 3*time.Second {
+			if videoPictureReady(sp) && buffered >= time.Duration(startSeconds-2)*time.Second {
 				time.Sleep(100 * time.Millisecond)
-				if at = position(); at > start+10*time.Millisecond || buffered >= 8*time.Second {
+				if at = position(); at > start+10*time.Millisecond || buffered >= time.Duration(startSeconds)*time.Second {
 					t.Fatalf("expected a paused first picture with a partial buffer: at=%v ahead=%v", at, buffered)
 				}
 				break

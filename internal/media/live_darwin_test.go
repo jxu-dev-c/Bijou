@@ -103,16 +103,19 @@ func TestLiveBuffersLongAndLargeVideos(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
-		path   string
-		waits  bool
-		buffer float64
+		path     string
+		override time.Duration
+		waits    bool
+		buffer   float64
 	}{
-		{short, false, quickForwardBuffer},
-		{filepath.Join(dir, "long.mp4"), true, longForwardBuffer},
-		{filepath.Join(dir, "720p.mp4"), false, quickForwardBuffer},
-		{filepath.Join(dir, "1080p.mp4"), true, longForwardBuffer},
-		{filepath.Join(dir, "portrait.mp4"), true, longForwardBuffer},
-		{filepath.Join(dir, "4k.mp4"), true, longForwardBuffer},
+		{short, 0, false, quickForwardBuffer},
+		{filepath.Join(dir, "long.mp4"), 0, true, longForwardBuffer},
+		{filepath.Join(dir, "720p.mp4"), 0, false, quickForwardBuffer},
+		{filepath.Join(dir, "1080p.mp4"), 0, true, longForwardBuffer},
+		{filepath.Join(dir, "portrait.mp4"), 0, true, longForwardBuffer},
+		{filepath.Join(dir, "4k.mp4"), 0, true, longForwardBuffer},
+		{filepath.Join(dir, "720p.mp4"), 20 * time.Second, true, 20},
+		{filepath.Join(dir, "1080p.mp4"), 15 * time.Second, true, 15},
 	} {
 		l, err := OpenNative(t.Context(), "file://"+c.path, nil, true)
 		if err != nil {
@@ -121,8 +124,12 @@ func TestLiveBuffersLongAndLargeVideos(t *testing.T) {
 		if _, _, err := l.WaitReady(); err != nil {
 			t.Fatal(err)
 		}
-		// Bijou polls the native layer while paused for the first picture.
+		// A selected profile must survive the first poll, whether the
+		// generic policy would have used a smaller or a larger buffer.
 		l.Pause()
+		if c.override > 0 {
+			l.SetForwardBuffer(c.override)
+		}
 		if _, err := l.Frame(); err != nil {
 			t.Fatal(err)
 		}

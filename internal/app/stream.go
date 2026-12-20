@@ -33,6 +33,7 @@ type streamPlayer struct {
 	native               bool
 	playOnPicture        bool // start the paused Live once both picture and buffer are ready
 	prebuffer            bufferedPlayback
+	startBuffer          time.Duration
 	bufferSince          time.Time
 	bufferEnd            time.Duration
 	width, height        int
@@ -161,15 +162,66 @@ func playbackBuffer(vp videoPlayer) bufferedPlayback {
 	return buffer
 }
 
-// Hold the clock while the display attaches and the first HD segments load.
-// Broadcasts need to stay near the live edge, and FastRates already reads
-// the tracks in full.
+// Start is the amount of contiguous media required at startup and after
+// seeks. Forward is AVPlayer's preferred read-ahead throughout playback.
+type bufferProfile struct {
+	start, forward time.Duration
+}
+
+// Use the selected track, including quality fallback and rotated video.
+// SABR often delivers several segments together. Bilibili's individual
+// DASH reads need more headroom, especially on the enhanced 1080p tiers.
+func vodBufferProfile(opts media.StreamOptions, width, height int) bufferProfile {
+	short, long := min(width, height), max(width, height)
+	if opts.FastRates || long <= 0 {
+		return bufferProfile{}
+	}
+	if src := opts.SABR; src != nil {
+		switch {
+		case src.Live:
+			return bufferProfile{}
+		case short >= 2160 || long >= 3840:
+			return bufferProfile{6 * time.Second, 24 * time.Second}
+		case short >= 1440 || long >= 2560:
+			return bufferProfile{4 * time.Second, 18 * time.Second}
+		case short >= 1080 || long >= 1920:
+			return bufferProfile{3 * time.Second, 15 * time.Second}
+		case short >= 720 || long >= 1280:
+			return bufferProfile{2 * time.Second, 12 * time.Second}
+		default:
+			return bufferProfile{time.Second, 10 * time.Second}
+		}
+	}
+	if src := opts.DASH; src != nil {
+		qn := src.Video.QualityID
+		switch {
+		case qn == 120 || qn == 127 || short >= 2160 || long >= 3840:
+			return bufferProfile{10 * time.Second, 30 * time.Second}
+		case qn == 112 || qn == 116 || qn == 125 || qn == 126 || short >= 1440 || long >= 2560:
+			return bufferProfile{8 * time.Second, 30 * time.Second}
+		case qn == 80 || short >= 1080 || long >= 1920:
+			return bufferProfile{6 * time.Second, 25 * time.Second}
+		case qn == 64 || short >= 720 || long >= 1280:
+			return bufferProfile{5 * time.Second, 20 * time.Second}
+		default:
+			return bufferProfile{3 * time.Second, 15 * time.Second}
+		}
+	}
+	return bufferProfile{}
+}
+
 func (p *streamPlayer) prepareBuffer(opts media.StreamOptions) {
-	if opts.FastRates || (opts.DASH == nil && (opts.SABR == nil || opts.SABR.Live)) {
+	controller, ok := any(p.live).(interface {
+		bufferedPlayback
+		SetForwardBuffer(time.Duration)
+	})
+	if !ok || p.live == nil {
 		return
 	}
-	if max(p.width, p.height) >= 1920 {
-		p.prebuffer = playbackBuffer(p)
+	profile := vodBufferProfile(opts, p.width, p.height)
+	if profile.start > 0 {
+		p.prebuffer, p.startBuffer = controller, profile.start
+		controller.SetForwardBuffer(profile.forward)
 	}
 }
 
@@ -201,7 +253,7 @@ func (pl players) seek(t time.Duration) {
 	}
 }
 
-// Let HD video build a reserve across segment boundaries. A short tail
+// Let video build a reserve across segment boundaries. A short tail
 // needs only what's left. If AVPlayer stops loading while paused, hand
 // control back to its automatic buffering rather than waiting forever.
 func (p *streamPlayer) startReady(now time.Time) bool {
@@ -219,7 +271,7 @@ func (p *streamPlayer) startReady(now time.Time) bool {
 	if p.bufferSince.IsZero() || end > p.bufferEnd {
 		p.bufferSince, p.bufferEnd = now, end
 	}
-	target := at + 8*time.Second
+	target := at + p.startBuffer
 	if dur := p.live.Duration(); dur > 0 {
 		target = min(target, dur-100*time.Millisecond)
 	}

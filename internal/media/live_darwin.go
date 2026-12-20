@@ -58,9 +58,7 @@ func vtHardwareDecodes(codec string) bool {
 	return supported(uint32(codec[0])<<24 | uint32(codec[1])<<16 | uint32(codec[2])<<8 | uint32(codec[3]))
 }
 
-// Start VOD with a small buffer. Once ready, read farther ahead for long
-// videos and 1080p or larger pictures. Even short Bilibili 1080p+ clips
-// can have five-second segments that arrive too late with only 3 s in hand.
+// Defaults until the player selects a profile, or for unprofiled VOD.
 const (
 	quickForwardBuffer = 3  // seconds
 	longForwardBuffer  = 30 // seconds, bounding the memory the buffer takes
@@ -685,9 +683,24 @@ func (l *Live) tuneBufferLocked(end cmTime) {
 	}](l.item, sel("presentationSize"))
 	long := end.valid() && end.Flags&(4|8|16) == 0 && end.dur() >= longVOD
 	if long || max(size.W, size.H) >= largeVODLongEdge {
-		l.item.Send(sel("setPreferredForwardBufferDuration:"), float64(longForwardBuffer))
-		l.player.Send(sel("setAutomaticallyWaitsToMinimizeStalling:"), true)
+		l.setForwardBufferLocked(longForwardBuffer * time.Second)
 	}
+}
+
+// SetForwardBuffer overrides the generic length and size policy for this item.
+func (l *Live) SetForwardBuffer(ahead time.Duration) {
+	defer autorelease()()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.closed && l.vod && ahead > 0 {
+		l.tuned = true
+		l.setForwardBufferLocked(ahead)
+	}
+}
+
+func (l *Live) setForwardBufferLocked(ahead time.Duration) {
+	l.item.Send(sel("setPreferredForwardBufferDuration:"), ahead.Seconds())
+	l.player.Send(sel("setAutomaticallyWaitsToMinimizeStalling:"), true)
 }
 
 // WaitReady waits until the item can play and returns its picture size, for

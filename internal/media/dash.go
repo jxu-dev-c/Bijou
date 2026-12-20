@@ -32,6 +32,7 @@ const (
 // DASHTrack describes one elementary DASH stream (video or audio) backed by
 // an fMP4 file with SegmentBase init and sidx byte ranges.
 type DASHTrack struct {
+	QualityID  int // selected representation (Bilibili QN), if known
 	URLs       []string
 	RaceStart  bool   // try the next mirror on slow index and segment reads
 	InitRange  string // e.g. "0-983"; if this or IndexRange is empty, moov and sidx are found in the file head
