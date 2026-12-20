@@ -234,6 +234,12 @@ func TestBijouUpNextHeroSelectionAndLocalView(t *testing.T) {
 	if !a.bijouHomeOpen {
 		t.Fatal("expected bijouHomeOpen true after clicking 继续观看")
 	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "搜索"); ok {
+		t.Fatal("home sidebar still has a duplicate search button")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "搜索按钮"); !ok {
+		t.Fatal("home search field lost its submit button")
+	}
 	if a.yt != nil {
 		t.Fatal("Up Next home must not lazily initialize untouched channel services")
 	}

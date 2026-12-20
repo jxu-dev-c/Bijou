@@ -73,11 +73,6 @@ func (a *app) bijouHomeView(c *ui.Context) {
 	}, nil)
 	a.topRight(c)
 
-	if a.bijouHomeFocusSearch {
-		a.bijouHomeFocusSearch = false
-		c.Resolve(a.bijouHomeSearch).Focus()
-	}
-
 	var items []hub.Item
 	if a.hub != nil {
 		items = a.hub.Recent(40)
