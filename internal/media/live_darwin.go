@@ -58,15 +58,12 @@ func vtHardwareDecodes(codec string) bool {
 	return supported(uint32(codec[0])<<24 | uint32(codec[1])<<16 | uint32(codec[2])<<8 | uint32(codec[3]))
 }
 
-// Buffering of on-demand video. A short one plays from the 3 s it has as soon
-// as it can, which a feed swiped every few seconds wants. A long or 4K one
-// plays from a longer buffer and waits for the network when AVPlayer judges
-// it should, rather than stall again every few seconds.
+// Defaults until the player selects a profile, or for unprofiled VOD.
 const (
 	quickForwardBuffer = 3  // seconds
 	longForwardBuffer  = 30 // seconds, bounding the memory the buffer takes
 	longVOD            = 5 * time.Minute
-	largeVODPixels     = 2560 * 1440
+	largeVODLongEdge   = 1920 // includes cropped 1080p, e.g. 1078x1920
 )
 
 // AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate
@@ -368,6 +365,25 @@ func (l *Live) SetSpeed(speed float64) {
 	}
 }
 
+// BufferedUntil reports the end of the loaded interval at the playhead.
+// Seeking can leave other, disconnected intervals in the item.
+func (l *Live) BufferedUntil(at time.Duration) time.Duration {
+	defer autorelease()()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed || !l.vod || l.seekDone != nil {
+		return at
+	}
+	ranges := l.item.Send(sel("loadedTimeRanges"))
+	for i, n := 0, objc.Send[int](ranges, sel("count")); i < n; i++ {
+		r := objc.Send[cmTimeRange](ranges.Send(sel("objectAtIndex:"), i), sel("CMTimeRangeValue"))
+		if r.Start.valid() && r.Duration.valid() && r.Start.dur() <= at {
+			at = max(at, r.Start.dur()+r.Duration.dur())
+		}
+	}
+	return at
+}
+
 func (l *Live) Position() time.Duration {
 	defer autorelease()()
 	l.mu.Lock()
@@ -602,6 +618,11 @@ func (l *Live) poll(deadline *time.Time) (ui.VideoFrame, error, bool) {
 	if status == 2 { // failed
 		return ui.VideoFrame{}, itemError(l.item), true
 	}
+	// Tune while paused for the first picture, before a saved-position
+	// seek or Play can start the clock with only a partial segment.
+	if l.vod && status == 1 && !l.tuned {
+		l.tuneBufferLocked(objc.Send[cmTime](l.item, sel("duration")))
+	}
 	if l.seekDone != nil && l.seekDone.Load() {
 		l.seekDone = nil
 		if !l.paused {
@@ -616,9 +637,6 @@ func (l *Live) poll(deadline *time.Time) (ui.VideoFrame, error, bool) {
 		end := objc.Send[cmTime](l.item, sel("duration"))
 		if at.valid() && end.valid() && end.dur() > 0 && at.dur() >= end.dur() {
 			return ui.VideoFrame{}, io.EOF, true
-		}
-		if status == 1 && !l.tuned {
-			l.tuneBufferLocked(end)
 		}
 		// A stall stops a quick-start video (rate 0, not waiting): start it
 		// again. A long one waiting for its buffer is left to wait.
@@ -655,8 +673,8 @@ func (l *Live) poll(deadline *time.Time) (ui.VideoFrame, error, bool) {
 	return ui.VideoFrame{}, nil, false
 }
 
-// tuneBufferLocked gives a ready item that turns out long or 4K the longer
-// buffer, which AVPlayer then waits to fill when the network falls behind.
+// tuneBufferLocked lets AVPlayer wait to refill the longer buffer when
+// the network falls behind.
 func (l *Live) tuneBufferLocked(end cmTime) {
 	l.tuned = true
 	size := objc.Send[struct {
@@ -664,10 +682,25 @@ func (l *Live) tuneBufferLocked(end cmTime) {
 		W, H float64
 	}](l.item, sel("presentationSize"))
 	long := end.valid() && end.Flags&(4|8|16) == 0 && end.dur() >= longVOD
-	if long || size.W*size.H >= largeVODPixels {
-		l.item.Send(sel("setPreferredForwardBufferDuration:"), float64(longForwardBuffer))
-		l.player.Send(sel("setAutomaticallyWaitsToMinimizeStalling:"), true)
+	if long || max(size.W, size.H) >= largeVODLongEdge {
+		l.setForwardBufferLocked(longForwardBuffer * time.Second)
 	}
+}
+
+// SetForwardBuffer overrides the generic length and size policy for this item.
+func (l *Live) SetForwardBuffer(ahead time.Duration) {
+	defer autorelease()()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.closed && l.vod && ahead > 0 {
+		l.tuned = true
+		l.setForwardBufferLocked(ahead)
+	}
+}
+
+func (l *Live) setForwardBufferLocked(ahead time.Duration) {
+	l.item.Send(sel("setPreferredForwardBufferDuration:"), ahead.Seconds())
+	l.player.Send(sel("setAutomaticallyWaitsToMinimizeStalling:"), true)
 }
 
 // WaitReady waits until the item can play and returns its picture size, for

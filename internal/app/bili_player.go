@@ -501,16 +501,7 @@ func (bp *biliPlayer) playMedia(gain float64, muted bool) {
 	}
 	bp.pl.vp.Play()
 	bp.applyVolume(gain, muted)
-	if bp.pl.live != nil {
-		// WaitReady knows the picture size, but the UI may not even have
-		// attached the layer yet. Keep AVPlayer's audio clock paused until
-		// that layer has a picture to show (#50).
-		if sp, ok := bp.pl.vp.(*streamPlayer); ok && sp.engine == nil && !videoPictureReady(sp) {
-			sp.playOnPicture = true
-			return
-		}
-		bp.pl.live.Play()
-	}
+	bp.pl.playWhenReady()
 }
 
 func (bp *biliPlayer) pauseMedia() {
@@ -533,12 +524,7 @@ func (bp *biliPlayer) seekMedia(t time.Duration) {
 	if bp == nil {
 		return
 	}
-	if bp.pl.live != nil {
-		bp.pl.live.Seek(t)
-	}
-	if cp, ok := bp.pl.vp.(playbackClock); ok {
-		cp.Seek(t)
-	}
+	bp.pl.seek(t)
 	bp.seekTo = t
 	bp.seeking = true
 	bp.lastAt = t
@@ -1810,6 +1796,11 @@ func (a *app) biliStageStatusOverlay(c *ui.Context, bp *biliPlayer) {
 func (a *app) biliStallOverlay(c *ui.Context, bp *biliPlayer) bool {
 	at := bp.at()
 	playing := bp.pl.vp != nil && !bp.paused && !bp.finished && !bp.loading && !(bp.seeking && bp.isSeeking())
+	// Do not seek away the data we're deliberately loading before play.
+	if sp, ok := bp.pl.vp.(*streamPlayer); ok && sp.playOnPicture && !sp.bufferSince.IsZero() {
+		bp.stall.stood(c, false, at)
+		return true
+	}
 	stood := bp.stall.stood(c, playing, at)
 	if stood < stallKickAfter {
 		// Keep the loading indication between resolving the stream and
@@ -1907,7 +1898,7 @@ func (a *app) biliControls(c *ui.Context, bp *biliPlayer, dur time.Duration, w, 
 
 func (a *app) biliTimeline(bp *biliPlayer, dur time.Duration) watchTimeline {
 	t := watchTimeline{
-		duration: dur, at: bp.at, ready: bp.pl.vp != nil, playing: !bp.paused,
+		duration: dur, at: bp.at, buffer: playbackBuffer(bp.pl.vp), ready: bp.pl.vp != nil, playing: !bp.paused,
 		dragging: &bp.dragging, dragAt: &bp.dragAt,
 		seek: func(target time.Duration) { a.biliSeek(bp, target) },
 	}

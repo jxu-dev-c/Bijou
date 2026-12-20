@@ -25,6 +25,7 @@ func toMediaDASH(ds *bili.DASHStream) *media.DASHSource {
 	}
 	src := &media.DASHSource{
 		Video: media.DASHTrack{
+			QualityID:  ds.Video.ID,
 			URLs:       append([]string(nil), ds.Video.URLs...),
 			RaceStart:  bili.CanRaceMirrors(ds.Video.URLs),
 			InitRange:  ds.Video.InitRange,

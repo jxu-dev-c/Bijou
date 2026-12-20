@@ -603,6 +603,10 @@ func (a *app) followVideo() {
 		}
 	}
 	switch {
+	case a.ytPlaying():
+		if yp := a.yt.player; yp != nil {
+			follow(yp.pl.vp)
+		}
 	case a.biliPlaying():
 		if bp := a.bili.player; bp != nil {
 			follow(bp.pl.vp)
@@ -936,6 +940,9 @@ func openStreamPlayers(ctx context.Context, rawURL string, opts media.StreamOpti
 	if err != nil {
 		pl.close()
 		return players{}, err
+	}
+	if vod {
+		vp.prepareBuffer(opts)
 	}
 	pl.vp.Pause()
 	stream.Pause()

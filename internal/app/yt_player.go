@@ -494,8 +494,10 @@ func (yp *ytPlayer) playMedia(gain float64, muted bool) {
 	}
 	yp.pl.vp.Play()
 	yp.applyVolume(gain, muted)
-	if yp.pl.live != nil {
+	if yp.isLive() && yp.pl.live != nil {
 		yp.pl.live.Play()
+	} else {
+		yp.pl.playWhenReady()
 	}
 }
 
@@ -519,12 +521,7 @@ func (yp *ytPlayer) seekMedia(t time.Duration) {
 	if yp == nil {
 		return
 	}
-	if yp.pl.live != nil {
-		yp.pl.live.Seek(t)
-	}
-	if cp, ok := yp.pl.vp.(playbackClock); ok {
-		cp.Seek(t)
-	}
+	yp.pl.seek(t)
 	yp.seekTo = t
 	yp.seeking = true
 	yp.lastAt = t
@@ -1082,14 +1079,22 @@ func (a *app) openYTStreamNativeImmediate(ctx context.Context, rawURL string, op
 		live.Close()
 		return players{}, ctx.Err()
 	}
-	var w, h int
-	if opts.SABR != nil {
-		w, h = opts.SABR.Video.Width, opts.SABR.Video.Height
+	return newYTNativePlayers(live, opts), nil
+}
+
+// The immediate path publishes the player before WaitReady. Stop its
+// muted clock before applying the user's speed and volume for VOD.
+func newYTNativePlayers(live *media.Live, opts media.StreamOptions) players {
+	sp := &streamPlayer{live: live, native: true}
+	if src := opts.SABR; src != nil {
+		sp.width, sp.height = src.Video.Width, src.Video.Height
+		if !src.Live {
+			live.Pause()
+			sp.Pause()
+			sp.prepareBuffer(opts)
+		}
 	}
-	return players{
-		live: live,
-		vp:   &streamPlayer{live: live, native: true, width: w, height: h},
-	}, nil
+	return players{live: live, vp: sp}
 }
 
 func mergeYTWatchDetail(yp *ytPlayer, det yt.VideoDetail, applyAccount bool) {
@@ -1621,7 +1626,8 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 		}
 
 		// Loading / Error overlay.
-		if yp.seekWait.spinning(c, yp.pl.vp != nil && !yp.paused && !yp.finished, at) {
+		sp, _ := yp.pl.vp.(*streamPlayer)
+		if yp.seekWait.spinning(c, yp.pl.vp != nil && !yp.paused && !yp.finished, at) || sp != nil && sp.playOnPicture {
 			seekSpinner(c, "yt-seek-wait")
 		}
 		yp.pl.logShown("youtube", yp.video.ID, yp.errMsg)
@@ -1686,7 +1692,7 @@ func (a *app) ytControlsBar(c *ui.Context, yp *ytPlayer, dur time.Duration, w, a
 	}
 	h.vp, h.handoff = yp.pl.vp, a.ytHandoff
 	h.timeline = watchTimeline{
-		duration: dur, at: yp.at, ready: yp.pl.vp != nil, playing: !yp.paused,
+		duration: dur, at: yp.at, buffer: playbackBuffer(yp.pl.vp), ready: yp.pl.vp != nil, playing: !yp.paused,
 		dragging: &yp.dragging, dragAt: &yp.dragAt,
 		seek: func(target time.Duration) { a.ytSeekTo(yp, target) },
 	}

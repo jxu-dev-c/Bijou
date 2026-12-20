@@ -149,3 +149,39 @@ func TestStreamWatchKeepsAVideoShowingNewPicturesAtAHeldPosition(t *testing.T) {
 		}
 	}
 }
+
+func TestVODBufferProfiles(t *testing.T) {
+	yt := media.StreamOptions{SABR: &media.SABRSource{}}
+	bili := func(qn int) media.StreamOptions {
+		return media.StreamOptions{DASH: &media.DASHSource{Video: media.DASHTrack{QualityID: qn}}}
+	}
+	fast := bili(112)
+	fast.FastRates = true
+	for _, tc := range []struct {
+		name           string
+		opts           media.StreamOptions
+		width, height  int
+		start, forward time.Duration
+	}{
+		{"YouTube 480p", yt, 854, 480, 1, 10},
+		{"YouTube 720p", yt, 1280, 720, 2, 12},
+		{"YouTube portrait", yt, 1080, 1920, 3, 15},
+		{"YouTube 1440p", yt, 2560, 1440, 4, 18},
+		{"YouTube 4K", yt, 3840, 2160, 6, 24},
+		{"Bilibili 480p", bili(32), 852, 480, 3, 15},
+		{"Bilibili 720p", bili(64), 1280, 720, 5, 20},
+		{"Bilibili cropped", bili(80), 1078, 1920, 6, 25},
+		{"Bilibili 1080p+", bili(112), 1920, 1080, 8, 30},
+		{"Bilibili 1080p60", bili(116), 1920, 1080, 8, 30},
+		{"Bilibili 4K", bili(120), 3840, 2160, 10, 30},
+		{"SABR live", media.StreamOptions{SABR: &media.SABRSource{Live: true}}, 3840, 2160, 0, 0},
+		{"DASH composition", fast, 1920, 1080, 0, 0},
+		{"unprofiled", media.StreamOptions{}, 1920, 1080, 0, 0},
+	} {
+		got := vodBufferProfile(tc.opts, tc.width, tc.height)
+		want := bufferProfile{tc.start * time.Second, tc.forward * time.Second}
+		if got != want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, want)
+		}
+	}
+}

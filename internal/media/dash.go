@@ -32,8 +32,9 @@ const (
 // DASHTrack describes one elementary DASH stream (video or audio) backed by
 // an fMP4 file with SegmentBase init and sidx byte ranges.
 type DASHTrack struct {
+	QualityID  int // selected representation (Bilibili QN), if known
 	URLs       []string
-	RaceStart  bool   // try the next mirror on slow index and first segment requests
+	RaceStart  bool   // try the next mirror on slow index and segment reads
 	InitRange  string // e.g. "0-983"; if this or IndexRange is empty, moov and sidx are found in the file head
 	IndexRange string // e.g. "984-1527"
 	Bandwidth  int
@@ -686,6 +687,21 @@ func serveM3U8(w http.ResponseWriter, r *http.Request, body string) {
 	}
 }
 
+// Forward only Range, never a validator from a different mirror.
+func (p *dashPlan) requestDASHRange(ctx context.Context, method, rawURL, rangeHdr string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range p.headers {
+		req.Header.Set(k, v)
+	}
+	if rangeHdr != "" {
+		req.Header.Set("Range", rangeHdr)
+	}
+	return fetch(p.client, req)
+}
+
 func (p *dashPlan) serveM4S(ctx context.Context, w http.ResponseWriter, r *http.Request, ts *dashTrackState, defaultCT string) {
 	// Serve directly from cached init+index bytes when the request is a single
 	// Range completely inside the cached prefix (0 ms TTFB for #EXT-X-MAP).
@@ -719,28 +735,28 @@ func (p *dashPlan) serveM4S(ctx context.Context, w http.ResponseWriter, r *http.
 		method = http.MethodGet
 	}
 
-	// Forward only Range, never a validator from a different mirror.
 	rangeHdr := r.Header.Get("Range")
 	order := ts.orderedURLIndices()
 	// An index may be cached even when the first segment is cold.
-	race := false
+	var delay time.Duration
 	if ts.track.RaceStart && len(order) >= 2 && order[0] < 2 &&
 		method == http.MethodGet && ts.sidx != nil && len(ts.sidx.Refs) != 0 {
 		first := ts.sidx.Refs[0]
-		race = rangeHdr == fmt.Sprintf("bytes=%d-%d", first.Offset, first.Offset+first.Size-1)
+		// Keep file reads, audio, and small segments streaming as before.
+		if raw, ok := strings.CutPrefix(rangeHdr, "bytes="); ok && defaultCT == "video/iso.segment" {
+			start, end, valid := ParseByteRange(raw)
+			total := ts.getTotalSize()
+			if valid && start >= int64(first.Offset) && end < total && end-start >= dashChunkSize && end-start < dashMaxSubsegBytes {
+				p.serveVideoChunks(ctx, w, ts, start, end, total)
+				return
+			}
+		}
+		if rangeHdr == fmt.Sprintf("bytes=%d-%d", first.Offset, first.Offset+first.Size-1) {
+			delay = 250 * time.Millisecond
+		}
 	}
 	get := func(ctx context.Context, i int) (*http.Response, error) {
-		req, err := http.NewRequestWithContext(ctx, method, ts.track.URLs[order[i]], nil)
-		if err != nil {
-			return nil, err
-		}
-		for k, v := range p.headers {
-			req.Header.Set(k, v)
-		}
-		if rangeHdr != "" {
-			req.Header.Set("Range", rangeHdr)
-		}
-		resp, err := fetch(p.client, req)
+		resp, err := p.requestDASHRange(ctx, method, ts.track.URLs[order[i]], rangeHdr)
 		if err != nil {
 			return nil, err
 		}
@@ -748,7 +764,7 @@ func (p *dashPlan) serveM4S(ctx context.Context, w http.ResponseWriter, r *http.
 			resp.Body.Close()
 			return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 		}
-		if race {
+		if delay > 0 {
 			// Wait for actual media, not just headers. Keep the rest streaming.
 			want := "bytes " + strings.TrimPrefix(rangeHdr, "bytes=") + "/"
 			if resp.StatusCode != http.StatusPartialContent || !strings.HasPrefix(resp.Header.Get("Content-Range"), want) {
@@ -767,28 +783,16 @@ func (p *dashPlan) serveM4S(ctx context.Context, w http.ResponseWriter, r *http.
 		}
 		return resp, nil
 	}
-	var resp *http.Response
-	var err error
-	next, idx := 0, 0
-	if race {
-		var release context.CancelFunc
-		resp, idx, release, err = raceDASH(ctx, 250*time.Millisecond, get, func(r *http.Response) { r.Body.Close() })
-		if err == nil {
-			defer release()
-		}
-		next = 2
-	}
-	for ; resp == nil && next < len(order) && ctx.Err() == nil; next++ {
-		idx = next
-		resp, err = get(ctx, idx)
-	}
-	if resp == nil {
+	resp, release, err := tryDASHMirrors(ctx, ts, order, delay, get, func(r *http.Response) { r.Body.Close() })
+	if err != nil {
 		if ctx.Err() == nil {
 			http.Error(w, fmt.Sprint(err), http.StatusBadGateway)
 		}
 		return
 	}
-	ts.setActiveURL(order[idx])
+	if release != nil {
+		defer release()
+	}
 	defer resp.Body.Close()
 	ct := strings.TrimSpace(resp.Header.Get("Content-Type"))
 	if ct == "" || strings.EqualFold(ct, "application/octet-stream") {
@@ -805,6 +809,108 @@ func (p *dashPlan) serveM4S(ctx context.Context, w http.ResponseWriter, r *http.
 	if method == http.MethodGet {
 		_, _ = io.Copy(w, resp.Body)
 	}
+}
+
+// Cold mirrors may send the first few bytes immediately but take longer
+// than playback to finish a multi-megabyte segment. Keep three independent
+// ranges in flight and hand them to the player in order.
+const dashChunkSize = 1 << 20
+
+func (p *dashPlan) serveVideoChunks(ctx context.Context, w http.ResponseWriter, ts *dashTrackState, start, end, total int64) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type result struct {
+		data []byte
+		err  error
+	}
+	var pending []chan result
+	next := start
+	for at := start; at <= end; {
+		for next <= end && len(pending) < 3 {
+			lo, hi := next, next+min(end-next, dashChunkSize-1)
+			done := make(chan result, 1)
+			pending = append(pending, done)
+			go func() {
+				data, err := p.videoChunk(ctx, ts, lo, hi, total)
+				done <- result{data, err}
+			}()
+			next = hi + 1
+		}
+		part := <-pending[0]
+		pending = pending[1:]
+		if part.err != nil {
+			if at == start && ctx.Err() == nil {
+				http.Error(w, part.err.Error(), http.StatusBadGateway)
+			}
+			return
+		}
+		if at == start {
+			w.Header().Set("Content-Type", "video/iso.segment")
+			w.Header().Set("Content-Length", strconv.FormatInt(end-start+1, 10))
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, total))
+			w.Header().Set("Accept-Ranges", "bytes")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusPartialContent)
+		}
+		if _, err := w.Write(part.data); err != nil {
+			return
+		}
+		at += int64(len(part.data))
+	}
+}
+
+func (p *dashPlan) videoChunk(ctx context.Context, ts *dashTrackState, start, end, total int64) ([]byte, error) {
+	order := ts.orderedURLIndices()
+	get := func(ctx context.Context, i int) ([]byte, error) {
+		resp, err := p.requestDASHRange(ctx, http.MethodGet, ts.track.URLs[order[i]], fmt.Sprintf("bytes=%d-%d", start, end))
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusPartialContent || resp.Header.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", start, end, total) {
+			return nil, fmt.Errorf("media: unexpected DASH chunk response (HTTP %d)", resp.StatusCode)
+		}
+		data := make([]byte, end-start+1)
+		_, err = io.ReadFull(resp.Body, data)
+		return data, err
+	}
+	// Allow normal transfers more time than the opening chunk.
+	delay := 1500 * time.Millisecond
+	if start == int64(ts.sidx.Refs[0].Offset) {
+		delay = 250 * time.Millisecond
+	}
+	data, release, err := tryDASHMirrors(ctx, ts, order, delay, get, nil)
+	if release != nil {
+		release()
+	}
+	return data, err
+}
+
+// Only the first two URLs can be raced. Keep other mirrors for sequential
+// failover, including when a previous read has already switched to one.
+func tryDASHMirrors[T any](ctx context.Context, ts *dashTrackState, order []int, delay time.Duration, get func(context.Context, int) (T, error), discard func(T)) (value T, release context.CancelFunc, err error) {
+	next := 0
+	if delay > 0 && len(order) >= 2 && order[0] < 2 {
+		var idx int
+		value, idx, release, err = raceDASH(ctx, delay, get, discard)
+		if err == nil {
+			ts.setActiveURL(order[idx])
+			return
+		}
+		next = 2
+	}
+	for i := next; i < len(order); i++ {
+		if ctx.Err() != nil {
+			err = ctx.Err()
+			return
+		}
+		value, err = get(ctx, i)
+		if err == nil {
+			ts.setActiveURL(order[i])
+			return
+		}
+	}
+	return
 }
 
 func estimatedTrackSize(ts *dashTrackState) int64 {

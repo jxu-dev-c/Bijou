@@ -31,7 +31,11 @@ type streamPlayer struct {
 	bitmap               *ui.Bitmap
 	layer                *media.Layer
 	native               bool
-	playOnPicture        bool // start the paused Live when the first picture is ready
+	playOnPicture        bool // start the paused Live once both picture and buffer are ready
+	prebuffer            bufferedPlayback
+	startBuffer          time.Duration
+	bufferSince          time.Time
+	bufferEnd            time.Duration
 	width, height        int
 	loop, paused, closed bool
 	err                  error
@@ -87,6 +91,7 @@ func (p *streamPlayer) Play() {
 func (p *streamPlayer) Pause() {
 	p.paused = true
 	p.playOnPicture = false
+	p.bufferSince = time.Time{}
 }
 func (p *streamPlayer) Playing() bool { return !p.paused && !p.closed && p.Err() == nil }
 func (p *streamPlayer) Err() error {
@@ -142,6 +147,141 @@ func (p *streamPlayer) fallback(reason error) {
 	p.waitFrom = time.Now()
 }
 
+// Some playback engines only report whether they're waiting, not how
+// much media is loaded. Leave their timeline unshaded.
+type bufferedPlayback interface {
+	BufferedUntil(at time.Duration) time.Duration
+}
+
+func playbackBuffer(vp videoPlayer) bufferedPlayback {
+	var source any = vp
+	if sp, ok := vp.(*streamPlayer); ok && sp.live != nil {
+		source = sp.live
+	}
+	buffer, _ := source.(bufferedPlayback)
+	return buffer
+}
+
+// Start is the amount of contiguous media required at startup and after
+// seeks. Forward is AVPlayer's preferred read-ahead throughout playback.
+type bufferProfile struct {
+	start, forward time.Duration
+}
+
+// Use the selected track, including quality fallback and rotated video.
+// SABR often delivers several segments together. Bilibili's individual
+// DASH reads need more headroom, especially on the enhanced 1080p tiers.
+func vodBufferProfile(opts media.StreamOptions, width, height int) bufferProfile {
+	short, long := min(width, height), max(width, height)
+	if opts.FastRates || long <= 0 {
+		return bufferProfile{}
+	}
+	if src := opts.SABR; src != nil {
+		switch {
+		case src.Live:
+			return bufferProfile{}
+		case short >= 2160 || long >= 3840:
+			return bufferProfile{6 * time.Second, 24 * time.Second}
+		case short >= 1440 || long >= 2560:
+			return bufferProfile{4 * time.Second, 18 * time.Second}
+		case short >= 1080 || long >= 1920:
+			return bufferProfile{3 * time.Second, 15 * time.Second}
+		case short >= 720 || long >= 1280:
+			return bufferProfile{2 * time.Second, 12 * time.Second}
+		default:
+			return bufferProfile{time.Second, 10 * time.Second}
+		}
+	}
+	if src := opts.DASH; src != nil {
+		qn := src.Video.QualityID
+		switch {
+		case qn == 120 || qn == 127 || short >= 2160 || long >= 3840:
+			return bufferProfile{10 * time.Second, 30 * time.Second}
+		case qn == 112 || qn == 116 || qn == 125 || qn == 126 || short >= 1440 || long >= 2560:
+			return bufferProfile{8 * time.Second, 30 * time.Second}
+		case qn == 80 || short >= 1080 || long >= 1920:
+			return bufferProfile{6 * time.Second, 25 * time.Second}
+		case qn == 64 || short >= 720 || long >= 1280:
+			return bufferProfile{5 * time.Second, 20 * time.Second}
+		default:
+			return bufferProfile{3 * time.Second, 15 * time.Second}
+		}
+	}
+	return bufferProfile{}
+}
+
+func (p *streamPlayer) prepareBuffer(opts media.StreamOptions) {
+	controller, ok := any(p.live).(interface {
+		bufferedPlayback
+		SetForwardBuffer(time.Duration)
+	})
+	if !ok || p.live == nil {
+		return
+	}
+	profile := vodBufferProfile(opts, p.width, p.height)
+	if profile.start > 0 {
+		p.prebuffer, p.startBuffer = controller, profile.start
+		controller.SetForwardBuffer(profile.forward)
+	}
+}
+
+// WaitReady can return before the UI has attached a layer (#50).
+func (pl players) playWhenReady() {
+	if pl.live == nil {
+		return
+	}
+	if sp, ok := pl.vp.(*streamPlayer); ok && sp.engine == nil && !sp.startReady(time.Now()) {
+		sp.playOnPicture = true
+		return
+	}
+	pl.live.Play()
+}
+
+func (pl players) seek(t time.Duration) {
+	if pl.live != nil {
+		if sp, ok := pl.vp.(*streamPlayer); ok && sp.prebuffer != nil {
+			sp.bufferSince = time.Time{}
+			if !sp.paused {
+				pl.live.Pause()
+				sp.playOnPicture = true
+			}
+		}
+		pl.live.Seek(t)
+	}
+	if cp, ok := pl.vp.(playbackClock); ok {
+		cp.Seek(t)
+	}
+}
+
+// Let video build a reserve across segment boundaries. A short tail
+// needs only what's left. If AVPlayer stops loading while paused, hand
+// control back to its automatic buffering rather than waiting forever.
+func (p *streamPlayer) startReady(now time.Time) bool {
+	if !videoPictureReady(p) {
+		return false
+	}
+	if p.prebuffer == nil {
+		return true
+	}
+	if p.live.Seeking() {
+		return false
+	}
+	at := p.live.Position()
+	end := p.prebuffer.BufferedUntil(at)
+	if p.bufferSince.IsZero() || end > p.bufferEnd {
+		p.bufferSince, p.bufferEnd = now, end
+	}
+	target := at + p.startBuffer
+	if dur := p.live.Duration(); dur > 0 {
+		target = min(target, dur-100*time.Millisecond)
+	}
+	if end < target && now.Sub(p.bufferSince) < stallKickAfter {
+		return false
+	}
+	p.bufferSince = time.Time{}
+	return true
+}
+
 // update also runs while listening with the picture hidden, so loops still happen.
 func (p *streamPlayer) update() {
 	if p.closed || (p.err != nil && !errors.Is(p.err, errNoPicture)) {
@@ -183,7 +323,7 @@ func (p *streamPlayer) update() {
 	} else if now.Sub(p.waitFrom) > noPictureFor {
 		p.err = errNoPicture
 	}
-	if p.playOnPicture && videoPictureReady(p) {
+	if p.playOnPicture && p.startReady(now) {
 		p.playOnPicture = false
 		p.live.Play()
 	}
