@@ -80,11 +80,13 @@ func (a *app) watchMiniProgress(c *ui.Context, vp videoPlayer, at func() time.Du
 	}
 	ui.Box(c.Key("watch-mini-progress")).Absolute().Left(0).Right(0).Bottom(0).Height(2).
 		Opacity(1 - alpha).PassThrough().Label(tl("迷你进度条")).Draw(func(p *ui.Painter, r ui.Rect) {
-		f := max(0, min(1, float32(at())/float32(dur)))
+		pos := at()
+		f := max(0, min(1, float32(pos)/float32(dur)))
 		if !paused {
 			p.AnimationFrameRate(progressFPS)
 		}
 		p.Fill(r, mediaTrack, 0)
+		drawPlaybackBuffer(p, r, playbackBuffer(vp), pos, dur, paused)
 		p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * f, H: r.H}, white, 0)
 	})
 }
@@ -312,6 +314,7 @@ func (a *app) watchVolume(c *ui.Context, h watchHUD) {
 // The retained painter reads the current media clock between view rebuilds.
 // Drag position belongs to the individual player so cancellation never seeks.
 type watchTimeline struct {
+	buffer         bufferedPlayback
 	duration       time.Duration
 	at             func() time.Duration
 	ready, playing bool
@@ -327,6 +330,20 @@ type watchTimeline struct {
 func drawMediaTrack(p *ui.Painter, x, y, width, height float32) {
 	p.Fill(ui.Rect{X: x - 1, Y: y - 1, W: width + 2, H: height + 2}, ui.RGBA(0, 0, 0, 0.82), height/2+1)
 	p.Fill(ui.Rect{X: x, Y: y, W: width, H: height}, mediaTrack, height/2)
+}
+
+func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, at, dur time.Duration, paused bool) {
+	if buffer == nil || dur <= 0 {
+		return
+	}
+	end := min(buffer.BufferedUntil(at), dur)
+	if paused && end < dur-100*time.Millisecond {
+		p.After(500 * time.Millisecond)
+	}
+	if end > at {
+		track.W *= float32(end) / float32(dur)
+		p.Fill(track, mediaBuffered, track.H/2)
+	}
 }
 
 func (t watchTimeline) draw(c *ui.Context) {
@@ -354,10 +371,14 @@ func (t watchTimeline) draw(c *ui.Context) {
 	pointer := onOff(*t.dragging, *t.dragAt, frac(px))
 	bar.Draw(func(p *ui.Painter, r ui.Rect) {
 		f := float32(0)
+		var pos time.Duration
+		if t.duration > 0 {
+			pos = t.at()
+		}
 		if *t.dragging {
 			f = *t.dragAt
 		} else if t.duration > 0 {
-			f = min(1, max(0, float32(t.at())/float32(t.duration)))
+			f = min(1, max(0, float32(pos)/float32(t.duration)))
 			if t.playing && t.ready {
 				p.AnimationFrameRate(progressFPS)
 			}
@@ -365,6 +386,7 @@ func (t watchTimeline) draw(c *ui.Context) {
 		height := onOff[float32](hot, 6, 4)
 		y := r.Y + (r.H-height)/2
 		drawMediaTrack(p, r.X, y, r.W, height)
+		drawPlaybackBuffer(p, ui.Rect{X: r.X, Y: y, W: r.W, H: height}, t.buffer, pos, t.duration, !t.playing)
 		if hot && pointer > f {
 			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * pointer, H: height}, ui.RGBA(255, 255, 255, 0.36), height/2)
 		}

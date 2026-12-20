@@ -31,7 +31,10 @@ type streamPlayer struct {
 	bitmap               *ui.Bitmap
 	layer                *media.Layer
 	native               bool
-	playOnPicture        bool // start the paused Live when the first picture is ready
+	playOnPicture        bool // start the paused Live once both picture and buffer are ready
+	prebuffer            bufferedPlayback
+	bufferSince          time.Time
+	bufferEnd            time.Duration
 	width, height        int
 	loop, paused, closed bool
 	err                  error
@@ -87,6 +90,7 @@ func (p *streamPlayer) Play() {
 func (p *streamPlayer) Pause() {
 	p.paused = true
 	p.playOnPicture = false
+	p.bufferSince = time.Time{}
 }
 func (p *streamPlayer) Playing() bool { return !p.paused && !p.closed && p.Err() == nil }
 func (p *streamPlayer) Err() error {
@@ -142,6 +146,90 @@ func (p *streamPlayer) fallback(reason error) {
 	p.waitFrom = time.Now()
 }
 
+// Some playback engines only report whether they're waiting, not how
+// much media is loaded. Leave their timeline unshaded.
+type bufferedPlayback interface {
+	BufferedUntil(at time.Duration) time.Duration
+}
+
+func playbackBuffer(vp videoPlayer) bufferedPlayback {
+	var source any = vp
+	if sp, ok := vp.(*streamPlayer); ok && sp.live != nil {
+		source = sp.live
+	}
+	buffer, _ := source.(bufferedPlayback)
+	return buffer
+}
+
+// Hold the clock while the display attaches and the first HD segments load.
+// Broadcasts need to stay near the live edge, and FastRates already reads
+// the tracks in full.
+func (p *streamPlayer) prepareBuffer(opts media.StreamOptions) {
+	if opts.FastRates || (opts.DASH == nil && (opts.SABR == nil || opts.SABR.Live)) {
+		return
+	}
+	if max(p.width, p.height) >= 1920 {
+		p.prebuffer = playbackBuffer(p)
+	}
+}
+
+// WaitReady can return before the UI has attached a layer (#50).
+func (pl players) playWhenReady() {
+	if pl.live == nil {
+		return
+	}
+	if sp, ok := pl.vp.(*streamPlayer); ok && sp.engine == nil && !sp.startReady(time.Now()) {
+		sp.playOnPicture = true
+		return
+	}
+	pl.live.Play()
+}
+
+func (pl players) seek(t time.Duration) {
+	if pl.live != nil {
+		if sp, ok := pl.vp.(*streamPlayer); ok && sp.prebuffer != nil {
+			sp.bufferSince = time.Time{}
+			if !sp.paused {
+				pl.live.Pause()
+				sp.playOnPicture = true
+			}
+		}
+		pl.live.Seek(t)
+	}
+	if cp, ok := pl.vp.(playbackClock); ok {
+		cp.Seek(t)
+	}
+}
+
+// Let HD video build a reserve across segment boundaries. A short tail
+// needs only what's left. If AVPlayer stops loading while paused, hand
+// control back to its automatic buffering rather than waiting forever.
+func (p *streamPlayer) startReady(now time.Time) bool {
+	if !videoPictureReady(p) {
+		return false
+	}
+	if p.prebuffer == nil {
+		return true
+	}
+	if p.live.Seeking() {
+		return false
+	}
+	at := p.live.Position()
+	end := p.prebuffer.BufferedUntil(at)
+	if p.bufferSince.IsZero() || end > p.bufferEnd {
+		p.bufferSince, p.bufferEnd = now, end
+	}
+	target := at + 8*time.Second
+	if dur := p.live.Duration(); dur > 0 {
+		target = min(target, dur-100*time.Millisecond)
+	}
+	if end < target && now.Sub(p.bufferSince) < stallKickAfter {
+		return false
+	}
+	p.bufferSince = time.Time{}
+	return true
+}
+
 // update also runs while listening with the picture hidden, so loops still happen.
 func (p *streamPlayer) update() {
 	if p.closed || (p.err != nil && !errors.Is(p.err, errNoPicture)) {
@@ -183,7 +271,7 @@ func (p *streamPlayer) update() {
 	} else if now.Sub(p.waitFrom) > noPictureFor {
 		p.err = errNoPicture
 	}
-	if p.playOnPicture && videoPictureReady(p) {
+	if p.playOnPicture && p.startReady(now) {
 		p.playOnPicture = false
 		p.live.Play()
 	}

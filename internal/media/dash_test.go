@@ -1173,3 +1173,96 @@ func TestDASHFirstSegmentHedgesStalledBody(t *testing.T) {
 		t.Fatal("stalled body left open")
 	}
 }
+
+// A fast first byte must not pin a large segment to a stalled mirror.
+// Later ranges can finish first, but AVPlayer must see a single ordered 206.
+func TestDASHVideoChunks(t *testing.T) {
+	t.Parallel()
+	const start = 1234
+	file := make([]byte, start+3*dashChunkSize+123)
+	for i := range file {
+		file[i] = byte(i % 251)
+	}
+	end := len(file) - 8
+	canceled := make(chan struct{})
+	var ahead, backup, peer atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lo, hi, ok := ParseByteRange(strings.TrimPrefix(r.Header.Get("Range"), "bytes="))
+		if !ok || lo < start || hi > int64(end) || hi-lo >= dashChunkSize || r.Header.Get("Referer") != "https://example.org/" {
+			t.Errorf("unexpected range or headers: %s", r.Header.Get("Range"))
+			http.Error(w, "bad request", 400)
+			return
+		}
+		switch r.URL.Path {
+		case "/peer":
+			peer.Add(1)
+		case "/backup":
+			backup.Add(1)
+		case "/primary":
+			if lo == start {
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", lo, hi, len(file)))
+				w.WriteHeader(http.StatusPartialContent)
+				w.Write(file[lo : lo+1])
+				w.(http.Flusher).Flush()
+				<-r.Context().Done()
+				close(canceled)
+				return
+			}
+			if backup.Load() == 0 {
+				ahead.Add(1)
+			}
+		}
+		http.ServeContent(w, r, "video", time.Time{}, bytes.NewReader(file))
+	}))
+	defer srv.Close()
+	video := &dashTrackState{
+		track: DASHTrack{URLs: []string{srv.URL + "/primary", srv.URL + "/backup", srv.URL + "/peer"}, RaceStart: true},
+		sidx:  &SIDX{Refs: []SIDXRef{{Offset: start, Size: uint64(end - start + 1)}}}, totalSize: int64(len(file)),
+	}
+	plan := dashPlan{client: srv.Client(), video: video, headers: map[string]string{"Referer": "https://example.org/"}}
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	req := httptest.NewRequest("GET", "/video.m4s", nil)
+	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", start, end))
+	w := httptest.NewRecorder()
+	plan.serveM4S(ctx, w, req, video, "video/iso.segment")
+	if w.Code != 206 || w.Header().Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", start, end, len(file)) || w.Header().Get("Content-Length") != strconv.Itoa(end-start+1) || !bytes.Equal(w.Body.Bytes(), file[start:end+1]) {
+		t.Fatalf("incorrect segment: status=%d headers=%v bytes=%d", w.Code, w.Header(), w.Body.Len())
+	}
+	if ahead.Load() != 2 || backup.Load() == 0 || peer.Load() != 0 {
+		t.Errorf("ahead=%d backup=%d peer=%d", ahead.Load(), backup.Load(), peer.Load())
+	}
+	select {
+	case <-canceled:
+	case <-ctx.Done():
+		t.Fatal("stalled download left open")
+	}
+}
+
+func TestDASHVideoChunkRejectsWrongAndShortRanges(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/wrong":
+			w.Header().Set("Content-Range", "bytes 0-3/8")
+			w.WriteHeader(http.StatusPartialContent)
+			io.WriteString(w, "abcd")
+		case "/short":
+			w.Header().Set("Content-Range", "bytes 4-7/8")
+			w.WriteHeader(http.StatusPartialContent)
+			io.WriteString(w, "ef")
+		default:
+			http.ServeContent(w, r, "video", time.Time{}, strings.NewReader("abcdefgh"))
+		}
+	}))
+	defer srv.Close()
+	ts := &dashTrackState{
+		track: DASHTrack{URLs: []string{srv.URL + "/wrong", srv.URL + "/short", srv.URL + "/fallback"}, RaceStart: true},
+		sidx:  &SIDX{Refs: []SIDXRef{{Offset: 4, Size: 4}}},
+	}
+	p := dashPlan{client: srv.Client(), video: ts}
+	data, err := p.videoChunk(t.Context(), ts, 4, 7, 8)
+	if err != nil || string(data) != "efgh" || ts.orderedURLIndices()[0] != 2 {
+		t.Fatalf("wanted complete fallback range, got %q, %v, order %v", data, err, ts.orderedURLIndices())
+	}
+}

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // #335: when the controls hide, a thin progress line stays at the foot of
@@ -50,5 +52,48 @@ func TestBiliMiniProgressWhenControlsHide(t *testing.T) {
 	tt.Frame()
 	if _, ok := tt.Find("迷你进度条"); ok {
 		t.Fatal("mini progress drawn in 清屏")
+	}
+}
+
+type bufferedTestVideo struct {
+	fakeVideoPlayer
+	loaded time.Duration
+}
+
+func (v *bufferedTestVideo) BufferedUntil(at time.Duration) time.Duration {
+	return max(at, v.loaded)
+}
+
+func TestBiliBufferedTimeline(t *testing.T) {
+	a := &app{}
+	v := &bufferedTestVideo{loaded: 45 * time.Second}
+	v.pos = 15 * time.Second
+	bp := &biliPlayer{pl: players{vp: v}, paused: true}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			a.biliTimeline(bp, time.Minute).draw(c)
+			a.watchMiniProgress(c, v, bp.at, time.Minute, true, 0)
+		})
+	}, 640, 100)
+	tt.Frame()
+	tt.Frame()
+	for _, label := range []string{"进度", "迷你进度条"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing %s", label)
+		}
+		img := tt.Image()
+		light := func(f float32) float64 { return mediaLuminance(img.RGBAAt(int(r.X+r.W*f), int(r.Y+r.H/2))) }
+		played, buffered, empty := light(.125), light(.5), light(.875)
+		if !(played > buffered && buffered > empty) {
+			t.Fatalf("%s: played=%g buffered=%g empty=%g", label, played, buffered, empty)
+		}
+	}
+	v.loaded = 0
+	tt.Frame()
+	r, _ := tt.Find("进度")
+	img := tt.Image()
+	if img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)) != img.RGBAAt(int(r.X+7*r.W/8), int(r.Y+r.H/2)) {
+		t.Fatal("stale buffered section after losing the loaded range")
 	}
 }

@@ -49,6 +49,7 @@ var (
 		{Color: ui.RGBA(0, 0, 0, 0.80), At: 1},
 	}}
 	mediaTrack    = ui.Hex("#75757d")
+	mediaBuffered = ui.Hex("#b8b8c0")
 	mediaProgress = ui.Hex("#e2d9ff")
 )
 

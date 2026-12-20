@@ -74,8 +74,8 @@ func TestLive(t *testing.T) {
 	}
 }
 
-// A short video keeps the quick start a feed wants; a long or 4K one gets
-// the longer buffer and lets AVPlayer wait to fill it rather than stall.
+// Short clips get the longer buffer starting at 1080p. Short 720p clips
+// keep the small buffer, and long videos get more at any resolution.
 func TestLiveBuffersLongAndLargeVideos(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping slow integration test in short mode")
@@ -86,8 +86,11 @@ func TestLiveBuffersLongAndLargeVideos(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for name, src := range map[string][]string{
-		"long": {"testsrc=size=64x64:rate=1", "-t", "360"},
-		"4k":   {"testsrc=size=3840x2160:rate=1", "-t", "2"},
+		"long":     {"testsrc=size=64x64:rate=1", "-t", "360"},
+		"720p":     {"testsrc=size=1280x720:rate=1", "-t", "2"},
+		"1080p":    {"testsrc=size=1920x1080:rate=1", "-t", "2"},
+		"portrait": {"testsrc=size=1078x1920:rate=1", "-t", "2"},
+		"4k":       {"testsrc=size=3840x2160:rate=1", "-t", "2"},
 	} {
 		args := []string{"-v", "error", "-y", "-f", "lavfi", "-i", src[0], src[1], src[2],
 			"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", filepath.Join(dir, name+".mp4")}
@@ -106,6 +109,9 @@ func TestLiveBuffersLongAndLargeVideos(t *testing.T) {
 	}{
 		{short, false, quickForwardBuffer},
 		{filepath.Join(dir, "long.mp4"), true, longForwardBuffer},
+		{filepath.Join(dir, "720p.mp4"), false, quickForwardBuffer},
+		{filepath.Join(dir, "1080p.mp4"), true, longForwardBuffer},
+		{filepath.Join(dir, "portrait.mp4"), true, longForwardBuffer},
 		{filepath.Join(dir, "4k.mp4"), true, longForwardBuffer},
 	} {
 		l, err := OpenNative(t.Context(), "file://"+c.path, nil, true)
@@ -115,7 +121,8 @@ func TestLiveBuffersLongAndLargeVideos(t *testing.T) {
 		if _, _, err := l.WaitReady(); err != nil {
 			t.Fatal(err)
 		}
-		l.Play()
+		// Bijou polls the native layer while paused for the first picture.
+		l.Pause()
 		if _, err := l.Frame(); err != nil {
 			t.Fatal(err)
 		}
