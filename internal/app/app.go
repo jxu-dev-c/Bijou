@@ -53,75 +53,74 @@ func (a *app) setClear(on bool) {
 
 // app is read and changed on the main thread: by the view, and by goroutines through post.
 type app struct {
-	win                  *mygo.Window
-	mainVideo, pipVideo  nativeSurface
-	splitVideo           nativeSurface // 分屏's side pane, in the main window (split.go)
-	split                splitState
-	videoRotation        videoRotation
-	captureMu            sync.Mutex
-	cacheDir             string // persistent cache root (empty in tests unless explicitly configured)
-	query                string // the search box every mode shows, one text for all
-	picViewer            picViewer
-	toast                string    // a message to show once
-	indicator            indicator // the speed or volume a key set, in the stage's middle (#26)
-	saveToasts           []ui.Toast
-	theme                string
-	winBg                string // the window's background color, as last set (view)
-	dmShapes             danmakuShapeCache
-	biliLinks            map[string][]bili.CommentSegment
-	now                  func() time.Time
-	speeds               [modeCount]float64 // each mode's own speed (#217); 0 plays at 1x
-	speedStep            float64            // 调速步进, one of speedSteps; 0 for the default
-	keys                 keyBindings        // every action's keys (shortcuts.go); zero for the defaults
-	customKeys           map[keyCombo]bool  // custom bindings that take priority over platform defaults
-	keyOverrides         map[string]string
-	keyRec               *keyRecording // 快捷键 waiting for a key, nil otherwise
-	speedBits            atomic.Uint64 // speed for the decoders
-	speedDue             time.Time     // when the speed the keys set reaches the players; zero once it has
-	fwd                  forward       // → held down (shortcuts.go)
-	blurAction           string        // 切走窗口时, one of blurActions (#220)
-	blurResume           func()        // plays on what leaving the app paused, as it comes back
-	blurPip              bool          // 小窗 opened as the app was left, closed as it comes back
-	loudnessNorm         bool          // 音量均衡: level every stream's loudness
-	comp                 companionSvc  // 客厅伴侣服务 (companion.go)
-	agent                agentBridge   // 本机 Agent: the bijou CLI's socket (agent_bridge.go)
-	dmOff                bool          // bullet comments hidden
-	dmStyle              danmakuStyle  // bullet-comment speed, font size, stroke, opacity
-	dmMergeOff           bool          // repeats each shown, rather than folded into one as 来了×12
-	dmBlock              []string      // words whose bullet comments are not shown, kept on this computer
-	dmBlockText          string        // the blocked word being written in the settings
-	dmBlockBox           ui.Handle
-	dmBadges             map[dmBadgeKey]*dmBadge // merged comments' count pills, by count and size
-	dmSprites            dmSpriteCache           // cached GPU canvases for flying bullet comments
-	ytQuality            int                     // MyYouTube's 固定画质: the height each video starts at, 0 for 自动 (#128)
-	ytTheater            bool                    // MyYouTube opens videos in 剧场, as its 剧场 button last left it (#130)
-	ytAudioLang          string                  // the language MyYouTube plays dubbed videos in, as a track last picked; "" for the original (#16)
-	volume               float64                 // 0 to 1
-	muted                bool
-	clear                bool    // 清屏: the video alone, without its text, rail or bullet comments
-	dockLabels           bool    // 侧栏显示文字: the dock's names stay under its icons (#151)
-	theater              bool    // 网页全屏: the video fills the window, the dock and bars away
-	theaterPrev          bool    // theater as it was when full screen came on, which leaving it by toggle restores (#24)
-	winFS                bool    // window full-screen state when win is nil (tests)
-	winW                 float32 // current logical room width, updated each frame for responsive sidebar layout
-	topLeftEnd           float32 // the top bar's left group's right edge, as laid out last (searchField)
-	topRightX            float32 // the top-right buttons' left edge, as laid out last
-	sidebarCollapsed     bool
-	splitSources         bool
-	videos               videoLibrary
-	bijouHomeOpen        bool
-	bijouHomeFocusSearch bool
-	bijouHomeQuery       string
-	bijouHomeSearch      ui.Handle
-	autoTheater          bool         // 网页全屏 came on as the window shrank, and goes as it grows (syncMinSize)
-	wasSmall             bool         // the window was smaller than the regular layout needs, as last laid out
-	regularSize          [2]int       // the window's size as the regular layout last had it
-	minSize              [2]int       // the least size last given the window
-	pip                  *mygo.Window // 小窗, which shows the current video over other windows
-	pipOn                bool
-	pipRatio             float64 // the width/height of the picture 小窗 was last shaped to (fitPip), 0 for none yet
-	alwaysOnTop          bool    // 窗口置顶: session-only, resets to false on restart
-	seeThrough           float64 // how see-through the pinned window and 小窗 are, 0 (opaque) to maxSeeThrough (#15)
+	win                 *mygo.Window
+	mainVideo, pipVideo nativeSurface
+	splitVideo          nativeSurface // 分屏's side pane, in the main window (split.go)
+	split               splitState
+	videoRotation       videoRotation
+	captureMu           sync.Mutex
+	cacheDir            string // persistent cache root (empty in tests unless explicitly configured)
+	query               string // the search box every mode shows, one text for all
+	picViewer           picViewer
+	toast               string    // a message to show once
+	indicator           indicator // the speed or volume a key set, in the stage's middle (#26)
+	saveToasts          []ui.Toast
+	theme               string
+	winBg               string // the window's background color, as last set (view)
+	dmShapes            danmakuShapeCache
+	biliLinks           map[string][]bili.CommentSegment
+	now                 func() time.Time
+	speeds              [modeCount]float64 // each mode's own speed (#217); 0 plays at 1x
+	speedStep           float64            // 调速步进, one of speedSteps; 0 for the default
+	keys                keyBindings        // every action's keys (shortcuts.go); zero for the defaults
+	customKeys          map[keyCombo]bool  // custom bindings that take priority over platform defaults
+	keyOverrides        map[string]string
+	keyRec              *keyRecording // 快捷键 waiting for a key, nil otherwise
+	speedBits           atomic.Uint64 // speed for the decoders
+	speedDue            time.Time     // when the speed the keys set reaches the players; zero once it has
+	fwd                 forward       // → held down (shortcuts.go)
+	blurAction          string        // 切走窗口时, one of blurActions (#220)
+	blurResume          func()        // plays on what leaving the app paused, as it comes back
+	blurPip             bool          // 小窗 opened as the app was left, closed as it comes back
+	loudnessNorm        bool          // 音量均衡: level every stream's loudness
+	comp                companionSvc  // 客厅伴侣服务 (companion.go)
+	agent               agentBridge   // 本机 Agent: the bijou CLI's socket (agent_bridge.go)
+	dmOff               bool          // bullet comments hidden
+	dmStyle             danmakuStyle  // bullet-comment speed, font size, stroke, opacity
+	dmMergeOff          bool          // repeats each shown, rather than folded into one as 来了×12
+	dmBlock             []string      // words whose bullet comments are not shown, kept on this computer
+	dmBlockText         string        // the blocked word being written in the settings
+	dmBlockBox          ui.Handle
+	dmBadges            map[dmBadgeKey]*dmBadge // merged comments' count pills, by count and size
+	dmSprites           dmSpriteCache           // cached GPU canvases for flying bullet comments
+	ytQuality           int                     // MyYouTube's 固定画质: the height each video starts at, 0 for 自动 (#128)
+	ytTheater           bool                    // MyYouTube opens videos in 剧场, as its 剧场 button last left it (#130)
+	ytAudioLang         string                  // the language MyYouTube plays dubbed videos in, as a track last picked; "" for the original (#16)
+	volume              float64                 // 0 to 1
+	muted               bool
+	clear               bool    // 清屏: the video alone, without its text, rail or bullet comments
+	dockLabels          bool    // 侧栏显示文字: the dock's names stay under its icons (#151)
+	theater             bool    // 网页全屏: the video fills the window, the dock and bars away
+	theaterPrev         bool    // theater as it was when full screen came on, which leaving it by toggle restores (#24)
+	winFS               bool    // window full-screen state when win is nil (tests)
+	winW                float32 // current logical room width, updated each frame for responsive sidebar layout
+	topLeftEnd          float32 // the top bar's left group's right edge, as laid out last (searchField)
+	topRightX           float32 // the top-right buttons' left edge, as laid out last
+	sidebarCollapsed    bool
+	splitSources        bool
+	videos              videoLibrary
+	bijouHomeOpen       bool
+	bijouHomeQuery      string
+	bijouHomeSearch     ui.Handle
+	autoTheater         bool         // 网页全屏 came on as the window shrank, and goes as it grows (syncMinSize)
+	wasSmall            bool         // the window was smaller than the regular layout needs, as last laid out
+	regularSize         [2]int       // the window's size as the regular layout last had it
+	minSize             [2]int       // the least size last given the window
+	pip                 *mygo.Window // 小窗, which shows the current video over other windows
+	pipOn               bool
+	pipRatio            float64 // the width/height of the picture 小窗 was last shaped to (fitPip), 0 for none yet
+	alwaysOnTop         bool    // 窗口置顶: session-only, resets to false on restart
+	seeThrough          float64 // how see-through the pinned window and 小窗 are, 0 (opaque) to maxSeeThrough (#15)
 	// closeToTray keeps the app in the tray when the window closes (#33);
 	// quitting is set once a quit is under way, which closes it all the same.
 	closeToTray bool

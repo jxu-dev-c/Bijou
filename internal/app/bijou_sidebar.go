@@ -78,13 +78,6 @@ func (a *app) openActiveDownloads() {
 	a.pushPage(pageYTDownloads)
 }
 
-// openBijouSearch opens the cross-source search experience from the sidebar.
-func (a *app) openBijouSearch() {
-	a.hubUI.picker = searchPicker{}
-	a.bijouHomeOpen = true
-	a.bijouHomeFocusSearch = true
-}
-
 // navigationTitle names the visible page without loading inactive channels.
 // The two shared destinations take precedence over the source beneath them.
 func (a *app) navigationTitle() string {
@@ -143,7 +136,7 @@ func (a *app) renderSideNav(c *ui.Context, key string, winH float32, rows, divs 
 }
 
 // bijouSidebar draws the full-height translucent Apple TV macOS sidebar:
-// window-drag header clearing traffic lights, Library items (Up Next, Search,
+// window-drag header clearing traffic lights, Library items (Up Next,
 // Watch History, Downloads), Channels list with expandable active-channel roots,
 // drag-to-split, context menus, and a clean utility footer.
 func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook)) {
@@ -181,9 +174,6 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 				sidebarSectionLabel(c, "资料库", false)
 				if sidebarNavRow(c, "sb-upnext", iconPlayNow, "继续观看", a.bijouHomeOpen, pal.accent) {
 					a.openBijouHome()
-				}
-				if sidebarNavRow(c, "sb-search", iconSearch, "搜索", false, pal.accent) {
-					a.openBijouSearch()
 				}
 				if sidebarNavRow(c, "sb-history", iconHistory, "历史", false, pal.accent) {
 					a.openHubHistory()
