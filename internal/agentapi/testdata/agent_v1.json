@@ -18,11 +18,133 @@
       }
     ]
   },
+  "comments": {
+    "schema": "bijou.comments/v1",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "cid": 1
+    },
+    "sort": "hot",
+    "total": 100,
+    "items": [
+      {
+        "id": "1",
+        "author": "阿三",
+        "text": "3:21 这里笑死",
+        "likes": 9,
+        "at": "2026-12-13T20:15:03.12Z",
+        "pinned": true,
+        "replyCount": 1,
+        "timestamps": [
+          201
+        ],
+        "replies": [
+          {
+            "id": "2",
+            "author": "李四",
+            "text": "同意",
+            "at": "2026-12-13T20:15:03.12Z",
+            "replyTo": "阿三"
+          }
+        ]
+      }
+    ]
+  },
   "config": {
     "schema": "bijou.config/v1",
     "live": true,
     "key": "aiSub.apiKey",
     "value": "\u003credacted:set\u003e"
+  },
+  "context": {
+    "schema": "bijou.context/v1",
+    "player": {
+      "slot": "main",
+      "source": "youtube",
+      "target": {
+        "source": "youtube",
+        "id": "dQw4w9WgXcQ"
+      },
+      "isLive": false,
+      "positionSec": 754.2,
+      "paused": false,
+      "rate": 1,
+      "buffering": false,
+      "seeking": false,
+      "windowMode": "",
+      "observedAt": "2026-12-13T20:15:03.12Z"
+    },
+    "video": {
+      "schema": "bijou.video/v1",
+      "target": {
+        "source": "youtube",
+        "id": "dQw4w9WgXcQ"
+      },
+      "title": "标题",
+      "description": "简…"
+    },
+    "transcript": {
+      "lang": "en",
+      "kind": "auto",
+      "complete": true,
+      "window": [
+        694,
+        814
+      ],
+      "text": "[12:34] a line\n",
+      "truncated": true
+    },
+    "comments": {
+      "schema": "bijou.comments/v1",
+      "target": {
+        "source": "youtube",
+        "id": "dQw4w9WgXcQ"
+      },
+      "sort": "hot",
+      "totalText": "1.2万",
+      "items": [
+        {
+          "id": "Ug",
+          "author": "@jo",
+          "text": "3:21",
+          "likesText": "12",
+          "published": "1 天前",
+          "timestamps": [
+            201
+          ]
+        }
+      ]
+    },
+    "trimmed": [
+      "description",
+      "transcript"
+    ]
+  },
+  "contextWithout": {
+    "schema": "bijou.context/v1",
+    "player": null,
+    "video": {
+      "schema": "bijou.video/v1",
+      "target": {
+        "source": "bili",
+        "id": "BV1xx411c7mD",
+        "cid": 1
+      },
+      "title": "标题"
+    },
+    "transcript": null,
+    "transcriptError": {
+      "code": "no_transcript",
+      "message": "这个视频没有字幕",
+      "action": "none"
+    },
+    "danmakuError": {
+      "code": "internal",
+      "message": "请求超时",
+      "action": "none"
+    },
+    "note": "说明"
   },
   "control": {
     "action": "seek",
@@ -49,6 +171,45 @@
       "windowMode": "normal",
       "observedAt": "2026-12-13T20:15:03.12Z"
     }
+  },
+  "danmaku": {
+    "schema": "bijou.danmaku/v1",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "cid": 1
+    },
+    "from": 60,
+    "to": 120,
+    "count": 2,
+    "items": [
+      {
+        "at": 61.5,
+        "text": "前方高能"
+      }
+    ],
+    "note": "说明"
+  },
+  "danmakuPeaks": {
+    "schema": "bijou.danmaku/v1",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "cid": 1
+    },
+    "from": 0,
+    "to": 600,
+    "count": 900,
+    "peaks": [
+      {
+        "start": 120,
+        "end": 130,
+        "count": 60,
+        "samples": [
+          "哈哈哈"
+        ]
+      }
+    ]
   },
   "downloads": {
     "schema": "bijou.downloads/v1",
@@ -210,6 +371,20 @@
         "savedAt": "2026-12-13T20:15:00Z"
       }
     ]
+  },
+  "frame": {
+    "schema": "bijou.frame/v1",
+    "slot": "main",
+    "target": {
+      "source": "youtube",
+      "id": "dQw4w9WgXcQ"
+    },
+    "title": "标题",
+    "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ\u0026t=754",
+    "positionSec": 754.2,
+    "width": 1280,
+    "height": 720,
+    "png": "UE5H"
   },
   "history": {
     "schema": "bijou.history/v1",
@@ -474,6 +649,49 @@
       "leftAt": "2026-12-13T20:15:03.12Z"
     }
   },
+  "resolve": {
+    "schema": "bijou.resolve/v1",
+    "live": true,
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "part": 2,
+      "cid": 2
+    },
+    "name": "bili:BV1xx411c7mD?p=2",
+    "url": "https://www.bilibili.com/video/BV1xx411c7mD?p=2\u0026t=754",
+    "title": "标题",
+    "partTitle": "二",
+    "author": "UP 主",
+    "at": 754
+  },
+  "search": {
+    "schema": "bijou.search/v1",
+    "query": "流浪地球",
+    "groups": [
+      {
+        "source": "bili",
+        "items": [
+          {
+            "src": "bili",
+            "id": "BV1xx411c7mD",
+            "title": "标题",
+            "author": "UP 主",
+            "dur": 60
+          }
+        ]
+      },
+      {
+        "source": "youtube",
+        "items": [],
+        "error": {
+          "code": "internal",
+          "message": "请求超时",
+          "action": "none"
+        }
+      }
+    ]
+  },
   "searches": {
     "schema": "bijou.searches/v1",
     "live": false,
@@ -481,6 +699,23 @@
       {
         "q": "流浪地球",
         "at": "2026-12-13T20:15:00Z"
+      }
+    ]
+  },
+  "segments": {
+    "schema": "bijou.segments/v1",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "cid": 1
+    },
+    "segments": [
+      {
+        "category": "sponsor",
+        "name": "广告",
+        "action": "skip",
+        "start": 60,
+        "end": 90
       }
     ]
   },

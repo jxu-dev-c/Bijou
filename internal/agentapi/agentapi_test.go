@@ -390,6 +390,26 @@ func goldenFixtures() map[string]any {
 		"nowNothing": NowPlaying{Schema: NowSchema, Running: true, ObservedAt: at, Players: []PlayerSnapshot{}, LastFocused: &LastFocused{
 			Source: hub.Bili, Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD", Part: 2}, Title: "标题", PositionSec: &pos, LeftAt: at,
 		}},
+		"context": Context{Schema: ContextSchema, Player: &PlayerSnapshot{Slot: SlotMain, Source: hub.YouTube, Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}, PositionSec: &pos, Rate: 1, ObservedAt: at},
+			Video:      VideoInfo{Schema: VideoSchema, Target: VideoTarget{Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}}, Title: "标题", Description: "简…"},
+			Transcript: &ContextTranscript{Lang: "en", Kind: KindAuto, Complete: true, Window: [2]float64{694, 814}, Text: "[12:34] a line\n", Truncated: true},
+			Comments:   &Comments{Schema: CommentsSchema, Target: VideoTarget{Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}}, Sort: SortHot, TotalText: "1.2万", Items: []Comment{{ID: "Ug", Author: "@jo", Text: "3:21", LikesText: "12", Published: "1 天前", Timestamps: []float64{201}}}},
+			Trimmed:    []string{"description", "transcript"}},
+		"contextWithout": Context{Schema: ContextSchema, Video: VideoInfo{Schema: VideoSchema, Target: VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD"}, CID: 1}, Title: "标题"},
+			TranscriptError: NewError(CodeNoTranscript, "这个视频没有字幕"), DanmakuError: NewError(CodeInternal, "请求超时"), Note: "说明"},
+		"resolve": Resolved{Schema: ResolveSchema, Live: true, Target: VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD", Part: 2}, CID: 2}, Name: "bili:BV1xx411c7mD?p=2",
+			URL: "https://www.bilibili.com/video/BV1xx411c7mD?p=2&t=754", Title: "标题", PartTitle: "二", Author: "UP 主", At: 754},
+		"search": SearchResults{Schema: SearchSchema, Query: "流浪地球", Groups: []SearchGroup{
+			{Source: hub.Bili, Items: []Item{ItemOf(hub.Item{Source: hub.Bili, ID: "BV1xx411c7mD", Title: "标题", Author: "UP 主", Duration: time.Minute})}},
+			{Source: hub.YouTube, Items: []Item{}, Error: NewError(CodeInternal, "请求超时")}}},
+		"frame": Frame{Schema: FrameSchema, Slot: SlotMain, Target: VideoTarget{Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}}, Title: "标题", URL: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=754",
+			PositionSec: &pos, Width: 1280, Height: 720, PNG: []byte("PNG")},
+		"comments": Comments{Schema: CommentsSchema, Target: VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD"}, CID: 1}, Sort: SortHot, Total: 100, Items: []Comment{
+			{ID: "1", Author: "阿三", Text: "3:21 这里笑死", Likes: 9, At: &at, Pinned: true, ReplyCount: 1, Timestamps: []float64{201}, Replies: []Comment{{ID: "2", Author: "李四", Text: "同意", At: &at, ReplyTo: "阿三"}}}}},
+		"danmaku": Danmaku{Schema: DanmakuSchema, Target: VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD"}, CID: 1}, From: 60, To: 120, Count: 2, Items: []DanmakuItem{{At: 61.5, Text: "前方高能"}}, Note: "说明"},
+		"danmakuPeaks": Danmaku{Schema: DanmakuSchema, Target: VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD"}, CID: 1}, To: 600, Count: 900,
+			Peaks: []DanmakuPeak{{Start: 120, End: 130, Count: 60, Samples: []string{"哈哈哈"}}}},
+		"segments": Segments{Schema: SegmentsSchema, Target: VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD"}, CID: 1}, Segments: []SkipSegment{{Category: "sponsor", Name: "广告", Action: "skip", Start: 60, End: 90}}},
 		"favorites": FavoritesOf([]hub.Favorite{{
 			Item:    hub.Item{Source: hub.YouTube, ID: "dQw4w9WgXcQ", Title: "标题", Author: "频道", Duration: 1832 * time.Second},
 			SavedAt: time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC),

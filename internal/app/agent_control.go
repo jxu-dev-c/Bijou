@@ -34,7 +34,7 @@ func (b *agentBridge) Control(ctx context.Context, q agentapi.Control) (agentapi
 		if v.Target.Part > 1 && v.CID == 0 {
 			return out, agentapi.NewError(agentapi.CodeInternal, "没有取得第 "+fmt.Sprint(v.Target.Part)+" P，稍后再试")
 		}
-		at := 0.0
+		at := agentapi.LinkTime(q.Target) // where the link starts
 		if q.At != "" {
 			if v.Live {
 				return out, noLive()

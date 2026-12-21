@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -31,6 +32,13 @@ const (
 	RouteVideo      = "/agent/v1/video"
 	RouteTranscript = "/agent/v1/transcript"
 	RouteTracks     = "/agent/v1/transcript/tracks"
+	RouteContext    = "/agent/v1/context"
+	RouteResolve    = "/agent/v1/resolve"
+	RouteSearch     = "/agent/v1/search"
+	RouteFrame      = "/agent/v1/frame"
+	RouteComments   = "/agent/v1/comments"
+	RouteDanmaku    = "/agent/v1/danmaku"
+	RouteSegments   = "/agent/v1/segments"
 	RouteNotes      = "/agent/v1/notes"
 	RouteNote       = "/agent/v1/notes/show"
 	RouteNoteAdd    = "/agent/v1/notes/add"
@@ -65,6 +73,14 @@ type Provider interface {
 	VideoInfo(ctx context.Context, target string) (VideoInfo, error)
 	Transcript(ctx context.Context, q TranscriptQuery) (Transcript, error)
 	TranscriptTracks(ctx context.Context, target string) (Tracks, error)
+
+	Context(ctx context.Context, q ContextQuery) (Context, error)
+	Resolve(ctx context.Context, text string) (Resolved, error)
+	Search(ctx context.Context, text string, q ListQuery) (SearchResults, error)
+	Frame(ctx context.Context, q FrameQuery) (Frame, error)
+	Comments(ctx context.Context, q CommentsQuery) (Comments, error)
+	Danmaku(ctx context.Context, q DanmakuQuery) (Danmaku, error)
+	Segments(ctx context.Context, target string) (Segments, error)
 
 	Notes(ctx context.Context, q NotesQuery) (Notes, error)
 	Note(ctx context.Context, id string) (OneNote, error)
@@ -150,33 +166,28 @@ func (s *Server) Handler() http.Handler {
 	get(RouteAccounts, func(r *http.Request) (any, error) {
 		return s.p.Accounts(r.Context(), r.URL.Query().Get("refresh") == "1")
 	})
-	get(RouteLibrary, func(r *http.Request) (any, error) {
-		q, err := ParseLibraryQuery(r.URL.Query())
-		if err != nil {
-			return nil, err
-		}
-		return s.p.Library(r.Context(), q)
-	})
+	query(mux, RouteLibrary, ParseLibraryQuery, s.p.Library)
 	mux.HandleFunc("GET "+RouteEvents, func(w http.ResponseWriter, r *http.Request) { serveEvents(w, r, s.p) })
 	post(mux, RouteControl, s.p.Control)
 	get(RouteVideo, func(r *http.Request) (any, error) { return s.p.VideoInfo(r.Context(), r.URL.Query().Get("target")) })
 	get(RouteTracks, func(r *http.Request) (any, error) {
 		return s.p.TranscriptTracks(r.Context(), r.URL.Query().Get("target"))
 	})
-	get(RouteTranscript, func(r *http.Request) (any, error) {
-		q, err := ParseTranscriptQuery(r.URL.Query())
+	query(mux, RouteTranscript, ParseTranscriptQuery, s.p.Transcript)
+	query(mux, RouteContext, ParseContextQuery, s.p.Context)
+	query(mux, RouteFrame, ParseFrameQuery, s.p.Frame)
+	query(mux, RouteComments, ParseCommentsQuery, s.p.Comments)
+	query(mux, RouteDanmaku, ParseDanmakuQuery, s.p.Danmaku)
+	get(RouteSegments, func(r *http.Request) (any, error) { return s.p.Segments(r.Context(), r.URL.Query().Get("target")) })
+	get(RouteResolve, func(r *http.Request) (any, error) { return s.p.Resolve(r.Context(), r.URL.Query().Get("target")) })
+	get(RouteSearch, func(r *http.Request) (any, error) {
+		q, err := ParseListQuery(r.URL.Query())
 		if err != nil {
 			return nil, err
 		}
-		return s.p.Transcript(r.Context(), q)
+		return s.p.Search(r.Context(), r.URL.Query().Get("q"), q)
 	})
-	get(RouteNotes, func(r *http.Request) (any, error) {
-		q, err := ParseNotesQuery(r.URL.Query())
-		if err != nil {
-			return nil, err
-		}
-		return s.p.Notes(r.Context(), q)
-	})
+	query(mux, RouteNotes, ParseNotesQuery, s.p.Notes)
 	get(RouteNote, func(r *http.Request) (any, error) { return s.p.Note(r.Context(), r.URL.Query().Get("id")) })
 	post(mux, RouteNoteAdd, s.p.NoteAdd)
 	post(mux, RouteNoteEdit, s.p.NoteEdit)
@@ -197,6 +208,19 @@ func (s *Server) Handler() http.Handler {
 			mux.ServeHTTP(aw, r)
 		}
 		aw.log()
+	})
+}
+
+// query answers route's requests, each a Q in its URL.
+func query[Q, A any](mux *http.ServeMux, route string, parse func(url.Values) (Q, error), answer func(ctx context.Context, q Q) (A, error)) {
+	mux.HandleFunc("GET "+route, func(w http.ResponseWriter, r *http.Request) {
+		answerJSON(w, r, func(r *http.Request) (any, error) {
+			q, err := parse(r.URL.Query())
+			if err != nil {
+				return nil, err
+			}
+			return answer(r.Context(), q)
+		})
 	})
 }
 

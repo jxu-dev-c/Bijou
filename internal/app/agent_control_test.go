@@ -89,6 +89,10 @@ func TestAgentControl(t *testing.T) {
 	if p.Source != "bili" || p.CID != 2 || a.mode != modeBili || a.bili.player.resume != 75*time.Second {
 		t.Fatalf("open = %+v", p)
 	}
+	must(agentapi.Control{Action: agentapi.ControlOpen, Target: "https://www.bilibili.com/video/av170001?p=1&t=42"})
+	if at := a.bili.player.resume; at != 42*time.Second {
+		t.Fatalf("a link's own time opened at %v", at)
+	}
 	p = must(agentapi.Control{Action: agentapi.ControlOpen, Target: "https://www.bilibili.com/bangumi/play/ep701"})
 	if p.Target.ID != "ep701" || p.SeasonID != 33 {
 		t.Fatalf("open an episode = %+v", p)
@@ -106,8 +110,9 @@ func TestAgentControl(t *testing.T) {
 // Split, --target side is the side's alone.
 func TestAgentControlSide(t *testing.T) {
 	t.Parallel()
-	a, _ := newBiliPlayingApp(t, &stubBiliService{})
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
 	bp := a.bili.player
+	waitUntil(t, a, tt, "a player", func() bool { return bp.pl.vp != nil })
 	bvp := &fakeVideoPlayer{playing: true, dur: time.Minute, pos: 20 * time.Second}
 	bp.pl.vp = bvp
 	a.newYTService = func(yt.Config) yt.Service { return &stubYTService{} }
