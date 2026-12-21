@@ -70,6 +70,7 @@ type cli struct {
 func commands() []command {
 	return []command{
 		{name: "status", help: "Bijou 是否在运行、数据目录、Agent 开关和各频道是否启用", setup: status},
+		{name: "now", help: "现在在看什么、看到第几秒", setup: now},
 		{name: "config get", args: "[key.path]", help: "你的设置，或其中一项（如 aiSub.model）；密钥只说有没有填", maxArgs: 1, setup: configGet},
 		{name: "history", args: "[--local] [--source bili,youtube] [--since 7d] [--limit N] [--unfinished]", help: "观看历史", setup: history},
 		{name: "searches", args: "[--source bili] [--limit N]", help: "最近搜索", setup: searches},

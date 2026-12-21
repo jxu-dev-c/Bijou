@@ -106,6 +106,12 @@ func (p biliHubProvider) Recent(ctx context.Context) ([]hub.Item, error) {
 // whole season: "ss" and the number, as the player names it.
 func biliSeasonID(season int64) string { return "ss" + strconv.FormatInt(season, 10) }
 
+// biliEpisodeID is an episode's id and biliLiveID a live room's, as --target
+// and the TV name them.
+func biliEpisodeID(ep int64) string { return "ep" + strconv.FormatInt(ep, 10) }
+
+func biliLiveID(room int64) string { return "live:" + strconv.FormatInt(room, 10) }
+
 // biliSeasonOf reads a season back from biliSeasonID, 0 for a plain video.
 func biliSeasonOf(id string) int64 {
 	if !strings.HasPrefix(id, "ss") {

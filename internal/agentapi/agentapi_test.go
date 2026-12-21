@@ -58,9 +58,17 @@ func TestParseTarget(t *testing.T) {
 		"bili:av170001":         {Source: hub.Bili, ID: "av170001"},
 		"youtube:dQw4w9WgXcQ":   {Source: hub.YouTube, ID: "dQw4w9WgXcQ"},
 		"https://www.bilibili.com/video/BV1xx411c7mD?p=3&t=12": {Source: hub.Bili, ID: "BV1xx411c7mD", Part: 3},
-		"https://youtu.be/dQw4w9WgXcQ?t=754":                   {Source: hub.YouTube, ID: "dQw4w9WgXcQ"},
-		"https://www.youtube.com/watch?v=dQw4w9WgXcQ":          {Source: hub.YouTube, ID: "dQw4w9WgXcQ"},
-		"【干货】 https://b23.tv/abc123 快来看":                       {Source: hub.Bili, URL: "https://b23.tv/abc123"},
+		"bili:ss33":          {Source: hub.Bili, ID: "ss33"},
+		"bili:ep777":         {Source: hub.Bili, ID: "ep777"},
+		"bili:live:21452505": {Source: hub.Bili, ID: "live:21452505"},
+		"https://www.bilibili.com/bangumi/play/ep777?t=3":        {Source: hub.Bili, ID: "ep777"},
+		"https://www.bilibili.com/bangumi/play/ss33/":            {Source: hub.Bili, ID: "ss33"},
+		"https://live.bilibili.com/21452505?x=1":                 {Source: hub.Bili, ID: "live:21452505"},
+		"https://www.bilibili.com/video/av170001?p=2":            {Source: hub.Bili, ID: "av170001", Part: 2},
+		"看这个 https://www.bilibili.com/video/BV1xx411c7mD?p=3 真好": {Source: hub.Bili, ID: "BV1xx411c7mD", Part: 3},
+		"https://youtu.be/dQw4w9WgXcQ?t=754":                     {Source: hub.YouTube, ID: "dQw4w9WgXcQ"},
+		"https://www.youtube.com/watch?v=dQw4w9WgXcQ":            {Source: hub.YouTube, ID: "dQw4w9WgXcQ"},
+		"【干货】 https://b23.tv/abc123 快来看":                         {Source: hub.Bili, URL: "https://b23.tv/abc123"},
 		"BV1xx411c7mD": {Source: hub.Bili, ID: "BV1xx411c7mD"},
 	} {
 		got, err := ParseTarget(in)
@@ -69,7 +77,7 @@ func TestParseTarget(t *testing.T) {
 		}
 	}
 	for _, in := range []string{"流浪地球", "other:BV1xx411c7mD", "https://example.org/video/BV1xx411c7mD", "https://example.org/movie.m3u8", "bili:BV1", "bili:BV1xx411c7mD?p=0", "bili:BV1xx411c7mD?p=x", "youtube:short", "youtube:dQw4w9WgXcQ?t=1",
-		"https://www.bilibili.com/video/BV1xx411c7mD?p=-1"} {
+		"https://www.bilibili.com/video/BV1xx411c7mD?p=-1", "bili:ss0", "bili:ep", "bili:live:x", "bili:ep7?p=2", "https://www.bilibili.com/", "https://space.bilibili.com/9"} {
 		if got, err := ParseTarget(in); Code(err) != CodeBadRequest {
 			t.Errorf("ParseTarget(%q) = %+v, %v; want bad_request", in, got, err)
 		}
@@ -315,7 +323,27 @@ func TestOfflineStatus(t *testing.T) {
 }
 
 func goldenFixtures() map[string]any {
+	at := time.Date(2026, 12, 13, 20, 15, 3, 120e6, time.UTC)
+	input, pos, main := at.Add(-5*time.Second), 754.2, SlotMain
 	return map[string]any{
+		"now": NowPlaying{
+			Schema: NowSchema, Running: true, AppForeground: true, ObservedAt: at, Focused: &main, FocusReason: FocusLastInput,
+			Players: []PlayerSnapshot{{
+				Slot: SlotMain, Source: hub.YouTube, Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}, Title: "标题", Author: "频道",
+				URL: "https://youtu.be/dQw4w9WgXcQ?t=754", PositionSec: &pos, DurationSec: 1832, Rate: 1.25,
+				Chapter:       &NowChapter{Index: 3, Title: "第三章", Start: 700, End: 910},
+				Cue:           &NowCue{Start: 753.1, End: 756, Text: "字幕", Track: "en (auto)"},
+				SubtitleTrack: &SubtitleTrack{Lang: "en", Label: "English", Kind: KindAuto},
+				Quality:       "1080p", WindowMode: WindowTheater, ObservedAt: at, LastInputAt: &input, LastPlayingAt: &at,
+			}, {
+				Slot: SlotSide, Source: hub.Bili, Target: Target{Source: hub.Bili, ID: "ep777"}, Title: "番剧", CID: 3001, Page: 3,
+				PartTitle: "第三话", SeasonID: 33, EpID: 777, URL: "https://www.bilibili.com/bangumi/play/ep777", PositionSec: new(float64),
+				DurationSec: 1400, Paused: true, Rate: 1, WindowMode: WindowNormal, ObservedAt: at,
+			}},
+		},
+		"nowNothing": NowPlaying{Schema: NowSchema, Running: true, ObservedAt: at, Players: []PlayerSnapshot{}, LastFocused: &LastFocused{
+			Source: hub.Bili, Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD", Part: 2}, Title: "标题", PositionSec: &pos, LeftAt: at,
+		}},
 		"favorites": FavoritesOf([]hub.Favorite{{
 			Item:    hub.Item{Source: hub.YouTube, ID: "dQw4w9WgXcQ", Title: "标题", Author: "频道", Duration: 1832 * time.Second},
 			SavedAt: time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC),

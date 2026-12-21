@@ -462,7 +462,9 @@ func (a *app) splitView(c *ui.Context, main func()) {
 		a.sidePane(c, sp, playing, sideW)
 		return
 	}
-	mainPane := func() { ui.Box(c.Key("split-main")).Fill().Children(main) }
+	mainPane := func() {
+		a.agentObserve(ui.Box(c.Key("split-main")).Fill(), func() appMode { return a.mode }).Children(main)
+	}
 	sidePane := func() { a.sidePane(c, sp, playing, sideW) }
 	split := ui.SplitPercent
 	limits := ui.SplitLimits{FirstMin: 320, SecondMin: 280}
@@ -496,7 +498,7 @@ func (a *app) sidePane(c *ui.Context, sp sidePlay, playing bool, sideW float32) 
 	picking := side != modeNone && (a.split.picker.open || !playing)
 	// A mode dragged out of the menu or the dock goes here (split_drag.go),
 	// the hint over the picture, which would hide it.
-	pane := ui.Column(c.Key("split-side")).Fill().Background(pal.bg)
+	pane := a.agentObserve(ui.Column(c.Key("split-side")).Fill().Background(pal.bg), func() appMode { return a.split.side })
 	dragged, over := ui.DragOver[modeDrag](pane)
 	a.dragTrack.see(dragged, over)
 	if v, ok := ui.Drop[modeDrag](pane); ok {

@@ -49,6 +49,8 @@ type Error struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Action  string `json:"action"`
+	// LastFocused goes with not_found for a slot that plays nothing.
+	LastFocused *LastFocused `json:"lastFocused,omitempty"`
 }
 
 func (e *Error) Error() string { return e.Message }

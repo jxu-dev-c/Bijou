@@ -52,6 +52,7 @@ var (
 )
 
 func (a *app) view(c *ui.Context) {
+	defer a.publishNow()
 	pal = paletteFor(a.orbitIsDark(), a.mode)
 	t := onOff(pal.dark, baseDark, baseLight)
 	t.Background, t.Text, t.TextMuted = ui.Color{}, pal.text, pal.muted
@@ -135,6 +136,9 @@ func (a *app) view(c *ui.Context) {
 	root := ui.Box(c).Fill()
 	if pageTop == 0 {
 		a.dragTrack.watch(root)
+		if !a.split.on { // else each pane has its own
+			a.agentObserve(root, func() appMode { return a.mode })
+		}
 	}
 	if toggle := a.playPause(playerBlocked); toggle != nil {
 		// 播放/暂停 works wherever the focus is, as in MySpotify: on the box
@@ -142,8 +146,8 @@ func (a *app) view(c *ui.Context) {
 		// which would take Space as a click; on the window, as nothing has
 		// the focus.
 		for _, k := range a.bound(actPlayPause).combos {
-			root.OnShortcut(k.mods, k.key, toggle)
-			c.OnShortcut(k.mods, k.key, toggle)
+			root.OnShortcut(k.mods, k.key, func() { a.agentInput(a.mode); toggle() })
+			a.playerKey(c, k.mods, k.key, toggle)
 		}
 	}
 	content := func() {
@@ -327,6 +331,7 @@ func (a *app) inPip(c *ui.Context, cover *ui.Bitmap) {
 }
 
 func (a *app) pipView(c *ui.Context) {
+	defer a.publishNow()
 	var (
 		bp *biliPlayer
 		lp *biliLivePlayer
@@ -346,7 +351,7 @@ func (a *app) pipView(c *ui.Context) {
 	}
 	c.OnShortcut(0, ui.KeyEscape, func() { a.leavePip(); a.redraw() })
 	for _, k := range a.bound(actPlayPause).combos {
-		c.OnShortcut(k.mods, k.key, func() { toggle(); a.redraw() })
+		a.playerKey(c, k.mods, k.key, func() { toggle(); a.redraw() })
 	}
 	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyBracketLeft, func() { a.pickSeeThrough(a.seeThrough - 0.1); a.redraw() })
 	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyBracketRight, func() { a.pickSeeThrough(a.seeThrough + 0.1); a.redraw() })
@@ -358,7 +363,7 @@ func (a *app) pipView(c *ui.Context) {
 	a.pipVideo.passInput = true
 	a.pipVideo.begin(a.pip)
 	defer a.pipVideo.end()
-	box := ui.Box(c).Fill().DragWindow()
+	box := a.agentObserve(ui.Box(c).Fill().DragWindow(), func() appMode { return a.mode })
 	if box.WindowDoubleClicked() {
 		toggle()
 		a.redraw()

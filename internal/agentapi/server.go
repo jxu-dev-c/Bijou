@@ -18,6 +18,7 @@ import (
 // Routes, under /agent/v1/.
 const (
 	RouteStatus    = "/agent/v1/status"
+	RouteNow       = "/agent/v1/now"
 	RouteConfig    = "/agent/v1/config"
 	RouteHistory   = "/agent/v1/history"
 	RouteSearches  = "/agent/v1/searches"
@@ -32,6 +33,7 @@ type Provider interface {
 	// and Socket.
 	Status() Status
 
+	Now(ctx context.Context) (NowPlaying, error)
 	Config(ctx context.Context, key string) (Config, error)
 	History(ctx context.Context, q ListQuery) (History, error)
 	Searches(ctx context.Context, q ListQuery) (Searches, error)
@@ -107,6 +109,7 @@ func (s *Server) Handler() http.Handler {
 			return answer(r.Context(), q)
 		})
 	}
+	get(RouteNow, func(r *http.Request) (any, error) { return s.p.Now(r.Context()) })
 	get(RouteConfig, func(r *http.Request) (any, error) { return s.p.Config(r.Context(), r.URL.Query().Get("key")) })
 	get(RouteDownloads, func(r *http.Request) (any, error) { return s.p.Downloads(r.Context()) })
 	get(RouteFavorites, func(r *http.Request) (any, error) { return s.p.Favorites(r.Context()) })

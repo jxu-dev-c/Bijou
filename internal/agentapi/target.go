@@ -35,14 +35,17 @@ type Target struct {
 var (
 	reBV   = regexp.MustCompile(`^BV[0-9A-Za-z]{10}$`)
 	reAV   = regexp.MustCompile(`^(?i:av)\d+$`)
+	rePGC  = regexp.MustCompile(`^(ss|ep|live:)[1-9]\d*$`)
+	reLink = regexp.MustCompile(`https?://[^\s<>"'，。]+`) // as sharelink finds one
 	reYTID = regexp.MustCompile(`^[0-9A-Za-z_-]{11}$`)
 	// reClock is seconds, m:ss or h:mm:ss, the last part with a fraction.
 	reClock = regexp.MustCompile(`^(\d+:){0,2}\d+(\.\d+)?$`)
 )
 
 // ParseTarget reads --target: "" or focus, main, side, pip; bili:BV…
-// (or bili:av…) with an optional ?p=2; youtube:<videoId>; or a link or
-// share text sharelink reads, a Bilibili link's p= its part.
+// (or bili:av…) with an optional ?p=2; bili:ss<season>, bili:ep<episode> or
+// bili:live:<room>; youtube:<videoId>; or a link or share text sharelink
+// reads, a Bilibili link's p= its part.
 func ParseTarget(s string) (Target, error) {
 	s = strings.TrimSpace(s)
 	switch strings.ToLower(s) {
@@ -55,8 +58,14 @@ func ParseTarget(s string) (Target, error) {
 		id, query, _ := strings.Cut(rest, "?")
 		switch hub.Source(strings.ToLower(src)) {
 		case hub.Bili:
+			if rePGC.MatchString(id) {
+				if query != "" {
+					return Target{}, NewError(CodeBadRequest, fmt.Sprintf("%q 没有分 P", id))
+				}
+				return Target{Source: hub.Bili, ID: id}, nil
+			}
 			if !reBV.MatchString(id) && !reAV.MatchString(id) {
-				return Target{}, NewError(CodeBadRequest, fmt.Sprintf("%q 不是 BV 号或 av 号", id))
+				return Target{}, NewError(CodeBadRequest, fmt.Sprintf("%q 不是 BV 号、av 号、ss/ep 号或 live:<房间号>", id))
 			}
 			t := Target{Source: hub.Bili, ID: id}
 			q, err := url.ParseQuery(query)
@@ -81,16 +90,42 @@ func ParseTarget(s string) (Target, error) {
 		return Target{}, NewError(CodeBadRequest, fmt.Sprintf("看不出 %q 指的是哪个视频", s))
 	}
 	t := Target{Source: l.Source, ID: l.ID, URL: l.URL}
-	if l.Source == hub.Bili {
-		if u, err := url.Parse(strings.TrimSpace(s)); err == nil && u.Host != "" {
-			p, err := parsePart(u.Query().Get("p"))
-			if err != nil {
+	if u, err := url.Parse(reLink.FindString(s)); err == nil && l.Source == hub.Bili && u.Host != "" {
+		if t.ID == "" {
+			if t.ID = biliPageID(u); t.ID != "" {
+				t.URL = ""
+			}
+		}
+		if reBV.MatchString(t.ID) || reAV.MatchString(t.ID) || t.ID == "" {
+			if t.Part, err = parsePart(u.Query().Get("p")); err != nil {
 				return Target{}, err
 			}
-			t.Part = p
+		}
+		if t.ID == "" && !shortHosts[strings.ToLower(u.Hostname())] {
+			return Target{}, NewError(CodeBadRequest, fmt.Sprintf("看不出 %q 指的是哪个视频", s))
 		}
 	}
 	return t, nil
+}
+
+// shortHosts redirect to a video's page, which only the app follows.
+var shortHosts = map[string]bool{"b23.tv": true, "bili2233.cn": true}
+
+// biliPageID is what a bilibili.com page plays that is no BV video: an av
+// number, a 番剧 season or episode, or a live room; "" for any other page.
+func biliPageID(u *url.URL) string {
+	host := strings.TrimPrefix(strings.TrimPrefix(strings.ToLower(u.Hostname()), "www."), "m.")
+	segs := strings.Split(strings.Trim(u.Path, "/"), "/")
+	last := segs[len(segs)-1]
+	switch {
+	case host == "bilibili.com" && segs[0] == "video" && len(segs) == 2 && reAV.MatchString(last):
+		return strings.ToLower(last)
+	case host == "bilibili.com" && segs[0] == "bangumi" && len(segs) == 3 && rePGC.MatchString(last) && !strings.HasPrefix(last, "live:"):
+		return last
+	case host == "live.bilibili.com" && rePGC.MatchString("live:"+last):
+		return "live:" + last
+	}
+	return ""
 }
 
 func parsePart(p string) (int, error) {

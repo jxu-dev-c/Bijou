@@ -86,6 +86,7 @@ type app struct {
 	loudnessNorm        bool          // 音量均衡: level every stream's loudness
 	comp                companionSvc  // 客厅伴侣服务 (companion.go)
 	agent               agentBridge   // 本机 Agent: the bijou CLI's socket (agent_bridge.go)
+	agentSeen           agentWatch    // what the agent was last told plays (agent_now.go)
 	dmOff               bool          // bullet comments hidden
 	dmStyle             danmakuStyle  // bullet-comment speed, font size, stroke, opacity
 	dmMergeOff          bool          // repeats each shown, rather than folded into one as 来了×12
@@ -666,6 +667,7 @@ func (a *app) followWhileMinimized(w *mygo.Window) {
 
 // followVideo keeps playback state up to date when the window is minimized.
 func (a *app) followVideo() {
+	defer a.publishNow()
 	follow := func(vp videoPlayer) {
 		if s, ok := vp.(*streamPlayer); ok {
 			// A minimized window never draws the next part's first frame.
@@ -870,6 +872,9 @@ func Run() error {
 		})
 		a.win.OnFocus(a.cameBack)
 		a.followWhileMinimized(a.win)
+		if a.agent.srv != nil {
+			go a.agent.follow(a.agent.done)
+		}
 		a.win.OnClosed(func() {
 			a.biliClose()
 			a.ytClose()

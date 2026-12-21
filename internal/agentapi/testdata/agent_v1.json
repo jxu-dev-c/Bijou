@@ -71,6 +71,100 @@
     "pos": 754.2,
     "at": "2026-12-13T20:15:00Z"
   },
+  "now": {
+    "schema": "bijou.now/v1",
+    "running": true,
+    "appForeground": true,
+    "observedAt": "2026-12-13T20:15:03.12Z",
+    "focused": "main",
+    "focusReason": "last_input",
+    "players": [
+      {
+        "slot": "main",
+        "source": "youtube",
+        "target": {
+          "source": "youtube",
+          "id": "dQw4w9WgXcQ"
+        },
+        "title": "标题",
+        "author": "频道",
+        "url": "https://youtu.be/dQw4w9WgXcQ?t=754",
+        "isLive": false,
+        "positionSec": 754.2,
+        "durationSec": 1832,
+        "paused": false,
+        "rate": 1.25,
+        "buffering": false,
+        "seeking": false,
+        "chapter": {
+          "index": 3,
+          "title": "第三章",
+          "start": 700,
+          "end": 910
+        },
+        "cue": {
+          "start": 753.1,
+          "end": 756,
+          "text": "字幕",
+          "track": "en (auto)"
+        },
+        "subtitleTrack": {
+          "lang": "en",
+          "label": "English",
+          "kind": "auto"
+        },
+        "quality": "1080p",
+        "windowMode": "theater",
+        "observedAt": "2026-12-13T20:15:03.12Z",
+        "lastInputAt": "2026-12-13T20:14:58.12Z",
+        "lastPlayingAt": "2026-12-13T20:15:03.12Z"
+      },
+      {
+        "slot": "side",
+        "source": "bili",
+        "target": {
+          "source": "bili",
+          "id": "ep777"
+        },
+        "title": "番剧",
+        "url": "https://www.bilibili.com/bangumi/play/ep777",
+        "cid": 3001,
+        "page": 3,
+        "partTitle": "第三话",
+        "seasonId": 33,
+        "epId": 777,
+        "isLive": false,
+        "positionSec": 0,
+        "durationSec": 1400,
+        "paused": true,
+        "rate": 1,
+        "buffering": false,
+        "seeking": false,
+        "windowMode": "normal",
+        "observedAt": "2026-12-13T20:15:03.12Z"
+      }
+    ],
+    "lastFocused": null
+  },
+  "nowNothing": {
+    "schema": "bijou.now/v1",
+    "running": true,
+    "appForeground": false,
+    "observedAt": "2026-12-13T20:15:03.12Z",
+    "focused": null,
+    "players": [],
+    "lastFocused": {
+      "source": "bili",
+      "target": {
+        "source": "bili",
+        "id": "BV1xx411c7mD",
+        "part": 2
+      },
+      "title": "标题",
+      "positionSec": 754.2,
+      "leftAt": "2026-12-13T20:15:03.12Z"
+    }
+  },
   "searches": {
     "schema": "bijou.searches/v1",
     "live": false,

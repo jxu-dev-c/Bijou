@@ -22,7 +22,9 @@ type agentBridge struct {
 	app      *app // for what onUI asks the UI thread, and what locks itself
 	status   atomic.Pointer[agentapi.Status]
 	settings atomic.Pointer[[]byte] // settings.json as it would be saved now
+	now      atomic.Pointer[agentapi.NowPlaying]
 	srv      *agentapi.Server
+	done     chan struct{} // closed as it stops serving
 }
 
 // agentUIWait is how long a request waits for the UI thread.
@@ -143,7 +145,7 @@ func (a *app) startAgent() {
 	if a.settingsFile == "" {
 		return
 	}
-	a.agent.app = a
+	a.agent.app, a.agent.done = a, make(chan struct{})
 	a.publishAgent(a.current())
 	srv, err := agentapi.Listen(filepath.Join(filepath.Dir(a.settingsFile), "agent.sock"), &a.agent)
 	if err != nil {
@@ -160,5 +162,6 @@ func (b *agentBridge) close() {
 			log.Printf("agent: %v", err)
 		}
 		b.srv = nil
+		close(b.done)
 	}
 }

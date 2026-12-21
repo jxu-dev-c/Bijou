@@ -482,8 +482,8 @@ func (a *app) resetKeys() {
 // Long videos use the same volume path as the wheel, including on live streams.
 func (a *app) navigationKeys(c *ui.Context) {
 	if a.longVideoPlaying() || a.biliLivePlaying() {
-		c.OnShortcut(0, ui.KeyUp, func() { a.nudgeVolume(0.05) })
-		c.OnShortcut(0, ui.KeyDown, func() { a.nudgeVolume(-0.05) })
+		a.playerKey(c, 0, ui.KeyUp, func() { a.nudgeVolume(0.05) })
+		a.playerKey(c, 0, ui.KeyDown, func() { a.nudgeVolume(-0.05) })
 	}
 }
 
@@ -497,7 +497,7 @@ func (a *app) platformKeys(c *ui.Context) {
 		if a.customKeys[keyCombo{mods, key}] {
 			return
 		}
-		c.OnShortcut(mods, key, func() {
+		a.playerKey(c, mods, key, func() {
 			if !c.ShortcutRepeated() {
 				run()
 			}
@@ -652,7 +652,7 @@ func (a *app) playerKeys(c *ui.Context, blocked bool) {
 			continue
 		}
 		for _, k := range a.bound(id).combos {
-			c.OnShortcut(k.mods, k.key, func() {
+			a.playerKey(c, k.mods, k.key, func() {
 				if !c.ShortcutRepeated() {
 					run(a)
 				}
@@ -670,10 +670,10 @@ func (a *app) playerKeys(c *ui.Context, blocked bool) {
 		}
 	}
 	for _, k := range a.bound(actSeekBack).combos {
-		c.OnShortcut(k.mods, k.key, back)
+		a.playerKey(c, k.mods, k.key, back)
 	}
 	for _, k := range a.bound(actSeekForward).combos {
-		c.OnShortcut(k.mods, k.key, func() {
+		a.playerKey(c, k.mods, k.key, func() {
 			switch {
 			case !c.ShortcutRepeated():
 				a.fwd.key = k.key

@@ -232,6 +232,7 @@ func (a *app) switchMode(next appMode) {
 	a.clearDanmakuCanvases()
 
 	leftYouTube := a.mode == modeYouTube && next != modeYouTube && !(a.split.on && a.split.side == modeYouTube)
+	a.agentMoved(a.mode, next)
 	a.split.prev = a.mode
 	a.mode = next
 	if leftYouTube {

@@ -188,18 +188,24 @@ func (c *Client) FetchSubtitle(ctx context.Context, rawURL string) ([]SubtitleCu
 // ActiveSubtitle returns the active subtitle cue text at playback position at
 // using binary search over cues sorted by From.
 func ActiveSubtitle(cues []SubtitleCue, at time.Duration) string {
+	cue, _ := ActiveCue(cues, at)
+	return cue.Text
+}
+
+// ActiveCue is the subtitle line at playback position at, if any.
+func ActiveCue(cues []SubtitleCue, at time.Duration) (SubtitleCue, bool) {
 	if len(cues) == 0 || at < 0 {
-		return ""
+		return SubtitleCue{}, false
 	}
 	idx := sort.Search(len(cues), func(i int) bool {
 		return cues[i].From > at
 	})
 	for i := idx - 1; i >= 0 && i >= idx-4; i-- {
 		if at >= cues[i].From && at <= cues[i].To {
-			return cues[i].Text
+			return cues[i], true
 		}
 	}
-	return ""
+	return SubtitleCue{}, false
 }
 
 // ActiveChapter returns the chapter covering playback position at, if any.
