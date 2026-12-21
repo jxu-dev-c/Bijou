@@ -117,7 +117,7 @@ func (a *app) sidebarToggleButton(c *ui.Context, key string) {
 func (a *app) renderSideNav(c *ui.Context, key string, winH float32, rows, divs int, railBody func(dockLook), channelRoots func(dockLook)) {
 	if !a.sidebarExpanded() {
 		addUpNext := !a.bijouHomeOpen && !a.split.on
-		totalRows := rows
+		totalRows := rows + 1 // favorites
 		if addUpNext {
 			totalRows++
 		}
@@ -127,6 +127,9 @@ func (a *app) renderSideNav(c *ui.Context, key string, winH float32, rows, divs 
 				if dockRow(c, key+":upnext", iconPlayNow, "继续观看", false, pal.accent, look, "") {
 					a.openBijouHome()
 				}
+			}
+			if dockRow(c, key+":favorites", iconBookmark, favoritesTitle(), false, pal.accent, look, "") {
+				a.openFavorites()
 			}
 			railBody(look)
 		})
@@ -174,6 +177,9 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 				sidebarSectionLabel(c, "资料库", false)
 				if sidebarNavRow(c, "sb-upnext", iconPlayNow, "继续观看", a.bijouHomeOpen, pal.accent) {
 					a.openBijouHome()
+				}
+				if sidebarNavRow(c, "sb-favorites", iconBookmark, favoritesTitle(), false, pal.accent) {
+					a.openFavorites()
 				}
 				if sidebarNavRow(c, "sb-history", iconHistory, "历史", false, pal.accent) {
 					a.openHubHistory()

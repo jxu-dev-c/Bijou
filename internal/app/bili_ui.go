@@ -515,16 +515,13 @@ func (a *app) biliRankView(c *ui.Context, b *biliApp) {
 	})
 }
 
-// biliWideCard is a video in those lists: its cover with the length on it
-// and what the list marks over it, the title, the list's lines under it, and
-// beside them what else the list offers for it, as 稍后再看's remove button.
+// biliWideCard shows a cover beside the title and metadata.
 type biliWideCard struct {
 	key, title, cover string
 	dur               time.Duration
 	mark              func() // over the cover
 	foot              func() // under the title, at the cover's foot
 	open              func()
-	aside             func() // after the text
 }
 
 func (a *app) biliWideCardView(c *ui.Context, b *biliApp, wc biliWideCard) ui.Element {
@@ -556,9 +553,6 @@ func (a *app) biliWideCardView(c *ui.Context, b *biliApp, wc biliWideCard) ui.El
 		})
 		if btn.Clicked() {
 			wc.open()
-		}
-		if wc.aside != nil {
-			wc.aside()
 		}
 	})
 	return card
@@ -830,7 +824,7 @@ func (a *app) biliVideoGrid(c *ui.Context, b *biliApp, key string, l *biliVideoL
 }
 
 // biliVideoCard renders a BewlyCat-inspired 16:9 card: large rounded cover with
-// play/danmaku/like stats and hover quick 稍后再看, crisp title, and UP avatar
+// play/danmaku/like stats and hover quick 收藏, crisp title, and UP avatar
 // paired with a two-line author/date/tag footer.
 func (a *app) biliVideoCard(c *ui.Context, b *biliApp, v bili.Video, spec biliGridSpec) ui.Element {
 	wrap := ui.Column(c).AlignItems(ui.Stretch).Gap(onOff(spec.wide, float32(10), 8))
@@ -900,19 +894,22 @@ func (a *app) biliVideoCard(c *ui.Context, b *biliApp, v bili.Video, spec biliGr
 			}
 
 			// Hover quick action sits as an overlay sibling after coverBtn so clicking
-			// 稍后再看 does not also open the video.
+			// 收藏 does not also open the video.
 			if cardHov && v.BVID != "" {
-				laterBtn := ui.ButtonBase(c.Key("later")).Absolute().Top(8).Right(8).Height(28).PaddingX(8).Gap(4).Radius(8).
-					Row().AlignItems(ui.Center).FocusRing(false).Label(tl("稍后再看")).Tooltip(tl("添加到稍后再看"))
-				laterBtn.Background(onOff(laterBtn.Hovered(), pal.accent.Alpha(0.9), ui.RGBA(0, 0, 0, 0.68))).
+				it := biliFavorite(v)
+				saved := a.favorites.Has(it.Source, it.ID)
+				label := onOff(saved, "取消收藏", "收藏")
+				saveBtn := ui.ButtonBase(c.Key("favorite")).Absolute().Top(8).Right(8).Height(28).PaddingX(8).Gap(4).Radius(8).
+					Row().AlignItems(ui.Center).FocusRing(false).Label(tl(label)).Tooltip(tl(label))
+				saveBtn.Background(onOff(saved || saveBtn.Hovered(), pal.accent.Alpha(0.9), ui.RGBA(0, 0, 0, 0.68))).
 					Border(1, ui.RGBA(255, 255, 255, 0.16)).Children(func() {
-					ui.Icon(c, iconLater).Size(iconSM, iconSM).TextColor(white)
-					if spec.wide || laterBtn.Hovered() {
-						ui.Text(c, tl("稍后再看")).FontSize(11.5).FontWeight(600).TextColor(white).SingleLine()
+					ui.Icon(c, onOff(saved, iconBookmarkFill, iconBookmark)).Size(iconSM, iconSM).TextColor(white)
+					if spec.wide || saveBtn.Hovered() {
+						ui.Text(c, tl("收藏")).FontSize(11.5).FontWeight(600).TextColor(white).SingleLine()
 					}
 				})
-				if laterBtn.Clicked() {
-					a.biliAddWatchLater(v.BVID)
+				if saveBtn.Clicked() {
+					a.setFavorite(it, !saved)
 				}
 			}
 		})

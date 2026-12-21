@@ -196,7 +196,7 @@ func (b *biliMode) Feed(ctx context.Context, q FeedQuery) (FeedPage, error) {
 	return out, nil
 }
 
-// mine is 我的: history, watch later and the first favorites folder.
+// mine is 我的: history and the first favorites folder.
 func (b *biliMode) mine(ctx context.Context, svc bili.Service) (FeedPage, error) {
 	if !svc.LoggedIn() {
 		return FeedPage{}, ErrNeedLogin("登录哔哩哔哩后查看我的")
@@ -204,14 +204,12 @@ func (b *biliMode) mine(ctx context.Context, svc bili.Service) (FeedPage, error)
 	var (
 		wg      sync.WaitGroup
 		hist    bili.HistoryPage
-		later   []bili.Video
 		favs    []bili.Video
 		favName = "收藏"
 		herr    error
 	)
-	wg.Add(3)
+	wg.Add(2)
 	go func() { defer wg.Done(); hist, herr = svc.History(ctx, bili.HistoryCursor{}) }()
-	go func() { defer wg.Done(); later, _ = svc.WatchLater(ctx) }()
 	go func() {
 		defer wg.Done()
 		fs, err := svc.FavFolders(ctx, 0)
@@ -247,9 +245,6 @@ func (b *biliMode) mine(ctx context.Context, svc bili.Service) (FeedPage, error)
 		hcards = append(hcards, c)
 	}
 	shelves := []Shelf{{ID: "history", Title: "历史记录", Aspect: Aspect16x9, Items: adaptCards(hcards)}}
-	if len(later) > 0 {
-		shelves = append(shelves, Shelf{ID: "later", Title: "稍后再看", Aspect: Aspect16x9, Items: b.videoCards(later)})
-	}
 	if len(favs) > 0 {
 		shelves = append(shelves, Shelf{ID: "fav", Title: favName, Aspect: Aspect16x9, Items: b.videoCards(favs)})
 	}
@@ -493,13 +488,8 @@ func (b *biliMode) Detail(ctx context.Context, q DetailQuery) (Detail, error) {
 	if rel, err := svc.Related(rctx, t.bvid); err == nil {
 		d.Related = b.videoCards(rel)
 	}
-	if svc.LoggedIn() {
-		if r, err := svc.VideoRelation(rctx, t.bvid); err == nil {
-			d.Collected = r.Favorited
-		}
-		if v.Owner.MID > 0 {
-			d.Followed, _ = svc.AuthorRelation(rctx, v.Owner.MID)
-		}
+	if svc.LoggedIn() && v.Owner.MID > 0 {
+		d.Followed, _ = svc.AuthorRelation(rctx, v.Owner.MID)
 	}
 	return d, nil
 }
@@ -703,7 +693,7 @@ func (b *biliMode) playVideo(ctx context.Context, scope *PlayScope, bvid string,
 	s.Routes = routes
 	s.Danmaku = DanmakuInfo{Supported: true, Mode: "vod", Endpoint: biliDanmakuEndpoint(d.BVID, part)}
 	s.Actions = PlayActions{
-		CanLike: true, Liked: rel.Liked, CanCollect: true, Collected: rel.Favorited,
+		CanLike: true, Liked: rel.Liked, CanCollect: true,
 		CanFollow: d.Owner.MID > 0, Followed: follow, LikeCount: d.Stat.Like, CommentCount: d.Stat.Reply,
 	}
 	return s, nil
@@ -1066,8 +1056,6 @@ func (b *biliMode) Interact(ctx context.Context, in Interaction) (PlayActions, e
 		err = svc.CoinVideo(ctx, t.bvid, 1, false)
 	case "triple":
 		_, err = svc.TripleVideo(ctx, t.bvid)
-	case "collect":
-		err = b.collect(ctx, svc, d.AID, in.On)
 	case "follow":
 		err = svc.FollowAuthor(ctx, mid, in.On)
 	default:
@@ -1078,34 +1066,12 @@ func (b *biliMode) Interact(ctx context.Context, in Interaction) (PlayActions, e
 	}
 	out := PlayActions{CanLike: true, CanCollect: true, CanFollow: mid > 0, LikeCount: d.Stat.Like, CommentCount: d.Stat.Reply}
 	if rel, err := svc.VideoRelation(ctx, t.bvid); err == nil {
-		out.Liked, out.Collected = rel.Liked, rel.Favorited
+		out.Liked = rel.Liked
 	}
 	if mid > 0 {
 		out.Followed, _ = svc.AuthorRelation(ctx, mid)
 	}
 	return out, nil
-}
-
-// collect adds aid to the default (first) folder, or takes it out of every
-// folder holding it.
-func (b *biliMode) collect(ctx context.Context, svc bili.Service, aid int64, on bool) error {
-	fs, err := svc.FavFolders(ctx, aid)
-	if err != nil {
-		return err
-	}
-	var add, del []int64
-	for _, f := range fs {
-		if !on && f.Contains {
-			del = append(del, f.ID)
-		}
-	}
-	if on && len(fs) > 0 {
-		add = []int64{fs[0].ID}
-	}
-	if len(add) == 0 && len(del) == 0 {
-		return nil
-	}
-	return svc.FavoriteVideo(ctx, aid, add, del)
 }
 
 func biliActionName(a string) string {
@@ -1116,8 +1082,6 @@ func biliActionName(a string) string {
 		return "投币"
 	case "triple":
 		return "三连"
-	case "collect":
-		return "收藏"
 	case "follow":
 		return "关注"
 	}

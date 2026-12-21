@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -439,56 +438,6 @@ func (c *Client) FavResources(ctx context.Context, folderID int64, page int) ([]
 		})
 	}
 	return out, payload.HasMore && len(out) > 0, nil
-}
-
-// WatchLater fetches the signed-in user's "稍后再看" queue (/x/v2/history/toview).
-func (c *Client) WatchLater(ctx context.Context) ([]Video, error) {
-	if err := c.requireLogin(); err != nil {
-		return nil, err
-	}
-	data, _, err := c.getAPI(ctx, "/x/v2/history/toview", nil, false, defaultReferer)
-	if err != nil {
-		return nil, err
-	}
-	var payload struct {
-		List []rawVideo `json:"list"`
-	}
-	if err := json.Unmarshal(data, &payload); err != nil {
-		return nil, err
-	}
-	out := make([]Video, 0, len(payload.List))
-	for _, it := range payload.List {
-		v := it.toVideo()
-		if v.BVID != "" {
-			out = append(out, v)
-		}
-	}
-	return out, nil
-}
-
-// AddWatchLater appends a video to the user's Watch Later list.
-func (c *Client) AddWatchLater(ctx context.Context, bvid string) error {
-	if err := c.requireLogin(); err != nil {
-		return err
-	}
-	bvid = strings.TrimSpace(bvid)
-	if bvid == "" {
-		return errors.New("bili: empty bvid")
-	}
-	_, _, err := c.postAPI(ctx, "/x/v2/history/toview/add", url.Values{"bvid": {bvid}}, defaultReferer)
-	return err
-}
-
-// RemoveWatchLater deletes a video from the user's Watch Later list.
-func (c *Client) RemoveWatchLater(ctx context.Context, aid int64) error {
-	if err := c.requireLogin(); err != nil {
-		return err
-	}
-	if aid <= 0 {
-		return errors.New("bili: invalid aid")
-	}
-	_, _, err := c.postAPI(ctx, "/x/v2/history/toview/del", url.Values{"aid": {strconv.FormatInt(aid, 10)}}, defaultReferer)
-	return err
 }
 
 // SpaceProfile fetches an uploader's card, follower/like stats, and follow

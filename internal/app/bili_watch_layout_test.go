@@ -15,8 +15,6 @@ import (
 func TestBiliLegacyLayoutUsesSharedWatchPage(t *testing.T) {
 	t.Parallel()
 	svc := &stubBiliService{loggedIn: true, account: bili.Account{MID: 1, Name: "测试号"}}
-	added := make(chan string, 1)
-	svc.addWatchLaterFn = func(_ context.Context, id string) error { added <- id; return nil }
 	a, tt := newBiliPlayingApp(t, svc)
 	a.settingsFile = filepath.Join(t.TempDir(), "settings.json")
 	a.biliWatchLayout = "immersive"
@@ -32,16 +30,11 @@ func TestBiliLegacyLayoutUsesSharedWatchPage(t *testing.T) {
 	if a.bili.player.drawerTab != biliDrawerTabComments || countText(tt, "评论区测试片") != 2 {
 		t.Fatalf("watch page: %q", tt.Texts())
 	}
-	if err := tt.Click("稍后再看"); err != nil {
+	if err := tt.Click("收藏"); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case id := <-added:
-		if id != a.bili.player.video.BVID {
-			t.Fatalf("watch later received %s", id)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("watch later was not called")
+	if !a.favorites.Has("bili", a.bili.player.video.BVID) {
+		t.Fatal("video was not saved locally")
 	}
 	if err := a.flushSettings(); err != nil {
 		t.Fatal(err)

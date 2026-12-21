@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jxu-dev-c/Bijou/internal/agentapi"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 // 设置 → 通用 → 本机 Agent holds the agent's two switches (#20): off on a
@@ -79,6 +80,11 @@ func TestAgentSwitches(t *testing.T) {
 	}
 	if code := other(); code != agentapi.CodeNotFound {
 		t.Fatalf("with reading on an unknown route answers %q", code)
+	}
+	a.setFavorite(hub.Item{Source: hub.Bili, ID: "BV1", Title: "本机收藏"}, true)
+	var list agentapi.Favorites
+	if err := cl.Get(t.Context(), agentapi.RouteFavorites, nil, &list); err != nil || len(list.Items) != 1 || list.Items[0].Title != "本机收藏" {
+		t.Fatalf("app favorites: %+v, %v", list, err)
 	}
 	if err := tt.Click("允许本机 Agent 控制播放开关"); err != nil {
 		t.Fatal(err)

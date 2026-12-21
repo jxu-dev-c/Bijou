@@ -507,7 +507,7 @@ func parseShortsLockup(m map[string]any) (Video, bool) {
 }
 
 // parseTileRenderer parses YouTube TVHTML5 tileRenderer video items returned
-// by authenticated OAuth2 TVHTML5 browse feeds (Home, Subscriptions, History, WL, Liked).
+// by authenticated OAuth2 TVHTML5 browse feeds (Home, Subscriptions, History, Liked).
 func parseTileRenderer(m map[string]any) (Video, bool) {
 	if ct := asString(m["contentType"]); ct != "" && !strings.Contains(ct, "VIDEO") {
 		return Video{}, false

@@ -1,0 +1,113 @@
+package app
+
+import (
+	"fmt"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/jxu-dev-c/Bijou/internal/hub"
+)
+
+func TestFavoritesSidebarAndBack(t *testing.T) {
+	a, tt := allModesApp(t)
+	tt.SetSize(1440, 900)
+	a.setFavorite(hub.Item{Source: hub.Bili, ID: "BV1", Title: "Bili video", Author: "Test", Duration: time.Minute}, true)
+	a.setFavorite(hub.Item{Source: hub.YouTube, ID: "yt1", Title: "YouTube video", Author: "Test channel", Duration: 2 * time.Minute}, true)
+	tt.Frame()
+	tt.Frame()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("%s: %v (%q)", label, err, tt.Texts())
+		}
+		tt.Frame()
+		tt.Frame()
+	}
+	click("收藏")
+	shot(t, tt, "favorites.png")
+	if !tt.HasText("Bili video") || !tt.HasText("YouTube video") {
+		t.Fatal(tt.Texts())
+	}
+	click("B站")
+	if tt.HasText("YouTube video") {
+		t.Fatal("filter did not hide YouTube")
+	}
+	click("Bili video")
+	if !a.biliPlaying() {
+		t.Fatal("video did not open")
+	}
+	click("返回")
+	if !tt.HasText("Bili video") || tt.HasText("YouTube video") {
+		t.Fatal(tt.Texts())
+	}
+	click("取消收藏")
+	if a.favorites.Has(hub.Bili, "BV1") || !tt.HasText("YouTube video") {
+		t.Fatal(tt.Texts())
+	}
+	click("取消收藏")
+	if !tt.HasText("暂无收藏") {
+		t.Fatal(tt.Texts())
+	}
+	click("返回")
+	tt.SetSize(920, 680)
+	tt.Frame()
+	tt.Frame()
+	click("收藏")
+	if !tt.HasText("暂无收藏") {
+		t.Fatal(tt.Texts())
+	}
+}
+
+func TestYouTubeFavoriteWithoutLogin(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	a, tt, _ := ytPlayerHarness(t, path, nil, nil)
+	const id = "dQw4w9WgXcQ"
+	ytOpenAndWait(t, a, tt, id)
+	tt.Frame()
+	if err := tt.Click("收藏"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	next := testApp(&app{settingsFile: path})
+	next.openHubLog()
+	rows, err := next.favorites.List()
+	if err != nil || len(rows) != 1 || rows[0].ID != id || rows[0].Title == "" || rows[0].Duration != 10*time.Minute {
+		t.Fatalf("saved: %+v %v", rows, err)
+	}
+	if err := tt.Click("取消收藏"); err != nil {
+		t.Fatal(err)
+	}
+	if a.favorites.Has(hub.YouTube, id) {
+		t.Fatal("still saved")
+	}
+}
+
+func TestFavoritesKeepScrollOnBack(t *testing.T) {
+	a, tt := allModesApp(t)
+	tt.SetSize(1100, 720)
+	for i := range 48 {
+		id := fmt.Sprintf("BV%d", i)
+		if err := a.favorites.Set(hub.Item{Source: hub.Bili, ID: id, Title: id}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.openFavorites()
+	tt.Frame()
+	a.hubUI.favorites.list.ScrollToEnd()
+	tt.Frame()
+	tt.Frame()
+	if first, _ := a.hubUI.favorites.list.Visible(); first == 0 {
+		t.Fatal("grid did not scroll")
+	}
+	for _, label := range []string{"BV0", "返回"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Frame()
+	}
+	if !tt.HasText("BV0") || !a.hubUI.favorites.list.AtEnd() {
+		t.Fatalf("lost scroll position: %v", tt.Texts())
+	}
+}

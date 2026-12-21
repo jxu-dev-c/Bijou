@@ -135,12 +135,8 @@ func TestBiliHomeToolbarDensitySwitcherAndOverflowPartition(t *testing.T) {
 	}
 }
 
-func TestBiliCardDisplaysLikeCountTagAndHoverWatchLater(t *testing.T) {
+func TestBiliCardDisplaysLikeCountTagAndHoverFavorite(t *testing.T) {
 	t.Parallel()
-	var (
-		mu        sync.Mutex
-		laterBVID string
-	)
 	svc := &stubBiliService{
 		loggedIn: true,
 		account:  bili.Account{MID: 1, Name: "测试号"},
@@ -155,12 +151,6 @@ func TestBiliCardDisplaysLikeCountTagAndHoverWatchLater(t *testing.T) {
 				TName:    "美食侦探",
 			}}, nil
 		},
-		addWatchLaterFn: func(_ context.Context, bvid string) error {
-			mu.Lock()
-			laterBVID = bvid
-			mu.Unlock()
-			return nil
-		},
 	}
 
 	a, tt, _ := newBiliTestApp(t, svc)
@@ -173,24 +163,20 @@ func TestBiliCardDisplaysLikeCountTagAndHoverWatchLater(t *testing.T) {
 		}
 	}
 
-	// Hover over the cover -> 稍后再看 quick button appears; clicking it adds to
-	// watch later without opening the video player.
 	cardInfo, ok := tt.Access("美食大厨实测")
 	if !ok {
 		t.Fatalf("card cover not accessible")
 	}
 	tt.Move(cardInfo.Bounds.X+cardInfo.Bounds.W/2, cardInfo.Bounds.Y+cardInfo.Bounds.H/2)
 	tt.Frame()
-	if err := tt.Click("稍后再看"); err != nil {
-		t.Fatalf("hover 稍后再看 click failed: %v", err)
+	if err := tt.Click("收藏"); err != nil {
+		t.Fatalf("hover 收藏 click failed: %v", err)
 	}
-	waitUntil(t, a, tt, "watch later added", func() bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return laterBVID == "BV1card00001"
-	})
+	if !a.favorites.Has("bili", "BV1card00001") {
+		t.Fatal("hover action did not save the video")
+	}
 	if a.bili.player != nil {
-		t.Fatalf("clicking hover 稍后再看 unexpectedly opened the video player")
+		t.Fatalf("clicking hover 收藏 unexpectedly opened the video player")
 	}
 }
 

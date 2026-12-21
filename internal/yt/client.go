@@ -1145,19 +1145,6 @@ func (c *Client) SetSubscribed(ctx context.Context, channelID string, subscribe 
 	return err
 }
 
-func (c *Client) AddToWatchLater(ctx context.Context, videoID string) error {
-	if !c.HasSession() {
-		return ErrNeedLogin
-	}
-	_, err := c.postAuthInnerTube(ctx, "browse/edit_playlist", map[string]any{
-		"playlistId": "WL",
-		"actions": []map[string]any{
-			{"addedVideoId": videoID, "action": "ACTION_ADD_VIDEO"},
-		},
-	})
-	return err
-}
-
 func (c *Client) Logout() error {
 	c.mu.Lock()
 	c.replaceSessionLocked(persistedSession{})

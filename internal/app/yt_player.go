@@ -341,9 +341,8 @@ type ytPlayer struct {
 	subGen       int
 
 	// Interactions
-	likeBusy  bool
-	subBusy   bool
-	laterBusy bool
+	likeBusy bool
+	subBusy  bool
 
 	// Comments & related
 	comments    *ytCommentFeed
@@ -1462,33 +1461,6 @@ func (a *app) ytToggleSubscribe(yp *ytPlayer) {
 	}()
 }
 
-func (a *app) ytAddToWatchLater(yp *ytPlayer) {
-	y := a.yt
-	if y == nil || y.svc == nil || yp == nil || yp.laterBusy {
-		return
-	}
-	if !y.signedIn {
-		a.ytOpenLogin()
-		return
-	}
-	yp.laterBusy = true
-	vid := yp.video.ID
-	svc := y.svc
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-		err := svc.AddToWatchLater(ctx, vid)
-		cancel()
-		a.post(func() {
-			yp.laterBusy = false
-			if err != nil {
-				a.toast = "加入稍后观看失败：" + err.Error()
-				return
-			}
-			a.toast = "已加入稍后观看"
-		})
-	}()
-}
-
 func ytActiveCue(cues []yt.SubtitleCue, at time.Duration) (yt.SubtitleCue, bool) {
 	if len(cues) == 0 {
 		return yt.SubtitleCue{}, false
@@ -1530,9 +1502,11 @@ func (a *app) ytPlayerView(c *ui.Context, y *ytApp) {
 			if watchAction(c, "watch-like", onOff(yp.detail.Liked, iconThumbFill, iconThumb), "点赞", ytFirstNonEmpty(yp.detail.LikesText, "点赞"), yp.detail.Liked, yp.likeBusy).Clicked() {
 				a.ytToggleLike(yp)
 			}
-			if watchAction(c, "watch-save", iconBookmark, "稍后观看", "稍后观看", false, false).Clicked() {
-				a.ytAddToWatchLater(yp)
-			}
+			a.watchFavorite(c, hub.Item{
+				Source: hub.YouTube, ID: yp.video.ID, Title: ytFirstNonEmpty(yp.detail.Title, yp.video.Title, yp.video.ID),
+				Author: name, UID: ytFirstNonEmpty(yp.detail.ChannelID, yp.video.ChannelID),
+				Cover: ytFirstNonEmpty(yp.detail.Cover, yp.video.Cover), Live: yp.isLive(), Duration: yp.duration(),
+			})
 			if yp.video.ID != "" {
 				a.watchShare(c, "https://www.youtube.com/watch?v="+yp.video.ID)
 			}

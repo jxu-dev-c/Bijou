@@ -24,10 +24,11 @@ type env struct {
 	apiBase string // http://127.0.0.1:port
 	token   string
 
-	settings *settingsStore
-	hub      *hub.Log
-	events   *events
-	bridge   *bridge
+	settings  *settingsStore
+	hub       *hub.Log
+	favorites hub.Favorites
+	events    *events
+	bridge    *bridge
 	// offload is the paired desktop companion; nil until paired.
 	offload offloader
 

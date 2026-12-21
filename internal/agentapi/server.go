@@ -12,11 +12,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 // Routes, under /agent/v1/.
 const (
-	RouteStatus = "/agent/v1/status"
+	RouteStatus    = "/agent/v1/status"
+	RouteFavorites = "/agent/v1/favorites"
 )
 
 // Provider is the running app, as the server reads it. Its methods are
@@ -25,6 +28,7 @@ type Provider interface {
 	// Status is the app's status; the server fills in Schema, Running
 	// and Socket.
 	Status() Status
+	Favorites() ([]hub.Favorite, error)
 }
 
 // Server answers the bijou CLI on a Unix domain socket.
@@ -82,6 +86,14 @@ func (s *Server) Handler() http.Handler {
 		st := s.p.Status()
 		st.Schema, st.Running, st.Socket = StatusSchema, true, s.path
 		writeJSON(w, http.StatusOK, st)
+	})
+	mux.HandleFunc("GET "+RouteFavorites, func(w http.ResponseWriter, r *http.Request) {
+		rows, err := s.p.Favorites()
+		if err != nil {
+			writeError(w, NewError(CodeInternal, "无法读取收藏"))
+			return
+		}
+		writeJSON(w, http.StatusOK, favoritesOf(rows))
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, NewError(CodeNotFound, fmt.Sprintf("没有 %s %s", r.Method, r.URL.Path)))

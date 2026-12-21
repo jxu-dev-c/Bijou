@@ -602,3 +602,27 @@ func TestCompanionPairSyncAndHandoff(t *testing.T) {
 		t.Fatalf("status = %v", st)
 	}
 }
+
+func TestLocalFavorites(t *testing.T) {
+	c := startCore(t, Config{})
+	for _, m := range []Mode{ModeBili, ModeYouTube} {
+		in := Interaction{Source: m, ID: "same", Action: "collect", On: true, Card: MediaCard{Title: string(m), Cover: c.env.ImageURL(m, "https://example.com/p.jpg"), DurationSec: 42}}
+		var a PlayActions
+		if status := call(t, c, "POST", "/api/v1/play/interact", in, &a); status != 200 || !a.Collected || !a.CanCollect || c.modes[m].loaded() != nil {
+			t.Fatalf("local save for %s: %d %+v", m, status, a)
+		}
+	}
+	rows, err := c.env.favorites.List()
+	if err != nil || len(rows) != 2 || rows[0].Cover != "https://example.com/p.jpg" {
+		t.Fatalf("stored rows: %+v %v", rows, err)
+	}
+	var page FeedPage
+	if status := call(t, c, "GET", "/api/v1/modes/bili/feed?channel=favorites", nil, &page); status != 200 || len(page.Items) != 2 || page.Items[0].Source != ModeYouTube || page.Items[0].DurationSec != 42 || c.modes[ModeBili].loaded() != nil {
+		t.Fatalf("local library: %d %+v", status, page)
+	}
+	in := Interaction{Source: ModeYouTube, ID: "same", Action: "collect", On: false}
+	var a PlayActions
+	if status := call(t, c, "POST", "/api/v1/play/interact", in, &a); status != 200 || a.Collected || !c.env.favorites.Has(hub.Bili, "same") || c.env.favorites.Has(hub.YouTube, "same") {
+		t.Fatalf("remove: %d %+v", status, a)
+	}
+}

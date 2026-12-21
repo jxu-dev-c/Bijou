@@ -321,11 +321,11 @@ func (a *app) ytLiveView(c *ui.Context, y *ytApp) {
 
 func (a *app) ytMineView(c *ui.Context, y *ytApp) {
 	if !y.signedIn {
-		a.ytNeedLoginCard(c, y, "登录同步个人片库", "查看你在 YouTube 的观看历史、稍后观看列表以及赞过的视频")
+		a.ytNeedLoginCard(c, y, "登录同步个人片库", "查看你在 YouTube 的观看历史以及赞过的视频")
 		return
 	}
 	inset := pageGridInset(a.gridWidth(c))
-	tabs := []string{"观看历史", "稍后观看", "赞过的视频"}
+	tabs := []string{"观看历史", "赞过的视频"}
 	ui.Column(c.Key("yt-mine-head-wrap")).FillWidth().Children(func() {
 		ui.Row(c.Key("yt-mine-head")).Height(44).Padding(0, inset+barGutter, 0, inset).Gap(22).AlignItems(ui.Center).Children(func() {
 			for i, lbl := range tabs {

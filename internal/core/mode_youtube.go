@@ -121,7 +121,7 @@ var ytTopics = map[string]string{
 
 // ytLibrary is 媒体库's shelves, each a library feed.
 var ytLibrary = []struct{ id, title string }{
-	{yt.BrowseHistory, "观看记录"}, {yt.BrowseWatchLater, "稍后观看"}, {yt.BrowseLiked, "赞过的视频"},
+	{yt.BrowseHistory, "观看记录"}, {yt.BrowseLiked, "赞过的视频"},
 }
 
 func (m *ytMode) Channels(context.Context) ([]ChannelTab, error) { return ytChannels, nil }
@@ -154,13 +154,16 @@ func (m *ytMode) Feed(ctx context.Context, q FeedQuery) (FeedPage, error) {
 	return FeedPage{Items: m.cards(p.Items), NextCursor: p.Continuation, HasMore: p.Continuation != ""}, nil
 }
 
-// library is 媒体库: its three shelves, or with a shelf's cursor
+// library is 媒体库: its shelves, or with a shelf's cursor
 // ("<browseID>|<continuation>") the next page of that shelf.
 func (m *ytMode) library(ctx context.Context, cursor string) (FeedPage, error) {
 	if !m.svc.HasSession() {
 		return FeedPage{}, ErrNeedLogin("登录 YouTube 后查看媒体库")
 	}
 	if bid, cont, ok := strings.Cut(cursor, "|"); ok {
+		if bid != yt.BrowseHistory && bid != yt.BrowseLiked {
+			return FeedPage{}, errBadRequest("未知列表")
+		}
 		p, err := m.svc.LibraryFeed(ctx, bid, cont)
 		if err != nil {
 			return FeedPage{}, m.err(err)
@@ -261,7 +264,7 @@ func (m *ytMode) Detail(ctx context.Context, q DetailQuery) (Detail, error) {
 			ID: d.ID, Title: d.Title, DurationSec: d.DurationSec, Extra: map[string]any{},
 		}}}},
 		Related:    m.cards(d.Related),
-		CanCollect: signed, CanFollow: signed, Followed: d.Subscribed,
+		CanCollect: true, CanFollow: signed, Followed: d.Subscribed,
 	}, nil
 }
 
@@ -399,7 +402,7 @@ func (m *ytMode) Play(ctx context.Context, scope *PlayScope, req PlayRequest) (P
 		IsLive: ws.IsLive, IsVertical: d.IsShort, AspectRatio: 16.0 / 9, DurationSec: d.DurationSec,
 		Subtitle: joinNonEmpty(" · ", d.ViewText, d.PublishText),
 		Actions: PlayActions{
-			CanLike: signed, Liked: d.Liked, CanCollect: signed, CanFollow: signed && d.ChannelID != "",
+			CanLike: signed, Liked: d.Liked, CanCollect: true, CanFollow: signed && d.ChannelID != "",
 			Followed: d.Subscribed, LikeCount: parseCountText(d.LikesText),
 		},
 		Qualities: []Quality{}, Routes: []RouteRef{}, Episodes: []Episode{}, Subtitles: []Subtitle{},
@@ -633,12 +636,6 @@ func (m *ytMode) Interact(ctx context.Context, in Interaction) (PlayActions, err
 		}
 		err = m.svc.SetSubscribed(ctx, ch, in.On)
 		act.Followed = in.On
-	case "collect":
-		if !in.On {
-			return PlayActions{}, ErrUnsupported("YouTube 的稍后观看暂不能在电视上移除")
-		}
-		err = m.svc.AddToWatchLater(ctx, in.ID)
-		act.Collected = true
 	default:
 		return PlayActions{}, ErrUnsupported("YouTube 没有这个操作：" + in.Action)
 	}

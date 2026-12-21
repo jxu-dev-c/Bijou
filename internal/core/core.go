@@ -123,6 +123,8 @@ func Start(dataDir, cacheDir string, cfg Config) (*Core, error) {
 		events:     &events{},
 		bridge:     &bridge{},
 	}
+	// A damaged favorites file only affects listing or changing favorites.
+	_ = c.env.favorites.Open(filepath.Join(dataDir, "favorites.json"))
 	for _, m := range modes {
 		c.modes[m] = &lazyMode{mode: m}
 	}

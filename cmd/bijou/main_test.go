@@ -9,6 +9,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 
 	"github.com/jxu-dev-c/Bijou/internal/agentapi"
 )
@@ -32,6 +35,10 @@ func TestMain(m *testing.M) {
 var sockN atomic.Int64
 
 type app struct{ st agentapi.Status }
+
+func (a *app) Favorites() ([]hub.Favorite, error) {
+	return []hub.Favorite{{Item: hub.Item{Source: hub.YouTube, ID: "yt1", Title: "Saved", Duration: time.Minute}, SavedAt: time.Now()}}, nil
+}
 
 func (a *app) Status() agentapi.Status { return a.st }
 
@@ -178,6 +185,29 @@ func TestExitCodes(t *testing.T) {
 	} {
 		if got := exitCode(code); got != want {
 			t.Errorf("exitCode(%s) = %d, want %d", code, got, want)
+		}
+	}
+}
+
+func TestFavorites(t *testing.T) {
+	for _, tc := range []struct {
+		running, enabled bool
+		want             int
+	}{
+		{false, true, exitNotRunning}, {true, false, exitDisabled}, {true, true, exitOK},
+	} {
+		c, out, _ := testCLI(t)
+		if tc.running {
+			serve(t, c, agentapi.Status{AgentRead: tc.enabled})
+		}
+		if got := run([]string{"favorites", "--json"}, c); got != tc.want {
+			t.Fatalf("exit %d want %d: %s", got, tc.want, out)
+		}
+		if tc.want == exitOK {
+			var list agentapi.Favorites
+			if err := json.Unmarshal(out.Bytes(), &list); err != nil || len(list.Items) != 1 || list.Items[0].Dur != 60 || list.Items[0].SavedAt.IsZero() {
+				t.Fatalf("bad favorites: %s", out)
+			}
 		}
 	}
 }

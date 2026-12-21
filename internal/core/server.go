@@ -185,15 +185,30 @@ func (c *Core) channels(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	chs = append(chs, ChannelTab{ID: "favorites", Title: "收藏", Kind: "grid"})
 	return map[string]any{"channels": chs}, nil
 }
 
 func (c *Core) feed(r *http.Request) (any, error) {
+	q := r.URL.Query()
+	if q.Get("channel") == "favorites" {
+		if _, ok := parseMode(r.PathValue("mode")); !ok {
+			return nil, errNotFound("未知模式：" + r.PathValue("mode"))
+		}
+		rows, err := c.env.favorites.List()
+		if err != nil {
+			return nil, err
+		}
+		items := make([]MediaCard, 0, len(rows))
+		for _, row := range rows {
+			items = append(items, c.itemCard(row.Item))
+		}
+		return FeedPage{Items: items}, nil
+	}
 	_, a, err := c.pathMode(r)
 	if err != nil {
 		return nil, err
 	}
-	q := r.URL.Query()
 	filter, _ := url.ParseQuery(q.Get("filter"))
 	return a.Feed(r.Context(), FeedQuery{Channel: q.Get("channel"), Cursor: q.Get("cursor"), Filter: filter})
 }
@@ -217,6 +232,7 @@ func (c *Core) detail(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	d.Collected = c.env.favorites.Has(hubSource(m), d.Card.ID)
 	c.fillResume(m, &d)
 	return d, nil
 }
@@ -401,6 +417,7 @@ func (c *Core) play(r *http.Request) (any, error) {
 	if s.Headers == nil {
 		s.Headers = map[string]string{}
 	}
+	s.Actions.Collected = c.env.favorites.Has(hubSource(s.Source), s.ID)
 	c.addSession(scope)
 	return s, nil
 }
@@ -458,11 +475,27 @@ func (c *Core) interact(r *http.Request) (any, error) {
 	if err := decodeBody(r, &in); err != nil {
 		return nil, err
 	}
+	src := hubSource(in.Source)
+	if in.Action == "collect" {
+		if !src.Supported() || strings.TrimSpace(in.ID) == "" {
+			return nil, errBadRequest("缺少 source 或 id")
+		}
+		card := in.Card
+		it := hub.Item{Source: src, ID: in.ID, Title: card.Title, Author: card.Author, UID: card.AuthorID,
+			Cover: rawCover(card.Cover), Duration: time.Duration(card.DurationSec) * time.Second,
+			Live: card.IsLive, Episode: card.Episode, Ref: card.Ref}
+		if err := c.env.favorites.Set(it, in.On); err != nil {
+			return nil, err
+		}
+		return PlayActions{CanCollect: true, Collected: in.On}, nil
+	}
 	a, err := c.modeLocked(in.Source)
 	if err != nil {
 		return nil, err
 	}
-	return a.Interact(r.Context(), in)
+	actions, err := a.Interact(r.Context(), in)
+	actions.Collected = c.env.favorites.Has(src, in.ID)
+	return actions, err
 }
 
 func (c *Core) danmaku(r *http.Request) (any, error) {

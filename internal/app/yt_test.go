@@ -39,7 +39,6 @@ type stubYTService struct {
 	transSubFn    func(ctx context.Context, cues []yt.SubtitleCue, targetLang string) ([]yt.SubtitleCue, error)
 	setLikedFn    func(ctx context.Context, videoID string, like bool) error
 	setSubFn      func(ctx context.Context, channelID string, sub bool) error
-	watchLatFn    func(ctx context.Context, videoID string) error
 	startLoginFn  func(ctx context.Context) (yt.DeviceAuthCode, error)
 	pollLoginFn   func(ctx context.Context, deviceCode string) (yt.DeviceAuthPollResult, error)
 	logoutFn      func() error
@@ -219,16 +218,6 @@ func (s *stubYTService) SetSubscribed(ctx context.Context, channelID string, sub
 	s.mu.Unlock()
 	if fn != nil {
 		return fn(ctx, channelID, sub)
-	}
-	return nil
-}
-
-func (s *stubYTService) AddToWatchLater(ctx context.Context, videoID string) error {
-	s.mu.Lock()
-	fn := s.watchLatFn
-	s.mu.Unlock()
-	if fn != nil {
-		return fn(ctx, videoID)
 	}
 	return nil
 }

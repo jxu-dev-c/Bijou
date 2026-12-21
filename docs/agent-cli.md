@@ -1,10 +1,10 @@
 # Bijou 本机 CLI
 
-从仓库根目录运行 `go run ./cmd/bijou --pretty status`，或用 `go build -o ./build.noindex/bijou-cli ./cmd/bijou` 编译命令行工具。它只查询本机状态，不登录平台，也不会启动播放器。
+从仓库根目录运行 `go run ./cmd/bijou --pretty status`，或用 `go build -o ./build.noindex/bijou-cli ./cmd/bijou` 编译命令行工具。它可以查询本机状态和收藏，不登录平台，也不会启动播放器。
 
 ## `bijou status`
 
-当前唯一的命令。输出应用是否正在运行、版本、配置目录、缓存目录、日志和套接字路径、授权开关及两个频道的可见性。`bili` 代表哔哩哔哩（设置键 `bilibili`），`youtube` 代表 YouTube。两者默认可见；隐藏频道不会改变频道 ID。
+输出应用是否正在运行、版本、配置目录、缓存目录、日志和套接字路径、授权开关及两个频道的可见性。`bili` 代表哔哩哔哩（设置键 `bilibili`），`youtube` 代表 YouTube。两者默认可见；隐藏频道不会改变频道 ID。
 
 - 应用运行时，请求 `GET /agent/v1/status`，`running` 为 `true`，返回版本号。读取授权关闭时仍返回状态，退出码为 6。
 - 应用未运行时，读取本机 `settings.json`，`running` 为 `false`，退出码为 0。升级安装沿用已有的配置目录，请以 `dataDir` 为准。
@@ -34,6 +34,23 @@
   ]
 }
 ```
+
+## `bijou favorites`
+
+运行 `go run ./cmd/bijou favorites --json`，通过 `GET /agent/v1/favorites` 一次读取这台电脑上所有来源的收藏。需先启动 Bijou 并在设置里打开「允许本机 Agent 读取」。未启动时退出码为 3，读取关闭时为 6。
+
+```json
+{
+  "schema": "bijou.favorites/v1",
+  "items": [
+    { "src": "youtube", "id": "dQw4w9WgXcQ", "title": "标题", "author": "频道", "dur": 1832, "savedAt": "2026-12-13T20:15:00Z" }
+  ]
+}
+```
+
+条目按收藏时间 `savedAt` 从新到旧排列，使用 `src` 和 `id` 共同标识视频，`dur` 的单位为秒。没有收藏时返回空数组。文本格式每行输出 `来源:ID`、标题和作者，以制表符分隔。
+
+侧栏「收藏」与这个接口共用配置目录中的 `favorites.json`。清空观看历史或退出平台账号不会删除收藏。每台设备单独保存，Bijou 不会读取或修改平台的稍后观看列表。
 
 ## 开关
 
@@ -66,7 +83,7 @@
 |---|---|
 | `--json` | 输出 JSON |
 | `--pretty` | 输出缩进的 JSON |
-| `--format <fmt>` | 输出格式。`status` 支持 `json`、`text` |
+| `--format <fmt>` | 输出格式。`status` 和 `favorites` 支持 `json`、`text` |
 | `--timeout <时长>` | 等 app 回应的时长，默认 `5s` |
 
 stdout 不是终端时默认输出 JSON，是终端时默认输出文本。
@@ -127,7 +144,7 @@ stdout 不是终端时默认输出 JSON，是终端时默认输出文本。
 
 ### 统一条目
 
-历史、收藏、稍后观看、搜索结果等列表里的视频都用 `Item`，字段和 `hub.Item` 一致（`ep` 是剧集序号，`ref` 是站点自己的剧集 id，没有就不出现），时长和进度是秒（浮点）：
+历史、收藏、搜索结果等列表里的视频都用 `Item`，字段和 `hub.Item` 一致（`ep` 是剧集序号，`ref` 是站点自己的剧集 id，没有就不出现），时长和进度是秒（浮点）：
 
 ```json
 { "src": "youtube", "id": "dQw4w9WgXcQ", "title": "…", "author": "…", "dur": 1832, "pos": 754.2, "at": "2026-12-13T20:15:00Z" }
