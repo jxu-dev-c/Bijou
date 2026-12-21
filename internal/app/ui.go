@@ -355,9 +355,14 @@ func (a *app) pipView(c *ui.Context) {
 	t.Font = appFont
 	c.SetTheme(&t)
 	a.syncAwake() // paused here while the main window builds no frame
+	a.pipVideo.passInput = true
 	a.pipVideo.begin(a.pip)
 	defer a.pipVideo.end()
 	box := ui.Box(c).Fill().DragWindow()
+	if box.WindowDoubleClicked() {
+		toggle()
+		a.redraw()
+	}
 	box.Children(func() {
 		a.pipVideo.background(c, ui.RGB(0, 0, 0))
 		paused, title := false, ""
