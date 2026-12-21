@@ -76,5 +76,11 @@ func commands() []command {
 		{name: "searches", args: "[--source bili] [--limit N]", help: "最近搜索", setup: searches},
 		{name: "downloads", help: "下载过的 YouTube 视频", setup: downloads},
 		{name: "favorites", help: "本机收藏的视频", setup: favorites},
+		{name: "notes add", args: "\"<内容>\" [--target] [--at now|12:34] [--to 13:10] [--quote 30s] [--tag x] [--by agent]", help: "记一条笔记，可以带时间点和那里的字幕", maxArgs: 1, timeout: slowTimeout, setup: notesAdd},
+		{name: "notes list", args: "[--target] [--source] [--tag x] [--since 7d] [--limit N]", help: "笔记，新的在前", setup: notesList},
+		{name: "notes show", args: "<id>", help: "一条笔记", maxArgs: 1, setup: notesShow},
+		{name: "notes edit", args: "<id> [\"<内容>\"] [--at] [--to] [--quote-text] [--tag x]", help: "改一条笔记，没给的保持原样", maxArgs: 2, setup: notesEdit},
+		{name: "notes rm", args: "<id>", help: "删除一条笔记", maxArgs: 1, setup: notesRemove},
+		{name: "notes export", args: "[--target] [--source] [--tag x] [--format md|json] [--out 文件]", help: "把笔记导出成 Markdown，按视频分组，时间是链接", formats: []string{"md", "json"}, fixed: true, setup: notesExport},
 	}
 }

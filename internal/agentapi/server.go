@@ -24,6 +24,11 @@ const (
 	RouteSearches  = "/agent/v1/searches"
 	RouteDownloads = "/agent/v1/downloads"
 	RouteFavorites = "/agent/v1/favorites"
+	RouteNotes     = "/agent/v1/notes"
+	RouteNote      = "/agent/v1/notes/show"
+	RouteNoteAdd   = "/agent/v1/notes/add"
+	RouteNoteEdit  = "/agent/v1/notes/edit"
+	RouteNoteRm    = "/agent/v1/notes/rm"
 )
 
 // Provider is the running app, as the server reads it. Its methods are
@@ -39,6 +44,12 @@ type Provider interface {
 	Searches(ctx context.Context, q ListQuery) (Searches, error)
 	Downloads(ctx context.Context) (Downloads, error)
 	Favorites(ctx context.Context) (Favorites, error)
+
+	Notes(ctx context.Context, q NotesQuery) (Notes, error)
+	Note(ctx context.Context, id string) (OneNote, error)
+	NoteAdd(ctx context.Context, n NoteAdd) (OneNote, error)
+	NoteEdit(ctx context.Context, n NoteEdit) (OneNote, error)
+	NoteRemove(ctx context.Context, id string) (OneNote, error)
 }
 
 // Server answers the bijou CLI on a Unix domain socket.
@@ -115,6 +126,17 @@ func (s *Server) Handler() http.Handler {
 	get(RouteFavorites, func(r *http.Request) (any, error) { return s.p.Favorites(r.Context()) })
 	list(RouteHistory, func(ctx context.Context, q ListQuery) (any, error) { return s.p.History(ctx, q) })
 	list(RouteSearches, func(ctx context.Context, q ListQuery) (any, error) { return s.p.Searches(ctx, q) })
+	get(RouteNotes, func(r *http.Request) (any, error) {
+		q, err := ParseNotesQuery(r.URL.Query())
+		if err != nil {
+			return nil, err
+		}
+		return s.p.Notes(r.Context(), q)
+	})
+	get(RouteNote, func(r *http.Request) (any, error) { return s.p.Note(r.Context(), r.URL.Query().Get("id")) })
+	post(mux, RouteNoteAdd, s.p.NoteAdd)
+	post(mux, RouteNoteEdit, s.p.NoteEdit)
+	post(mux, RouteNoteRm, func(ctx context.Context, n NoteID) (OneNote, error) { return s.p.NoteRemove(ctx, n.ID) })
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, NewError(CodeNotFound, fmt.Sprintf("没有 %s %s", r.Method, r.URL.Path)))
 	})
@@ -127,8 +149,33 @@ func (s *Server) Handler() http.Handler {
 		} else {
 			mux.ServeHTTP(aw, r)
 		}
-		log.Printf("agent: %s %s target=%q %v %s", r.Method, r.URL.Path, r.URL.Query().Get("target"),
+		if aw.target == "" {
+			aw.target = r.URL.Query().Get("target")
+		}
+		log.Printf("agent: %s %s target=%q %v %s", r.Method, r.URL.Path, PublicText(aw.target),
 			time.Since(start).Round(time.Microsecond), aw.code)
+	})
+}
+
+// maxBody is the most a request may send.
+const maxBody = 1 << 20
+
+// post answers route's requests, each a Q as JSON.
+func post[Q interface{ audit() string }, A any](mux *http.ServeMux, route string, answer func(ctx context.Context, q Q) (A, error)) {
+	mux.HandleFunc("POST "+route, func(w http.ResponseWriter, r *http.Request) {
+		answerJSON(w, r, func(r *http.Request) (any, error) {
+			var q Q
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&q); err != nil {
+				if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+					return nil, NewError(CodeBadRequest, "请求太大")
+				}
+				return nil, NewError(CodeBadRequest, "请求读不出来")
+			}
+			if aw, ok := w.(*auditWriter); ok {
+				aw.target = q.audit()
+			}
+			return answer(r.Context(), q)
+		})
 	})
 }
 
@@ -141,11 +188,15 @@ func answerJSON(w http.ResponseWriter, r *http.Request, answer func(r *http.Requ
 	writeJSON(w, http.StatusOK, v)
 }
 
-// auditWriter keeps the error code a request answered, for its log line.
+// auditWriter keeps the error code a request answered and what it was
+// about, for its log line.
 type auditWriter struct {
 	http.ResponseWriter
-	code string
+	code, target string
 }
+
+// Unwrap lets http.ResponseController flush an event stream.
+func (w *auditWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

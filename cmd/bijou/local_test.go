@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,6 +24,10 @@ var offlineCommands = [][]string{
 	{"searches"},
 	{"downloads"},
 	{"favorites"},
+	{"notes", "list"},
+	{"notes", "list", "--target", "bili:BV1xx411c7mD"},
+	{"notes", "show", "n_1"},
+	{"notes", "export"},
 }
 
 func decode[T any](t *testing.T, out *bytes.Buffer) T {
@@ -44,12 +49,16 @@ func TestOfflineCommands(t *testing.T) {
 		before := leaktest.Snapshot(t, c.paths.Data)
 		for _, args := range offlineCommands {
 			out.Reset()
+			format := format
+			if format == "text" && slices.Equal(args, []string{"notes", "export"}) {
+				format = "md"
+			}
 			name := strings.Join(args, " ") + " as " + format
-			if code := run(append(args, "--format", format), c); code != exitOK || out.Len() == 0 {
+			if code := run(append(slices.Clone(args), "--format", format), c); code != exitOK || out.Len() == 0 {
 				t.Errorf("%s: exit %d; %q %s", name, code, out, errOut)
 			}
 			leaktest.Check(t, name, append(out.Bytes(), errOut.Bytes()...))
-			if format == "json" && !strings.Contains(out.String(), `"live":false`) && args[0] != "status" {
+			if format == "json" && !strings.Contains(out.String(), `"live":false`) && args[0] != "status" && args[1] != "show" {
 				t.Errorf("%s does not say it is not live: %s", name, out)
 			}
 		}
@@ -72,7 +81,7 @@ func TestOfflineCommandsNeedReading(t *testing.T) {
 		}
 		for _, args := range offlineCommands[1:] {
 			out.Reset()
-			if code := run(args, c); code != exitDisabled || !strings.Contains(out.String(), `"agent_disabled"`) {
+			if code := run(append([]string{"--json"}, args...), c); code != exitDisabled || !strings.Contains(out.String(), `"agent_disabled"`) {
 				t.Errorf("%q with settings %q: exit %d; %s", args, settings, code, out)
 			}
 		}

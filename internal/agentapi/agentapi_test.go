@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/notes"
 )
 
 var updateGolden = flag.Bool("update-golden", false, "rewrite testdata/agent_v1.json from the Go wire types")
@@ -325,7 +326,13 @@ func TestOfflineStatus(t *testing.T) {
 func goldenFixtures() map[string]any {
 	at := time.Date(2026, 12, 13, 20, 15, 3, 120e6, time.UTC)
 	input, pos, main := at.Add(-5*time.Second), 754.2, SlotMain
+	noteAt, noteEnd := 754.2, 790.0
+	note := notes.Note{ID: "n_06fxg2k9v4", CreatedAt: at, Author: notes.Agent, Target: notes.Video{Source: hub.Bili, ID: "ep777", SeasonID: 33},
+		At: &noteAt, AtEnd: &noteEnd, Text: "这里讲的是……", Quote: "原话", Tags: []string{"概念"}, VideoTitle: "番剧 · 第三话"}
 	return map[string]any{
+		"notes":   Notes{Schema: NotesSchema, Live: true, Items: []notes.Note{note}},
+		"note":    OneNote{Schema: NoteSchema, Note: note},
+		"noteAdd": NoteAdd{Text: "这里讲的是……", Target: "focus", At: "now", To: "+30s", Quote: "30s", Tags: []string{"概念"}, By: notes.Agent},
 		"now": NowPlaying{
 			Schema: NowSchema, Running: true, AppForeground: true, ObservedAt: at, Focused: &main, FocusReason: FocusLastInput,
 			Players: []PlayerSnapshot{{

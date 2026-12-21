@@ -139,6 +139,24 @@ func parsePart(p string) (int, error) {
 	return n, nil
 }
 
+// Concrete reports whether t names a video by itself: no slot, no short
+// link, and no av number, whose BV id only the site knows.
+func (t Target) Concrete() bool {
+	return t.Slot == "" && t.ID != "" && !reAV.MatchString(t.ID)
+}
+
+// Number is that of a season, episode, live room or av id, 0 for any other.
+func (t Target) Number() int64 {
+	id := t.ID
+	for _, prefix := range []string{"live:", "ss", "ep", "av"} {
+		if rest, ok := strings.CutPrefix(strings.ToLower(id), prefix); ok && t.Source == hub.Bili {
+			n, _ := strconv.ParseInt(rest, 10, 64)
+			return n
+		}
+	}
+	return 0
+}
+
 // Time is a time argument: seconds into the video, or from where it plays
 // now (Now), which Resolve turns into seconds into it.
 type Time struct {

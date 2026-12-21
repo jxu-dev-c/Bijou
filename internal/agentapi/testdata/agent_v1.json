@@ -71,6 +71,62 @@
     "pos": 754.2,
     "at": "2026-12-13T20:15:00Z"
   },
+  "note": {
+    "schema": "bijou.note/v1",
+    "note": {
+      "id": "n_06fxg2k9v4",
+      "createdAt": "2026-12-13T20:15:03.12Z",
+      "author": "agent",
+      "target": {
+        "source": "bili",
+        "id": "ep777",
+        "seasonId": 33
+      },
+      "at": 754.2,
+      "atEnd": 790,
+      "text": "这里讲的是……",
+      "quote": "原话",
+      "tags": [
+        "概念"
+      ],
+      "videoTitle": "番剧 · 第三话"
+    }
+  },
+  "noteAdd": {
+    "text": "这里讲的是……",
+    "target": "focus",
+    "at": "now",
+    "to": "+30s",
+    "quote": "30s",
+    "tags": [
+      "概念"
+    ],
+    "by": "agent"
+  },
+  "notes": {
+    "schema": "bijou.notes/v1",
+    "live": true,
+    "items": [
+      {
+        "id": "n_06fxg2k9v4",
+        "createdAt": "2026-12-13T20:15:03.12Z",
+        "author": "agent",
+        "target": {
+          "source": "bili",
+          "id": "ep777",
+          "seasonId": 33
+        },
+        "at": 754.2,
+        "atEnd": 790,
+        "text": "这里讲的是……",
+        "quote": "原话",
+        "tags": [
+          "概念"
+        ],
+        "videoTitle": "番剧 · 第三话"
+      }
+    ]
+  },
   "now": {
     "schema": "bijou.now/v1",
     "running": true,

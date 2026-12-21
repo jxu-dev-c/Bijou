@@ -25,6 +25,7 @@ import (
 	"github.com/jxu-dev-c/Bijou/internal/external"
 	"github.com/jxu-dev-c/Bijou/internal/hub"
 	"github.com/jxu-dev-c/Bijou/internal/media"
+	"github.com/jxu-dev-c/Bijou/internal/notes"
 	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
@@ -173,10 +174,11 @@ type app struct {
 	backup              backupState // the settings' 备份 page (#189)
 
 	favorites hub.Favorites
-	hub       *hub.Log   // the cross-mode watch timeline and recent searches (hub_ui.go)
-	hubUI     hubUIState // its 历史 / 收藏 / 全部来源搜索 panel
-	hubRev    int        // counts what was recorded, so the panel reloads after one
-	hubLast   hub.Item   // the item recorded last, which a relaunch for an update opens again (#131)
+	notes     notes.Store // written by the agent's commands (agent_notes.go)
+	hub       *hub.Log    // the cross-mode watch timeline and recent searches (hub_ui.go)
+	hubUI     hubUIState  // its 历史 / 收藏 / 全部来源搜索 panel
+	hubRev    int         // counts what was recorded, so the panel reloads after one
+	hubLast   hub.Item    // the item recorded last, which a relaunch for an update opens again (#131)
 
 	mode            appMode
 	brandMenuOpen   bool

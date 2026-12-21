@@ -46,6 +46,8 @@ var Files = map[string]string{
 		"searches":[{"q":"全局","at":"2026-12-14T20:15:00Z"},{"q":"油管","src":"youtube","at":"2026-12-13T20:15:00Z"}],
 		"hidden":{"bili:BV1hidden111":"2026-12-11T00:00:00Z"}}`,
 	"favorites.json": `[{"src":"bili","id":"BV1xx411c7mD","ref":123,"title":"收藏","savedAt":"2026-12-13T20:15:00Z"}]`,
+	"notes.json": `[{"id":"n_1","createdAt":"2026-12-14T20:15:00Z","author":"user","target":{"source":"bili","id":"BV1xx411c7mD","part":2},"at":754,"text":"一条笔记","quote":"原话","tags":["概念"],"videoTitle":"B站视频"},
+		{"id":"n_2","createdAt":"2026-12-13T20:15:00Z","author":"agent","target":{"source":"youtube","id":"dQw4w9WgXcQ"},"text":"整个视频","videoTitle":"YouTube 视频"}]`,
 	"youtube-downloads.json": `[{"VideoID":"dQw4w9WgXcQ","Title":"下载","Dst":"/tmp/a.mp4","Video":{"URL":"https://r1.googlevideo.com/?sig=LEAKMARK7f3a-sabr"},
 		"Completed":false,"Error":"Get \"https://r1.googlevideo.com/videoplayback?sig=LEAKMARK7f3a-dl\": EOF"}]`,
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jxu-dev-c/Bijou/internal/agentapi"
 	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/notes"
 )
 
 // The app's files, in agentapi.Paths.Data.
@@ -16,6 +17,7 @@ const (
 	hubFile       = "hub.json"
 	favoritesFile = "favorites.json"
 	downloadsFile = "youtube-downloads.json"
+	notesFile     = notes.File
 )
 
 // Dir reads the files of an app that does not run.
@@ -74,6 +76,48 @@ func (d Dir) Favorites() (agentapi.Favorites, error) {
 	}
 	rows, _ := f.List()
 	return agentapi.FavoritesOf(rows, false), nil
+}
+
+func (d Dir) notes() ([]notes.Note, error) {
+	var s notes.Store
+	if err := s.Open(filepath.Join(d.Paths.Data, notesFile)); err != nil {
+		return nil, unreadable(notesFile)
+	}
+	return s.List()
+}
+
+// Notes are those q asks for. Only the app knows what a slot plays, a short
+// link opens or an av number's BV is.
+func (d Dir) Notes(q agentapi.NotesQuery) (agentapi.Notes, error) {
+	var v notes.Video
+	if q.Target != "" {
+		t, err := agentapi.ParseTarget(q.Target)
+		if err != nil {
+			return agentapi.Notes{}, err
+		}
+		if !t.Concrete() {
+			return agentapi.Notes{}, agentapi.NewError(agentapi.CodeAppNotRunning, "Bijou 没有运行，认不出这个目标；可以用 bili:BV… 或 youtube:<视频 ID>")
+		}
+		v = agentapi.NoteVideo(t)
+	}
+	rows, err := d.notes()
+	if err != nil {
+		return agentapi.Notes{}, err
+	}
+	return q.Pick(rows, v, false), nil
+}
+
+func (d Dir) Note(id string) (agentapi.OneNote, error) {
+	rows, err := d.notes()
+	if err != nil {
+		return agentapi.OneNote{}, err
+	}
+	for _, n := range rows {
+		if n.ID == id {
+			return agentapi.OneNote{Schema: agentapi.NoteSchema, Note: n}, nil
+		}
+	}
+	return agentapi.OneNote{}, agentapi.NewError(agentapi.CodeNotFound, notes.ErrNotFound.Error())
 }
 
 func (d Dir) Downloads() (agentapi.Downloads, error) {

@@ -23,6 +23,8 @@ type agentBridge struct {
 	status   atomic.Pointer[agentapi.Status]
 	settings atomic.Pointer[[]byte] // settings.json as it would be saved now
 	now      atomic.Pointer[agentapi.NowPlaying]
+	biliSite agentSite
+	ytSite   agentSite
 	srv      *agentapi.Server
 	done     chan struct{} // closed as it stops serving
 }

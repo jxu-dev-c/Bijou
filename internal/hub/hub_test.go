@@ -286,7 +286,7 @@ func TestLogWriteSerializesConcurrentFlush(t *testing.T) {
 			close(firstEntered)
 			<-releaseFirst
 		}
-		err := writeAtomic(p, data)
+		err := WriteAtomic(p, data)
 
 		mu.Lock()
 		inFlight = false
@@ -635,7 +635,7 @@ func TestHistoryBackupFailurePreservesOriginalAndRetries(t *testing.T) {
 		if p != path {
 			return os.ErrPermission
 		}
-		return writeAtomic(p, data)
+		return WriteAtomic(p, data)
 	}
 	l.RecordSearch("new", Bili)
 	if err := l.Flush(); !errors.Is(err, os.ErrPermission) {
@@ -644,7 +644,7 @@ func TestHistoryBackupFailurePreservesOriginalAndRetries(t *testing.T) {
 	if got, err := os.ReadFile(path); err != nil || string(got) != original {
 		t.Fatalf("original was lost: %s, %v", got, err)
 	}
-	l.writeFn = writeAtomic
+	l.writeFn = WriteAtomic
 	if err := l.Flush(); err != nil {
 		t.Fatal(err)
 	}

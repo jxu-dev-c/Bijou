@@ -25,6 +25,7 @@ type command struct {
 	formats []string      // what --format takes, the first a terminal's default; nil for text and json
 	timeout time.Duration // where --timeout is not given; 0 for defaultTimeout
 	maxArgs int
+	fixed   bool // the first of formats is the default off a terminal too
 	setup   func(fs *flag.FlagSet) func(r *request) error
 }
 
@@ -228,7 +229,7 @@ func run(args []string, c cli) int {
 	if formats == nil {
 		formats = plainFormats
 	}
-	format, err := o.output(c.tty, formats)
+	format, err := o.output(c.tty || cmd.fixed, formats)
 	if err != nil {
 		return c.usage(err)
 	}

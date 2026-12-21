@@ -74,7 +74,7 @@ func OpenLog(path string) (*Log, error) {
 		hidden:      map[string]time.Time{},
 		forgottenAt: map[string]forgottenPos{},
 		now:         time.Now,
-		writeFn:     writeAtomic,
+		writeFn:     WriteAtomic,
 	}
 	if path == "" {
 		return l, nil
@@ -420,7 +420,8 @@ func (l *Log) pruneLocked() {
 	}
 }
 
-func writeAtomic(path string, data []byte) error {
+// WriteAtomic writes a file of the user's data whole or not at all.
+func WriteAtomic(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
