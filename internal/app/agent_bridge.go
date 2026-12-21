@@ -26,6 +26,7 @@ type agentBridge struct {
 	biliSite agentSite
 	ytSite   agentSite
 	events   agentapi.Broker
+	jobs     agentJobs
 	srv      *agentapi.Server
 	done     chan struct{} // closed as it stops serving
 }
@@ -140,6 +141,7 @@ func (a *app) publishAgent(s settings) {
 	if !s.AgentRead {
 		a.agent.now.Store(nil) // stale by the time it may be read again
 		a.agent.events.End(agentapi.ReadDisabled())
+		a.agent.jobs.stop() // it was the agent that spent the user's money
 	}
 }
 
@@ -162,6 +164,7 @@ func (a *app) startAgent() {
 
 // close stops serving and removes the socket file.
 func (b *agentBridge) close() {
+	b.jobs.stop() // the next one of the same video goes on from there
 	if b.srv != nil {
 		b.events.End(agentapi.NewError(agentapi.CodeAppNotRunning, "Bijou 已退出"))
 		for range 20 { // a moment to say so

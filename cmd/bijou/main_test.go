@@ -195,6 +195,7 @@ func TestExitCodes(t *testing.T) {
 		agentapi.CodeRestricted:    1,
 		agentapi.CodeNoTranscript:  1,
 		agentapi.CodeInternal:      1,
+		agentapi.CodeBusy:          1,
 	} {
 		if got := exitCode(code); got != want {
 			t.Errorf("exitCode(%s) = %d, want %d", code, got, want)

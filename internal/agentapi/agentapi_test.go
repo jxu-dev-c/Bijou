@@ -409,7 +409,12 @@ func goldenFixtures() map[string]any {
 		"danmaku": Danmaku{Schema: DanmakuSchema, Target: VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD"}, CID: 1}, From: 60, To: 120, Count: 2, Items: []DanmakuItem{{At: 61.5, Text: "前方高能"}}, Note: "说明"},
 		"danmakuPeaks": Danmaku{Schema: DanmakuSchema, Target: VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD"}, CID: 1}, To: 600, Count: 900,
 			Peaks: []DanmakuPeak{{Start: 120, End: 130, Count: 60, Samples: []string{"哈哈哈"}}}},
-		"segments": Segments{Schema: SegmentsSchema, Target: VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD"}, CID: 1}, Segments: []SkipSegment{{Category: "sponsor", Name: "广告", Action: "skip", Start: 60, End: 90}}},
+		"job": TranscriptJob{Schema: JobSchema, ID: "j_1a2b3c4d", State: JobRunning, Target: VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD"}, CID: 1}, Title: "标题", Model: "whisper-1",
+			DurationSec: 600, Requests: 20, DoneSec: 180.5, ResumedSec: 60, StartedAt: at},
+		"jobFailed": TranscriptJob{Schema: JobSchema, ID: "j_1a2b3c4d", State: JobFailed, Target: VideoTarget{Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}}, StartedAt: at, EndedAt: &at,
+			Error: NewError(CodeInternal, "语音识别接口返回 HTTP 401，请检查 API Key 和访问权限")},
+		"errorBusy": map[string]*Error{"error": NewError(CodeBusy, "正在转写另一个视频")},
+		"segments":  Segments{Schema: SegmentsSchema, Target: VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD"}, CID: 1}, Segments: []SkipSegment{{Category: "sponsor", Name: "广告", Action: "skip", Start: 60, End: 90}}},
 		"favorites": FavoritesOf([]hub.Favorite{{
 			Item:    hub.Item{Source: hub.YouTube, ID: "dQw4w9WgXcQ", Title: "标题", Author: "频道", Duration: 1832 * time.Second},
 			SavedAt: time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC),

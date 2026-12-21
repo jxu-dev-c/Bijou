@@ -32,6 +32,9 @@ const (
 	RouteVideo      = "/agent/v1/video"
 	RouteTranscript = "/agent/v1/transcript"
 	RouteTracks     = "/agent/v1/transcript/tracks"
+	RouteTranscribe = "/agent/v1/transcript/asr"
+	RouteJob        = "/agent/v1/transcript/job"
+	RouteJobCancel  = "/agent/v1/transcript/cancel"
 	RouteContext    = "/agent/v1/context"
 	RouteResolve    = "/agent/v1/resolve"
 	RouteSearch     = "/agent/v1/search"
@@ -73,6 +76,10 @@ type Provider interface {
 	VideoInfo(ctx context.Context, target string) (VideoInfo, error)
 	Transcript(ctx context.Context, q TranscriptQuery) (Transcript, error)
 	TranscriptTracks(ctx context.Context, target string) (Tracks, error)
+
+	Transcribe(ctx context.Context, q Transcribe) (TranscriptJob, error)
+	TranscriptJob(ctx context.Context, id string) (TranscriptJob, error)
+	CancelTranscript(ctx context.Context, id string) (TranscriptJob, error)
 
 	Context(ctx context.Context, q ContextQuery) (Context, error)
 	Resolve(ctx context.Context, text string) (Resolved, error)
@@ -174,6 +181,9 @@ func (s *Server) Handler() http.Handler {
 		return s.p.TranscriptTracks(r.Context(), r.URL.Query().Get("target"))
 	})
 	query(mux, RouteTranscript, ParseTranscriptQuery, s.p.Transcript)
+	post(mux, RouteTranscribe, s.p.Transcribe)
+	get(RouteJob, func(r *http.Request) (any, error) { return s.p.TranscriptJob(r.Context(), r.URL.Query().Get("id")) })
+	post(mux, RouteJobCancel, func(ctx context.Context, q JobID) (TranscriptJob, error) { return s.p.CancelTranscript(ctx, q.ID) })
 	query(mux, RouteContext, ParseContextQuery, s.p.Context)
 	query(mux, RouteFrame, ParseFrameQuery, s.p.Frame)
 	query(mux, RouteComments, ParseCommentsQuery, s.p.Comments)

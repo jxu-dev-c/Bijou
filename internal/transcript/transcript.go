@@ -73,7 +73,7 @@ func (s Source) Get(ctx context.Context, v Video, o Options) (agentapi.Transcrip
 		if t, ok := s.ASR(v, o.Lang); ok {
 			return t, nil
 		}
-		return agentapi.Transcript{}, NoTranscript("这个视频还没有整片转写过")
+		return agentapi.Transcript{}, agentapi.NeedsASR()
 	case agentapi.KindAISub:
 		if t, ok := s.live(ctx, v, o.Lang); ok {
 			return t, nil
@@ -223,7 +223,7 @@ func (s Source) list(ctx context.Context, v *Video) (list []track, err error) {
 		err = agentapi.NewError(agentapi.CodeUnsupported, "不支持的视频来源")
 	}
 	if err == nil && len(list) == 0 {
-		err = NoTranscript("这个视频没有字幕。可以在 Bijou 的设置里配置 AI 字幕，再用 --kind asr --allow-asr 转写整片")
+		err = NoTranscript("这个视频没有字幕。可以在 Bijou 的设置里配置 AI 字幕，再用 --allow-asr 转写整片")
 	}
 	return list, err
 }

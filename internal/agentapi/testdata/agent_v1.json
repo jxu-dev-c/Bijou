@@ -238,6 +238,13 @@
       "action": "launch"
     }
   },
+  "errorBusy": {
+    "error": {
+      "code": "busy",
+      "message": "正在转写另一个视频",
+      "action": "none"
+    }
+  },
   "errorControlDisabled": {
     "error": {
       "code": "agent_disabled",
@@ -418,6 +425,40 @@
     "dur": 1832,
     "pos": 754.2,
     "at": "2026-12-13T20:15:00Z"
+  },
+  "job": {
+    "schema": "bijou.job/v1",
+    "id": "j_1a2b3c4d",
+    "state": "running",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "cid": 1
+    },
+    "title": "标题",
+    "model": "whisper-1",
+    "durationSec": 600,
+    "requests": 20,
+    "doneSec": 180.5,
+    "resumedSec": 60,
+    "startedAt": "2026-12-13T20:15:03.12Z"
+  },
+  "jobFailed": {
+    "schema": "bijou.job/v1",
+    "id": "j_1a2b3c4d",
+    "state": "failed",
+    "target": {
+      "source": "youtube",
+      "id": "dQw4w9WgXcQ"
+    },
+    "doneSec": 0,
+    "startedAt": "2026-12-13T20:15:03.12Z",
+    "endedAt": "2026-12-13T20:15:03.12Z",
+    "error": {
+      "code": "internal",
+      "message": "语音识别接口返回 HTTP 401，请检查 API Key 和访问权限",
+      "action": "none"
+    }
   },
   "library": {
     "schema": "bijou.library/v1",

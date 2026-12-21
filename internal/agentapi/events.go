@@ -24,7 +24,7 @@ const (
 	EventSeeked     = "playback.seeked"     // PlaybackSeeked
 	EventChapter    = "chapter.changed"     // the NowChapter entered
 	EventNote       = "note.added"          // the note
-	EventTranscript = "transcript.progress" // a Job
+	EventTranscript = "transcript.progress" // the TranscriptJob
 	EventDropped    = "events.dropped"      // EventsDropped: this one read too slowly
 	EventPing       = "ping"
 	EventEnd        = "end" // the last: the *Error that ends the stream

@@ -31,6 +31,7 @@ const (
 	CodeNoTranscript  = "no_transcript"
 	CodeNotFound      = "not_found"
 	CodeBadRequest    = "bad_request"
+	CodeBusy          = "busy"     // another job runs, of which there is one at a time
 	CodeInternal      = "internal" // anything else that failed
 )
 
@@ -63,6 +64,8 @@ func NewError(code, message string) *Error {
 		e.Status = http.StatusBadRequest
 	case CodeNotFound, CodeNoTranscript:
 		e.Status = http.StatusNotFound
+	case CodeBusy:
+		e.Status = http.StatusConflict
 	case CodeUnsupported:
 		e.Status = http.StatusNotImplemented
 	case CodeNeedsLogin:

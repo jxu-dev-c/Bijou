@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -85,7 +86,10 @@ func transcript(fs *flag.FlagSet) func(r *request) error {
 	fs.StringVar(&q.To, "to", "", "到哪里为止")
 	fs.StringVar(&chapter, "chapter", "", "只要第几章")
 	fs.StringVar(&chars, "max-chars", "", "最多多少个字，从两端往中间删")
-	fs.BoolVar(&q.Refresh, "refresh", false, "不用缓存的字幕")
+	fs.BoolVar(&q.Refresh, "refresh", false, "不用缓存的字幕；和 --allow-asr 一起用时重新转写")
+	allow := fs.Bool("allow-asr", false, "没有字幕就用你配置的语音识别接口转写整片，可能会收费")
+	minutes := fs.String("max-minutes", "", "视频超过多少分钟就不转写")
+	async := fs.Bool("async", false, "不等转写完成，只给出任务 id；要和 --kind asr --allow-asr 一起用")
 	return func(r *request) (err error) {
 		if window != "" {
 			if q.Window, err = agentapi.ParseWindow(window); err != nil {
@@ -101,7 +105,45 @@ func transcript(fs *flag.FlagSet) func(r *request) error {
 		if err := q.Check(); err != nil {
 			return err
 		}
+		ask := agentapi.Transcribe{Target: q.Target, Lang: q.Lang, AllowASR: *allow, Refresh: q.Refresh}
+		if ask.MaxMinutes, err = agentapi.ParseLimit(*minutes); err != nil {
+			return err
+		}
+		switch {
+		case *allow && q.Kind != "" && q.Kind != agentapi.KindASR:
+			return usageError{errors.New("--allow-asr 只能和 --kind asr 一起用")}
+		case !*allow && (*async || *minutes != ""):
+			return usageError{errors.New("--async 和 --max-minutes 要和 --allow-asr 一起用")}
+		case *async && q.Kind != agentapi.KindASR:
+			return usageError{errors.New("--async 要和 --kind asr 一起用")}
+		}
+		if *async {
+			var j agentapi.TranscriptJob
+			if err := r.send(agentapi.RouteTranscribe, ask, &j); err != nil {
+				return err
+			}
+			return r.showJob(j)
+		}
 		var t agentapi.Transcript
+		if again := *allow && q.Refresh && q.Kind == agentapi.KindASR; !again {
+			err = r.get(agentapi.RouteTranscript, q.Values(), &t)
+			none := agentapi.Code(err) == agentapi.CodeNoTranscript
+			if err == nil {
+				none = t.Kind == agentapi.KindAISub // which has heard only a part
+			}
+			if !*allow || !none {
+				if err != nil {
+					return err
+				}
+				return r.showTranscript(t)
+			}
+		}
+		j, err := r.transcribe(ask)
+		if err != nil {
+			return err
+		}
+		// What was asked about may have changed since, as focus does.
+		q.Target, q.Kind, q.Lang, q.Refresh = j.Target.String(), agentapi.KindASR, j.Lang, false
 		if err := r.get(agentapi.RouteTranscript, q.Values(), &t); err != nil {
 			return err
 		}

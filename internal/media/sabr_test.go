@@ -1183,3 +1183,66 @@ func TestSABRSegCacheRespectsByteBudget(t *testing.T) {
 	}
 
 }
+
+// A source of audio alone (#29) asks for no video, on every system, and
+// needs none to come.
+func TestSABRAudioOnly(t *testing.T) {
+	t.Parallel()
+	_, aInit, _, aSegs := makeSynthSABRMedia()
+	var bad atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		audioOnly, videoDone := false, false
+		fields, _ := parsePBFields(body)
+		for _, f := range fields {
+			sub, _ := parsePBFields(f.bytes)
+			for _, sf := range sub {
+				if f.field == 1 && sf.field == 40 {
+					audioOnly = sf.varint == sabrTrackAudioOnly
+				}
+				if f.field == 3 && sf.field == 1 {
+					id, _ := parsePBFields(sf.bytes)
+					videoDone = videoDone || len(id) > 0 && id[0].varint == 160
+				}
+			}
+		}
+		if !audioOnly || !videoDone {
+			bad.Add(1)
+		}
+		seg := min(2, int(extractPlayerTimeMs(body)/1000))
+		parts := []umpPart{buildSABRFormatInitMetaPart("vid1", 140, 3, 3000, `audio/mp4; codecs="mp4a.40.2"`)}
+		if seg == 0 {
+			parts = append(parts, buildSABRMediaParts(1, "vid1", 140, true, 0, 0, 0, aInit)...)
+		}
+		parts = append(parts, buildSABRMediaParts(2, "vid1", 140, false, seg+1, int64(seg*1000), 1000, aSegs[seg])...)
+		w.Header().Set("Content-Type", "application/vnd.yt-ump")
+		w.Write(writeUMPParts(parts))
+	}))
+	defer srv.Close()
+	src := &SABRSource{
+		VideoID: "vid1", StreamingURL: srv.URL + "/edge", UstreamerConfig: []byte("cfg"), AudioOnly: true, Duration: 3 * time.Second,
+		Video: SABRTrack{Itag: 160, Codecs: "avc1.4D400C"},
+		Audio: &SABRTrack{Itag: 140, AudioChannels: 2, Codecs: "mp4a.40.2"},
+	}
+	audio, err := OpenSubtitleAudio(t.Context(), nil, srv.URL, StreamOptions{SABR: src, Client: srv.Client()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer audio.Close()
+	segs, complete, err := audio.hls.playlist(t.Context(), 0)
+	if err != nil || !complete || len(segs) != 3 {
+		t.Fatalf("playlist = %d segments, complete %v, %v", len(segs), complete, err)
+	}
+	for i, seg := range segs {
+		if got, err := audio.hls.fetch(t.Context(), seg.subtitleResource, 1<<20); err != nil || !bytes.Equal(got, aSegs[i]) {
+			t.Errorf("segment %d: %d bytes, %v", i+1, len(got), err)
+		}
+	}
+	if n := bad.Load(); n > 0 {
+		t.Errorf("%d requests asked for video", n)
+	}
+	src.Audio = nil
+	if _, err := newSABRPlan(t.Context(), t.Context(), srv.Client(), src, nil); err == nil {
+		t.Error("audio by itself without an audio track")
+	}
+}
