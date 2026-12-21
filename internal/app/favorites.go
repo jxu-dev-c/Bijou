@@ -48,6 +48,7 @@ type favoritesView struct {
 
 func (a *app) openFavorites() {
 	if a.favoritesOpen() {
+		a.leaveLibraryPage()
 		return
 	}
 	a.openBijouHome()

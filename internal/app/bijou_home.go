@@ -60,14 +60,7 @@ func (a *app) bijouHomeView(c *ui.Context) {
 	a.mainVideo.background(c, pal.bg)
 
 	// Render sidebar / rail and slim top-right chrome.
-	a.renderSideNav(c, "bijou-home-dock", h, 2, 0, func(look dockLook) {
-		if dockRow(c, "bh-dock:hist", iconHistory, "历史", false, pal.strong, look, "") {
-			a.openHubHistory()
-		}
-		if dockRow(c, "bh-dock:downloads", iconDownload, "下载列表", false, pal.strong, look, "") {
-			a.openActiveDownloads()
-		}
-	}, nil)
+	a.libraryNav(c, h)
 	a.topRight(c)
 
 	if a.favoritesOpen() {
@@ -365,4 +358,18 @@ func (a *app) bijouChannelsShelf(c *ui.Context) {
 			}
 		})
 	})
+}
+
+func (a *app) libraryNav(c *ui.Context, h float32) {
+	a.renderSideNav(c, "bijou-home-dock", h, 3, 0, func(look dockLook) {
+		if dockRow(c, "bh-dock:search", iconSearch, "搜索", a.onPage(pageHub) && a.hubUI.mode == hubPanelSearch, pal.strong, look, "") {
+			a.openSearchPage()
+		}
+		if dockRow(c, "bh-dock:hist", iconHistory, "历史", a.onPage(pageHub) && a.hubUI.mode == hubPanelHistory, pal.strong, look, "") {
+			a.openHubHistory()
+		}
+		if dockRow(c, "bh-dock:downloads", iconDownload, "下载列表", a.onPage(pageYTDownloads), pal.strong, look, "") {
+			a.openActiveDownloads()
+		}
+	}, nil)
 }

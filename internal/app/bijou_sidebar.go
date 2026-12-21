@@ -29,6 +29,9 @@ func (a *app) sidebarHidden() bool {
 // pages also use the full window; their background must not leave a
 // transparent sidebar strip.
 func (a *app) sidebarRoom() bool {
+	if a.libraryPage() {
+		return a.winW >= bijouSidebarBreakpoint && !a.split.on && !a.theater
+	}
 	if !a.bijouHomeOpen {
 		switch a.mode {
 		case modeBili:
@@ -64,10 +67,30 @@ func (a *app) contentBarLeft() float32 {
 	return brandBarLeft()
 }
 
+func (a *app) libraryPage() bool {
+	p := a.contentPage()
+	return p == pageHub || p == pageYTDownloads
+}
+
+func (a *app) leaveLibraryPage() {
+	a.dropPage(pageYTDownloads)
+	a.dropPage(pageHub)
+}
+
+func (a *app) openSearchPage() {
+	if a.onPage(pageHub) && a.hubUI.mode == hubPanelSearch {
+		return
+	}
+	a.dropPage(pageYTDownloads)
+	a.pushPage(pageHub)
+	a.hubUI.mode = hubPanelSearch
+	a.hubUI.hubSearchResults = &hubSearchResults{}
+}
+
 // openBijouHome switches the main stage to the full-page Apple TV Up Next view.
 func (a *app) openBijouHome() {
 	a.hubCheckpointActive()
-	a.dropPage(pageHub)
+	a.leaveLibraryPage()
 	a.hubUI.picker = searchPicker{}
 	a.bijouHomeOpen = true
 	a.hubUI.favorites.open = false
@@ -75,14 +98,19 @@ func (a *app) openBijouHome() {
 
 // openActiveDownloads opens the downloads page appropriate for the active channel.
 func (a *app) openActiveDownloads() {
+	a.dropPage(pageHub)
 	a.ensureYT()
 	a.pushPage(pageYTDownloads)
 }
 
 // navigationTitle names the visible page without loading inactive channels.
-// The two shared destinations take precedence over the source beneath them.
+// Shared destinations take precedence over the source beneath them.
 func (a *app) navigationTitle() string {
 	switch {
+	case a.onPage(pageYTDownloads):
+		return "下载列表"
+	case a.onPage(pageHub):
+		return onOff(a.hubUI.mode == hubPanelSearch, "搜索", "历史")
 	case a.favoritesOpen():
 		return favoritesTitle()
 	case a.bijouHomeOpen:
@@ -126,10 +154,10 @@ func (a *app) renderSideNav(c *ui.Context, key string, winH float32, rows, divs 
 		dock, look := a.dockFrame(c, key, winH, totalRows, divs)
 		dock.Children(func() {
 			if !a.split.on {
-				if dockRow(c, key+":upnext", iconPlayNow, "继续观看", a.bijouHomeOpen && !a.favoritesOpen(), pal.accent, look, "") {
+				if dockRow(c, key+":upnext", iconPlayNow, "继续观看", !a.libraryPage() && a.bijouHomeOpen && !a.favoritesOpen(), pal.accent, look, "") {
 					a.openBijouHome()
 				}
-				if dockRow(c, key+":favorites", iconBookmark, favoritesTitle(), a.favoritesOpen(), pal.accent, look, "") {
+				if dockRow(c, key+":favorites", iconBookmark, favoritesTitle(), !a.libraryPage() && a.favoritesOpen(), pal.accent, look, "") {
 					a.openFavorites()
 				}
 			}
@@ -177,16 +205,19 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 			ui.Scroll(c.Key("sb-scroll")).TrackScroll(&a.sidebarScroll).Grow(1).MinHeight(0).Padding(2, 10, 12, 10).Gap(2).Children(func() {
 				// Library section
 				sidebarSectionLabel(c, "资料库", false)
-				if sidebarNavRow(c, "sb-upnext", iconPlayNow, "继续观看", a.bijouHomeOpen && !a.favoritesOpen(), pal.accent) {
+				if sidebarNavRow(c, "sb-upnext", iconPlayNow, "继续观看", !a.libraryPage() && a.bijouHomeOpen && !a.favoritesOpen(), pal.accent) {
 					a.openBijouHome()
 				}
-				if sidebarNavRow(c, "sb-favorites", iconBookmark, favoritesTitle(), a.favoritesOpen(), pal.accent) {
+				if sidebarNavRow(c, "sb-favorites", iconBookmark, favoritesTitle(), !a.libraryPage() && a.favoritesOpen(), pal.accent) {
 					a.openFavorites()
 				}
-				if sidebarNavRow(c, "sb-history", iconHistory, "历史", false, pal.accent) {
+				if sidebarNavRow(c, "sb-search", iconSearch, "搜索", a.onPage(pageHub) && a.hubUI.mode == hubPanelSearch, pal.accent) {
+					a.openSearchPage()
+				}
+				if sidebarNavRow(c, "sb-history", iconHistory, "历史", a.onPage(pageHub) && a.hubUI.mode == hubPanelHistory, pal.accent) {
 					a.openHubHistory()
 				}
-				if sidebarNavRow(c, "sb-downloads", iconDownload, "下载列表", false, pal.accent) {
+				if sidebarNavRow(c, "sb-downloads", iconDownload, "下载列表", a.onPage(pageYTDownloads), pal.accent) {
 					a.openActiveDownloads()
 				}
 
@@ -198,7 +229,7 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 						a.sidebarChannelRow(c, m, len(shown) > 1, channelRoots)
 					}
 				} else {
-					if sidebarNavRow(c, "sb-videos", iconPlayNow, "长视频", a.inVideoLibrary() && !a.bijouHomeOpen, pal.accent) {
+					if sidebarNavRow(c, "sb-videos", iconPlayNow, "长视频", !a.libraryPage() && a.inVideoLibrary() && !a.bijouHomeOpen, pal.accent) {
 						a.openVideos(a.mode)
 					}
 					// A shortcut can still open a channel with its own navigation.
@@ -276,7 +307,7 @@ func sidebarNavButton(c *ui.Context, key string, icon *ui.SVG, label string, act
 }
 
 func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelRoots func(dockLook)) {
-	active := !a.bijouHomeOpen && a.mode == m
+	active := !a.libraryPage() && !a.bijouHomeOpen && a.mode == m
 	inSide := a.split.on && a.split.side == m
 	b := ui.ButtonBase(c.Key("sb-ch:" + m.String())).Row().Height(32).PaddingX(8).Gap(9).Radius(8).
 		AlignItems(ui.Center).FocusRing(false).
@@ -295,6 +326,7 @@ func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelR
 		if sideable(m) && (!a.split.on || a.split.side != m) {
 			if menu.Item(tl("在副栏打开")).Chosen() {
 				a.bijouHomeOpen = false
+				a.leaveLibraryPage()
 				a.splitOpenMode(m)
 			}
 		}
@@ -320,8 +352,7 @@ func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelR
 	})
 	if b.Clicked() {
 		a.bijouHomeOpen = false
-		a.dropPage(pageHub)
-		a.switchMode(m)
+		a.openChannel(m)
 	}
 	if active && channelRoots != nil {
 		sidebarChannelRoots(c, m, channelRoots)

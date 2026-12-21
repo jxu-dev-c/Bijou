@@ -285,7 +285,9 @@ func TestVideoGridMatchesSearchAndCreator(t *testing.T) {
 	l := b.top().space.videos
 	l.items, l.loaded, l.hasMore, l.loading = vs, true, false, false
 	for _, w := range []int{840, 1440, 2800} {
-		tt.SetSize(w, 900)
+		// Compare grids at equal content widths. Creators use the whole window.
+		left := onOff(float32(w) >= bijouSidebarBreakpoint, float32(bijouSidebarPageLeft), contentLeft)
+		tt.SetSize(w-int(left), 900)
 		tt.Frame()
 		tt.Frame()
 		card := func(i int) ui.Rect {
@@ -297,9 +299,10 @@ func TestVideoGridMatchesSearchAndCreator(t *testing.T) {
 			return got.Bounds
 		}
 		first, last := card(0), card(len(vs)-1)
-		if math.Abs(float64(first.W-last.W)) > 0.01 || last.X+last.W > float32(w) {
+		if math.Abs(float64(first.W-last.W)) > 0.01 || last.X+last.W > float32(w)-left {
 			t.Fatalf("last row at %d: %+v vs %+v", w, first, last)
 		}
+		tt.SetSize(w, 900)
 		sec := hub.Section{Source: hub.Bili, Items: videoBiliItems(vs)}
 		a.hubUI.mode = hubPanelSearch
 		a.pushPage(pageHub)
@@ -312,7 +315,7 @@ func TestVideoGridMatchesSearchAndCreator(t *testing.T) {
 			a.hubUI.hubSearchResults = r
 			tt.Frame()
 			tt.Frame()
-			if got := card(0); got.X != first.X || got.W != first.W || got.H != first.H {
+			if got := card(0); got.X != first.X+left || math.Abs(float64(got.W-first.W)) > 0.01 || math.Abs(float64(got.H-first.H)) > 0.01 {
 				t.Errorf("width %d grouped=%t: creator %+v vs search %+v", w, group, first, got)
 			}
 		}

@@ -46,7 +46,7 @@ func (a *app) videoRoot() bool {
 // openChannel is a user navigation action. Keep switchMode available to
 // specific playback, account and split-view flows that own their own stack.
 func (a *app) openChannel(m appMode) {
-	a.dropPage(pageHub)
+	a.leaveLibraryPage()
 	a.switchMode(m)
 }
 
@@ -54,7 +54,7 @@ func (a *app) openVideos(m appMode) {
 	if !a.split.on && (a.bijouHomeOpen || !a.videos.active && !a.showsPlayer()) {
 		a.videos.parent = a.videoOrigin()
 	}
-	a.dropPage(pageHub)
+	a.leaveLibraryPage()
 	a.switchMode(m)
 	a.videos.active = true
 	if a.videoRoot() {
