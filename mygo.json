@@ -3,6 +3,9 @@
   "identifier": "com.jasonxu.bijou",
   "version": "0.2.95",
   "out": "build.noindex",
+  "urlSchemes": [
+    "bijou"
+  ],
   "macos": {
     "minimumSystemVersion": "13.0"
   },

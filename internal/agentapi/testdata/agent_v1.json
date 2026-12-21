@@ -24,6 +24,32 @@
     "key": "aiSub.apiKey",
     "value": "\u003credacted:set\u003e"
   },
+  "control": {
+    "action": "seek",
+    "target": "main",
+    "at": "chapter:3"
+  },
+  "controlled": {
+    "schema": "bijou.control/v1",
+    "action": "pause",
+    "player": {
+      "slot": "main",
+      "source": "youtube",
+      "target": {
+        "source": "youtube",
+        "id": "dQw4w9WgXcQ"
+      },
+      "isLive": false,
+      "positionSec": 754.2,
+      "durationSec": 1832,
+      "paused": true,
+      "rate": 1,
+      "buffering": false,
+      "seeking": false,
+      "windowMode": "normal",
+      "observedAt": "2026-12-13T20:15:03.12Z"
+    }
+  },
   "downloads": {
     "schema": "bijou.downloads/v1",
     "live": false,
@@ -49,6 +75,13 @@
       "code": "app_not_running",
       "message": "Bijou 没有运行",
       "action": "launch"
+    }
+  },
+  "errorControlDisabled": {
+    "error": {
+      "code": "agent_disabled",
+      "message": "控制播放要先在设置 → 通用 → 本机 Agent 里打开「允许本机 Agent 控制播放」",
+      "action": "settings"
     }
   },
   "events": [

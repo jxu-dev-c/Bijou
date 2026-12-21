@@ -94,6 +94,10 @@ func TestNotesOffline(t *testing.T) {
 		!strings.Contains(s, "- [12:34](https://www.bilibili.com/video/BV1xx411c7mD?p=2&t=754) 一条笔记 #概念\n\n  > 原话") {
 		t.Fatal(s)
 	}
+	if s := do(exitOK, "notes", "export", "--links", "bijou"); !strings.Contains(s, "[12:34](bijou://open?src=bili&id=BV1xx411c7mD&p=2&t=754)") {
+		t.Fatal(s)
+	}
+	do(exitUsage, "notes", "export", "--links", "x")
 	file := filepath.Join(t.TempDir(), "notes.md")
 	do(exitOK, "notes", "export", "--tag", "概念", "--out", file)
 	if b, err := os.ReadFile(file); err != nil || strings.Contains(string(b), "整个视频") || !strings.Contains(string(b), "一条笔记") {

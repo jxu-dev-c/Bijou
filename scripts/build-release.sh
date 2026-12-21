@@ -129,6 +129,14 @@ version=$(plutil -extract version raw -o - "$snapshot/mygo.json" 2>/dev/null || 
 output=$(mktemp -d "$build_root/release-${version}-${short_commit}.XXXXXX")
 
 printf 'Building Bijou %s (%s) for %s\nOutput: %s\n' "$version" "$short_commit" "$platforms" "$output"
+# The Windows app has the bijou command in cli\: beside Bijou.exe it would be the same file.
+if [[ ",$platforms," == *,windows/amd64,* && -d "$snapshot/cmd/bijou" ]]; then
+  mkdir -p "$snapshot/resources/windows-amd64/cli"
+  (
+    cd "$snapshot"
+    CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o resources/windows-amd64/cli/bijou.exe ./cmd/bijou
+  )
+fi
 # makensis aborts under the C locale when launched from GUI apps.
 export LC_ALL=en_US.UTF-8
 if [[ $with_android_tv -eq 1 ]]; then

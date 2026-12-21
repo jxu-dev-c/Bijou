@@ -102,7 +102,13 @@ func NoteVideo(t Target) notes.Video {
 	return v
 }
 
-// NotesMarkdown is rows as a document, linked to the videos' own pages.
-func NotesMarkdown(rows []notes.Note) string {
-	return notes.Markdown(rows, func(v notes.Video, sec float64) string { return NoteTarget(v).Link(sec) })
+// NotesMarkdown is rows as a document, linked to the videos' own pages, or
+// with inApp to where Bijou opens them.
+func NotesMarkdown(rows []notes.Note, inApp bool) string {
+	return notes.Markdown(rows, func(v notes.Video, sec float64) string {
+		if link := NoteTarget(v).AppLink(sec); inApp && link != "" {
+			return link
+		}
+		return NoteTarget(v).Link(sec)
+	})
 }

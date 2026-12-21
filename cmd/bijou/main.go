@@ -82,6 +82,12 @@ func commands() []command {
 		{name: "library subscriptions", args: "[--source] [--since 7d] [--limit N] [--cursor]", help: "关注的 UP 主和订阅的频道最近发的视频", timeout: slowTimeout, setup: libraryList(agentapi.LibrarySubscriptions)},
 		{name: "library following", args: "[--limit N]", help: "B站动态栏里的 UP 主", timeout: slowTimeout, setup: libraryList(agentapi.LibraryFollowing)},
 		{name: "watch", args: "[--types playback.seeked,chapter.changed] [--slot main]", help: "一直等着，播放有变化时输出一行（NDJSON）；Ctrl-C 结束", setup: watch},
+		{name: "control open", args: "<链接 | bili:BV… | youtube:… | 分享文本> [--at 12:34]", help: "在 Bijou 里打开一个视频", maxArgs: 1, timeout: slowTimeout, setup: control(agentapi.ControlOpen)},
+		{name: "control seek", args: "<12:34 | +30s | -10s | chapter:3> [--target]", help: "跳到视频的哪里", maxArgs: 1, setup: control(agentapi.ControlSeek)},
+		{name: "control play", args: "[--target]", help: "播放", setup: control(agentapi.ControlPlay)},
+		{name: "control pause", args: "[--target]", help: "暂停", setup: control(agentapi.ControlPause)},
+		{name: "control rate", args: "<0.25..4> [--target]", help: "调倍速，这个平台之后的视频也用它", maxArgs: 1, setup: control(agentapi.ControlRate)},
+		{name: "control subtitle", args: "<语言 | off> [--target]", help: "换字幕或关掉字幕", maxArgs: 1, setup: control(agentapi.ControlSubtitle)},
 		{name: "video info", args: "[--target]", help: "标题、简介、标签、数据、章节、分 P 和剧集", timeout: slowTimeout, setup: videoInfo},
 		{name: "transcript", args: "[--target] [--around now --window 90s | --from 10:00 --to 12:30 | --chapter N] [--lang] [--kind] [--max-chars N] [--format txt|json|srt|vtt|md]", help: "视频说了什么：平台字幕，或 AI 字幕已经转写的部分", formats: agentapi.TranscriptFormats, timeout: slowTimeout, setup: transcript},
 		{name: "transcript tracks", args: "[--target]", help: "视频有哪些字幕", timeout: slowTimeout, setup: transcriptTracks},
@@ -90,6 +96,6 @@ func commands() []command {
 		{name: "notes show", args: "<id>", help: "一条笔记", maxArgs: 1, setup: notesShow},
 		{name: "notes edit", args: "<id> [\"<内容>\"] [--at] [--to] [--quote-text] [--tag x]", help: "改一条笔记，没给的保持原样", maxArgs: 2, setup: notesEdit},
 		{name: "notes rm", args: "<id>", help: "删除一条笔记", maxArgs: 1, setup: notesRemove},
-		{name: "notes export", args: "[--target] [--source] [--tag x] [--format md|json] [--out 文件]", help: "把笔记导出成 Markdown，按视频分组，时间是链接", formats: []string{"md", "json"}, fixed: true, setup: notesExport},
+		{name: "notes export", args: "[--target] [--source] [--tag x] [--format md|json] [--links web|bijou] [--out 文件]", help: "把笔记导出成 Markdown，按视频分组，时间是链接", formats: []string{"md", "json"}, fixed: true, setup: notesExport},
 	}
 }

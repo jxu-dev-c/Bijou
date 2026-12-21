@@ -27,6 +27,7 @@ const (
 	RouteAccounts   = "/agent/v1/accounts"
 	RouteLibrary    = "/agent/v1/library"
 	RouteEvents     = "/agent/v1/events"
+	RouteControl    = "/agent/v1/control"
 	RouteVideo      = "/agent/v1/video"
 	RouteTranscript = "/agent/v1/transcript"
 	RouteTracks     = "/agent/v1/transcript/tracks"
@@ -56,6 +57,10 @@ type Provider interface {
 
 	// Events are what happens in the app, for those who watch.
 	Events() *Broker
+
+	// Control answers how the player stands after; the server has seen that
+	// both switches are on.
+	Control(ctx context.Context, q Control) (Controlled, error)
 
 	VideoInfo(ctx context.Context, target string) (VideoInfo, error)
 	Transcript(ctx context.Context, q TranscriptQuery) (Transcript, error)
@@ -153,6 +158,7 @@ func (s *Server) Handler() http.Handler {
 		return s.p.Library(r.Context(), q)
 	})
 	mux.HandleFunc("GET "+RouteEvents, func(w http.ResponseWriter, r *http.Request) { serveEvents(w, r, s.p) })
+	post(mux, RouteControl, s.p.Control)
 	get(RouteVideo, func(r *http.Request) (any, error) { return s.p.VideoInfo(r.Context(), r.URL.Query().Get("target")) })
 	get(RouteTracks, func(r *http.Request) (any, error) {
 		return s.p.TranscriptTracks(r.Context(), r.URL.Query().Get("target"))
@@ -181,9 +187,13 @@ func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		aw := &auditWriter{ResponseWriter: w, code: "ok", r: r, start: time.Now()}
 		// status is how the user sees the switch is off.
-		if r.URL.Path != RouteStatus && !s.p.Status().AgentRead {
+		st := s.p.Status()
+		switch {
+		case r.URL.Path == RouteControl && !(st.AgentRead && st.AgentControl): // it tells what plays, too
+			writeError(aw, ControlDisabled(st))
+		case r.URL.Path != RouteStatus && !st.AgentRead:
 			writeError(aw, ReadDisabled())
-		} else {
+		default:
 			mux.ServeHTTP(aw, r)
 		}
 		aw.log()
@@ -240,7 +250,11 @@ func (w *auditWriter) log() {
 	if w.target == "" {
 		w.target = w.r.URL.Query().Get("target")
 	}
-	log.Printf("agent: %s %s target=%q %v %s", w.r.Method, w.r.URL.Path, PublicText(w.target),
+	what := ""
+	if w.r.URL.Path == RouteControl {
+		what = "control "
+	}
+	log.Printf("agent: %s%s %s target=%q %v %s", what, w.r.Method, w.r.URL.Path, PublicText(w.target),
 		time.Since(w.start).Round(time.Microsecond), w.code)
 }
 

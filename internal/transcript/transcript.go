@@ -393,6 +393,16 @@ func choose(list []track, lang, kind string) (track, bool) {
 	return best, score > 0
 }
 
+// Pick is the one of tracks to show for lang.
+func Pick(tracks []agentapi.SubtitleTrack, lang string) (int, bool) {
+	list := make([]track, len(tracks))
+	for i, t := range tracks {
+		list[i] = track{SubtitleTrack: t}
+	}
+	best, ok := choose(list, lang, "")
+	return slices.Index(tracks, best.SubtitleTrack), ok
+}
+
 // plain is lang without what Bilibili puts before a machine's.
 func plain(lang string) string {
 	return strings.TrimPrefix(strings.ReplaceAll(strings.ToLower(strings.TrimSpace(lang)), "_", "-"), "ai-")

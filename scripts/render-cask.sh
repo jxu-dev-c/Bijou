@@ -36,6 +36,7 @@ cask "bijou" do
   depends_on macos: :ventura
 
   app "Bijou.app"
+  binary "#{appdir}/Bijou.app/Contents/Helpers/bijou"
 
   # $comment
   postflight_steps do

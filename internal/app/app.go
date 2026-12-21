@@ -87,12 +87,14 @@ type app struct {
 	loudnessNorm        bool          // 音量均衡: level every stream's loudness
 	comp                companionSvc  // 客厅伴侣服务 (companion.go)
 	agent               agentBridge   // 本机 Agent: the bijou CLI's socket (agent_bridge.go)
-	agentSeen           agentWatch    // what the agent was last told plays (agent_now.go)
-	dmOff               bool          // bullet comments hidden
-	dmStyle             danmakuStyle  // bullet-comment speed, font size, stroke, opacity
-	dmMergeOff          bool          // repeats each shown, rather than folded into one as 来了×12
-	dmBlock             []string      // words whose bullet comments are not shown, kept on this computer
-	dmBlockText         string        // the blocked word being written in the settings
+	links               appLinks      // bijou:// (deeplink.go)
+	cliInstall          cliInstall
+	agentSeen           agentWatch   // what the agent was last told plays (agent_now.go)
+	dmOff               bool         // bullet comments hidden
+	dmStyle             danmakuStyle // bullet-comment speed, font size, stroke, opacity
+	dmMergeOff          bool         // repeats each shown, rather than folded into one as 来了×12
+	dmBlock             []string     // words whose bullet comments are not shown, kept on this computer
+	dmBlockText         string       // the blocked word being written in the settings
 	dmBlockBox          ui.Handle
 	dmBadges            map[dmBadgeKey]*dmBadge // merged comments' count pills, by count and size
 	dmSprites           dmSpriteCache           // cached GPU canvases for flying bullet comments
@@ -805,17 +807,21 @@ func Run() error {
 		return nil
 	}
 	mygo.App.OnSecondInstance(func([]string, string) { mygo.App.Focus() })
+	a := new(app)
+	// Before Run, so the link the app is started by comes too.
+	mygo.App.OnOpenURL(func(raw string) { mygo.RunOnMain(func() { a.clickedLink(raw) }) })
 	startLog(logDir()) // after the lock: a second instance would rotate the first's log
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		return err
 	}
-	a := &app{cacheDir: filepath.Join(cache, "Bijou")}
+	a.cacheDir = filepath.Join(cache, "Bijou")
 	a.ytWeb.a = a
 	a.loadSettings(settingsFile())
 	a.videos.active = longVideoMode(a.mode)
 	a.openHubLog()
 	a.setCompanion(a.comp.on, false)
+	a.agent.app = a
 	a.startAgent()
 	a.installZoomMenu()
 	mygo.App.WhenReady(func() {
@@ -899,6 +905,7 @@ func Run() error {
 		})
 		a.enterMode(a.mode)
 		a.resumeLaunch(os.Args[1:])
+		a.linksReady()
 		a.watchUpdates()
 		if f := stallFile(); f != "" {
 			go watchMainThread(context.Background(), func(fn func()) { go mygo.RunOnMain(fn) }, f, mainStallAfter)
