@@ -154,8 +154,8 @@ func TestAgentFetch(t *testing.T) {
 	}
 	gone, cancel := context.WithCancel(ctx)
 	cancel()
-	s.slots <- struct{}{}
-	s.slots <- struct{}{}
+	s.turns() <- struct{}{}
+	s.turns() <- struct{}{}
 	if _, _, err := agentFetch(gone, s, "x", false, func(context.Context) (int, error) { t.Error("asked"); return 0, nil }); err == nil {
 		t.Fatal("no turn, no error")
 	}

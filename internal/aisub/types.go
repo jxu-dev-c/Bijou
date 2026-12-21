@@ -175,6 +175,9 @@ type Cue struct {
 	Translated string
 }
 
+// Range is a stretch of a video.
+type Range struct{ Start, End time.Duration }
+
 // StreamSource identifies the active media stream to transcribe.
 type StreamSource struct {
 	Key      string

@@ -80,22 +80,25 @@ func (b *agentBridge) followLink(ctx context.Context, t agentapi.Target) (agenta
 // video is the video t names with what its site says of it.
 func (b *agentBridge) video(ctx context.Context, t agentapi.Target) (agentVideo, error) {
 	v, err := b.find(ctx, t)
-	if err != nil || v.Live {
+	if err != nil {
 		return v, err
 	}
-	switch v.Target.Source {
-	case hub.YouTube:
-		err = b.ytVideo(ctx, &v)
-	case hub.Bili:
-		if strings.HasPrefix(v.Target.ID, "ss") || strings.HasPrefix(v.Target.ID, "ep") {
-			err = b.biliEpisode(ctx, &v)
-		} else {
-			err = b.biliVideo(ctx, &v)
-		}
-	default:
-		err = agentapi.NewError(agentapi.CodeUnsupported, "不支持的视频来源")
+	return v, b.load(ctx, &v)
+}
+
+// load adds what its site says to the video find found.
+func (b *agentBridge) load(ctx context.Context, v *agentVideo) error {
+	switch {
+	case v.Live && v.Target.Source == hub.Bili:
+		return nil
+	case v.Target.Source == hub.YouTube:
+		return b.ytVideo(ctx, v)
+	case v.Target.Source != hub.Bili:
+		return agentapi.NewError(agentapi.CodeUnsupported, "不支持的视频来源")
+	case strings.HasPrefix(v.Target.ID, "ss"), strings.HasPrefix(v.Target.ID, "ep"):
+		return b.biliEpisode(ctx, v)
 	}
-	return v, err
+	return b.biliVideo(ctx, v)
 }
 
 // recorded is video for what is only noted down: of a video named outright

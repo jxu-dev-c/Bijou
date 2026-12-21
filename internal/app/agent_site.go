@@ -47,15 +47,22 @@ func (s *agentSite) own(owner string) {
 		s.owner, s.kept = owner, map[string]agentKept{}
 		s.gen++
 	}
+}
+
+func (s *agentSite) turns() chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.slots == nil {
 		s.slots = make(chan struct{}, agentSiteAtOnce)
 	}
+	return s.slots
 }
 
 // wait is a turn to ask the site, given back by the function it returns.
 func (s *agentSite) wait(ctx context.Context) (func(), error) {
+	slots := s.turns()
 	select {
-	case s.slots <- struct{}{}:
+	case slots <- struct{}{}:
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -77,11 +84,11 @@ func (s *agentSite) wait(ctx context.Context) (func(), error) {
 		select {
 		case <-t.C:
 		case <-ctx.Done():
-			<-s.slots
+			<-slots
 			return nil, ctx.Err()
 		}
 	}
-	return func() { <-s.slots }, nil
+	return func() { <-slots }, nil
 }
 
 // agentFetch is what key's last fetch answered less than agentCacheFor ago,

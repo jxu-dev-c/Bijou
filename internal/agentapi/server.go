@@ -17,20 +17,23 @@ import (
 
 // Routes, under /agent/v1/.
 const (
-	RouteStatus    = "/agent/v1/status"
-	RouteNow       = "/agent/v1/now"
-	RouteConfig    = "/agent/v1/config"
-	RouteHistory   = "/agent/v1/history"
-	RouteSearches  = "/agent/v1/searches"
-	RouteDownloads = "/agent/v1/downloads"
-	RouteFavorites = "/agent/v1/favorites"
-	RouteAccounts  = "/agent/v1/accounts"
-	RouteLibrary   = "/agent/v1/library"
-	RouteNotes     = "/agent/v1/notes"
-	RouteNote      = "/agent/v1/notes/show"
-	RouteNoteAdd   = "/agent/v1/notes/add"
-	RouteNoteEdit  = "/agent/v1/notes/edit"
-	RouteNoteRm    = "/agent/v1/notes/rm"
+	RouteStatus     = "/agent/v1/status"
+	RouteNow        = "/agent/v1/now"
+	RouteConfig     = "/agent/v1/config"
+	RouteHistory    = "/agent/v1/history"
+	RouteSearches   = "/agent/v1/searches"
+	RouteDownloads  = "/agent/v1/downloads"
+	RouteFavorites  = "/agent/v1/favorites"
+	RouteAccounts   = "/agent/v1/accounts"
+	RouteLibrary    = "/agent/v1/library"
+	RouteVideo      = "/agent/v1/video"
+	RouteTranscript = "/agent/v1/transcript"
+	RouteTracks     = "/agent/v1/transcript/tracks"
+	RouteNotes      = "/agent/v1/notes"
+	RouteNote       = "/agent/v1/notes/show"
+	RouteNoteAdd    = "/agent/v1/notes/add"
+	RouteNoteEdit   = "/agent/v1/notes/edit"
+	RouteNoteRm     = "/agent/v1/notes/rm"
 )
 
 // Provider is the running app, as the server reads it. Its methods are
@@ -49,6 +52,10 @@ type Provider interface {
 
 	Accounts(ctx context.Context, refresh bool) (Accounts, error)
 	Library(ctx context.Context, q LibraryQuery) (Library, error)
+
+	VideoInfo(ctx context.Context, target string) (VideoInfo, error)
+	Transcript(ctx context.Context, q TranscriptQuery) (Transcript, error)
+	TranscriptTracks(ctx context.Context, target string) (Tracks, error)
 
 	Notes(ctx context.Context, q NotesQuery) (Notes, error)
 	Note(ctx context.Context, id string) (OneNote, error)
@@ -140,6 +147,17 @@ func (s *Server) Handler() http.Handler {
 			return nil, err
 		}
 		return s.p.Library(r.Context(), q)
+	})
+	get(RouteVideo, func(r *http.Request) (any, error) { return s.p.VideoInfo(r.Context(), r.URL.Query().Get("target")) })
+	get(RouteTracks, func(r *http.Request) (any, error) {
+		return s.p.TranscriptTracks(r.Context(), r.URL.Query().Get("target"))
+	})
+	get(RouteTranscript, func(r *http.Request) (any, error) {
+		q, err := ParseTranscriptQuery(r.URL.Query())
+		if err != nil {
+			return nil, err
+		}
+		return s.p.Transcript(r.Context(), q)
 	})
 	get(RouteNotes, func(r *http.Request) (any, error) {
 		q, err := ParseNotesQuery(r.URL.Query())

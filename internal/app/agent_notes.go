@@ -214,7 +214,3 @@ func noteTags(tags []string) []string {
 	}
 	return out
 }
-
-func (b *agentBridge) quote(ctx context.Context, v agentVideo, at float64, end *float64, around time.Duration) (string, error) {
-	return "", agentapi.NewError(agentapi.CodeUnsupported, "还不能引用字幕")
-}

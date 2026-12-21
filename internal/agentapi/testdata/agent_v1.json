@@ -390,5 +390,134 @@
   "time": {
     "now": true,
     "sec": -10
+  },
+  "tracks": {
+    "schema": "bijou.tracks/v1",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "part": 2,
+      "cid": 123456
+    },
+    "tracks": [
+      {
+        "lang": "ai-zh",
+        "label": "中文",
+        "kind": "auto"
+      }
+    ]
+  },
+  "transcript": {
+    "schema": "bijou.transcript/v1",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "part": 2,
+      "cid": 123456
+    },
+    "title": "标题 · 第二集",
+    "lang": "zh-CN",
+    "kind": "manual",
+    "complete": true,
+    "coverage": [
+      [
+        0,
+        1832.4
+      ]
+    ],
+    "window": [
+      10,
+      100
+    ],
+    "segments": [
+      {
+        "start": 12.3,
+        "end": 15.8,
+        "text": "……"
+      }
+    ],
+    "truncated": true,
+    "cachedAt": "2026-12-13T20:15:03.12Z"
+  },
+  "transcriptAISub": {
+    "schema": "bijou.transcript/v1",
+    "target": {
+      "source": "youtube",
+      "id": "dQw4w9WgXcQ"
+    },
+    "lang": "en",
+    "label": "AI 字幕",
+    "kind": "aisub",
+    "complete": false,
+    "coverage": [
+      [
+        0,
+        30
+      ],
+      [
+        60,
+        90.5
+      ]
+    ],
+    "segments": [
+      {
+        "start": 1,
+        "end": 2,
+        "text": "hello",
+        "translated": "你好"
+      }
+    ]
+  },
+  "video": {
+    "schema": "bijou.video/v1",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "part": 2,
+      "cid": 123456
+    },
+    "url": "https://www.bilibili.com/video/BV1xx411c7mD?p=2",
+    "title": "标题",
+    "author": "UP",
+    "authorId": "5",
+    "page": 2,
+    "partTitle": "第二集",
+    "durationSec": 1832,
+    "publishedAt": "2026-12-13T20:15:03.12Z",
+    "description": "简介",
+    "tags": [
+      "音乐"
+    ],
+    "stats": {
+      "views": 100,
+      "likes": 9
+    },
+    "chapters": [
+      {
+        "index": 1,
+        "title": "开头",
+        "start": 0,
+        "end": 60
+      }
+    ],
+    "parts": [
+      {
+        "index": 1,
+        "target": "bili:BV1xx411c7mD",
+        "title": "第一集",
+        "durationSec": 60
+      }
+    ],
+    "season": {
+      "id": 7,
+      "title": "合集",
+      "episodes": [
+        {
+          "index": 1,
+          "target": "bili:BV1xx411c7mD",
+          "title": "标题"
+        }
+      ]
+    }
   }
 }

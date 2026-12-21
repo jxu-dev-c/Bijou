@@ -1077,6 +1077,16 @@ func (c *Client) fetchIOSCaptionTracks(ctx context.Context, videoID string) []Su
 }
 
 func (c *Client) FetchSubtitles(ctx context.Context, track SubtitleTrack) ([]SubtitleCue, error) {
+	return c.fetchSubtitles(ctx, track, false)
+}
+
+// FetchTrack is FetchSubtitles for whom another language, or a machine's
+// words for a person's, will not do.
+func (c *Client) FetchTrack(ctx context.Context, track SubtitleTrack) ([]SubtitleCue, error) {
+	return c.fetchSubtitles(ctx, track, true)
+}
+
+func (c *Client) fetchSubtitles(ctx context.Context, track SubtitleTrack, exact bool) ([]SubtitleCue, error) {
 	if strings.TrimSpace(track.BaseURL) == "" {
 		return nil, nil
 	}
@@ -1096,7 +1106,7 @@ func (c *Client) FetchSubtitles(ctx context.Context, track SubtitleTrack) ([]Sub
 					break
 				}
 			}
-			if picked == nil {
+			if picked == nil && !exact {
 				for i := range iosTracks {
 					if strings.EqualFold(iosTracks[i].Lang, track.Lang) {
 						picked = &iosTracks[i]
@@ -1104,7 +1114,7 @@ func (c *Client) FetchSubtitles(ctx context.Context, track SubtitleTrack) ([]Sub
 					}
 				}
 			}
-			if picked == nil && len(iosTracks) > 0 {
+			if picked == nil && !exact && len(iosTracks) > 0 {
 				picked = &iosTracks[0]
 			}
 			if picked != nil {

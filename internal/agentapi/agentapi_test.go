@@ -329,7 +329,17 @@ func goldenFixtures() map[string]any {
 	noteAt, noteEnd := 754.2, 790.0
 	note := notes.Note{ID: "n_06fxg2k9v4", CreatedAt: at, Author: notes.Agent, Target: notes.Video{Source: hub.Bili, ID: "ep777", SeasonID: 33},
 		At: &noteAt, AtEnd: &noteEnd, Text: "这里讲的是……", Quote: "原话", Tags: []string{"概念"}, VideoTitle: "番剧 · 第三话"}
+	spoken := VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD", Part: 2}, CID: 123456}
 	return map[string]any{
+		"transcript": Transcript{Schema: TranscriptSchema, Target: spoken, Title: "标题 · 第二集", Lang: "zh-CN", Kind: KindManual, Complete: true,
+			Coverage: [][2]float64{{0, 1832.4}}, Window: &[2]float64{10, 100}, Segments: []Segment{{Start: 12.3, End: 15.8, Text: "……"}}, Truncated: true, CachedAt: &at},
+		"transcriptAISub": Transcript{Schema: TranscriptSchema, Target: VideoTarget{Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}}, Lang: "en", Label: "AI 字幕", Kind: KindAISub,
+			Coverage: [][2]float64{{0, 30}, {60, 90.5}}, Segments: []Segment{{Start: 1, End: 2, Text: "hello", Translated: "你好"}}},
+		"tracks": Tracks{Schema: TracksSchema, Target: spoken, Tracks: []SubtitleTrack{{Lang: "ai-zh", Label: "中文", Kind: KindAuto}}},
+		"video": VideoInfo{Schema: VideoSchema, Target: spoken, URL: spoken.Link(0), Title: "标题", Author: "UP", AuthorID: "5", Page: 2, PartTitle: "第二集", DurationSec: 1832,
+			PublishedAt: &at, Description: "简介", Tags: []string{"音乐"}, Stats: &Stats{Views: 100, Likes: 9},
+			Chapters: []NowChapter{{Index: 1, Title: "开头", End: 60}}, Parts: []VideoPart{{Index: 1, Target: "bili:BV1xx411c7mD", Title: "第一集", DurationSec: 60}},
+			Season: &Season{ID: 7, Title: "合集", Episodes: []VideoPart{{Index: 1, Target: "bili:BV1xx411c7mD", Title: "标题"}}}},
 		"accounts": Accounts{Schema: AccountsSchema, Accounts: []Account{
 			{Source: hub.Bili, SignedIn: true, Name: "阿三", UID: "42", Avatar: "https://i0.hdslb.com/a.jpg", VIP: true, VIPLabel: "年度大会员", CachedAt: &at},
 			{Source: hub.YouTube},
