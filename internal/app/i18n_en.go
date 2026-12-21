@@ -1273,6 +1273,9 @@ var enText = map[string]string{
 	// ../yt/client.go
 	"yt: 请先登录 YouTube 账号": "yt: Sign in to YouTube first",
 	"yt: 未能在页面中找到视频播放数据":  "yt: Couldn't find video playback data on the page",
+	"yt: 评论不能为空":          "yt: A comment cannot be empty",
+	"yt: 评论发布失败":          "yt: Couldn't post the comment",
+	"yt: 无法确认评论是否已发布":     "yt: Couldn't confirm whether the comment was posted",
 	"yt: 无法获取字幕内容":        "yt: Couldn't get the subtitles",
 
 	// ../yt/oauth.go

@@ -328,3 +328,62 @@ func watchComment(c *ui.Context, key string, avatar, content func()) {
 		ui.Box(c).Height(1).Background(pal.hairline).Margin(14, 0, 0, cmAvatar+cmGap)
 	})
 }
+
+// commentComposer lives with the player so a draft stays with its video.
+// Bilibili uses numeric comment IDs and YouTube uses strings.
+type commentComposer[ID comparable] struct {
+	cmDraft       string
+	cmInputBox    ui.Handle
+	cmSending     bool
+	cmReplyRoot   ID
+	cmReplyParent ID
+	cmReplyToName string
+	cmWantFocus   bool
+}
+
+func (cc *commentComposer[ID]) cancelReply() {
+	var zero ID
+	cc.cmReplyRoot, cc.cmReplyParent, cc.cmReplyToName = zero, zero, ""
+}
+
+func (cc *commentComposer[ID]) replyButton(c *ui.Context, key string, root, parent ID, author string) {
+	rb := ui.ButtonBase(c.Key(key)).PaddingX(6).Height(26).Radius(6).Center().
+		FocusRing(false).Label(tl("回复评论")).Disabled(cc.cmSending)
+	rb.Children(func() {
+		ui.Text(c, tl("回复")).FontSize(cmSmall).TextColor(onOff(rb.Hovered(), pal.text, pal.faint))
+	})
+	if rb.Clicked() {
+		cc.cmReplyRoot, cc.cmReplyParent, cc.cmReplyToName = root, parent, author
+		cc.cmWantFocus = true
+	}
+}
+
+func (cc *commentComposer[ID]) drawComposer(c *ui.Context, key string, post func()) {
+	var zero ID
+	ui.Box(c).FillWidth().Height(1).Background(pal.hairline)
+	ui.Column(c.Key(key+"-composer")).Padding(10, 14, 12, 14).Gap(5).Children(func() {
+		if cc.cmReplyRoot != zero {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				name := cmp.Or(strings.TrimPrefix(cc.cmReplyToName, "@"), "用户")
+				ui.Text(c, tl("回复 @"+name)).FontSize(11).FontWeight(600).TextColor(pal.accent).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+				if iconButton(c.Key(key+"-reply-cancel"), iconClose, iconXS, pal.muted, "取消回复").Disabled(cc.cmSending).Clicked() {
+					cc.cancelReply()
+				}
+			})
+		}
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ph := onOff(cc.cmReplyRoot != zero, "写下回复内容…", "发一条友善的评论…")
+			in := ui.TextInput(c.Key(key+"-input"), &cc.cmDraft).Bind(&cc.cmInputBox).Grow(1).Height(36).
+				Placeholder(tl(ph)).FontSize(13.5).Label(tl("评论输入框")).Disabled(cc.cmSending)
+			if cc.cmWantFocus {
+				in.Focus()
+				cc.cmWantFocus = false
+			}
+			send := ui.Button(c.Key(key+"-send"), tl(onOff(cc.cmSending, "…", "发布"))).
+				Disabled(cc.cmSending || strings.TrimSpace(cc.cmDraft) == "")
+			if in.Submitted() || send.Clicked() {
+				post()
+			}
+		})
+	})
+}

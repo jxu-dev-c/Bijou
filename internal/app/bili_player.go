@@ -238,14 +238,8 @@ type biliPlayer struct {
 	favOrig     map[int64]bool
 
 	// Comments & composer + related videos
-	comments       *biliCommentFeed
-	cmDraft        string
-	cmInputBox     ui.Handle
-	cmSending      bool
-	cmReplyRoot    int64
-	cmReplyParent  int64
-	cmReplyToName  string
-	cmWantFocus    bool // a reply button asked for the comment input
+	comments *biliCommentFeed
+	commentComposer[int64]
 	related        []bili.Video
 	relatedLoaded  bool
 	relatedLoading bool
@@ -733,9 +727,7 @@ func (a *app) biliPlayPart(idx int) {
 	bp.subCues = nil
 	bp.subGen++
 	bp.chapters = nil
-	bp.cmReplyRoot = 0
-	bp.cmReplyParent = 0
-	bp.cmReplyToName = ""
+	bp.cancelReply()
 
 	pg := bp.detail.Pages[idx]
 	a.biliLoadStream(bp, pg.CID, 0)
@@ -2213,39 +2205,8 @@ func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer) 
 	if f == nil {
 		return
 	}
-	// Comment / Reply composer, kept at the panel's foot under the list.
 	composer := func() {
-		ui.Box(c).FillWidth().Height(1).Background(pal.hairline)
-		ui.Column(c.Key("bili-cm-composer")).Padding(10, 14, 12, 14).Gap(5).Children(func() {
-			if bp.cmReplyRoot > 0 {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tl("回复 @"+biliFirstNonEmpty(bp.cmReplyToName, "用户"))).FontSize(11).FontWeight(600).TextColor(pal.accent).SingleLine().Grow(1)
-					if iconButton(c.Key("bili-cm-reply-cancel"), iconClose, iconXS, pal.muted, "取消回复").Clicked() {
-						bp.cmReplyRoot = 0
-						bp.cmReplyParent = 0
-						bp.cmReplyToName = ""
-					}
-				})
-			}
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ph := "发一条友善的评论…"
-				if bp.cmReplyRoot > 0 {
-					ph = "写下回复内容…"
-				}
-				in := ui.TextInput(c.Key("bili-cm-input"), &bp.cmDraft).Bind(&bp.cmInputBox).Grow(1).Height(36).
-					Placeholder(tl(ph)).FontSize(13.5).Label(tl("评论输入框"))
-				if bp.cmWantFocus {
-					in.Focus()
-					bp.cmWantFocus = false
-				}
-				if in.Submitted() {
-					a.biliPostComment(bp)
-				}
-				if ui.Button(c.Key("bili-cm-send"), tl(onOff(bp.cmSending, "…", "发布"))).Disabled(bp.cmSending || strings.TrimSpace(bp.cmDraft) == "").Clicked() {
-					a.biliPostComment(bp)
-				}
-			})
-		})
+		bp.drawComposer(c, "bili-cm", func() { a.biliPostComment(bp) })
 	}
 
 	if f.err != "" && len(f.items) == 0 {
