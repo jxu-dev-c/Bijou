@@ -1,63 +1,161 @@
 <div align="center">
-  <img src="docs/bijou-icon.png" width="88" height="88" alt="Bijou">
+  <img src="docs/bijou-icon.png" width="96" height="96" alt="Bijou">
   <h1>Bijou</h1>
-  <p>Watch Bilibili and YouTube in one window.</p>
+  <p><strong>Bilibili and YouTube in one native window.</strong><br>Search both, pick up where you left off. For desktop and Android TV.</p>
 
-  [Install](#install) · [Build](#build) · [FAQ](#faq) · [简体中文](README.md)
+  [Install](#install) · [Features](#features) · [Local agents](#local-agents) · [Build](#build-from-source) · [FAQ](#faq) · [简体中文](README.md)
 </div>
 
-Bijou opens to a shared video library by default. To list Bilibili and YouTube individually in the sidebar, choose **Separate** under **Settings → Channels & Accounts → Sidebar sources**. You can search both services and resume videos from your watch history in either layout.
+Bijou is an open-source video client written in Go that puts Bilibili and YouTube in one library. The two services share search, history, Continue watching and favorites, and each keeps its own sign-in. The interface is drawn directly on the GPU and video is decoded by the system player, so the app ships without Electron or FFmpeg.
 
 | Bilibili | YouTube |
 | --- | --- |
-| ![Bilibili playback with danmaku](docs/screenshots/videos-bilibili.webp) | ![YouTube playback with captions](docs/screenshots/videos-youtube.webp) |
-| Sort video searches, browse series and live rooms, switch parts, and adjust or filter danmaku. | Browse subscriptions, Shorts and live streams. Change audio tracks, choose captions and jump to chapters. Translation is optional. |
+| ![Bilibili playback with danmaku and comments](docs/screenshots/videos-bilibili.webp) | ![YouTube playback with captions and comments](docs/screenshots/videos-youtube.webp) |
 
 ## Install
 
-The Homebrew cask supports **Apple Silicon Macs running macOS 13 Ventura or later**.
+On an Apple Silicon Mac running macOS 13 Ventura or later:
 
 ```sh
 brew install --cask jxu-dev-c/tap/bijou
 ```
 
-Run `brew upgrade --cask bijou` to update, or download the `Bijou-*.zip` from [GitHub Releases](https://github.com/jxu-dev-c/Bijou/releases/latest). Published builds may lag behind the source. For other platforms, check the available release assets or build from source.
+Run `brew upgrade --cask bijou` to update. Without Homebrew, download `Bijou-*.zip` from [GitHub Releases](https://github.com/jxu-dev-c/Bijou/releases/latest). The app is not notarized by Apple, so macOS may block a manual download the first time you open it. You can allow it under System Settings → Privacy & Security.
 
-## Watching videos
+The interface starts in Chinese. To switch, open Settings (设置, at the bottom of the sidebar), then **外观与窗口 → 界面语言 · Language → English**.
 
-- **Search** across both services, limit results to long-form videos or choose a single channel. You can also paste a video URL.
-- **Continue watching** from the sidebar. Progress is saved locally; each channel has its own session.
-- **Channels and accounts** lets you change the order or hide a channel. One channel always remains visible.
-- **Split view**: drag a channel to the edge of the window or use its context menu to open it beside the current one. Press `?` over a video for shortcuts.
-- **Switch channels** with `⌘1` for Bilibili and `⌘2` for YouTube (Ctrl instead of ⌘ outside macOS). Toggle the Mac sidebar with `⌃⌘S`.
-- **Android TV** uses the same Go core. Browse with a remote, send links from your phone or pair with an authorized desktop on your local network. Only pair with devices you trust.
+| Platform | How to get it |
+| --- | --- |
+| macOS 13+, Apple Silicon | Homebrew or GitHub Releases |
+| macOS Intel, Windows, Linux | [Build from source](#build-from-source) |
+| Android TV 6.0+ (separate build for 5.1) | [Build the APK from source](#android-tv) |
 
-![Caption options during Bilibili playback](docs/screenshots/videos-subtitles.webp)
+This page describes the `main` branch, and published builds may lag behind it. Unreleased changes are listed in the [changelog](CHANGELOG.md) (in Chinese).
 
-## Build
+## Features
 
-Install [Go](https://go.dev/) as specified by [go.mod](go.mod), and the Xcode Command Line Tools on macOS. The desktop uses [MyGo](https://github.com/egoist/mygo) with AVFoundation on macOS and Media Foundation on Windows.
+### One library
+
+- **Search** both services at once, or limit results to long-form videos or a single channel. Paste a video link to open it directly.
+- **Continue watching and history** resume from where you stopped. Progress is saved on your computer.
+- **Favorites** keeps videos from both services in one local list, with no account needed.
+- **Sidebar sources** combines both services under Videos by default. To list them individually, choose **Separate** under **Settings → Channels & Accounts → Sidebar sources**. You can also reorder the channels or hide one.
+
+### Both services
+
+- **Bilibili:** multi-part videos, collections, series and live rooms. Send danmaku (on-screen comments), adjust their style and filter them by keyword. Comment, like and follow. Optional segment skipping uses community data to jump past sponsors, intros and outros; you supply the SponsorBlock-compatible server.
+- **YouTube:** subscriptions, Shorts and live streams. Switch audio tracks and captions, jump between chapters, and read or post comments. Regular videos can be downloaded as MP4, resumed if interrupted, and saved with their cover and captions.
+
+Interactions and some quality levels require signing in to the service.
+
+### Playback
+
+- **Split view:** drag a channel to the edge of the window, or right-click it and choose **Open in Split View**, to play two videos side by side.
+- **Mini player:** keep a Bilibili video or live stream in a floating window, danmaku included.
+- **Subtitles:** translate foreign captions into Chinese automatically. For videos without captions, AI live subtitles work with any OpenAI-compatible speech recognition endpoint you configure, whether a cloud service or a local whisper-server.
+- **External players:** hand a video to mpv, IINA, VLC or PotPlayer.
+- **Speed and volume:** play at up to 3x and even out loudness between videos.
+
+![Subtitle menu in the Bilibili player, with AI live subtitles](docs/screenshots/videos-subtitles.webp)
+
+### TV and other devices
+
+The Android TV app runs on the same Go core as the desktop and is built for a remote. Scan the QR code on the TV with your phone to type text or send links, with no phone app to install.
+
+Turn on **Settings → General → Living room TV companion** and pair the TV to sync settings, sign-ins and watch history from the desktop. Only pair your own devices, on a network you trust.
+
+You can export settings to a file or back them up to WebDAV storage.
+
+### Keyboard shortcuts
+
+| Action | macOS | Windows / Linux |
+| --- | --- | --- |
+| Switch to Bilibili / YouTube | `⌘1` / `⌘2` | `Ctrl+1` / `Ctrl+2` |
+| Collapse or expand the sidebar | `⌃⌘S` | `Ctrl+Alt+S` |
+| Slower / faster | `[` / `]` | `[` / `]` |
+| Show every playback shortcut | `?` | `?` |
+
+Playback shortcuts can be rebound under **Settings → Shortcuts**.
+
+## Local agents
+
+The `bijou` command lets agents on your computer, such as Claude Code and Codex, see what you are watching. They can read the transcript, current frame, comments and history, take timestamped notes and, if you allow it, control playback.
+
+```sh
+bijou context                      # the current video: position, chapters, what was just said
+bijou transcript --around now      # captions around the current position
+bijou notes add "Come back to this" --at now
+bijou control seek chapter:3       # jump to chapter 3
+```
+
+Reading and control are separate switches under **Settings → General → Local agent**, and **both are off by default**. Cookies, OAuth tokens and API keys never appear in the output. The [CLI reference](docs/agent-cli.md) (in Chinese) covers installation and every command.
+
+## Build from source
+
+You need [Go](https://go.dev/) at the version in [go.mod](go.mod), plus the Xcode Command Line Tools on macOS.
 
 ```sh
 git clone https://github.com/jxu-dev-c/Bijou.git
 cd Bijou
-go test -short ./...
 go run .
 ```
 
-- **macOS package:** on Apple Silicon, `VERSION=0.2.95-bijou.0 scripts/bijou-package` builds an ad hoc signed `build.noindex/bijou/Bijou.app` without publishing it.
-- **Android TV:** set `ANDROID_HOME` and `JAVA_HOME`, install the Android NDK, then run `./scripts/build-android-tv.sh --test debug`. Add `--api22` for Android 5.1. Both variants build for ARM64 and ARMv7. Use a standalone Go toolchain for the 32-bit runtime overlay, outside the Go module cache.
-- **Local CLI:** `bijou` lets a local agent ask what is playing, read transcripts, history and notes, and control playback where you allow it. See the [CLI reference](docs/agent-cli.md) for installing it and every command, or run `go run ./cmd/bijou --pretty status` from source.
-- **Tests:** `go test ./...` includes local media integration tests. Some require FFmpeg or optional video fixtures. See [playback validation](PERFORMANCE.md), [known limitations](PROGRESS.md) and [contributing](CONTRIBUTING.md).
+Run the tests:
+
+```sh
+go test -short . ./cmd/bijou ./internal/...
+```
+
+Without `-short`, local media integration tests run too. Some of them need FFmpeg or optional video fixtures; see [playback validation](PERFORMANCE.md).
+
+### macOS app bundle
+
+On an Apple Silicon Mac, this builds `build.noindex/bijou/Bijou.app`. It is ad hoc signed by default and nothing is published.
+
+```sh
+VERSION=0.2.95-bijou.0 scripts/bijou-package
+```
+
+### Android TV
+
+Install the Android SDK and NDK, set `ANDROID_HOME` and `JAVA_HOME`, then run:
+
+```sh
+./scripts/build-android-tv.sh --test debug
+```
+
+Add `--api22` for Android 5.1. Both variants build for ARM64 and ARMv7. The 32-bit build needs a standalone Go toolchain, not the copy in the Go module cache.
+
+### Code layout
+
+| Path | Contents |
+| --- | --- |
+| `internal/app` | Desktop interface, built with [MyGo](https://github.com/egoist/mygo) |
+| `internal/bili`, `internal/yt` | Bilibili and YouTube clients |
+| `internal/hub` | Video items, history and favorites shared by both services |
+| `internal/media` | Playback: AVFoundation on macOS, Media Foundation on Windows, GStreamer on Linux |
+| `internal/core`, `tv/android` | Go core and Android app for the TV version |
+| `cmd/bijou`, `internal/agentapi` | Command-line tool and its local API |
+
+Read the [contributing guide](CONTRIBUTING.md) before opening an issue or pull request.
 
 ## FAQ
 
-**Where are my files?** New installations store settings, watch history and separate account sessions in the system configuration directory under `Bijou`, by default `~/Library/Application Support/Bijou` on macOS. Upgrades reuse an existing profile without moving credentials. Unsupported history entries are ignored and omitted on subsequent writes. Back up your profile before switching back to an older build. The CLI reports the actual paths.
+**Do I need to sign in?** Not for public videos. Interactions, some quality levels and restricted content require an account or entitlement, and availability depends on the service, account and region.
 
-**Do I need to sign in?** Start with public videos. Interactions, some quality levels and restricted content require a suitable account or entitlement. Availability depends on the service, account and region. Settings backups do not include sessions, API keys or local agent permissions.
+**Where is my data?** Settings, history, favorites and sign-in sessions are in a `Bijou` folder in the system configuration directory, which is `~/Library/Application Support/Bijou` on macOS. Upgrades keep using an existing folder, and `bijou status` shows the actual location. Settings backups leave out sign-in sessions, API keys and the local agent switches.
 
-**What if playback fails?** Check that the same link works in your browser. YouTube uses your system proxy unless you configure one under General. Bilibili connects directly by default. HEVC playback on Windows requires a compatible decoder. Before [filing a report](https://github.com/jxu-dev-c/Bijou/issues/new/choose), remove any private details from the diagnostics in Settings → General.
+**Can I go back to an older version?** Yes, but back up the data folder first. History from services that older versions supported is dropped the next time the current version saves.
+
+**What if a video won't play?**
+
+1. Open the same link in your browser to confirm it is available.
+2. Check your proxy. YouTube uses the system proxy unless you set one under Settings → General; Bilibili connects directly by default.
+3. On Windows, HEVC playback requires a system decoder.
+4. Compare with the [known limitations](PROGRESS.md). If it still fails, copy the diagnostics from Settings → General, remove anything private and [file a report](https://github.com/jxu-dev-c/Bijou/issues/new/choose).
 
 ## Credits and license
 
-Bijou builds on work by margbug01 and other contributors. The source is licensed under [Apache 2.0](LICENSE). This independent project is not affiliated with Bilibili, YouTube or Google. [Service logos](docs/brand-icons.md) belong to their respective owners. Respect each platform's terms and content rights.
+Bijou grew out of [MyDouyin](https://github.com/margbug01/MyDouyin) by margbug01. Thanks to its author and every contributor. The code is licensed under [Apache 2.0](LICENSE).
+
+Bijou is an independent project, not affiliated with Bilibili, YouTube or Google. [Service logos](docs/brand-icons.md) belong to their owners. Follow each service's terms, and download only what you have the right to keep.
