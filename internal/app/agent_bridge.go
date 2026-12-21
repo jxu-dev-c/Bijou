@@ -25,6 +25,7 @@ type agentBridge struct {
 	now      atomic.Pointer[agentapi.NowPlaying]
 	biliSite agentSite
 	ytSite   agentSite
+	events   agentapi.Broker
 	srv      *agentapi.Server
 	done     chan struct{} // closed as it stops serving
 }
@@ -69,6 +70,8 @@ func (b *agentBridge) Status() agentapi.Status {
 	}
 	return agentapi.Status{}
 }
+
+func (b *agentBridge) Events() *agentapi.Broker { return &b.events }
 
 func (b *agentBridge) Config(_ context.Context, key string) (agentapi.Config, error) {
 	var raw []byte
@@ -134,6 +137,10 @@ func (a *app) publishAgent(s settings) {
 		a.agent.settings.Store(&raw)
 	}
 	a.agent.status.Store(&st)
+	if !s.AgentRead {
+		a.agent.now.Store(nil) // stale by the time it may be read again
+		a.agent.events.End(agentapi.ReadDisabled())
+	}
 }
 
 // startAgent serves the bijou CLI on agent.sock beside the settings. It runs
@@ -156,6 +163,13 @@ func (a *app) startAgent() {
 // close stops serving and removes the socket file.
 func (b *agentBridge) close() {
 	if b.srv != nil {
+		b.events.End(agentapi.NewError(agentapi.CodeAppNotRunning, "Bijou 已退出"))
+		for range 20 { // a moment to say so
+			if b.events.Watching() == 0 {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
 		if err := b.srv.Close(); err != nil {
 			log.Printf("agent: %v", err)
 		}

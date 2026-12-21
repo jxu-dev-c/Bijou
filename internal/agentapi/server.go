@@ -26,6 +26,7 @@ const (
 	RouteFavorites  = "/agent/v1/favorites"
 	RouteAccounts   = "/agent/v1/accounts"
 	RouteLibrary    = "/agent/v1/library"
+	RouteEvents     = "/agent/v1/events"
 	RouteVideo      = "/agent/v1/video"
 	RouteTranscript = "/agent/v1/transcript"
 	RouteTracks     = "/agent/v1/transcript/tracks"
@@ -52,6 +53,9 @@ type Provider interface {
 
 	Accounts(ctx context.Context, refresh bool) (Accounts, error)
 	Library(ctx context.Context, q LibraryQuery) (Library, error)
+
+	// Events are what happens in the app, for those who watch.
+	Events() *Broker
 
 	VideoInfo(ctx context.Context, target string) (VideoInfo, error)
 	Transcript(ctx context.Context, q TranscriptQuery) (Transcript, error)
@@ -148,6 +152,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		return s.p.Library(r.Context(), q)
 	})
+	mux.HandleFunc("GET "+RouteEvents, func(w http.ResponseWriter, r *http.Request) { serveEvents(w, r, s.p) })
 	get(RouteVideo, func(r *http.Request) (any, error) { return s.p.VideoInfo(r.Context(), r.URL.Query().Get("target")) })
 	get(RouteTracks, func(r *http.Request) (any, error) {
 		return s.p.TranscriptTracks(r.Context(), r.URL.Query().Get("target"))
@@ -174,19 +179,14 @@ func (s *Server) Handler() http.Handler {
 		writeError(w, NewError(CodeNotFound, fmt.Sprintf("没有 %s %s", r.Method, r.URL.Path)))
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		aw := &auditWriter{ResponseWriter: w, code: "ok"}
+		aw := &auditWriter{ResponseWriter: w, code: "ok", r: r, start: time.Now()}
 		// status is how the user sees the switch is off.
 		if r.URL.Path != RouteStatus && !s.p.Status().AgentRead {
 			writeError(aw, ReadDisabled())
 		} else {
 			mux.ServeHTTP(aw, r)
 		}
-		if aw.target == "" {
-			aw.target = r.URL.Query().Get("target")
-		}
-		log.Printf("agent: %s %s target=%q %v %s", r.Method, r.URL.Path, PublicText(aw.target),
-			time.Since(start).Round(time.Microsecond), aw.code)
+		aw.log()
 	})
 }
 
@@ -226,6 +226,22 @@ func answerJSON(w http.ResponseWriter, r *http.Request, answer func(r *http.Requ
 type auditWriter struct {
 	http.ResponseWriter
 	code, target string
+	r            *http.Request
+	start        time.Time
+	logged       bool
+}
+
+// log writes the request's line, once: a stream's as it begins.
+func (w *auditWriter) log() {
+	if w.logged {
+		return
+	}
+	w.logged = true
+	if w.target == "" {
+		w.target = w.r.URL.Query().Get("target")
+	}
+	log.Printf("agent: %s %s target=%q %v %s", w.r.Method, w.r.URL.Path, PublicText(w.target),
+		time.Since(w.start).Round(time.Microsecond), w.code)
 }
 
 // Unwrap lets http.ResponseController flush an event stream.

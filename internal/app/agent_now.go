@@ -42,6 +42,7 @@ type agentWatch struct {
 	last      agentapi.NowPlaying
 	focused   agentapi.PlayerSnapshot // the last that was, at focusedAt
 	left      *agentapi.LastFocused
+	diff      agentapi.Differ
 }
 
 // agentInput notes that the user touched m's player: a key, a click on the
@@ -92,6 +93,7 @@ func (a *app) publishNow() {
 	}
 	w.last = n
 	a.agent.now.Store(&n)
+	a.agent.events.Publish(w.diff.Next(n)...)
 }
 
 // nowPlaying is what plays at now, and which of it is in focus.
@@ -150,7 +152,7 @@ func (a *app) playerSnapshot(slot string, m appMode, now time.Time) (agentapi.Pl
 			pos, p.Seeking = time.Duration(float64(dur)*float64(bp.dragAt)), true
 		}
 		vp, loading = bp.pl.vp, bp.loading || bp.detailLoading
-		p.Paused = bp.paused || bp.finished
+		p.Paused, p.Ended = bp.paused || bp.finished, bp.finished
 		a.agentBiliIdentity(&p, bp)
 		a.agentBiliContext(&p, bp, pos, dur)
 	case m == modeYouTube && a.yt != nil && a.yt.player != nil:
@@ -161,7 +163,7 @@ func (a *app) playerSnapshot(slot string, m appMode, now time.Time) (agentapi.Pl
 			pos, p.Seeking = time.Duration(float64(dur)*float64(yp.dragAt)), true
 		}
 		vp, loading = yp.pl.vp, yp.loading
-		p.Paused, p.IsLive = yp.paused, yp.isLive()
+		p.Paused, p.Ended, p.IsLive = yp.paused || yp.finished, yp.finished, yp.isLive()
 		p.Target = agentapi.Target{Source: hub.YouTube, ID: yp.video.ID}
 		p.Title = cmp.Or(yp.detail.Title, yp.video.Title)
 		p.Author = cmp.Or(yp.detail.Author, yp.video.Author)

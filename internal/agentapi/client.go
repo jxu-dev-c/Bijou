@@ -1,6 +1,7 @@
 package agentapi
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -10,12 +11,16 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sync/atomic"
 	"time"
 )
 
 // Client is the CLI's connection to the running app.
 type Client struct {
 	hc *http.Client
+	// long is for what goes on answering: only its first word is given the
+	// time a whole answer of hc's is.
+	long *http.Client
 }
 
 // Dial connects to the app on the socket at path, each request then given
@@ -30,7 +35,10 @@ func Dial(path string, timeout time.Duration) (*Client, error) {
 		var d net.Dialer
 		return d.DialContext(ctx, "unix", path)
 	}
-	return &Client{hc: &http.Client{Timeout: timeout, Transport: &http.Transport{DialContext: dial}}}, nil
+	return &Client{
+		hc:   &http.Client{Timeout: timeout, Transport: &http.Transport{DialContext: dial}},
+		long: &http.Client{Transport: &http.Transport{DialContext: dial, ResponseHeaderTimeout: timeout}},
+	}, nil
 }
 
 func notRunning() *Error {
@@ -58,6 +66,41 @@ func (c *Client) do(ctx context.Context, method, route string, q url.Values, bod
 		return noAnswer(err)
 	}
 	return nil
+}
+
+// stream gives each line route answers to each, until it fails or the app
+// goes, which is app_not_running. ctx ending is no error.
+func (c *Client) stream(ctx context.Context, route string, q url.Values, each func(line []byte) error) error {
+	inner, cancel := context.WithCancel(ctx)
+	defer cancel()
+	resp, err := send(inner, c.long, http.MethodGet, route, q, nil)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return err
+	}
+	defer resp.Body.Close()
+	var silent atomic.Bool
+	watch := time.AfterFunc(silentFor, func() { silent.Store(true); cancel() })
+	defer watch.Stop()
+	lines := bufio.NewReader(resp.Body)
+	for {
+		line, err := lines.ReadBytes('\n')
+		switch {
+		case err == nil:
+			watch.Reset(silentFor)
+			if err := each(bytes.TrimSpace(line)); err != nil {
+				return err
+			}
+		case silent.Load():
+			return NewError(CodeInternal, "Bijou 很久没有回应了")
+		case ctx.Err() != nil:
+			return nil
+		default:
+			return notRunning()
+		}
+	}
 }
 
 // send is a request's answer, its body open, unless it failed.

@@ -131,7 +131,11 @@ func (b *agentBridge) NoteAdd(ctx context.Context, q agentapi.NoteAdd) (agentapi
 			return none, err
 		}
 	}
-	return oneNote(b.app.notes.Add(n))
+	out, err := oneNote(b.app.notes.Add(n))
+	if err == nil {
+		b.events.Publish(agentapi.Event{Schema: agentapi.EventSchema, Type: agentapi.EventNote, At: time.Now().UTC(), Payload: out.Note})
+	}
+	return out, err
 }
 
 // seconds is where in v the time argument s is, now being where v played at

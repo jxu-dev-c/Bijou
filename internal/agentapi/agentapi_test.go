@@ -330,7 +330,21 @@ func goldenFixtures() map[string]any {
 	note := notes.Note{ID: "n_06fxg2k9v4", CreatedAt: at, Author: notes.Agent, Target: notes.Video{Source: hub.Bili, ID: "ep777", SeasonID: 33},
 		At: &noteAt, AtEnd: &noteEnd, Text: "这里讲的是……", Quote: "原话", Tags: []string{"概念"}, VideoTitle: "番剧 · 第三话"}
 	spoken := VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD", Part: 2}, CID: 123456}
+	event := func(typ, slot string, payload any) Event {
+		return Event{Schema: EventSchema, Type: typ, At: at, Slot: slot, Payload: payload}
+	}
 	return map[string]any{
+		"events": []Event{
+			event(EventFocus, SlotMain, FocusChanged{Focused: &main, Reason: FocusOnlyPlayer, Target: &Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}, Title: "标题"}),
+			event(EventClosed, SlotSide, VideoClosed{Target: spoken.Target, Title: "标题", PositionSec: &pos}),
+			event(EventState, SlotMain, PlaybackState{State: StatePaused, PositionSec: &pos, Rate: 1.5}),
+			event(EventSeeked, SlotMain, PlaybackSeeked{FromSec: 10, ToSec: 100.5}),
+			event(EventChapter, SlotMain, NowChapter{Index: 2, Title: "第二章", Start: 60, End: 300}),
+			event(EventNote, "", note),
+			event(EventDropped, "", EventsDropped{Count: 3}),
+			event(EventPing, "", nil),
+			event(EventEnd, "", map[string]*Error{"error": ReadDisabled()}),
+		},
 		"transcript": Transcript{Schema: TranscriptSchema, Target: spoken, Title: "标题 · 第二集", Lang: "zh-CN", Kind: KindManual, Complete: true,
 			Coverage: [][2]float64{{0, 1832.4}}, Window: &[2]float64{10, 100}, Segments: []Segment{{Start: 12.3, End: 15.8, Text: "……"}}, Truncated: true, CachedAt: &at},
 		"transcriptAISub": Transcript{Schema: TranscriptSchema, Target: VideoTarget{Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}}, Lang: "en", Label: "AI 字幕", Kind: KindAISub,

@@ -46,6 +46,7 @@ type PlayerSnapshot struct {
 	PositionSec *float64 `json:"positionSec"` // null for a live stream
 	DurationSec float64  `json:"durationSec,omitempty"`
 	Paused      bool     `json:"paused"`
+	Ended       bool     `json:"ended,omitempty"` // played to its end; Paused then too
 	Rate        float64  `json:"rate"`
 	Buffering   bool     `json:"buffering"`
 	Seeking     bool     `json:"seeking"` // PositionSec is where to

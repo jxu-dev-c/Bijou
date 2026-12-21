@@ -81,6 +81,7 @@ func commands() []command {
 		{name: "library liked", args: "[--limit N] [--cursor]", help: "YouTube 赞过的视频", timeout: slowTimeout, setup: libraryList(agentapi.LibraryLiked)},
 		{name: "library subscriptions", args: "[--source] [--since 7d] [--limit N] [--cursor]", help: "关注的 UP 主和订阅的频道最近发的视频", timeout: slowTimeout, setup: libraryList(agentapi.LibrarySubscriptions)},
 		{name: "library following", args: "[--limit N]", help: "B站动态栏里的 UP 主", timeout: slowTimeout, setup: libraryList(agentapi.LibraryFollowing)},
+		{name: "watch", args: "[--types playback.seeked,chapter.changed] [--slot main]", help: "一直等着，播放有变化时输出一行（NDJSON）；Ctrl-C 结束", setup: watch},
 		{name: "video info", args: "[--target]", help: "标题、简介、标签、数据、章节、分 P 和剧集", timeout: slowTimeout, setup: videoInfo},
 		{name: "transcript", args: "[--target] [--around now --window 90s | --from 10:00 --to 12:30 | --chapter N] [--lang] [--kind] [--max-chars N] [--format txt|json|srt|vtt|md]", help: "视频说了什么：平台字幕，或 AI 字幕已经转写的部分", formats: agentapi.TranscriptFormats, timeout: slowTimeout, setup: transcript},
 		{name: "transcript tracks", args: "[--target]", help: "视频有哪些字幕", timeout: slowTimeout, setup: transcriptTracks},

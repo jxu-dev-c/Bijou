@@ -51,6 +51,119 @@
       "action": "launch"
     }
   },
+  "events": [
+    {
+      "schema": "bijou.event/v1",
+      "type": "focus.changed",
+      "at": "2026-12-13T20:15:03.12Z",
+      "slot": "main",
+      "payload": {
+        "focused": "main",
+        "reason": "only_player",
+        "target": {
+          "source": "youtube",
+          "id": "dQw4w9WgXcQ"
+        },
+        "title": "标题"
+      }
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "video.closed",
+      "at": "2026-12-13T20:15:03.12Z",
+      "slot": "side",
+      "payload": {
+        "target": {
+          "source": "bili",
+          "id": "BV1xx411c7mD",
+          "part": 2
+        },
+        "title": "标题",
+        "positionSec": 754.2
+      }
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "playback.state",
+      "at": "2026-12-13T20:15:03.12Z",
+      "slot": "main",
+      "payload": {
+        "state": "paused",
+        "positionSec": 754.2,
+        "rate": 1.5
+      }
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "playback.seeked",
+      "at": "2026-12-13T20:15:03.12Z",
+      "slot": "main",
+      "payload": {
+        "fromSec": 10,
+        "toSec": 100.5
+      }
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "chapter.changed",
+      "at": "2026-12-13T20:15:03.12Z",
+      "slot": "main",
+      "payload": {
+        "index": 2,
+        "title": "第二章",
+        "start": 60,
+        "end": 300
+      }
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "note.added",
+      "at": "2026-12-13T20:15:03.12Z",
+      "payload": {
+        "id": "n_06fxg2k9v4",
+        "createdAt": "2026-12-13T20:15:03.12Z",
+        "author": "agent",
+        "target": {
+          "source": "bili",
+          "id": "ep777",
+          "seasonId": 33
+        },
+        "at": 754.2,
+        "atEnd": 790,
+        "text": "这里讲的是……",
+        "quote": "原话",
+        "tags": [
+          "概念"
+        ],
+        "videoTitle": "番剧 · 第三话"
+      }
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "events.dropped",
+      "at": "2026-12-13T20:15:03.12Z",
+      "payload": {
+        "count": 3
+      }
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "ping",
+      "at": "2026-12-13T20:15:03.12Z"
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "end",
+      "at": "2026-12-13T20:15:03.12Z",
+      "payload": {
+        "error": {
+          "code": "agent_disabled",
+          "message": "Bijou 没有允许本机 Agent 读取：在设置 → 通用 → 本机 Agent 里打开",
+          "action": "settings"
+        }
+      }
+    }
+  ],
   "favorites": {
     "schema": "bijou.favorites/v1",
     "live": true,
