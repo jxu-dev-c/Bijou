@@ -33,6 +33,7 @@ type stubYTService struct {
 	watchFn       func(ctx context.Context, videoID string) (*yt.WatchSession, error)
 	watchDetailFn func(ctx context.Context, videoID, channelID string, needPage bool) (yt.VideoDetail, error)
 	fetchTextFn   func(ctx context.Context, rawURL string) (string, error)
+	postCommentFn func(context.Context, string, string, string) (yt.Comment, error)
 	commentsFn    func(ctx context.Context, token string) (yt.CommentPage, error)
 	channelFn     func(ctx context.Context, channelID, cont string) (yt.ChannelInfo, error)
 	fetchSubFn    func(ctx context.Context, track yt.SubtitleTrack) ([]yt.SubtitleCue, error)
@@ -159,6 +160,16 @@ func (s *stubYTService) FastWatchReady() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.fastReady
+}
+
+func (s *stubYTService) PostComment(ctx context.Context, videoID, rootID, message string) (yt.Comment, error) {
+	s.mu.Lock()
+	fn := s.postCommentFn
+	s.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, videoID, rootID, message)
+	}
+	return yt.Comment{}, nil
 }
 
 func (s *stubYTService) Comments(ctx context.Context, token string) (yt.CommentPage, error) {
@@ -1782,5 +1793,156 @@ func TestRelaunchResumesThePlayingVideo(t *testing.T) {
 	waitYTPost(t, b, tt2, func() bool { yp := b.yt.player; return yp != nil && yp.pl.vp != nil && !yp.loading })
 	if yp := b.yt.player; yp.video.ID != "watching" || yp.resume != 95*time.Second {
 		t.Fatalf("relaunch opened %q at %v, want watching at 1m35s", yp.video.ID, yp.resume)
+	}
+}
+
+func TestYTCommentComposer(t *testing.T) {
+	a, tt, _ := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, nil)
+	yp := ytOpenAndWait(t, a, tt, "jNQXAC9IVRw")
+	yp.drawerOpen = true
+	tt.Frame()
+	if _, ok := tt.Access("评论输入框"); ok {
+		t.Fatal("composer shown without a comments section")
+	}
+	f := yp.comments
+	f.token, f.total = "comments", "0"
+	a.yt.signedIn = true
+	svc := a.yt.svc.(*stubYTService)
+	type post struct{ video, root, text string }
+	calls := make(chan post, 4)
+	svc.postCommentFn = func(_ context.Context, video, root, text string) (yt.Comment, error) {
+		calls <- post{video, root, text}
+		if text == "fail" {
+			return yt.Comment{}, context.DeadlineExceeded
+		}
+		return yt.Comment{ID: "id-" + text, Text: text, Author: "@me"}, nil
+	}
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	tt.Frame()
+	if send, ok := tt.Access("发布"); !ok || !send.Disabled {
+		t.Fatal("empty draft can be posted")
+	}
+	click("评论输入框")
+	paused := yp.paused
+	tt.Type("hello")
+	tt.Key(0, ui.KeySpace)
+	tt.Type("world")
+	tt.Frame()
+	draft := yp.cmDraft
+	if yp.paused != paused || draft == "" {
+		t.Fatal("typing affected playback or lost input")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	a.ytPostComment(yp) // Still pending: don't send twice.
+	waitYTPost(t, a, tt, func() bool { return !yp.cmSending && len(f.items) == 1 })
+	if len(calls) != 1 || <-calls != (post{yp.video.ID, "", draft}) || f.total != "1" || yp.cmDraft != "" || !tt.HasText(draft) {
+		t.Fatalf("posted comment: %+v, draft=%q", f.items, yp.cmDraft)
+	}
+	click("回复评论")
+	tt.Frame()
+	if !tt.HasText("回复 @me") {
+		t.Fatalf("missing reply target: %q", tt.Texts())
+	}
+	tt.Type("reply")
+	tt.Frame()
+	click("发布")
+	waitYTPost(t, a, tt, func() bool { return !yp.cmSending && len(calls) > 0 })
+	root := f.items[0].ID
+	th := f.threads[root]
+	if <-calls != (post{yp.video.ID, root, "reply"}) || th == nil || !th.open || len(th.items) != 1 || f.items[0].ReplyCount != 1 || yp.cmReplyRoot != "" {
+		t.Fatalf("new thread: %+v, parent=%+v", th, f.items[0])
+	}
+	tt.Frame()
+	click("收起回复")
+	click("共 1 条回复 ›")
+	if !th.open || !tt.HasText("reply") {
+		t.Fatal("first reply disappeared on reopening the thread")
+	}
+	click("回复评论")
+	click("取消回复")
+	if yp.cmReplyRoot != "" {
+		t.Fatal("reply target not cleared")
+	}
+	yp.cmDraft = "fail"
+	a.ytPostComment(yp)
+	waitYTPost(t, a, tt, func() bool { return !yp.cmSending })
+	if yp.cmDraft != "fail" || len(f.items) != 1 || len(calls) != 1 {
+		t.Fatal("failed post lost draft or inserted a comment")
+	}
+	a.yt.signedIn = false
+	a.ytPostComment(yp)
+	if !a.hasPage(pageYTLogin) || yp.cmDraft != "fail" || yp.cmSending {
+		t.Fatal("guest post should open login and preserve draft")
+	}
+	a.ytCloseLogin()
+}
+
+func TestYTCommentPagingAndVideoChange(t *testing.T) {
+	first := yt.Comment{ID: "first", Text: "posted"}
+	reply := yt.Comment{ID: "first.reply", Text: "@alice hello"}
+	svc := &stubYTService{
+		commentsFn: func(_ context.Context, token string) (yt.CommentPage, error) {
+			switch token {
+			case "next":
+				return yt.CommentPage{Items: []yt.Comment{first}, HasMore: true, Continuation: "more"}, nil
+			case "replies":
+				return yt.CommentPage{Items: []yt.Comment{reply, {ID: "older"}}}, nil
+			}
+			t.Errorf("unexpected token %q", token)
+			return yt.CommentPage{}, nil
+		},
+		postCommentFn: func(_ context.Context, video, root, text string) (yt.Comment, error) {
+			if video != "video" || root != first.ID || text != reply.Text {
+				t.Errorf("reply to another reply: %q %q %q", video, root, text)
+			}
+			return reply, nil
+		},
+	}
+	f := newYTCommentFeed()
+	f.token, f.cont = "start", "next"
+	yp := &ytPlayer{video: yt.Video{ID: "video"}, comments: f}
+	a := &app{posted: make(chan func(), 1), yt: &ytApp{player: yp, signedIn: true, svc: svc}}
+	apply := func() {
+		t.Helper()
+		select {
+		case fn := <-a.posted:
+			fn()
+		case <-time.After(2 * time.Second):
+			t.Fatal("missing comment callback")
+		}
+	}
+	a.ytShowPostedComment(yp, "", first)
+	a.ytLoadComments(yp, false)
+	apply()
+	if len(f.items) != 1 || !f.hasMore || f.cont != "more" {
+		t.Fatalf("duplicate page lost continuation: %+v", f)
+	}
+
+	f.items[0].ReplyToken = "replies"
+	yp.cmReplyRoot, yp.cmReplyParent, yp.cmReplyToName = first.ID, "older", "@alice"
+	yp.cmDraft = "hello"
+	a.ytPostComment(yp)
+	apply()
+	apply()
+	th := f.threads[first.ID]
+	if len(th.items) != 2 || th.items[0] != reply || th.items[1].ID != "older" {
+		t.Fatalf("replies: %+v", th.items)
+	}
+
+	yp.cmReplyRoot, yp.cmReplyParent, yp.cmReplyToName = first.ID, "older", "@alice"
+	yp.cmDraft = "hello"
+	a.ytPostComment(yp)
+	a.yt.player = &ytPlayer{video: yt.Video{ID: "other"}, comments: newYTCommentFeed()}
+	a.toast = ""
+	apply()
+	if a.toast != "" || len(a.yt.player.comments.items) != 0 || yp.cmDraft == "" {
+		t.Fatal("a late comment response updated the player after navigation")
 	}
 }

@@ -87,7 +87,8 @@ func (a *app) view(c *ui.Context) {
 		((a.bili.player != nil && (c.Focused(a.bili.player.dmInputBox) || c.Focused(a.bili.player.cmInputBox))) ||
 			(a.bili.live != nil && c.Focused(a.bili.live.chatBox)))
 	ytSearchFocused := a.mode == modeYouTube && a.yt != nil && c.Focused(a.yt.searchBox)
-	textFocused := biliSearchFocused || biliPlayerInputFocused || ytSearchFocused
+	ytPlayerInputFocused := a.mode == modeYouTube && a.yt != nil && a.yt.player != nil && c.Focused(a.yt.player.cmInputBox)
+	textFocused := biliSearchFocused || biliPlayerInputFocused || ytSearchFocused || ytPlayerInputFocused
 	showHome := a.bijouHomeOpen && !a.split.on && !a.theater
 	playerBlocked := blocked || textFocused || showHome
 	a.playerKeys(c, playerBlocked) // platform defaults precede window defaults (M and T)

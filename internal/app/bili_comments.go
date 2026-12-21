@@ -304,17 +304,7 @@ func (a *app) biliCommentMeta(c *ui.Context, bp *biliPlayer, f *biliCommentFeed,
 			meta = strings.TrimPrefix(meta+" · "+cm.Location, " · ")
 		}
 		ui.Text(c, tl(meta)).FontSize(cmSmall).TextColor(pal.faint).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-		rb := ui.ButtonBase(c.Key(fmt.Sprintf("bcm-rbtn:%d", cm.RPID))).PaddingX(6).Height(26).Radius(6).Center().
-			FocusRing(false).Label(tl("回复评论"))
-		rb.Children(func() {
-			ui.Text(c, tl("回复")).FontSize(cmSmall).TextColor(onOff(rb.Hovered(), pal.text, pal.faint))
-		})
-		if rb.Clicked() {
-			bp.cmReplyRoot = root
-			bp.cmReplyParent = cm.RPID
-			bp.cmReplyToName = cm.Author
-			bp.cmWantFocus = true
-		}
+		bp.replyButton(c, fmt.Sprintf("bcm-rbtn:%d", cm.RPID), root, cm.RPID, cm.Author)
 		lb := ui.ButtonBase(c.Key(fmt.Sprintf("bcm-like:%d", cm.RPID))).Row().Gap(4).PaddingX(6).Height(26).Radius(6).
 			AlignItems(ui.Center).FocusRing(false).Label(tl(onOff(cm.Liked, "取消点赞评论", "点赞评论")))
 		color := onOff(cm.Liked, pal.accent, onOff(lb.Hovered(), pal.text, pal.faint))

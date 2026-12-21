@@ -674,9 +674,7 @@ func (a *app) biliPostComment(bp *biliPlayer) {
 				return
 			}
 			bp.cmDraft = ""
-			bp.cmReplyRoot = 0
-			bp.cmReplyParent = 0
-			bp.cmReplyToName = ""
+			bp.cancelReply()
 			if rootRPID > 0 {
 				th := f.threads[rootRPID]
 				if th == nil {

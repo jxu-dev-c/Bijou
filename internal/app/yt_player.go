@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -260,11 +261,10 @@ func newYTCommentFeed() *ytCommentFeed {
 	}
 }
 
-func (f *ytCommentFeed) appendUnique(items []yt.Comment) int {
+func (f *ytCommentFeed) appendUnique(items []yt.Comment) {
 	if f.seen == nil {
 		f.seen = map[string]bool{}
 	}
-	added := 0
 	for _, it := range items {
 		if it.ID != "" {
 			if f.seen[it.ID] {
@@ -273,9 +273,7 @@ func (f *ytCommentFeed) appendUnique(items []yt.Comment) int {
 			f.seen[it.ID] = true
 		}
 		f.items = append(f.items, it)
-		added++
 	}
-	return added
 }
 
 type ytPlayer struct {
@@ -346,6 +344,7 @@ type ytPlayer struct {
 	laterBusy bool
 
 	// Comments & related
+	commentComposer[string]
 	comments    *ytCommentFeed
 	relatedList ui.ListState
 	chapList    ui.ListState
@@ -839,7 +838,9 @@ func (a *app) ytLoadPlayback(yp *ytPlayer, resume time.Duration, rejectedItag in
 			yp.heights = yt.AvailableHeights(ws.Formats, allowAV1)
 			yp.subtitles = ws.Subtitles
 			yp.status = "正在准备原生播放流…"
-			if ws.Detail.CommentsToken != "" {
+			// Reloading the stream (e.g. a quality change) keeps the same
+			// video's comments, including posts absent from the public feed.
+			if ws.Detail.CommentsToken != "" && (yp.comments.token == "" || yp.comments.err != "") {
 				yp.comments.token = ws.Detail.CommentsToken
 				a.ytLoadComments(yp, true)
 			}
@@ -1344,25 +1345,112 @@ func (a *app) ytLoadComments(yp *ytPlayer, reset bool) {
 			if page.TotalText != "" {
 				cf.total = page.TotalText
 			}
-			added := cf.appendUnique(page.Items)
+			cf.appendUnique(page.Items)
 			cf.cont = page.Continuation
-			cf.hasMore = page.HasMore && page.Continuation != "" && added > 0
+			// A page can consist entirely of a comment we just inserted.
+			cf.hasMore = page.HasMore && cf.cont != "" && cf.cont != tok && len(page.Items) > 0
 		})
 	}()
 }
 
-func (a *app) ytToggleReplies(yp *ytPlayer, cm yt.Comment) {
-	if yp == nil || yp.comments == nil || cm.ReplyToken == "" {
-		return
-	}
-	th := yp.comments.threads[cm.ID]
+func (f *ytCommentFeed) thread(cm yt.Comment) *ytReplyThread {
+	th := f.threads[cm.ID]
 	if th == nil {
-		th = &ytReplyThread{seen: map[string]bool{}, cont: cm.ReplyToken, hasMore: true}
-		yp.comments.threads[cm.ID] = th
+		th = &ytReplyThread{seen: map[string]bool{}, cont: cm.ReplyToken, hasMore: cm.ReplyToken != ""}
+		f.threads[cm.ID] = th
 	}
+	return th
+}
+
+func (a *app) ytToggleReplies(yp *ytPlayer, cm yt.Comment) {
+	th := yp.comments.thread(cm)
 	th.open = !th.open
 	if th.open && !th.loaded {
 		a.ytLoadReplies(yp, th)
+	}
+}
+
+func (a *app) ytPostComment(yp *ytPlayer) {
+	y := a.yt
+	if y == nil || y.svc == nil || yp == nil || y.player != yp || yp.comments == nil || yp.cmSending {
+		return
+	}
+	f := yp.comments
+	msg := strings.TrimSpace(yp.cmDraft)
+	if msg == "" || f.token == "" || yp.video.ID == "" {
+		return
+	}
+	if !y.signedIn {
+		a.ytOpenLogin()
+		return
+	}
+	// YouTube has a single level of replies. Address another reply's
+	// author in the same thread by their handle.
+	root := yp.cmReplyRoot
+	if root != "" && yp.cmReplyParent != root && yp.cmReplyToName != "" {
+		handle := "@" + strings.TrimPrefix(yp.cmReplyToName, "@")
+		if msg != handle && !strings.HasPrefix(msg, handle+" ") {
+			msg = handle + " " + msg
+		}
+	}
+	yp.cmSending = true
+	svc, vid := y.svc, yp.video.ID
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), ytRequestTimeout)
+		cm, err := svc.PostComment(ctx, vid, root, msg)
+		cancel()
+		a.post(func() {
+			if a.yt != y || y.player != yp || yp.comments != f {
+				return
+			}
+			yp.cmSending = false
+			if err != nil {
+				a.toast = err.Error()
+				if errors.Is(err, yt.ErrNeedLogin) && a.mode == modeYouTube && y.signedIn && !a.hasPage(pageYTLogin) {
+					a.ytOpenLogin()
+				}
+				return
+			}
+			yp.cmDraft = ""
+			yp.cancelReply()
+			a.toast = "评论已发布"
+			a.ytShowPostedComment(yp, root, cm)
+		})
+	}()
+}
+
+func (a *app) ytShowPostedComment(yp *ytPlayer, root string, cm yt.Comment) {
+	f := yp.comments
+	if cm.ID == "" {
+		return
+	}
+	if root == "" {
+		if !f.seen[cm.ID] {
+			f.seen[cm.ID] = true
+			f.items = slices.Insert(f.items, 0, cm)
+			if total, err := strconv.Atoi(f.total); err == nil {
+				f.total = strconv.Itoa(total + 1)
+			}
+		}
+		f.list.ScrollTo(0, ui.Start)
+		return
+	}
+	for i := range f.items {
+		parent := &f.items[i]
+		if parent.ID != root {
+			continue
+		}
+		th := f.thread(*parent)
+		if !th.seen[cm.ID] {
+			th.seen[cm.ID] = true
+			th.items = slices.Insert(th.items, 0, cm)
+			parent.ReplyCount++
+		}
+		th.open = true
+		if !th.loaded {
+			a.ytLoadReplies(yp, th)
+		}
+		break
 	}
 }
 
@@ -2013,6 +2101,9 @@ func (a *app) ytDrawerComments(c *ui.Context, y *ytApp, yp *ytPlayer) {
 		}
 		a.ytCommentItem(c, y, yp, cf.items[i])
 	}).Grow(1)
+	if cf.token != "" {
+		yp.drawComposer(c, "yt-cm", func() { a.ytPostComment(yp) })
+	}
 }
 
 // ytCommentItem is a comment as B 站's (biliCommentItem), in the scale every
@@ -2024,7 +2115,7 @@ func (a *app) ytCommentItem(c *ui.Context, y *ytApp, yp *ytPlayer, cm yt.Comment
 	}, func() {
 		ytCommenterLine(c, yp, cm, cmText-2)
 		a.ytCommentText(c, cm.Text, cmText)
-		ytCommentMeta(c, cm)
+		ytCommentMeta(c, yp, cm, cm.ID)
 		a.ytCommentReplies(c, y, yp, cm)
 	})
 }
@@ -2052,9 +2143,12 @@ func (a *app) ytCommentText(c *ui.Context, text string, size float32) {
 }
 
 // ytCommentMeta is when cm was written and its likes, as B 站's meta line.
-func ytCommentMeta(c *ui.Context, cm yt.Comment) {
+func ytCommentMeta(c *ui.Context, yp *ytPlayer, cm yt.Comment, root string) {
 	ui.Row(c).Height(26).Gap(4).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, tl(cm.TimeText)).FontSize(cmSmall).TextColor(pal.faint).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+		if root != "" && yp.comments.token != "" {
+			yp.replyButton(c, "ytcm-reply:"+cm.ID, root, cm.ID, cm.Author)
+		}
 		if cm.Likes != "" && cm.Likes != "0" {
 			ui.Row(c).Gap(4).PaddingX(6).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, iconThumb).Size(iconSM, iconSM).TextColor(pal.faint)
@@ -2067,10 +2161,10 @@ func ytCommentMeta(c *ui.Context, cm yt.Comment) {
 // ytCommentReplies are the replies to cm once opened, in a tinted box as
 // B 站's thread, a page at a time.
 func (a *app) ytCommentReplies(c *ui.Context, y *ytApp, yp *ytPlayer, cm yt.Comment) {
-	if cm.ReplyToken == "" {
+	th := yp.comments.threads[cm.ID]
+	if cm.ReplyToken == "" && th == nil {
 		return
 	}
-	th := yp.comments.threads[cm.ID]
 	if th == nil || !th.open {
 		if biliTextButton(c, "ytrep:"+cm.ID, fmt.Sprintf("共 %d 条回复 ›", max(1, cm.ReplyCount))) {
 			a.ytToggleReplies(yp, cm)
@@ -2085,7 +2179,7 @@ func (a *app) ytCommentReplies(c *ui.Context, y *ytApp, yp *ytPlayer, cm yt.Comm
 				ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 					ytCommenterLine(c, yp, rep, cmReplyText-2)
 					a.ytCommentText(c, rep.Text, cmReplyText)
-					ytCommentMeta(c, rep)
+					ytCommentMeta(c, yp, rep, cm.ID)
 				})
 			})
 		}
