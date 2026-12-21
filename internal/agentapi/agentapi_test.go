@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -109,6 +112,55 @@ func TestParseTime(t *testing.T) {
 	}
 }
 
+func TestParseListQuery(t *testing.T) {
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	for in, want := range map[string]time.Time{
+		"":                     {},
+		"7d":                   now.AddDate(0, 0, -7),
+		"2w":                   now.AddDate(0, 0, -14),
+		"90m":                  now.Add(-90 * time.Minute),
+		"2026-12-01":           time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+		"2026-12-01T08:00:00Z": time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC),
+	} {
+		if got, err := ParseSince(in, now); err != nil || !got.Equal(want) {
+			t.Errorf("ParseSince(%q) = %v, %v; want %v", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"d", "-7d", "0d", "yesterday", "-1h"} {
+		if got, err := ParseSince(in, now); Code(err) != CodeBadRequest {
+			t.Errorf("ParseSince(%q) = %v, %v", in, got, err)
+		}
+	}
+	q := ListQuery{Sources: []hub.Source{hub.YouTube, hub.Bili}, Since: now, Limit: 3, Unfinished: true, Cloud: true, Cursor: "c"}
+	if got, err := ParseListQuery(q.Values()); err != nil || !reflect.DeepEqual(got, q) {
+		t.Errorf("%+v came back as %+v, %v", q, got, err)
+	}
+	for _, bad := range []string{"source=douyin", "source=bili,", "limit=0", "limit=x", "since=x"} {
+		v, _ := url.ParseQuery(bad)
+		if got, err := ParseListQuery(v); Code(err) != CodeBadRequest {
+			t.Errorf("%s = %+v, %v", bad, got, err)
+		}
+	}
+}
+
+func TestPublicText(t *testing.T) {
+	for in, want := range map[string]string{
+		"http://u:p@127.0.0.1:7890":          "http://127.0.0.1:7890",
+		"u:p@host:1":                         "host:1",
+		"http://u:p/q@x@host/a?key=1#t":      "http://host/a",
+		"socks5://127.0.0.1:1080":            "socks5://127.0.0.1:1080",
+		"":                                   "",
+		"https://api.example.com/v1?token=1": "https://api.example.com/v1",
+	} {
+		if got := PublicURL(in); got != want {
+			t.Errorf("PublicURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := AsError(errors.New(`Get "https://u:p@h/x?sig=1": EOF`)); got.Code != CodeInternal || got.Message != `Get "https://h/x": EOF` {
+		t.Errorf("AsError = %+v", got)
+	}
+}
+
 func TestItemOf(t *testing.T) {
 	at := time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC)
 	got := ItemOf(hub.Item{Source: hub.Bili, ID: "ss1", Episode: 3, Ref: 99, Title: "t", Author: "a",
@@ -126,12 +178,16 @@ func TestItemOf(t *testing.T) {
 	}
 }
 
+// fakeProvider panics on what a test does not have it answer.
 type fakeProvider struct {
+	Provider
 	mu sync.Mutex
 	st Status
 }
 
-func (p *fakeProvider) Favorites() ([]hub.Favorite, error) { return nil, nil }
+func (p *fakeProvider) Favorites(context.Context) (Favorites, error) {
+	return FavoritesOf(nil, true), nil
+}
 
 func (p *fakeProvider) Status() Status {
 	p.mu.Lock()
@@ -173,7 +229,7 @@ func TestServer(t *testing.T) {
 	if st.Schema != StatusSchema || !st.Running || st.Socket != path || st.Version != "0.3.0" || st.AgentRead {
 		t.Fatalf("status = %+v", st)
 	}
-	err = cl.Get(ctx, "/agent/v1/now", nil, &struct{}{})
+	err = cl.Get(ctx, "/agent/v1/nope", nil, &struct{}{})
 	if e, ok := err.(*Error); !ok || e.Code != CodeAgentDisabled || e.Action != ActionSettings || e.Status != 403 {
 		t.Fatalf("with reading off: %#v", err)
 	}
@@ -185,7 +241,7 @@ func TestServer(t *testing.T) {
 	if err := cl.Get(ctx, RouteFavorites, nil, &favorites); err != nil || favorites.Schema != FavoritesSchema || favorites.Items == nil {
 		t.Fatalf("empty favorites: %+v %v", favorites, err)
 	}
-	if err := cl.Get(ctx, "/agent/v1/now", nil, &struct{}{}); Code(err) != CodeNotFound {
+	if err := cl.Get(ctx, "/agent/v1/nope", nil, &struct{}{}); Code(err) != CodeNotFound {
 		t.Fatalf("an unknown route with reading on: %v", err)
 	}
 }
@@ -260,10 +316,16 @@ func TestOfflineStatus(t *testing.T) {
 
 func goldenFixtures() map[string]any {
 	return map[string]any{
-		"favorites": favoritesOf([]hub.Favorite{{
+		"favorites": FavoritesOf([]hub.Favorite{{
 			Item:    hub.Item{Source: hub.YouTube, ID: "dQw4w9WgXcQ", Title: "标题", Author: "频道", Duration: 1832 * time.Second},
 			SavedAt: time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC),
-		}}),
+		}}, true),
+		"config": Config{Schema: ConfigSchema, Live: true, Key: "aiSub.apiKey", Value: "<redacted:set>"},
+		"history": History{Schema: HistorySchema, Live: true, Items: []Item{ItemOf(hub.Item{
+			Source: hub.Bili, ID: "ss1", Episode: 3, Ref: 99, Title: "番剧", Duration: 1400 * time.Second, Progress: 30 * time.Second,
+			WatchedAt: time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC)})}},
+		"searches":  Searches{Schema: SearchesSchema, Items: []Search{{Query: "流浪地球", At: time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC)}}},
+		"downloads": Downloads{Schema: DownloadsSchema, Items: []Download{{Source: hub.YouTube, ID: "dQw4w9WgXcQ", Title: "标题", Path: "/home/me/Downloads/a.mp4", Completed: true}}},
 		"status": Status{
 			Schema: StatusSchema, Running: true, Version: "0.3.0", AgentRead: true,
 			DataDir:  "/home/me/.config/Bijou",

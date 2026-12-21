@@ -39,7 +39,7 @@ func TestAgentSwitches(t *testing.T) {
 		return st
 	}
 	other := func() string {
-		return agentapi.Code(cl.Get(context.Background(), "/agent/v1/now", nil, &struct{}{}))
+		return agentapi.Code(cl.Get(context.Background(), "/agent/v1/nope", nil, &struct{}{}))
 	}
 
 	st := status()

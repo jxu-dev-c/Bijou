@@ -5,39 +5,21 @@
 package agentapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/jxu-dev-c/Bijou/internal/hub"
 	"github.com/jxu-dev-c/Bijou/internal/profile"
 )
 
-// Schemas name each answer's shape and version, in its schema field.
+// StatusSchema names the shape and version of status's answer, in its schema
+// field, as each answer's schema does.
 const StatusSchema = "bijou.status/v1"
-const FavoritesSchema = "bijou.favorites/v1"
-
-type Favorites struct {
-	Schema string     `json:"schema"`
-	Items  []Favorite `json:"items"`
-}
-
-type Favorite struct {
-	Item
-	SavedAt time.Time `json:"savedAt"`
-}
-
-func favoritesOf(rows []hub.Favorite) Favorites {
-	out := Favorites{Schema: FavoritesSchema, Items: make([]Favorite, len(rows))}
-	for i, row := range rows {
-		out.Items[i] = Favorite{Item: ItemOf(row.Item), SavedAt: row.SavedAt}
-	}
-	return out
-}
 
 // Error codes, which every route and the CLI share (docs/agent-cli.md).
 const (
@@ -91,6 +73,24 @@ func NewError(code, message string) *Error {
 		e.Status, e.Action = http.StatusServiceUnavailable, ActionLaunch
 	}
 	return e
+}
+
+// ReadDisabled is what a command answers while the user has not let the
+// agent read.
+func ReadDisabled() *Error {
+	return NewError(CodeAgentDisabled, "Bijou 没有允许本机 Agent 读取：在设置 → 通用 → 本机 Agent 里打开")
+}
+
+// AsError is err as bijou answers it, what it names of the network without
+// signatures.
+func AsError(err error) *Error {
+	if e, ok := errors.AsType[*Error](err); ok {
+		return e
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return NewError(CodeInternal, "请求超时")
+	}
+	return NewError(CodeInternal, PublicText(err.Error()))
 }
 
 // Code is err's error code: CodeInternal for an error that is not an *Error.

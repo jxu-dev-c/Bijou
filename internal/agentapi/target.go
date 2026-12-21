@@ -149,6 +149,15 @@ func ParseTime(s string) (Time, error) {
 	return Time{Sec: sec}, nil
 }
 
+// Clock is sec as a time argument may be written: 12:34, or 1:02:03.
+func Clock(sec float64) string {
+	n := int(max(0, sec))
+	if n >= 3600 {
+		return fmt.Sprintf("%d:%02d:%02d", n/3600, n/60%60, n%60)
+	}
+	return fmt.Sprintf("%d:%02d", n/60, n%60)
+}
+
 // clock reads seconds, m:ss or h:mm:ss, the last part with a fraction;
 // each part after the first is under 60.
 func clock(s string) (float64, bool) {
@@ -175,16 +184,17 @@ type Item struct {
 	Ref     int64      `json:"ref,omitempty"`
 	Title   string     `json:"title,omitempty"`
 	Author  string     `json:"author,omitempty"`
-	Dur     float64    `json:"dur,omitempty"` // seconds
-	Pos     float64    `json:"pos,omitempty"` // seconds; where playback stopped
-	At      *time.Time `json:"at,omitempty"`  // when it was watched
+	Live    bool       `json:"live,omitempty"` // a live stream, which has no length or position
+	Dur     float64    `json:"dur,omitempty"`  // seconds
+	Pos     float64    `json:"pos,omitempty"`  // seconds; where playback stopped
+	At      *time.Time `json:"at,omitempty"`   // when it was watched
 }
 
 // ItemOf is it as bijou gives it.
 func ItemOf(it hub.Item) Item {
 	out := Item{
 		Source: it.Source, ID: it.ID, Episode: it.Episode, Ref: it.Ref,
-		Title: it.Title, Author: it.Author,
+		Title: it.Title, Author: it.Author, Live: it.Live,
 		Dur: it.Duration.Seconds(), Pos: it.Progress.Seconds(),
 	}
 	if !it.WatchedAt.IsZero() {

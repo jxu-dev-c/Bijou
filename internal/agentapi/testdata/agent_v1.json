@@ -1,4 +1,23 @@
 {
+  "config": {
+    "schema": "bijou.config/v1",
+    "live": true,
+    "key": "aiSub.apiKey",
+    "value": "\u003credacted:set\u003e"
+  },
+  "downloads": {
+    "schema": "bijou.downloads/v1",
+    "live": false,
+    "items": [
+      {
+        "src": "youtube",
+        "id": "dQw4w9WgXcQ",
+        "title": "标题",
+        "path": "/home/me/Downloads/a.mp4",
+        "completed": true
+      }
+    ]
+  },
   "errorAgentDisabled": {
     "error": {
       "code": "agent_disabled",
@@ -15,6 +34,7 @@
   },
   "favorites": {
     "schema": "bijou.favorites/v1",
+    "live": true,
     "items": [
       {
         "src": "youtube",
@@ -26,6 +46,22 @@
       }
     ]
   },
+  "history": {
+    "schema": "bijou.history/v1",
+    "live": true,
+    "items": [
+      {
+        "src": "bili",
+        "id": "ss1",
+        "ep": 3,
+        "ref": 99,
+        "title": "番剧",
+        "dur": 1400,
+        "pos": 30,
+        "at": "2026-12-13T20:15:00Z"
+      }
+    ]
+  },
   "item": {
     "src": "youtube",
     "id": "dQw4w9WgXcQ",
@@ -34,6 +70,16 @@
     "dur": 1832,
     "pos": 754.2,
     "at": "2026-12-13T20:15:00Z"
+  },
+  "searches": {
+    "schema": "bijou.searches/v1",
+    "live": false,
+    "items": [
+      {
+        "q": "流浪地球",
+        "at": "2026-12-13T20:15:00Z"
+      }
+    ]
   },
   "status": {
     "schema": "bijou.status/v1",

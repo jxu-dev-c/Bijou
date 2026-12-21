@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -34,10 +37,15 @@ func TestMain(m *testing.M) {
 
 var sockN atomic.Int64
 
-type app struct{ st agentapi.Status }
+// app is a running app that answers what a test gives it, and panics on
+// anything else.
+type app struct {
+	agentapi.Provider
+	st agentapi.Status
+}
 
-func (a *app) Favorites() ([]hub.Favorite, error) {
-	return []hub.Favorite{{Item: hub.Item{Source: hub.YouTube, ID: "yt1", Title: "Saved", Duration: time.Minute}, SavedAt: time.Now()}}, nil
+func (a *app) Favorites(context.Context) (agentapi.Favorites, error) {
+	return agentapi.FavoritesOf([]hub.Favorite{{Item: hub.Item{Source: hub.YouTube, ID: "yt1", Title: "Saved", Duration: time.Minute}, SavedAt: time.Now()}}, true), nil
 }
 
 func (a *app) Status() agentapi.Status { return a.st }
@@ -59,7 +67,12 @@ func testCLI(t *testing.T) (cli, *bytes.Buffer, *bytes.Buffer) {
 
 func serve(t *testing.T, c cli, st agentapi.Status) {
 	t.Helper()
-	srv, err := agentapi.Listen(c.paths.Socket, &app{st})
+	serveApp(t, c, &app{st: st})
+}
+
+func serveApp(t *testing.T, c cli, p agentapi.Provider) {
+	t.Helper()
+	srv, err := agentapi.Listen(c.paths.Socket, p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,24 +203,37 @@ func TestExitCodes(t *testing.T) {
 }
 
 func TestFavorites(t *testing.T) {
+	c, out, _ := testCLI(t)
+	serve(t, c, agentapi.Status{AgentRead: true})
+	if got := run([]string{"favorites", "--json"}, c); got != exitOK {
+		t.Fatalf("exit %d: %s", got, out)
+	}
+	var list agentapi.Favorites
+	if err := json.Unmarshal(out.Bytes(), &list); err != nil || !list.Live || len(list.Items) != 1 || list.Items[0].Dur != 60 || list.Items[0].SavedAt.IsZero() {
+		t.Fatalf("bad favorites: %s", out)
+	}
+}
+
+// Flags may come after a command's other arguments, and -10s is one of
+// those.
+func TestParseArgs(t *testing.T) {
 	for _, tc := range []struct {
-		running, enabled bool
-		want             int
+		args, rest []string
+		target     string
+		by         bool
 	}{
-		{false, true, exitNotRunning}, {true, false, exitDisabled}, {true, true, exitOK},
+		{[]string{"text", "--target", "main", "--by", "more"}, []string{"text", "more"}, "main", true},
+		{[]string{"--target=main", "-10s"}, []string{"-10s"}, "main", false},
+		{[]string{"-10s", "-target", "side"}, []string{"-10s"}, "side", false},
+		{[]string{"--by", "--", "--target", "x"}, []string{"--target", "x"}, "", true},
+		{[]string{"--target", "--"}, nil, "--", false},
+		{[]string{"-"}, []string{"-"}, "", false},
 	} {
-		c, out, _ := testCLI(t)
-		if tc.running {
-			serve(t, c, agentapi.Status{AgentRead: tc.enabled})
-		}
-		if got := run([]string{"favorites", "--json"}, c); got != tc.want {
-			t.Fatalf("exit %d want %d: %s", got, tc.want, out)
-		}
-		if tc.want == exitOK {
-			var list agentapi.Favorites
-			if err := json.Unmarshal(out.Bytes(), &list); err != nil || len(list.Items) != 1 || list.Items[0].Dur != 60 || list.Items[0].SavedAt.IsZero() {
-				t.Fatalf("bad favorites: %s", out)
-			}
+		fs := flag.NewFlagSet("", flag.ContinueOnError)
+		target, by := fs.String("target", "", ""), fs.Bool("by", false, "")
+		rest, err := parseArgs(fs, tc.args)
+		if err != nil || !slices.Equal(rest, tc.rest) || *target != tc.target || *by != tc.by {
+			t.Errorf("%q: %q target %q by %v, %v", tc.args, rest, *target, *by, err)
 		}
 	}
 }

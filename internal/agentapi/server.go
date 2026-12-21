@@ -1,6 +1,7 @@
 package agentapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,23 +13,30 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
-
-	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 // Routes, under /agent/v1/.
 const (
 	RouteStatus    = "/agent/v1/status"
+	RouteConfig    = "/agent/v1/config"
+	RouteHistory   = "/agent/v1/history"
+	RouteSearches  = "/agent/v1/searches"
+	RouteDownloads = "/agent/v1/downloads"
 	RouteFavorites = "/agent/v1/favorites"
 )
 
 // Provider is the running app, as the server reads it. Its methods are
-// called off the UI thread.
+// called off the UI thread, and give up when ctx ends.
 type Provider interface {
 	// Status is the app's status; the server fills in Schema, Running
 	// and Socket.
 	Status() Status
-	Favorites() ([]hub.Favorite, error)
+
+	Config(ctx context.Context, key string) (Config, error)
+	History(ctx context.Context, q ListQuery) (History, error)
+	Searches(ctx context.Context, q ListQuery) (Searches, error)
+	Downloads(ctx context.Context) (Downloads, error)
+	Favorites(ctx context.Context) (Favorites, error)
 }
 
 // Server answers the bijou CLI on a Unix domain socket.
@@ -87,14 +95,23 @@ func (s *Server) Handler() http.Handler {
 		st.Schema, st.Running, st.Socket = StatusSchema, true, s.path
 		writeJSON(w, http.StatusOK, st)
 	})
-	mux.HandleFunc("GET "+RouteFavorites, func(w http.ResponseWriter, r *http.Request) {
-		rows, err := s.p.Favorites()
-		if err != nil {
-			writeError(w, NewError(CodeInternal, "无法读取收藏"))
-			return
-		}
-		writeJSON(w, http.StatusOK, favoritesOf(rows))
-	})
+	get := func(route string, answer func(r *http.Request) (any, error)) {
+		mux.HandleFunc("GET "+route, func(w http.ResponseWriter, r *http.Request) { answerJSON(w, r, answer) })
+	}
+	list := func(route string, answer func(ctx context.Context, q ListQuery) (any, error)) {
+		get(route, func(r *http.Request) (any, error) {
+			q, err := ParseListQuery(r.URL.Query())
+			if err != nil {
+				return nil, err
+			}
+			return answer(r.Context(), q)
+		})
+	}
+	get(RouteConfig, func(r *http.Request) (any, error) { return s.p.Config(r.Context(), r.URL.Query().Get("key")) })
+	get(RouteDownloads, func(r *http.Request) (any, error) { return s.p.Downloads(r.Context()) })
+	get(RouteFavorites, func(r *http.Request) (any, error) { return s.p.Favorites(r.Context()) })
+	list(RouteHistory, func(ctx context.Context, q ListQuery) (any, error) { return s.p.History(ctx, q) })
+	list(RouteSearches, func(ctx context.Context, q ListQuery) (any, error) { return s.p.Searches(ctx, q) })
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, NewError(CodeNotFound, fmt.Sprintf("没有 %s %s", r.Method, r.URL.Path)))
 	})
@@ -103,13 +120,22 @@ func (s *Server) Handler() http.Handler {
 		aw := &auditWriter{ResponseWriter: w, code: "ok"}
 		// status is how the user sees the switch is off.
 		if r.URL.Path != RouteStatus && !s.p.Status().AgentRead {
-			writeError(aw, NewError(CodeAgentDisabled, "Bijou 没有允许本机 Agent 读取：在设置 → 通用 → 本机 Agent 里打开"))
+			writeError(aw, ReadDisabled())
 		} else {
 			mux.ServeHTTP(aw, r)
 		}
 		log.Printf("agent: %s %s target=%q %v %s", r.Method, r.URL.Path, r.URL.Query().Get("target"),
 			time.Since(start).Round(time.Microsecond), aw.code)
 	})
+}
+
+func answerJSON(w http.ResponseWriter, r *http.Request, answer func(r *http.Request) (any, error)) {
+	v, err := answer(r)
+	if err != nil {
+		writeError(w, AsError(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 // auditWriter keeps the error code a request answered, for its log line.
