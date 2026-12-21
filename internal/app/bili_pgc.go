@@ -663,9 +663,7 @@ func (a *app) biliPlayPGCEpisodeAt(idx int, resume time.Duration) {
 	bp.relatedLoaded = false
 	bp.relatedLoading = false
 	bp.relatedGen++
-	bp.cmReplyRoot = 0
-	bp.cmReplyParent = 0
-	bp.cmReplyToName = ""
+	bp.cancelReply()
 
 	a.biliLoadStream(bp, ep.CID, bp.resume)
 	a.biliLoadDanmaku(bp, ep.CID, ep.Duration)

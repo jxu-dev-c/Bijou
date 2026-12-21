@@ -294,6 +294,7 @@ type Service interface {
 	FetchSubtitles(ctx context.Context, track SubtitleTrack) ([]SubtitleCue, error)
 	TranslateSubtitles(ctx context.Context, cues []SubtitleCue, targetLang string) ([]SubtitleCue, error)
 
+	PostComment(ctx context.Context, videoID, rootID, message string) (Comment, error)
 	SetLiked(ctx context.Context, videoID string, like bool) error
 	SetSubscribed(ctx context.Context, channelID string, subscribe bool) error
 	AddToWatchLater(ctx context.Context, videoID string) error
