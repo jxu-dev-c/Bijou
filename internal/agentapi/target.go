@@ -243,6 +243,13 @@ type Item struct {
 	At      *time.Time `json:"at,omitempty"`   // when it was watched
 }
 
+// Unfinished reports whether it stopped part way, as the app's 继续观看 has it.
+func (it Item) Unfinished() bool {
+	return hub.Item{Live: it.Live, Duration: seconds(it.Dur), Progress: seconds(it.Pos)}.Unfinished()
+}
+
+func seconds(sec float64) time.Duration { return time.Duration(sec * float64(time.Second)) }
+
 // ItemOf is it as bijou gives it.
 func ItemOf(it hub.Item) Item {
 	out := Item{

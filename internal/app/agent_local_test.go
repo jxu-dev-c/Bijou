@@ -110,13 +110,13 @@ func TestAgentLocalData(t *testing.T) {
 	check("searches", s, err)
 
 	a.recordItem(hub.Item{Source: hub.Bili, ID: "BV1new", Title: "刚看的", WatchedAt: time.Now()})
-	h, err := b.History(ctx, agentapi.ListQuery{})
+	h, err := b.History(ctx, agentapi.ListQuery{Local: true})
 	check("history", h, err)
 	if len(h.Items) != 3 || h.Items[0].ID != "BV1new" {
 		t.Fatalf("history = %+v", h)
 	}
 	a.hub.Forget(hub.Bili, "BV1new")
-	if h, _ = b.History(ctx, agentapi.ListQuery{}); len(h.Items) != 2 || h.Items[0].ID == "BV1new" {
+	if h, _ = b.History(ctx, agentapi.ListQuery{Local: true}); len(h.Items) != 2 || h.Items[0].ID == "BV1new" {
 		t.Fatalf("history gives what was deleted: %+v", h)
 	}
 }

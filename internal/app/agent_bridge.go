@@ -78,10 +78,6 @@ func (b *agentBridge) Config(_ context.Context, key string) (agentapi.Config, er
 	return localdata.Config(raw, key, true)
 }
 
-func (b *agentBridge) History(_ context.Context, q agentapi.ListQuery) (agentapi.History, error) {
-	return localdata.History(b.app.hub, q, true), nil
-}
-
 func (b *agentBridge) Searches(_ context.Context, q agentapi.ListQuery) (agentapi.Searches, error) {
 	return localdata.Searches(b.app.hub, q, true), nil
 }

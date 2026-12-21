@@ -24,6 +24,8 @@ const (
 	RouteSearches  = "/agent/v1/searches"
 	RouteDownloads = "/agent/v1/downloads"
 	RouteFavorites = "/agent/v1/favorites"
+	RouteAccounts  = "/agent/v1/accounts"
+	RouteLibrary   = "/agent/v1/library"
 	RouteNotes     = "/agent/v1/notes"
 	RouteNote      = "/agent/v1/notes/show"
 	RouteNoteAdd   = "/agent/v1/notes/add"
@@ -44,6 +46,9 @@ type Provider interface {
 	Searches(ctx context.Context, q ListQuery) (Searches, error)
 	Downloads(ctx context.Context) (Downloads, error)
 	Favorites(ctx context.Context) (Favorites, error)
+
+	Accounts(ctx context.Context, refresh bool) (Accounts, error)
+	Library(ctx context.Context, q LibraryQuery) (Library, error)
 
 	Notes(ctx context.Context, q NotesQuery) (Notes, error)
 	Note(ctx context.Context, id string) (OneNote, error)
@@ -126,6 +131,16 @@ func (s *Server) Handler() http.Handler {
 	get(RouteFavorites, func(r *http.Request) (any, error) { return s.p.Favorites(r.Context()) })
 	list(RouteHistory, func(ctx context.Context, q ListQuery) (any, error) { return s.p.History(ctx, q) })
 	list(RouteSearches, func(ctx context.Context, q ListQuery) (any, error) { return s.p.Searches(ctx, q) })
+	get(RouteAccounts, func(r *http.Request) (any, error) {
+		return s.p.Accounts(r.Context(), r.URL.Query().Get("refresh") == "1")
+	})
+	get(RouteLibrary, func(r *http.Request) (any, error) {
+		q, err := ParseLibraryQuery(r.URL.Query())
+		if err != nil {
+			return nil, err
+		}
+		return s.p.Library(r.Context(), q)
+	})
 	get(RouteNotes, func(r *http.Request) (any, error) {
 		q, err := ParseNotesQuery(r.URL.Query())
 		if err != nil {

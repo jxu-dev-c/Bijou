@@ -1,4 +1,23 @@
 {
+  "accounts": {
+    "schema": "bijou.accounts/v1",
+    "accounts": [
+      {
+        "source": "bili",
+        "signedIn": true,
+        "name": "阿三",
+        "uid": "42",
+        "avatar": "https://i0.hdslb.com/a.jpg",
+        "vip": true,
+        "vipLabel": "年度大会员",
+        "cachedAt": "2026-12-13T20:15:03.12Z"
+      },
+      {
+        "source": "youtube",
+        "signedIn": false
+      }
+    ]
+  },
   "config": {
     "schema": "bijou.config/v1",
     "live": true,
@@ -49,6 +68,7 @@
   "history": {
     "schema": "bijou.history/v1",
     "live": true,
+    "scope": "merged",
     "items": [
       {
         "src": "bili",
@@ -60,7 +80,14 @@
         "pos": 30,
         "at": "2026-12-13T20:15:00Z"
       }
-    ]
+    ],
+    "errors": {
+      "youtube": {
+        "code": "internal",
+        "message": "请求超时",
+        "action": "none"
+      }
+    }
   },
   "item": {
     "src": "youtube",
@@ -70,6 +97,86 @@
     "dur": 1832,
     "pos": 754.2,
     "at": "2026-12-13T20:15:00Z"
+  },
+  "library": {
+    "schema": "bijou.library/v1",
+    "kind": "history",
+    "groups": [
+      {
+        "source": "bili",
+        "items": [
+          {
+            "src": "bili",
+            "id": "ss33",
+            "ref": 777,
+            "title": "番剧",
+            "at": "2026-12-13T20:15:03.12Z"
+          }
+        ],
+        "nextCursor": "eyJzIjoiYmlsaSIsImsiOiJoaXN0b3J5IiwiYSI6IntcIk1heFwiOjF9IiwibiI6MX0",
+        "cachedAt": "2026-12-13T20:15:03.12Z"
+      },
+      {
+        "source": "youtube",
+        "error": {
+          "code": "needs_login",
+          "message": "需要先在 Bijou 里登录 YouTube",
+          "action": "login"
+        }
+      }
+    ]
+  },
+  "libraryFolder": {
+    "schema": "bijou.library/v1",
+    "kind": "folder",
+    "groups": [
+      {
+        "source": "bili",
+        "items": [
+          {
+            "src": "bili",
+            "id": "BV1xx411c7mD",
+            "addedAt": "2026-12-13T20:15:03.12Z"
+          }
+        ],
+        "cachedAt": "2026-12-13T20:15:03.12Z"
+      }
+    ]
+  },
+  "libraryFolders": {
+    "schema": "bijou.library/v1",
+    "kind": "folders",
+    "groups": [
+      {
+        "source": "bili",
+        "folders": [
+          {
+            "id": 7,
+            "title": "默认收藏夹",
+            "count": 3
+          }
+        ],
+        "cachedAt": "2026-12-13T20:15:03.12Z"
+      }
+    ]
+  },
+  "libraryFollowing": {
+    "schema": "bijou.library/v1",
+    "kind": "following",
+    "groups": [
+      {
+        "source": "bili",
+        "people": [
+          {
+            "id": "5",
+            "name": "UP",
+            "new": true
+          }
+        ],
+        "cachedAt": "2026-12-13T20:15:03.12Z",
+        "note": "这是动态栏里的 UP 主，不是完整的关注列表"
+      }
+    ]
   },
   "note": {
     "schema": "bijou.note/v1",

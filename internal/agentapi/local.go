@@ -219,5 +219,13 @@ func (q ListQuery) Pick(items []hub.Item) []Item {
 type History struct {
 	Schema string `json:"schema"`
 	Live   bool   `json:"live"`
+	Scope  string `json:"scope"` // HistoryLocal or HistoryMerged
 	Items  []Item `json:"items"`
+	// Errors are the sites a merged one lacks, and why.
+	Errors map[hub.Source]*Error `json:"errors,omitempty"`
 }
+
+const (
+	HistoryLocal  = "local"  // what was played on this computer
+	HistoryMerged = "merged" // and the first page of each site's
+)

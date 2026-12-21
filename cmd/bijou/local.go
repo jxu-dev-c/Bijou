@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -63,16 +64,29 @@ func listFlags(fs *flag.FlagSet, since bool) func() (agentapi.ListQuery, error) 
 	}
 }
 
+// history is this computer's with each site's first page merged in, or one
+// of the two alone. With the app not running it is this computer's.
 func history(fs *flag.FlagSet) func(r *request) error {
 	query := listFlags(fs, true)
-	fs.Bool("local", true, "只要本机的记录")
+	onlyLocal := fs.Bool("local", false, "只要本机的记录")
+	cloud := fs.Bool("cloud", false, "只要平台的记录，可以翻页")
 	unfinished := fs.Bool("unfinished", false, "只要没看完的")
+	more := pageFlags(fs)
 	return func(r *request) error {
 		q, err := query()
 		if err != nil {
 			return err
 		}
-		q.Unfinished, q.Local = *unfinished, true
+		q.Unfinished, q.Local = *unfinished, *onlyLocal
+		more(&q)
+		switch {
+		case *cloud && *onlyLocal:
+			return usageError{errors.New("--local 和 --cloud 只能选一个")}
+		case *cloud:
+			return r.library(agentapi.LibraryQuery{ListQuery: q, Kind: agentapi.LibraryHistory})
+		case q.Cursor != "":
+			return usageError{errors.New("--cursor 要和 --cloud 一起用")}
+		}
 		h, err := local(r, agentapi.RouteHistory, q.Values(), func(d localdata.Dir) (agentapi.History, error) { return d.History(q) })
 		if err != nil {
 			return err

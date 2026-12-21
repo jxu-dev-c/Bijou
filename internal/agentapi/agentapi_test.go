@@ -330,9 +330,20 @@ func goldenFixtures() map[string]any {
 	note := notes.Note{ID: "n_06fxg2k9v4", CreatedAt: at, Author: notes.Agent, Target: notes.Video{Source: hub.Bili, ID: "ep777", SeasonID: 33},
 		At: &noteAt, AtEnd: &noteEnd, Text: "这里讲的是……", Quote: "原话", Tags: []string{"概念"}, VideoTitle: "番剧 · 第三话"}
 	return map[string]any{
-		"notes":   Notes{Schema: NotesSchema, Live: true, Items: []notes.Note{note}},
-		"note":    OneNote{Schema: NoteSchema, Note: note},
-		"noteAdd": NoteAdd{Text: "这里讲的是……", Target: "focus", At: "now", To: "+30s", Quote: "30s", Tags: []string{"概念"}, By: notes.Agent},
+		"accounts": Accounts{Schema: AccountsSchema, Accounts: []Account{
+			{Source: hub.Bili, SignedIn: true, Name: "阿三", UID: "42", Avatar: "https://i0.hdslb.com/a.jpg", VIP: true, VIPLabel: "年度大会员", CachedAt: &at},
+			{Source: hub.YouTube},
+		}},
+		"library": Library{Schema: LibrarySchema, Kind: LibraryHistory, Groups: []LibraryGroup{
+			{Source: hub.Bili, CachedAt: &at, Items: []LibraryItem{{Item: Item{Source: hub.Bili, ID: "ss33", Ref: 777, Title: "番剧", At: &at}}}, NextCursor: Cursor{Source: hub.Bili, Kind: LibraryHistory, At: `{"Max":1}`, Skip: 1}.String()},
+			{Source: hub.YouTube, Error: NewError(CodeNeedsLogin, "需要先在 Bijou 里登录 YouTube")},
+		}},
+		"libraryFolders":   Library{Schema: LibrarySchema, Kind: LibraryFolders, Groups: []LibraryGroup{{Source: hub.Bili, CachedAt: &at, Folders: []Folder{{ID: 7, Title: "默认收藏夹", Count: 3}}}}},
+		"libraryFolder":    Library{Schema: LibrarySchema, Kind: LibraryFolder, Groups: []LibraryGroup{{Source: hub.Bili, CachedAt: &at, Items: []LibraryItem{{Item: Item{Source: hub.Bili, ID: "BV1xx411c7mD"}, AddedAt: &at}}}}},
+		"libraryFollowing": Library{Schema: LibrarySchema, Kind: LibraryFollowing, Groups: []LibraryGroup{{Source: hub.Bili, CachedAt: &at, Note: "这是动态栏里的 UP 主，不是完整的关注列表", People: []Person{{ID: "5", Name: "UP", New: true}}}}},
+		"notes":            Notes{Schema: NotesSchema, Live: true, Items: []notes.Note{note}},
+		"note":             OneNote{Schema: NoteSchema, Note: note},
+		"noteAdd":          NoteAdd{Text: "这里讲的是……", Target: "focus", At: "now", To: "+30s", Quote: "30s", Tags: []string{"概念"}, By: notes.Agent},
 		"now": NowPlaying{
 			Schema: NowSchema, Running: true, AppForeground: true, ObservedAt: at, Focused: &main, FocusReason: FocusLastInput,
 			Players: []PlayerSnapshot{{
@@ -356,7 +367,7 @@ func goldenFixtures() map[string]any {
 			SavedAt: time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC),
 		}}, true),
 		"config": Config{Schema: ConfigSchema, Live: true, Key: "aiSub.apiKey", Value: "<redacted:set>"},
-		"history": History{Schema: HistorySchema, Live: true, Items: []Item{ItemOf(hub.Item{
+		"history": History{Schema: HistorySchema, Live: true, Scope: HistoryMerged, Errors: map[hub.Source]*Error{hub.YouTube: NewError(CodeInternal, "请求超时")}, Items: []Item{ItemOf(hub.Item{
 			Source: hub.Bili, ID: "ss1", Episode: 3, Ref: 99, Title: "番剧", Duration: 1400 * time.Second, Progress: 30 * time.Second,
 			WatchedAt: time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC)})}},
 		"searches":  Searches{Schema: SearchesSchema, Items: []Search{{Query: "流浪地球", At: time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC)}}},

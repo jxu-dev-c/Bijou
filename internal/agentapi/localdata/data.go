@@ -127,7 +127,7 @@ func (d Dir) Downloads() (agentapi.Downloads, error) {
 
 // History is the watch log's, without what the user cleared or deleted.
 func History(l *hub.Log, q agentapi.ListQuery, live bool) agentapi.History {
-	return agentapi.History{Schema: agentapi.HistorySchema, Live: live, Items: q.Pick(l.Visible(l.Recent(0)))}
+	return agentapi.History{Schema: agentapi.HistorySchema, Live: live, Scope: agentapi.HistoryLocal, Items: q.Pick(l.Visible(l.Recent(0)))}
 }
 
 // Searches are the watch log's; one typed for every source answers any

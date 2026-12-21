@@ -72,6 +72,11 @@ func (p biliHubProvider) Recent(ctx context.Context) ([]hub.Item, error) {
 	if err != nil {
 		return nil, err
 	}
+	return biliHistoryItems(page), nil
+}
+
+// biliHistoryItems are a page of Bilibili's history as the hub lists them.
+func biliHistoryItems(page bili.HistoryPage) []hub.Item {
 	out := make([]hub.Item, 0, len(page.Items))
 	for _, it := range page.Items {
 		pos := it.Progress
@@ -99,7 +104,7 @@ func (p biliHubProvider) Recent(ctx context.Context) ([]hub.Item, error) {
 		}
 		out = append(out, item)
 	}
-	return out, nil
+	return out
 }
 
 // biliSeasonID is a Bangumi season's id on the timeline, one entry for the
