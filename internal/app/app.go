@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"math"
@@ -118,6 +119,7 @@ type app struct {
 	minSize             [2]int       // the least size last given the window
 	pip                 *mygo.Window // 小窗, which shows the current video over other windows
 	pipOn               bool
+	pipHideAfterFS      bool    // minimize the main window once it finishes leaving full screen for 小窗
 	pipRatio            float64 // the width/height of the picture 小窗 was last shaped to (fitPip), 0 for none yet
 	alwaysOnTop         bool    // 窗口置顶: session-only, resets to false on restart
 	seeThrough          float64 // how see-through the pinned window and 小窗 are, 0 (opaque) to maxSeeThrough (#15)
@@ -244,12 +246,88 @@ func (a *app) setLoudnessNorm(on bool) {
 	a.setVolume(a.volume, a.muted) // each player sets its sound with loudnessNormNow
 }
 
+// sanitizeWindowStateFile clears any persisted full-screen or maximized flags
+// from the mini player's saved window state so a previously poisoned entry in
+// window-state.json never reopens 小窗 in full screen.
+func sanitizeWindowStateFile(path string) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var states map[string]mygo.WindowState
+	if err := json.Unmarshal(data, &states); err != nil {
+		return
+	}
+	st, ok := states["pip"]
+	if !ok || (!st.FullScreen && !st.Maximized) {
+		return
+	}
+	st.FullScreen, st.Maximized = false, false
+	states["pip"] = st
+	out, err := json.MarshalIndent(states, "", "  ")
+	if err != nil {
+		return
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, out, 0o644); err != nil {
+		return
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		_ = os.WriteFile(path, out, 0o644)
+	}
+}
+
+func (a *app) pipWindowOptions() mygo.WindowOptions {
+	return mygo.WindowOptions{
+		Title:             tl("Bijou 小窗"),
+		Width:             480,
+		Height:            270,
+		MinWidth:          240,
+		MinHeight:         135,
+		StateKey:          "pip",
+		Frameless:         true,
+		Panel:             true,
+		DisableFullScreen: true,
+		DisableMaximize:   true,
+		AlwaysOnTop:       true,
+		Opacity:           1 - a.seeThrough,
+		BackgroundColor:   "#000000",
+		Content:           ui.View(a.pipView),
+	}
+}
+
+func (a *app) minimizeMainForPip() {
+	if a.win == nil {
+		return
+	}
+	if a.win.IsFullScreen() {
+		if mygo.App.IsActive() {
+			a.pipHideAfterFS = true
+			a.win.SetFullScreen(false)
+		}
+		return
+	}
+	a.win.Minimize()
+}
+
+func (a *app) onMainLeaveFullScreen() {
+	if !a.pipHideAfterFS {
+		return
+	}
+	a.pipHideAfterFS = false
+	if a.pipOn && a.win != nil {
+		a.win.Minimize()
+	}
+}
+
 func (a *app) setPip(on bool) {
 	if on == a.pipOn {
 		return
 	}
 	a.pipOn = on
 	if !on {
+		a.pipHideAfterFS = false
 		a.pipVideo.hide()
 		if a.pip != nil {
 			w := a.pip
@@ -259,33 +337,24 @@ func (a *app) setPip(on bool) {
 		a.redraw()
 		return
 	}
-	a.pipRatio = 0    // shaped to the picture as it first shows
+	a.pipRatio = 0 // shaped to the picture as it first shows
+	a.mainVideo.hide()
 	if a.win == nil { // a test's view
 		return
 	}
-	a.pip = mygo.NewWindow(mygo.WindowOptions{
-		Title:           tl("Bijou 小窗"),
-		Width:           480,
-		Height:          270,
-		MinWidth:        240,
-		MinHeight:       135,
-		StateKey:        "pip",
-		Frameless:       true,
-		BackgroundColor: "#000000",
-		Content:         ui.View(a.pipView),
-	})
-	a.pip.SetAlwaysOnTop(true)
-	a.pip.SetOpacity(1 - a.seeThrough)
+	a.pip = mygo.NewWindow(a.pipWindowOptions())
 	w := a.pip
 	w.OnClosed(func() {
 		if a.pip == w { // closed from its own window
+			a.pipHideAfterFS = false
 			a.pipVideo.hide()
 			a.pip, a.pipOn = nil, false
 			a.showMain()
 			a.redraw()
 		}
 	})
-	a.win.Minimize()
+	a.minimizeMainForPip()
+	a.redraw()
 }
 
 // pipMinSide is the least 小窗's shorter side can be.
@@ -304,7 +373,7 @@ func (a *app) fitPip(w, h int) {
 		return
 	}
 	a.pipRatio = r
-	if a.pip == nil {
+	if a.pip == nil || a.pip.IsFullScreen() {
 		return
 	}
 	cw, ch := a.pip.ContentSize()
@@ -747,6 +816,9 @@ func Run() error {
 	a.installZoomMenu()
 	mygo.App.WhenReady(func() {
 		setCrashLog(logDir())
+		if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {
+			sanitizeWindowStateFile(filepath.Join(dir, "window-state.json"))
+		}
 		a.win = mygo.NewWindow(mygo.WindowOptions{
 			Title:     tl(a.windowTitle()),
 			Width:     1280,
@@ -816,6 +888,7 @@ func Run() error {
 		})
 		a.win.OnLeaveFullScreen(func() {
 			a.syncAlwaysOnTop()
+			a.onMainLeaveFullScreen()
 		})
 		a.enterMode(a.mode)
 		a.resumeLaunch(os.Args[1:])

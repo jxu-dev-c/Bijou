@@ -1,8 +1,10 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/jxu-dev-c/Bijou/internal/bili"
@@ -263,6 +266,87 @@ func TestPipFit(t *testing.T) {
 		if w, h := pipFit(tc.cw, tc.ch, tc.vw, tc.vh); w != tc.w || h != tc.h {
 			t.Errorf("%s: %d×%d for %d×%d in %d×%d; want %d×%d", tc.name, w, h, tc.vw, tc.vh, tc.cw, tc.ch, tc.w, tc.h)
 		}
+	}
+}
+
+func TestPipWindowOptions(t *testing.T) {
+	t.Parallel()
+	a := &app{seeThrough: 0.2}
+	opts := a.pipWindowOptions()
+	if !opts.Frameless || !opts.Panel || !opts.DisableFullScreen || !opts.DisableMaximize || !opts.AlwaysOnTop {
+		t.Fatalf("pipWindowOptions must stay a floating non-fullscreen panel: %+v", opts)
+	}
+	if opts.StateKey != "pip" {
+		t.Fatalf("StateKey = %q, want %q", opts.StateKey, "pip")
+	}
+	if math.Abs(opts.Opacity-0.8) > 1e-6 {
+		t.Fatalf("Opacity = %v, want 0.8", opts.Opacity)
+	}
+}
+
+func TestSanitizeWindowStateFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "window-state.json")
+
+	// Missing file is a no-op.
+	sanitizeWindowStateFile(path)
+
+	raw := `{
+  "main": {
+    "x": 0,
+    "y": 33,
+    "width": 1492,
+    "height": 929,
+    "fullScreen": true
+  },
+  "pip": {
+    "x": 662,
+    "y": 391,
+    "width": 595,
+    "height": 335,
+    "maximized": true,
+    "fullScreen": true
+  }
+}`
+	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+	sanitizeWindowStateFile(path)
+
+	gotRaw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read sanitized file: %v", err)
+	}
+	var states map[string]mygo.WindowState
+	if err := json.Unmarshal(gotRaw, &states); err != nil {
+		t.Fatalf("unmarshal sanitized file: %v", err)
+	}
+	if !states["main"].FullScreen || states["main"].Width != 1492 {
+		t.Fatalf("main window state should stay intact: %+v", states["main"])
+	}
+	pip := states["pip"]
+	if pip.FullScreen || pip.Maximized {
+		t.Fatalf("pip window state kept fullScreen/maximized: %+v", pip)
+	}
+	if pip.X != 662 || pip.Y != 391 || pip.Width != 595 || pip.Height != 335 {
+		t.Fatalf("pip bounds changed unexpectedly: %+v", pip)
+	}
+}
+
+func TestNativeSurfaceEndKeepsPlayerAndHideClearsIt(t *testing.T) {
+	t.Parallel()
+	var s nativeSurface
+	sp := &streamPlayer{}
+	s.begin(nil)
+	s.player = sp
+	s.end()
+	if s.player != sp {
+		t.Fatal("nativeSurface.end cleared active player before paint")
+	}
+	s.hide()
+	if s.player != nil {
+		t.Fatal("nativeSurface.hide left active player set")
 	}
 }
 

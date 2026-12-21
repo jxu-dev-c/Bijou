@@ -22,6 +22,7 @@ type nativeSurface struct {
 	// web views, and one showing in a dialog would
 	// show the video in its place.
 	off               bool
+	passInput         bool // let pointer events fall through video-bg to a parent DragWindow (小窗)
 	radius            float32
 	sidebarW          float32 // left strip left transparent for macOS VibrancySidebar
 	root, frame, clip ui.Rect // last painted geometry, valid outside the build pass
@@ -34,7 +35,7 @@ func (s *nativeSurface) hide() {
 	if s.prevWindow != nil && s.prevPlayer != nil && s.prevPlayer.layer != nil {
 		s.prevPlayer.layer.Hide(s.prevWindow.NativeHandle())
 	}
-	s.prevWindow, s.prevPlayer = nil, nil
+	s.player, s.prevWindow, s.prevPlayer = nil, nil, nil
 }
 
 func (s *nativeSurface) begin(w *mygo.Window) {
@@ -149,9 +150,15 @@ func (s *nativeSurface) bounds() (ui.Rect, ui.Rect) {
 // the video stays opaque, including rounded corners: login/write pages cannot
 // show through a transparent parent, and scroll clipping stays aligned on resize.
 func (s *nativeSurface) background(c *ui.Context, color ui.Color) {
-	ui.Box(c.Key("video-bg")).Absolute().Top(0).Left(0).Right(0).Bottom(0).ZIndex(-1).HandleInput(func(ev ui.InputEvent) bool {
-		return ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputPointerUp || ev.Kind == ui.InputScroll
-	}).Draw(func(p *ui.Painter, r ui.Rect) {
+	bg := ui.Box(c.Key("video-bg")).Absolute().Top(0).Left(0).Right(0).Bottom(0).ZIndex(-1)
+	if s.passInput {
+		bg.PassThrough()
+	} else {
+		bg.HandleInput(func(ev ui.InputEvent) bool {
+			return ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputPointerUp || ev.Kind == ui.InputScroll
+		})
+	}
+	bg.Draw(func(p *ui.Painter, r ui.Rect) {
 		s.root = r
 		// Leave the left sidebar column transparent when macOS VibrancySidebar
 		// is active so the native frosted material shows cleanly behind it.

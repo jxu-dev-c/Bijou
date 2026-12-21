@@ -243,6 +243,48 @@ func TestBiliPipPlaysTheVideo(t *testing.T) {
 	}
 }
 
+// #59: opening 小窗 releases the main surface's active player immediately so a
+// pending paint in the main window cannot reclaim the native layer, and video-bg
+// lets pointer events reach the draggable PiP container so double-click toggles
+// playback instead of zooming or getting swallowed.
+func TestBiliPipDoubleClickTogglesPlayAndReleasesMainSurface(t *testing.T) {
+	t.Parallel()
+	a, tt := biliPipApp(t)
+	bp := a.bili.player
+	a.mainVideo.player = &streamPlayer{}
+	bp.paused = true
+	tt.Frame()
+	if err := tt.Click("小窗"); err != nil {
+		t.Fatalf("小窗: %v", err)
+	}
+	if !a.pipOn {
+		t.Fatal("小窗 did not open")
+	}
+	if a.mainVideo.player != nil {
+		t.Fatal("setPip(true) left a.mainVideo.player set")
+	}
+
+	biliAt(bp, 10*time.Second)
+	pt := newPipTester(a, 480, 270)
+	pt.Frame()
+	// Double-click the video canvas (above the bottom controls bar).
+	pt.ClickAt(240, 100)
+	pt.Frame()
+	pt.ClickAt(240, 100)
+	pt.Frame()
+	if !bp.paused {
+		t.Fatal("double-clicking 小窗 did not pause playback (video-bg may be swallowing DragWindow pointer events)")
+	}
+	pt.Advance(time.Second)
+	pt.ClickAt(240, 100)
+	pt.Frame()
+	pt.ClickAt(240, 100)
+	pt.Frame()
+	if bp.paused {
+		t.Fatal("second double-click on 小窗 did not resume playback")
+	}
+}
+
 // #297: with the main window minimized under 小窗, the video moves on to its
 // next part as one ends, as its stage would.
 func TestBiliPipFollowsWhileMinimized(t *testing.T) {
