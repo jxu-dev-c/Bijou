@@ -113,13 +113,27 @@ mkdir -p "$staged_app/Contents/Resources"
 cp "$license" "$staged_app/Contents/Resources/LICENSE"
 cmp "$license" "$staged_app/Contents/Resources/LICENSE"
 
+# The bijou command. Not beside the program in MacOS/: macOS disks take Bijou
+# and bijou for one name.
+cli="$staged_app/Contents/Helpers/bijou"
+mkdir -p "$staged_app/Contents/Helpers"
+(
+  cd "$work/src"
+  CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o "$cli" ./cmd/bijou
+)
+[[ -f "$cli" && -x "$cli" ]] || fail "Build did not produce $cli"
+codesign --force --sign "$identity" --identifier "$bundle_id.cli" "$cli"
+
 codesign --force --deep --sign "$identity" --identifier "$bundle_id" "$staged_app"
 codesign --verify --strict "$staged_app"
+codesign --verify --strict "$cli"
 
 binary="$staged_app/Contents/MacOS/Bijou"
 plist="$staged_app/Contents/Info.plist"
 archs=$(lipo -archs "$binary")
 [[ "$archs" == arm64 ]] || fail "Expected an arm64 binary, got: $archs"
+archs=$(lipo -archs "$cli")
+[[ "$archs" == arm64 ]] || fail "Expected an arm64 bijou command, got: $archs"
 plutil -lint "$plist"
 python3 - "$plist" "$binary" "$version" "$bundle_id" <<'PY'
 import plistlib

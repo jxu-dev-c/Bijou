@@ -55,7 +55,8 @@ type shownString struct {
 	key, at string
 }
 
-// appSources parses the package's own files, its tests and i18n left out.
+// appSources parses the package's own files, its tests, i18n and the agent's
+// answers left out.
 func appSources(t *testing.T) (*token.FileSet, []*ast.File) {
 	t.Helper()
 	names, err := filepath.Glob("*.go")
@@ -71,7 +72,8 @@ func appSources(t *testing.T) (*token.FileSet, []*ast.File) {
 	fset := token.NewFileSet()
 	var files []*ast.File
 	for _, name := range names {
-		if strings.HasSuffix(name, "_test.go") || strings.HasPrefix(name, "i18n") {
+		if strings.HasSuffix(name, "_test.go") || strings.HasPrefix(name, "i18n") ||
+			strings.HasPrefix(name, "agent_") { // what bijou answers, which no window shows
 			continue
 		}
 		f, err := parser.ParseFile(fset, name, nil, 0)

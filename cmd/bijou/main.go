@@ -9,14 +9,10 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
-	"strings"
-	"text/tabwriter"
+	"os/signal"
 	"time"
 
 	"github.com/jxu-dev-c/Bijou/internal/agentapi"
@@ -57,7 +53,10 @@ func main() {
 	}
 	fi, _ := os.Stdout.Stat()
 	tty := fi != nil && fi.Mode()&os.ModeCharDevice != 0
-	os.Exit(run(os.Args[1:], cli{paths: paths, tty: tty, stdout: os.Stdout, stderr: os.Stderr}))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	code := run(os.Args[1:], cli{paths: paths, tty: tty, stdout: os.Stdout, stderr: os.Stderr, ctx: ctx})
+	stop()
+	os.Exit(code)
 }
 
 // cli is where a run reads and writes.
@@ -65,200 +64,48 @@ type cli struct {
 	paths          agentapi.Paths
 	tty            bool // stdout is a terminal: text, not JSON, by default
 	stdout, stderr io.Writer
+	ctx            context.Context // ends with Ctrl-C; nil for one that does not
 }
 
-// opts are the flags every command takes, before or after its name.
-type opts struct {
-	json, pretty bool
-	format       string
-	timeout      time.Duration
-}
-
-func (o *opts) register(fs *flag.FlagSet) {
-	fs.BoolVar(&o.json, "json", o.json, "输出 JSON")
-	fs.BoolVar(&o.pretty, "pretty", o.pretty, "输出缩进的 JSON")
-	fs.StringVar(&o.format, "format", o.format, "输出格式：json 或 text")
-	fs.DurationVar(&o.timeout, "timeout", o.timeout, "等 Bijou 回应的时长")
-}
-
-// output is the format o asks for: json or text, text by default on a
-// terminal.
-func (o opts) output(tty bool) (string, error) {
-	switch {
-	case o.json || o.pretty:
-		return "json", nil
-	case o.format == "":
-		if tty {
-			return "text", nil
-		}
-		return "json", nil
-	case o.format == "json" || o.format == "text":
-		return o.format, nil
+// commands are bijou's, as usage lists them.
+func commands() []command {
+	return []command{
+		{name: "status", help: "Bijou 是否在运行、数据目录、Agent 开关和各频道是否启用", setup: status},
+		{name: "now", help: "现在在看什么、看到第几秒", setup: now},
+		{name: "context", args: "[--target] [--window 120s] [--with comments,danmaku] [--max-chars N]", help: "回答关于视频的问题要用的都在这里：播放状态、简介、章节和刚才说的话", timeout: slowTimeout, setup: contextCommand},
+		{name: "resolve", args: "<链接 | bili:BV… | bili:av… | 分享文本>", help: "一段文字指的是哪个视频", maxArgs: 1, timeout: slowTimeout, setup: resolve},
+		{name: "search", args: "<内容> [--source bili,youtube] [--limit N]", help: "在各平台搜视频，不记进最近搜索", maxArgs: 1, timeout: slowTimeout, setup: search},
+		{name: "config get", args: "[key.path]", help: "你的设置，或其中一项（如 aiSub.model）；密钥只说有没有填", maxArgs: 1, setup: configGet},
+		{name: "history", args: "[--local | --cloud] [--source bili,youtube] [--since 7d] [--limit N] [--unfinished] [--cursor]", help: "观看历史：本机的合并各平台第一页，或只要其中一种", timeout: slowTimeout, setup: history},
+		{name: "searches", args: "[--source bili] [--limit N]", help: "最近搜索", setup: searches},
+		{name: "downloads", help: "下载过的 YouTube 视频", setup: downloads},
+		{name: "favorites", help: "本机收藏的视频", setup: favorites},
+		{name: "accounts", args: "[--refresh]", help: "各平台登录的账号", timeout: slowTimeout, setup: accounts},
+		{name: "library folders", args: "[<收藏夹 ID>] [--limit N] [--cursor]", help: "B站的收藏夹，或其中一个的内容", maxArgs: 1, timeout: slowTimeout, setup: libraryList(agentapi.LibraryFolders)},
+		{name: "library liked", args: "[--limit N] [--cursor]", help: "YouTube 赞过的视频", timeout: slowTimeout, setup: libraryList(agentapi.LibraryLiked)},
+		{name: "library subscriptions", args: "[--source] [--since 7d] [--limit N] [--cursor]", help: "关注的 UP 主和订阅的频道最近发的视频", timeout: slowTimeout, setup: libraryList(agentapi.LibrarySubscriptions)},
+		{name: "library following", args: "[--limit N]", help: "B站动态栏里的 UP 主", timeout: slowTimeout, setup: libraryList(agentapi.LibraryFollowing)},
+		{name: "watch", args: "[--types playback.seeked,chapter.changed] [--slot main]", help: "一直等着，播放有变化时输出一行（NDJSON）；Ctrl-C 结束", setup: watch},
+		{name: "control open", args: "<链接 | bili:BV… | youtube:… | 分享文本> [--at 12:34]", help: "在 Bijou 里打开一个视频", maxArgs: 1, timeout: slowTimeout, setup: control(agentapi.ControlOpen)},
+		{name: "control seek", args: "<12:34 | +30s | -10s | chapter:3> [--target]", help: "跳到视频的哪里", maxArgs: 1, setup: control(agentapi.ControlSeek)},
+		{name: "control play", args: "[--target]", help: "播放", setup: control(agentapi.ControlPlay)},
+		{name: "control pause", args: "[--target]", help: "暂停", setup: control(agentapi.ControlPause)},
+		{name: "control rate", args: "<0.25..4> [--target]", help: "调倍速，这个平台之后的视频也用它", maxArgs: 1, setup: control(agentapi.ControlRate)},
+		{name: "control subtitle", args: "<语言 | off> [--target]", help: "换字幕或关掉字幕", maxArgs: 1, setup: control(agentapi.ControlSubtitle)},
+		{name: "video info", args: "[--target]", help: "标题、简介、标签、数据、章节、分 P 和剧集", timeout: slowTimeout, setup: videoInfo},
+		{name: "transcript", args: "[--target] [--around now --window 90s | --from 10:00 --to 12:30 | --chapter N] [--lang] [--kind] [--max-chars N] [--allow-asr [--max-minutes N] [--async]] [--format txt|json|srt|vtt|md]", help: "视频说了什么：平台字幕，或 AI 字幕已经转写的部分；加 --allow-asr 时没有字幕就转写整片", formats: agentapi.TranscriptFormats, timeout: slowTimeout, setup: transcript},
+		{name: "transcript job", args: "<id>", help: "整片转写到哪里了", maxArgs: 1, setup: transcriptJob},
+		{name: "transcript cancel", args: "<id>", help: "停掉整片转写；已经转写的部分留着，下次接着来", maxArgs: 1, setup: transcriptCancel},
+		{name: "transcript tracks", args: "[--target]", help: "视频有哪些字幕", timeout: slowTimeout, setup: transcriptTracks},
+		{name: "frame", args: "[--target] [--out 文件.png] [--max-width 1280] [--ui]", help: "视频现在的画面", timeout: 20 * time.Second, setup: frame},
+		{name: "comments", args: "[--target] [--top N] [--sort hot|new] [--replies]", help: "评论，正文里提到的时间换成秒", timeout: slowTimeout, setup: comments},
+		{name: "danmaku", args: "[--target] [--from 10:00 --to 12:30] [--peaks] [--limit N]", help: "B站视频的弹幕，或弹幕最密的几段", timeout: slowTimeout, setup: danmaku},
+		{name: "segments", args: "[--target]", help: "空降助手标记的片段（广告、片头等），要先在设置里打开", timeout: slowTimeout, setup: segments},
+		{name: "notes add", args: "\"<内容>\" [--target] [--at now|12:34] [--to 13:10] [--quote 30s] [--tag x] [--by agent]", help: "记一条笔记，可以带时间点和那里的字幕", maxArgs: 1, timeout: slowTimeout, setup: notesAdd},
+		{name: "notes list", args: "[--target] [--source] [--tag x] [--since 7d] [--limit N]", help: "笔记，新的在前", setup: notesList},
+		{name: "notes show", args: "<id>", help: "一条笔记", maxArgs: 1, setup: notesShow},
+		{name: "notes edit", args: "<id> [\"<内容>\"] [--at] [--to] [--quote-text] [--tag x]", help: "改一条笔记，没给的保持原样", maxArgs: 2, setup: notesEdit},
+		{name: "notes rm", args: "<id>", help: "删除一条笔记", maxArgs: 1, setup: notesRemove},
+		{name: "notes export", args: "[--target] [--source] [--tag x] [--format md|json] [--links web|bijou] [--out 文件]", help: "把笔记导出成 Markdown，按视频分组，时间是链接", formats: []string{"md", "json"}, fixed: true, setup: notesExport},
 	}
-	return "", fmt.Errorf("不认识的格式 %q：可以用 json 或 text", o.format)
-}
-
-const usage = `用法：bijou [--json | --pretty | --format json|text] [--timeout 5s] <命令>
-
-命令：
-  favorites  列出本机收藏的视频
-  status     Bijou 是否在运行、数据目录、Agent 开关和各频道是否启用
-
-stdout 不是终端时默认输出 JSON。文档：docs/agent-cli.md
-`
-
-func run(args []string, c cli) int {
-	o := opts{timeout: 5 * time.Second}
-	global := flag.NewFlagSet("bijou", flag.ContinueOnError)
-	global.SetOutput(io.Discard)
-	o.register(global)
-	if err := global.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprint(c.stdout, usage)
-			return exitOK
-		}
-		return c.usage(err)
-	}
-	if global.NArg() == 0 {
-		fmt.Fprint(c.stderr, usage)
-		return exitUsage
-	}
-	name, rest := global.Arg(0), global.Args()[1:]
-	cmd := flag.NewFlagSet("bijou "+name, flag.ContinueOnError)
-	cmd.SetOutput(io.Discard)
-	o.register(cmd) // its flags may come after the command's name too
-	switch name {
-	case "status", "favorites":
-	case "help":
-		fmt.Fprint(c.stdout, usage)
-		return exitOK
-	default:
-		return c.usage(fmt.Errorf("没有 %q 这个命令", name))
-	}
-	if err := cmd.Parse(rest); err != nil {
-		return c.usage(err)
-	}
-	if cmd.NArg() > 0 {
-		return c.usage(fmt.Errorf("%s 不接受参数 %q", name, cmd.Arg(0)))
-	}
-	format, err := o.output(c.tty)
-	if err != nil {
-		return c.usage(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), o.timeout)
-	defer cancel()
-	if name == "favorites" {
-		return c.favorites(ctx, o, format)
-	}
-	return c.status(ctx, o, format)
-}
-
-func (c cli) usage(err error) int {
-	fmt.Fprintf(c.stderr, "bijou: %v\n\n%s", err, usage)
-	return exitUsage
-}
-
-func (c cli) favorites(ctx context.Context, o opts, format string) int {
-	var list agentapi.Favorites
-	cl, err := agentapi.Dial(c.paths.Socket, o.timeout)
-	if err == nil {
-		err = cl.Get(ctx, agentapi.RouteFavorites, nil, &list)
-	}
-	if err != nil {
-		return c.fail(err, format, o.pretty)
-	}
-	if format == "json" {
-		c.writeJSON(list, o.pretty)
-	} else {
-		for _, it := range list.Items {
-			fmt.Fprintf(c.stdout, "%s:%s\t%s\t%s\n", it.Source, it.ID, it.Title, it.Author)
-		}
-	}
-	return exitOK
-}
-
-// status answers from the running app, or from its files when it does not
-// run. It is the one command the read switch leaves on, so the user can see
-// the switch is off: then it still answers, and exits 6 while the app runs.
-func (c cli) status(ctx context.Context, o opts, format string) int {
-	var st agentapi.Status
-	cl, err := agentapi.Dial(c.paths.Socket, o.timeout)
-	if err == nil {
-		err = cl.Get(ctx, agentapi.RouteStatus, nil, &st)
-	}
-	switch {
-	case agentapi.Code(err) == agentapi.CodeAppNotRunning:
-		st = agentapi.OfflineStatus(c.paths)
-	case err != nil:
-		return c.fail(err, format, o.pretty)
-	}
-	if format == "json" {
-		c.writeJSON(st, o.pretty)
-	} else {
-		c.writeStatus(st)
-	}
-	if !st.AgentRead {
-		fmt.Fprintln(c.stderr, "提示：Bijou 没有允许本机 Agent 读取。在 Bijou 的 设置 → 通用 → 本机 Agent 里打开。")
-		if st.Running {
-			return exitDisabled
-		}
-	}
-	return exitOK
-}
-
-// fail reports err: as {"error": {...}} on stdout for JSON, a line on
-// stderr for text.
-func (c cli) fail(err error, format string, pretty bool) int {
-	e, ok := errors.AsType[*agentapi.Error](err)
-	if !ok {
-		e = agentapi.NewError(agentapi.CodeInternal, err.Error())
-	}
-	if format == "json" {
-		c.writeJSON(map[string]*agentapi.Error{"error": e}, pretty)
-	} else {
-		fmt.Fprintf(c.stderr, "bijou: %s（%s）\n", e.Message, e.Code)
-	}
-	return exitCode(e.Code)
-}
-
-func (c cli) writeJSON(v any, pretty bool) {
-	enc := json.NewEncoder(c.stdout)
-	if pretty {
-		enc.SetIndent("", "  ")
-	}
-	_ = enc.Encode(v)
-}
-
-func (c cli) writeStatus(st agentapi.Status) {
-	onOff := func(b bool) string {
-		if b {
-			return "on"
-		}
-		return "off"
-	}
-	var on, off []string
-	for _, m := range st.Modes {
-		if m.Enabled {
-			on = append(on, string(m.Source))
-		} else {
-			off = append(off, string(m.Source))
-		}
-	}
-	tw := tabwriter.NewWriter(c.stdout, 0, 0, 2, ' ', 0)
-	row := func(k, v string) { fmt.Fprintf(tw, "%s\t%s\n", k, v) }
-	row("running", fmt.Sprint(st.Running))
-	if st.Version != "" {
-		row("version", st.Version)
-	}
-	row("agentRead", onOff(st.AgentRead))
-	row("agentControl", onOff(st.AgentControl))
-	row("modes", strings.Join(on, ", "))
-	if len(off) > 0 {
-		row("hidden", strings.Join(off, ", "))
-	}
-	row("dataDir", st.DataDir)
-	row("cacheDir", st.CacheDir)
-	row("logFile", st.LogFile)
-	row("socket", st.Socket)
-	tw.Flush()
 }

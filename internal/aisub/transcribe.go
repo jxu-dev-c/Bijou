@@ -141,8 +141,11 @@ func endpointRequest(ctx context.Context, client *http.Client, label, method, ba
 	if err != nil {
 		return fmt.Errorf("%s接口地址无效", label)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
-	defer cancel()
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 35*time.Second)
+		defer cancel()
+	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
 	if err != nil {
 		return fmt.Errorf("%s接口地址无效", label)

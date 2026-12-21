@@ -469,7 +469,7 @@ func TestSubtitlesChaptersAndInteractions(t *testing.T) {
 // VideoDetail carries the video's tags; a failed tag request still leaves
 // the video to play.
 func TestVideoDetailTags(t *testing.T) {
-	tagsFail := false
+	tagsFail, aid, bvid := false, "", ""
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/x/frontend/finger/spi":
@@ -480,6 +480,7 @@ func TestVideoDetailTags(t *testing.T) {
 				"sub_url": "https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png",
 			}}})
 		case "/x/web-interface/wbi/view":
+			aid, bvid = r.URL.Query().Get("aid"), r.URL.Query().Get("bvid")
 			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{
 				"aid": 1, "bvid": "BV1aa411c7m1", "cid": 10, "title": "视频",
 				"pages": []map[string]any{{"cid": 10, "page": 1, "part": "P1", "duration": 60}},
@@ -511,5 +512,11 @@ func TestVideoDetailTags(t *testing.T) {
 	d, err = c.VideoDetail(context.Background(), "BV1aa411c7m1")
 	if err != nil || d.Title != "视频" || len(d.Tags) != 0 {
 		t.Fatalf("with tags failing: detail=%+v err=%v", d, err)
+	}
+	if bvid != "BV1aa411c7m1" || aid != "" {
+		t.Fatalf("asked for bvid %q aid %q", bvid, aid)
+	}
+	if d, err = c.VideoDetail(context.Background(), "av1"); err != nil || d.BVID != "BV1aa411c7m1" || aid != "1" || bvid != "" {
+		t.Fatalf("av1: asked for bvid %q aid %q, %+v %v", bvid, aid, d, err)
 	}
 }

@@ -989,6 +989,7 @@ func (a *app) settingsBody(c *ui.Context) {
 			row("允许本机 Agent 控制播放", "bijou 可以打开视频、跳转、播放和暂停", func() {
 				ui.Switch(c.Key("agentControl"), &a.agent.control).Label(tl("允许本机 Agent 控制播放开关"))
 			})
+			a.cliInstallRow(c, row)
 		})
 
 		group("备份与同步", func() {

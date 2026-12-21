@@ -92,7 +92,7 @@ func (f *Favorites) Set(it Item, on bool) error {
 		if err != nil {
 			return err
 		}
-		if err := writeAtomic(f.path, data); err != nil {
+		if err := WriteAtomic(f.path, data); err != nil {
 			return err
 		}
 	}

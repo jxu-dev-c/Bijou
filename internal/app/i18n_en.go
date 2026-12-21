@@ -88,6 +88,19 @@ var enText = map[string]string{
 	"AI 字幕准备中…":                              "Preparing AI subtitles…",
 	"AI 字幕：%s":                               "AI subtitles: %s",
 
+	// cli_install.go and deeplink.go (#27)
+	"安装命令行工具":                            "Install command-line tool",
+	"在 %s 建一个链接，终端里就能运行 bijou":           "Creates a link at %s so you can run bijou in Terminal",
+	"把 bijou 所在的文件夹加到你的 PATH，新开的终端里就能运行": "Adds bijou's folder to your PATH, for terminals you open from now on",
+	"已安装":               "Installed",
+	"安装":                "Install",
+	"正在安装…":             "Installing…",
+	"已安装命令行工具 bijou":    "Installed the bijou command-line tool",
+	"没能安装命令行工具":         "Couldn't install the command-line tool",
+	"%s 是别的程序，没有替换它":    "%s is another program and was left alone",
+	"这个 bijou:// 链接打不开": "Can't open this bijou:// link",
+	"没能打开链接里的视频":        "Couldn't open the linked video",
+
 	// Shared controls
 	"图片载入中…":  "Loading image…",
 	"上一张":     "Previous",

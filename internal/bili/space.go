@@ -392,6 +392,7 @@ func (c *Client) FavResources(ctx context.Context, folderID int64, page int) ([]
 			Intro    string    `json:"intro"`
 			Duration flexInt64 `json:"duration"`
 			PubTime  flexInt64 `json:"pubtime"`
+			FavTime  flexInt64 `json:"fav_time"`
 			Attr     flexInt64 `json:"attr"` // non-zero bit 0/9 indicates invalid/deleted video
 			Upper    struct {
 				MID  flexInt64 `json:"mid"`
@@ -417,6 +418,10 @@ func (c *Client) FavResources(ctx context.Context, folderID int64, page int) ([]
 		if m.PubTime > 0 {
 			pub = time.Unix(int64(m.PubTime), 0)
 		}
+		var fav time.Time
+		if m.FavTime > 0 {
+			fav = time.Unix(int64(m.FavTime), 0)
+		}
 		out = append(out, Video{
 			AID:      int64(m.ID),
 			BVID:     strings.TrimSpace(m.BVID),
@@ -425,6 +430,7 @@ func (c *Client) FavResources(ctx context.Context, folderID int64, page int) ([]
 			Desc:     strings.TrimSpace(m.Intro),
 			Duration: time.Duration(int64(m.Duration)) * time.Second,
 			PubDate:  pub,
+			FavAt:    fav,
 			Owner: Author{
 				MID:    int64(m.Upper.MID),
 				Name:   strings.TrimSpace(m.Upper.Name),

@@ -90,6 +90,9 @@ type SABRSource struct {
 	// Live streams start at the broadcast head and keep following it: the
 	// playlists list the newest segments fetched instead of a fixed timeline.
 	Live bool
+	// AudioOnly asks for Audio and none of Video, which YouTube still wants
+	// named: what is served is Audio's playlist, for OpenSubtitleAudio.
+	AudioOnly bool
 
 	OnReload  func(ctx context.Context, reloadToken string) (SABRReloadResult, error)
 	OnMintPo  func(ctx context.Context) ([]byte, error)
@@ -325,6 +328,12 @@ func (ts *sabrTrackState) contiguousRangeBefore(segNum int) *sabrBufferedRange {
 	}
 }
 
+// sabrAllBuffered is the range of a track nothing is wanted of: past any
+// segment it has.
+func sabrAllBuffered(t SABRTrack) sabrBufferedRange {
+	return sabrBufferedRange{track: t, startSeg: math.MaxInt32, endSeg: math.MaxInt32, durMs: math.MaxInt32}
+}
+
 type sabrPlan struct {
 	life    context.Context
 	client  *http.Client
@@ -404,7 +413,7 @@ func (p *sabrPlan) unlockFetch() {
 func (p *sabrPlan) initsIn() bool {
 	p.progMu.Lock()
 	defer p.progMu.Unlock()
-	return len(p.video.initData) > 0 && (p.audio == nil || len(p.audio.initData) > 0)
+	return (p.src.AudioOnly || len(p.video.initData) > 0) && (p.audio == nil || len(p.audio.initData) > 0)
 }
 
 func (p *sabrPlan) addInitMetasLocked(metas []sabrFormatInitMeta) {
@@ -470,9 +479,12 @@ func newSABRPlan(ctx, life context.Context, client *http.Client, src *SABRSource
 	// Windows plays H.264 and HEVC through MPEG-TS, AV1 (which TS cannot
 	// carry) through one fMP4 stream of both tracks, as the DASH bridge
 	// serves Media Foundation.
+	if src.AudioOnly && (src.Audio == nil || src.Audio.Itag <= 0 || src.Live) {
+		return nil, errors.New("media: SABR audio by itself needs an audio track with an end")
+	}
 	av1 := strings.HasPrefix(strings.ToLower(src.Video.Codecs), "av01")
-	useTS := src.ForceMPEGTS || (runtime.GOOS == "windows" && !av1 && !src.ForceMuxedFMP4)
-	muxed := !useTS && (src.ForceMuxedFMP4 || runtime.GOOS == "windows")
+	useTS := !src.AudioOnly && (src.ForceMPEGTS || (runtime.GOOS == "windows" && !av1 && !src.ForceMuxedFMP4))
+	muxed := !src.AudioOnly && !useTS && (src.ForceMuxedFMP4 || runtime.GOOS == "windows")
 	if src.Live && (useTS || muxed) {
 		return nil, ErrSABRLiveUnsupported
 	}
@@ -552,8 +564,10 @@ func newSABRPlan(ctx, life context.Context, client *http.Client, src *SABRSource
 		return p, nil
 	}
 
-	if err := p.finalizeTrackInit(p.video, initMetas[p.video.track.Itag], useTS || muxed); err != nil {
-		return nil, fmt.Errorf("media: init SABR video track: %w", err)
+	if !src.AudioOnly {
+		if err := p.finalizeTrackInit(p.video, initMetas[p.video.track.Itag], useTS || muxed); err != nil {
+			return nil, fmt.Errorf("media: init SABR video track: %w", err)
+		}
 	}
 	if p.audio != nil {
 		if err := p.finalizeTrackInit(p.audio, initMetas[p.audio.track.Itag], useTS || muxed); err != nil {
@@ -561,7 +575,10 @@ func newSABRPlan(ctx, life context.Context, client *http.Client, src *SABRSource
 		}
 	}
 
-	if useTS {
+	if src.AudioOnly {
+		p.audioM3U8 = buildSABRFMP4MediaPlaylist(p.audio, "audio_init.mp4", "audio_seg_")
+		p.masterM3U8 = p.audioM3U8
+	} else if useTS {
 		if p.video.meta == nil || (p.video.meta.Codec != "avc" && p.video.meta.Codec != "hevc") {
 			return nil, fmt.Errorf("media: MPEG-TS SABR bridge requires H.264/HEVC video (got %q)", p.video.track.Codecs)
 		}
@@ -599,7 +616,7 @@ func (p *sabrPlan) bootstrapLocked(ctx context.Context, playerTimeMs int64) erro
 			return nil
 		}
 	}
-	if len(p.video.initData) == 0 {
+	if !p.src.AudioOnly && len(p.video.initData) == 0 {
 		return errors.New("media: SABR bootstrap did not return video init segment")
 	}
 	return errors.New("media: SABR bootstrap did not return audio init segment")
@@ -881,16 +898,21 @@ func (p *sabrPlan) executeSABRRequestLocked(ctx context.Context, playerTimeMs in
 			t := p.audio.track
 			audioPtr = &t
 		}
+		tracks, buffered := sabrTrackVideoAndAudio, bufRanges
+		if p.src.AudioOnly {
+			// Told that it is all here, YouTube sends no video either.
+			tracks, buffered = sabrTrackAudioOnly, append(slices.Clone(bufRanges), sabrAllBuffered(p.video.track))
+		}
 		reqBody := encodeSABRRequest(sabrRequestParams{
 			playerTimeMs:       playerTimeMs,
 			elapsedWallMs:      time.Since(p.startedAt).Milliseconds(),
 			bandwidthBps:       p.bandwidthBps,
-			enabledTrackTypes:  sabrTrackVideoAndAudio,
+			enabledTrackTypes:  tracks,
 			video:              p.video.track,
 			audio:              audioPtr,
 			videoInitialized:   len(p.video.initData) > 0,
 			audioInitialized:   p.audio != nil && len(p.audio.initData) > 0,
-			bufferedRanges:     bufRanges,
+			bufferedRanges:     buffered,
 			ustreamerConfig:    p.ustreamerCfg,
 			clientNameID:       p.src.ClientNameID,
 			clientVersion:      p.src.ClientVersion,
@@ -1254,7 +1276,7 @@ func (p *sabrPlan) fetchSegmentLocked(ctx context.Context, ts *sabrTrackState, s
 		if ts == p.audio {
 			sibling = p.video
 		}
-		if sibling != nil {
+		if sibling != nil && sibling.numSegs > 0 {
 			sibSeg := sibling.segIndexAtMs(targetMs)
 			if sbr := sibling.contiguousRangeBefore(sibSeg); sbr != nil {
 				ranges = append(ranges, *sbr)

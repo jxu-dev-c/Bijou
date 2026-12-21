@@ -72,6 +72,11 @@ func (p biliHubProvider) Recent(ctx context.Context) ([]hub.Item, error) {
 	if err != nil {
 		return nil, err
 	}
+	return biliHistoryItems(page), nil
+}
+
+// biliHistoryItems are a page of Bilibili's history as the hub lists them.
+func biliHistoryItems(page bili.HistoryPage) []hub.Item {
 	out := make([]hub.Item, 0, len(page.Items))
 	for _, it := range page.Items {
 		pos := it.Progress
@@ -99,12 +104,18 @@ func (p biliHubProvider) Recent(ctx context.Context) ([]hub.Item, error) {
 		}
 		out = append(out, item)
 	}
-	return out, nil
+	return out
 }
 
 // biliSeasonID is a Bangumi season's id on the timeline, one entry for the
 // whole season: "ss" and the number, as the player names it.
 func biliSeasonID(season int64) string { return "ss" + strconv.FormatInt(season, 10) }
+
+// biliEpisodeID is an episode's id and biliLiveID a live room's, as --target
+// and the TV name them.
+func biliEpisodeID(ep int64) string { return "ep" + strconv.FormatInt(ep, 10) }
+
+func biliLiveID(room int64) string { return "live:" + strconv.FormatInt(room, 10) }
 
 // biliSeasonOf reads a season back from biliSeasonID, 0 for a plain video.
 func biliSeasonOf(id string) int64 {

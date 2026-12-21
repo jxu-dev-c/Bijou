@@ -1,4 +1,229 @@
 {
+  "accounts": {
+    "schema": "bijou.accounts/v1",
+    "accounts": [
+      {
+        "source": "bili",
+        "signedIn": true,
+        "name": "阿三",
+        "uid": "42",
+        "avatar": "https://i0.hdslb.com/a.jpg",
+        "vip": true,
+        "vipLabel": "年度大会员",
+        "cachedAt": "2026-12-13T20:15:03.12Z"
+      },
+      {
+        "source": "youtube",
+        "signedIn": false
+      }
+    ]
+  },
+  "comments": {
+    "schema": "bijou.comments/v1",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "cid": 1
+    },
+    "sort": "hot",
+    "total": 100,
+    "items": [
+      {
+        "id": "1",
+        "author": "阿三",
+        "text": "3:21 这里笑死",
+        "likes": 9,
+        "at": "2026-12-13T20:15:03.12Z",
+        "pinned": true,
+        "replyCount": 1,
+        "timestamps": [
+          201
+        ],
+        "replies": [
+          {
+            "id": "2",
+            "author": "李四",
+            "text": "同意",
+            "at": "2026-12-13T20:15:03.12Z",
+            "replyTo": "阿三"
+          }
+        ]
+      }
+    ]
+  },
+  "config": {
+    "schema": "bijou.config/v1",
+    "live": true,
+    "key": "aiSub.apiKey",
+    "value": "\u003credacted:set\u003e"
+  },
+  "context": {
+    "schema": "bijou.context/v1",
+    "player": {
+      "slot": "main",
+      "source": "youtube",
+      "target": {
+        "source": "youtube",
+        "id": "dQw4w9WgXcQ"
+      },
+      "isLive": false,
+      "positionSec": 754.2,
+      "paused": false,
+      "rate": 1,
+      "buffering": false,
+      "seeking": false,
+      "windowMode": "",
+      "observedAt": "2026-12-13T20:15:03.12Z"
+    },
+    "video": {
+      "schema": "bijou.video/v1",
+      "target": {
+        "source": "youtube",
+        "id": "dQw4w9WgXcQ"
+      },
+      "title": "标题",
+      "description": "简…"
+    },
+    "transcript": {
+      "lang": "en",
+      "kind": "auto",
+      "complete": true,
+      "window": [
+        694,
+        814
+      ],
+      "text": "[12:34] a line\n",
+      "truncated": true
+    },
+    "comments": {
+      "schema": "bijou.comments/v1",
+      "target": {
+        "source": "youtube",
+        "id": "dQw4w9WgXcQ"
+      },
+      "sort": "hot",
+      "totalText": "1.2万",
+      "items": [
+        {
+          "id": "Ug",
+          "author": "@jo",
+          "text": "3:21",
+          "likesText": "12",
+          "published": "1 天前",
+          "timestamps": [
+            201
+          ]
+        }
+      ]
+    },
+    "trimmed": [
+      "description",
+      "transcript"
+    ]
+  },
+  "contextWithout": {
+    "schema": "bijou.context/v1",
+    "player": null,
+    "video": {
+      "schema": "bijou.video/v1",
+      "target": {
+        "source": "bili",
+        "id": "BV1xx411c7mD",
+        "cid": 1
+      },
+      "title": "标题"
+    },
+    "transcript": null,
+    "transcriptError": {
+      "code": "no_transcript",
+      "message": "这个视频没有字幕",
+      "action": "none"
+    },
+    "danmakuError": {
+      "code": "internal",
+      "message": "请求超时",
+      "action": "none"
+    },
+    "note": "说明"
+  },
+  "control": {
+    "action": "seek",
+    "target": "main",
+    "at": "chapter:3"
+  },
+  "controlled": {
+    "schema": "bijou.control/v1",
+    "action": "pause",
+    "player": {
+      "slot": "main",
+      "source": "youtube",
+      "target": {
+        "source": "youtube",
+        "id": "dQw4w9WgXcQ"
+      },
+      "isLive": false,
+      "positionSec": 754.2,
+      "durationSec": 1832,
+      "paused": true,
+      "rate": 1,
+      "buffering": false,
+      "seeking": false,
+      "windowMode": "normal",
+      "observedAt": "2026-12-13T20:15:03.12Z"
+    }
+  },
+  "danmaku": {
+    "schema": "bijou.danmaku/v1",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "cid": 1
+    },
+    "from": 60,
+    "to": 120,
+    "count": 2,
+    "items": [
+      {
+        "at": 61.5,
+        "text": "前方高能"
+      }
+    ],
+    "note": "说明"
+  },
+  "danmakuPeaks": {
+    "schema": "bijou.danmaku/v1",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "cid": 1
+    },
+    "from": 0,
+    "to": 600,
+    "count": 900,
+    "peaks": [
+      {
+        "start": 120,
+        "end": 130,
+        "count": 60,
+        "samples": [
+          "哈哈哈"
+        ]
+      }
+    ]
+  },
+  "downloads": {
+    "schema": "bijou.downloads/v1",
+    "live": false,
+    "items": [
+      {
+        "src": "youtube",
+        "id": "dQw4w9WgXcQ",
+        "title": "标题",
+        "path": "/home/me/Downloads/a.mp4",
+        "completed": true
+      }
+    ]
+  },
   "errorAgentDisabled": {
     "error": {
       "code": "agent_disabled",
@@ -13,8 +238,136 @@
       "action": "launch"
     }
   },
+  "errorBusy": {
+    "error": {
+      "code": "busy",
+      "message": "正在转写另一个视频",
+      "action": "none"
+    }
+  },
+  "errorControlDisabled": {
+    "error": {
+      "code": "agent_disabled",
+      "message": "控制播放要先在设置 → 通用 → 本机 Agent 里打开「允许本机 Agent 控制播放」",
+      "action": "settings"
+    }
+  },
+  "events": [
+    {
+      "schema": "bijou.event/v1",
+      "type": "focus.changed",
+      "at": "2026-12-13T20:15:03.12Z",
+      "slot": "main",
+      "payload": {
+        "focused": "main",
+        "reason": "only_player",
+        "target": {
+          "source": "youtube",
+          "id": "dQw4w9WgXcQ"
+        },
+        "title": "标题"
+      }
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "video.closed",
+      "at": "2026-12-13T20:15:03.12Z",
+      "slot": "side",
+      "payload": {
+        "target": {
+          "source": "bili",
+          "id": "BV1xx411c7mD",
+          "part": 2
+        },
+        "title": "标题",
+        "positionSec": 754.2
+      }
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "playback.state",
+      "at": "2026-12-13T20:15:03.12Z",
+      "slot": "main",
+      "payload": {
+        "state": "paused",
+        "positionSec": 754.2,
+        "rate": 1.5
+      }
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "playback.seeked",
+      "at": "2026-12-13T20:15:03.12Z",
+      "slot": "main",
+      "payload": {
+        "fromSec": 10,
+        "toSec": 100.5
+      }
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "chapter.changed",
+      "at": "2026-12-13T20:15:03.12Z",
+      "slot": "main",
+      "payload": {
+        "index": 2,
+        "title": "第二章",
+        "start": 60,
+        "end": 300
+      }
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "note.added",
+      "at": "2026-12-13T20:15:03.12Z",
+      "payload": {
+        "id": "n_06fxg2k9v4",
+        "createdAt": "2026-12-13T20:15:03.12Z",
+        "author": "agent",
+        "target": {
+          "source": "bili",
+          "id": "ep777",
+          "seasonId": 33
+        },
+        "at": 754.2,
+        "atEnd": 790,
+        "text": "这里讲的是……",
+        "quote": "原话",
+        "tags": [
+          "概念"
+        ],
+        "videoTitle": "番剧 · 第三话"
+      }
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "events.dropped",
+      "at": "2026-12-13T20:15:03.12Z",
+      "payload": {
+        "count": 3
+      }
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "ping",
+      "at": "2026-12-13T20:15:03.12Z"
+    },
+    {
+      "schema": "bijou.event/v1",
+      "type": "end",
+      "at": "2026-12-13T20:15:03.12Z",
+      "payload": {
+        "error": {
+          "code": "agent_disabled",
+          "message": "Bijou 没有允许本机 Agent 读取：在设置 → 通用 → 本机 Agent 里打开",
+          "action": "settings"
+        }
+      }
+    }
+  ],
   "favorites": {
     "schema": "bijou.favorites/v1",
+    "live": true,
     "items": [
       {
         "src": "youtube",
@@ -26,6 +379,44 @@
       }
     ]
   },
+  "frame": {
+    "schema": "bijou.frame/v1",
+    "slot": "main",
+    "target": {
+      "source": "youtube",
+      "id": "dQw4w9WgXcQ"
+    },
+    "title": "标题",
+    "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ\u0026t=754",
+    "positionSec": 754.2,
+    "width": 1280,
+    "height": 720,
+    "png": "UE5H"
+  },
+  "history": {
+    "schema": "bijou.history/v1",
+    "live": true,
+    "scope": "merged",
+    "items": [
+      {
+        "src": "bili",
+        "id": "ss1",
+        "ep": 3,
+        "ref": 99,
+        "title": "番剧",
+        "dur": 1400,
+        "pos": 30,
+        "at": "2026-12-13T20:15:00Z"
+      }
+    ],
+    "errors": {
+      "youtube": {
+        "code": "internal",
+        "message": "请求超时",
+        "action": "none"
+      }
+    }
+  },
   "item": {
     "src": "youtube",
     "id": "dQw4w9WgXcQ",
@@ -34,6 +425,340 @@
     "dur": 1832,
     "pos": 754.2,
     "at": "2026-12-13T20:15:00Z"
+  },
+  "job": {
+    "schema": "bijou.job/v1",
+    "id": "j_1a2b3c4d",
+    "state": "running",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "cid": 1
+    },
+    "title": "标题",
+    "model": "whisper-1",
+    "durationSec": 600,
+    "requests": 20,
+    "doneSec": 180.5,
+    "resumedSec": 60,
+    "startedAt": "2026-12-13T20:15:03.12Z"
+  },
+  "jobFailed": {
+    "schema": "bijou.job/v1",
+    "id": "j_1a2b3c4d",
+    "state": "failed",
+    "target": {
+      "source": "youtube",
+      "id": "dQw4w9WgXcQ"
+    },
+    "doneSec": 0,
+    "startedAt": "2026-12-13T20:15:03.12Z",
+    "endedAt": "2026-12-13T20:15:03.12Z",
+    "error": {
+      "code": "internal",
+      "message": "语音识别接口返回 HTTP 401，请检查 API Key 和访问权限",
+      "action": "none"
+    }
+  },
+  "library": {
+    "schema": "bijou.library/v1",
+    "kind": "history",
+    "groups": [
+      {
+        "source": "bili",
+        "items": [
+          {
+            "src": "bili",
+            "id": "ss33",
+            "ref": 777,
+            "title": "番剧",
+            "at": "2026-12-13T20:15:03.12Z"
+          }
+        ],
+        "nextCursor": "eyJzIjoiYmlsaSIsImsiOiJoaXN0b3J5IiwiYSI6IntcIk1heFwiOjF9IiwibiI6MX0",
+        "cachedAt": "2026-12-13T20:15:03.12Z"
+      },
+      {
+        "source": "youtube",
+        "error": {
+          "code": "needs_login",
+          "message": "需要先在 Bijou 里登录 YouTube",
+          "action": "login"
+        }
+      }
+    ]
+  },
+  "libraryFolder": {
+    "schema": "bijou.library/v1",
+    "kind": "folder",
+    "groups": [
+      {
+        "source": "bili",
+        "items": [
+          {
+            "src": "bili",
+            "id": "BV1xx411c7mD",
+            "addedAt": "2026-12-13T20:15:03.12Z"
+          }
+        ],
+        "cachedAt": "2026-12-13T20:15:03.12Z"
+      }
+    ]
+  },
+  "libraryFolders": {
+    "schema": "bijou.library/v1",
+    "kind": "folders",
+    "groups": [
+      {
+        "source": "bili",
+        "folders": [
+          {
+            "id": 7,
+            "title": "默认收藏夹",
+            "count": 3
+          }
+        ],
+        "cachedAt": "2026-12-13T20:15:03.12Z"
+      }
+    ]
+  },
+  "libraryFollowing": {
+    "schema": "bijou.library/v1",
+    "kind": "following",
+    "groups": [
+      {
+        "source": "bili",
+        "people": [
+          {
+            "id": "5",
+            "name": "UP",
+            "new": true
+          }
+        ],
+        "cachedAt": "2026-12-13T20:15:03.12Z",
+        "note": "这是动态栏里的 UP 主，不是完整的关注列表"
+      }
+    ]
+  },
+  "note": {
+    "schema": "bijou.note/v1",
+    "note": {
+      "id": "n_06fxg2k9v4",
+      "createdAt": "2026-12-13T20:15:03.12Z",
+      "author": "agent",
+      "target": {
+        "source": "bili",
+        "id": "ep777",
+        "seasonId": 33
+      },
+      "at": 754.2,
+      "atEnd": 790,
+      "text": "这里讲的是……",
+      "quote": "原话",
+      "tags": [
+        "概念"
+      ],
+      "videoTitle": "番剧 · 第三话"
+    }
+  },
+  "noteAdd": {
+    "text": "这里讲的是……",
+    "target": "focus",
+    "at": "now",
+    "to": "+30s",
+    "quote": "30s",
+    "tags": [
+      "概念"
+    ],
+    "by": "agent"
+  },
+  "notes": {
+    "schema": "bijou.notes/v1",
+    "live": true,
+    "items": [
+      {
+        "id": "n_06fxg2k9v4",
+        "createdAt": "2026-12-13T20:15:03.12Z",
+        "author": "agent",
+        "target": {
+          "source": "bili",
+          "id": "ep777",
+          "seasonId": 33
+        },
+        "at": 754.2,
+        "atEnd": 790,
+        "text": "这里讲的是……",
+        "quote": "原话",
+        "tags": [
+          "概念"
+        ],
+        "videoTitle": "番剧 · 第三话"
+      }
+    ]
+  },
+  "now": {
+    "schema": "bijou.now/v1",
+    "running": true,
+    "appForeground": true,
+    "observedAt": "2026-12-13T20:15:03.12Z",
+    "focused": "main",
+    "focusReason": "last_input",
+    "players": [
+      {
+        "slot": "main",
+        "source": "youtube",
+        "target": {
+          "source": "youtube",
+          "id": "dQw4w9WgXcQ"
+        },
+        "title": "标题",
+        "author": "频道",
+        "url": "https://youtu.be/dQw4w9WgXcQ?t=754",
+        "isLive": false,
+        "positionSec": 754.2,
+        "durationSec": 1832,
+        "paused": false,
+        "rate": 1.25,
+        "buffering": false,
+        "seeking": false,
+        "chapter": {
+          "index": 3,
+          "title": "第三章",
+          "start": 700,
+          "end": 910
+        },
+        "cue": {
+          "start": 753.1,
+          "end": 756,
+          "text": "字幕",
+          "track": "en (auto)"
+        },
+        "subtitleTrack": {
+          "lang": "en",
+          "label": "English",
+          "kind": "auto"
+        },
+        "quality": "1080p",
+        "windowMode": "theater",
+        "observedAt": "2026-12-13T20:15:03.12Z",
+        "lastInputAt": "2026-12-13T20:14:58.12Z",
+        "lastPlayingAt": "2026-12-13T20:15:03.12Z"
+      },
+      {
+        "slot": "side",
+        "source": "bili",
+        "target": {
+          "source": "bili",
+          "id": "ep777"
+        },
+        "title": "番剧",
+        "url": "https://www.bilibili.com/bangumi/play/ep777",
+        "cid": 3001,
+        "page": 3,
+        "partTitle": "第三话",
+        "seasonId": 33,
+        "epId": 777,
+        "isLive": false,
+        "positionSec": 0,
+        "durationSec": 1400,
+        "paused": true,
+        "rate": 1,
+        "buffering": false,
+        "seeking": false,
+        "windowMode": "normal",
+        "observedAt": "2026-12-13T20:15:03.12Z"
+      }
+    ],
+    "lastFocused": null
+  },
+  "nowNothing": {
+    "schema": "bijou.now/v1",
+    "running": true,
+    "appForeground": false,
+    "observedAt": "2026-12-13T20:15:03.12Z",
+    "focused": null,
+    "players": [],
+    "lastFocused": {
+      "source": "bili",
+      "target": {
+        "source": "bili",
+        "id": "BV1xx411c7mD",
+        "part": 2
+      },
+      "title": "标题",
+      "positionSec": 754.2,
+      "leftAt": "2026-12-13T20:15:03.12Z"
+    }
+  },
+  "resolve": {
+    "schema": "bijou.resolve/v1",
+    "live": true,
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "part": 2,
+      "cid": 2
+    },
+    "name": "bili:BV1xx411c7mD?p=2",
+    "url": "https://www.bilibili.com/video/BV1xx411c7mD?p=2\u0026t=754",
+    "title": "标题",
+    "partTitle": "二",
+    "author": "UP 主",
+    "at": 754
+  },
+  "search": {
+    "schema": "bijou.search/v1",
+    "query": "流浪地球",
+    "groups": [
+      {
+        "source": "bili",
+        "items": [
+          {
+            "src": "bili",
+            "id": "BV1xx411c7mD",
+            "title": "标题",
+            "author": "UP 主",
+            "dur": 60
+          }
+        ]
+      },
+      {
+        "source": "youtube",
+        "items": [],
+        "error": {
+          "code": "internal",
+          "message": "请求超时",
+          "action": "none"
+        }
+      }
+    ]
+  },
+  "searches": {
+    "schema": "bijou.searches/v1",
+    "live": false,
+    "items": [
+      {
+        "q": "流浪地球",
+        "at": "2026-12-13T20:15:00Z"
+      }
+    ]
+  },
+  "segments": {
+    "schema": "bijou.segments/v1",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "cid": 1
+    },
+    "segments": [
+      {
+        "category": "sponsor",
+        "name": "广告",
+        "action": "skip",
+        "start": 60,
+        "end": 90
+      }
+    ]
   },
   "status": {
     "schema": "bijou.status/v1",
@@ -87,5 +812,134 @@
   "time": {
     "now": true,
     "sec": -10
+  },
+  "tracks": {
+    "schema": "bijou.tracks/v1",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "part": 2,
+      "cid": 123456
+    },
+    "tracks": [
+      {
+        "lang": "ai-zh",
+        "label": "中文",
+        "kind": "auto"
+      }
+    ]
+  },
+  "transcript": {
+    "schema": "bijou.transcript/v1",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "part": 2,
+      "cid": 123456
+    },
+    "title": "标题 · 第二集",
+    "lang": "zh-CN",
+    "kind": "manual",
+    "complete": true,
+    "coverage": [
+      [
+        0,
+        1832.4
+      ]
+    ],
+    "window": [
+      10,
+      100
+    ],
+    "segments": [
+      {
+        "start": 12.3,
+        "end": 15.8,
+        "text": "……"
+      }
+    ],
+    "truncated": true,
+    "cachedAt": "2026-12-13T20:15:03.12Z"
+  },
+  "transcriptAISub": {
+    "schema": "bijou.transcript/v1",
+    "target": {
+      "source": "youtube",
+      "id": "dQw4w9WgXcQ"
+    },
+    "lang": "en",
+    "label": "AI 字幕",
+    "kind": "aisub",
+    "complete": false,
+    "coverage": [
+      [
+        0,
+        30
+      ],
+      [
+        60,
+        90.5
+      ]
+    ],
+    "segments": [
+      {
+        "start": 1,
+        "end": 2,
+        "text": "hello",
+        "translated": "你好"
+      }
+    ]
+  },
+  "video": {
+    "schema": "bijou.video/v1",
+    "target": {
+      "source": "bili",
+      "id": "BV1xx411c7mD",
+      "part": 2,
+      "cid": 123456
+    },
+    "url": "https://www.bilibili.com/video/BV1xx411c7mD?p=2",
+    "title": "标题",
+    "author": "UP",
+    "authorId": "5",
+    "page": 2,
+    "partTitle": "第二集",
+    "durationSec": 1832,
+    "publishedAt": "2026-12-13T20:15:03.12Z",
+    "description": "简介",
+    "tags": [
+      "音乐"
+    ],
+    "stats": {
+      "views": 100,
+      "likes": 9
+    },
+    "chapters": [
+      {
+        "index": 1,
+        "title": "开头",
+        "start": 0,
+        "end": 60
+      }
+    ],
+    "parts": [
+      {
+        "index": 1,
+        "target": "bili:BV1xx411c7mD",
+        "title": "第一集",
+        "durationSec": 60
+      }
+    ],
+    "season": {
+      "id": 7,
+      "title": "合集",
+      "episodes": [
+        {
+          "index": 1,
+          "target": "bili:BV1xx411c7mD",
+          "title": "标题"
+        }
+      ]
+    }
   }
 }

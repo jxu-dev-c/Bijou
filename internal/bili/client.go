@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"maps"
 	"math"
 	"net"
 	"net/http"
@@ -698,16 +699,21 @@ func (c *Client) HotSearch(ctx context.Context) ([]HotWord, error) {
 
 // VideoDetail fetches video metadata, multi-part pages, UGC season info and
 // the video's tags. Tags load alongside the view and are left empty when
-// their request fails: a video plays without them.
+// their request fails: a video plays without them. bvid may be an av number
+// (av170001), whose BV the detail then tells.
 func (c *Client) VideoDetail(ctx context.Context, bvid string) (VideoDetail, error) {
 	bvid = strings.TrimSpace(bvid)
 	if bvid == "" {
 		return VideoDetail{}, errors.New("bili: empty bvid")
 	}
 	ref := "https://www.bilibili.com/video/" + bvid + "/"
+	video := map[string]string{"bvid": bvid}
+	if n, err := strconv.ParseInt(strings.TrimPrefix(strings.ToLower(bvid), "av"), 10, 64); err == nil {
+		video = map[string]string{"aid": strconv.FormatInt(n, 10)}
+	}
 	tagsCh := make(chan []string, 1)
-	go func() { tagsCh <- c.videoTags(ctx, bvid, ref) }()
-	data, _, err := c.getAPI(ctx, "/x/web-interface/wbi/view", map[string]string{"bvid": bvid}, true, ref)
+	go func() { tagsCh <- c.videoTags(ctx, video, ref) }()
+	data, _, err := c.getAPI(ctx, "/x/web-interface/wbi/view", maps.Clone(video), true, ref)
 	if err != nil {
 		return VideoDetail{}, err
 	}
@@ -795,8 +801,8 @@ func (c *Client) VideoDetail(ctx context.Context, bvid string) (VideoDetail, err
 
 // videoTags lists the names of a video's tags, as bilibili.com shows them
 // under the description; nil when the request fails.
-func (c *Client) videoTags(ctx context.Context, bvid, ref string) []string {
-	data, _, err := c.getAPI(ctx, "/x/web-interface/view/detail/tag", map[string]string{"bvid": bvid}, false, ref)
+func (c *Client) videoTags(ctx context.Context, video map[string]string, ref string) []string {
+	data, _, err := c.getAPI(ctx, "/x/web-interface/view/detail/tag", maps.Clone(video), false, ref)
 	if err != nil {
 		return nil
 	}

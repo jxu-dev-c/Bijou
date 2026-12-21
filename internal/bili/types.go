@@ -261,6 +261,7 @@ type Video struct {
 	// bilibili.com labels it: "充电专属" (UP 主充电), "付费" (UGC 付费) or
 	// "付费合集"; "" for a free video or a list that does not say.
 	PayBadge string
+	FavAt    time.Time // when it went into the favorite folder it is listed from
 }
 
 // Page is one part (分P) of a multi-part Bilibili video.

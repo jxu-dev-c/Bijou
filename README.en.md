@@ -47,7 +47,7 @@ go run .
 
 - **macOS package:** on Apple Silicon, `VERSION=0.2.95-bijou.0 scripts/bijou-package` builds an ad hoc signed `build.noindex/bijou/Bijou.app` without publishing it.
 - **Android TV:** set `ANDROID_HOME` and `JAVA_HOME`, install the Android NDK, then run `./scripts/build-android-tv.sh --test debug`. Add `--api22` for Android 5.1. Both variants build for ARM64 and ARMv7. Use a standalone Go toolchain for the 32-bit runtime overlay, outside the Go module cache.
-- **Local CLI:** `go run ./cmd/bijou --pretty status` lists the two channels and local permissions. See the [CLI reference](docs/agent-cli.md).
+- **Local CLI:** `bijou` lets a local agent ask what is playing, read transcripts, history and notes, and control playback where you allow it. See the [CLI reference](docs/agent-cli.md) for installing it and every command, or run `go run ./cmd/bijou --pretty status` from source.
 - **Tests:** `go test ./...` includes local media integration tests. Some require FFmpeg or optional video fixtures. See [playback validation](PERFORMANCE.md), [known limitations](PROGRESS.md) and [contributing](CONTRIBUTING.md).
 
 ## FAQ

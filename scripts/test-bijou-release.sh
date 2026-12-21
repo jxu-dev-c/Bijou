@@ -35,6 +35,7 @@ for line in \
   '  depends_on arch: :arm64' \
   '  depends_on macos: :ventura' \
   '  app "Bijou.app"' \
+  '  binary "#{appdir}/Bijou.app/Contents/Helpers/bijou"' \
   '  # signed ad hoc, not notarized' \
   '  postflight_steps do' \
   '    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/Bijou.app"],' \
@@ -85,6 +86,14 @@ set -euo pipefail
 
 case "${0##*/}" in
   go)
+    if [[ "$1" == build ]]; then
+      [[ $# == 7 && "$2" == -trimpath && "$3 $4" == '-ldflags -s -w' && "$5" == -o && "$7" == ./cmd/bijou ]]
+      [[ "$CGO_ENABLED/$GOOS/$GOARCH" == 0/darwin/arm64 && "$PWD" != "$BIJOU_REPO" && -f uncommitted.go ]]
+      [[ "$6" == */Bijou.app/Contents/Helpers/bijou ]]
+      printf 'fixture command\n' > "$6"
+      chmod +x "$6"
+      exit 0
+    fi
     [[ $# == 10 && "${*:1:9}" == 'tool mygo build -platform darwin/arm64 -skip-dmg -sign - -o' ]]
     [[ "$PWD" != "$BIJOU_REPO" && ! -e .git && ! -e dist && ! -e build.noindex ]]
     [[ -f uncommitted.go && ! ${MYGO_UPDATER_PRIVATE_KEY+x} ]]
@@ -123,13 +132,18 @@ PY
   codesign)
     case "$1" in
       --force)
+        if [[ "$2" == --sign ]]; then
+          [[ $# == 6 && "$4" == --identifier && "$5" == com.jasonxu.bijou.cli && "$6" == */Contents/Helpers/bijou && -x "$6" ]]
+          exit 0
+        fi
+        [[ -x "$7/Contents/Helpers/bijou" ]]
         [[ $# == 7 && "$2" == --deep && "$3" == --sign &&
           "$5" == --identifier && "$6" == com.jasonxu.bijou ]]
         cmp "$BIJOU_REPO/LICENSE" "$7/Contents/Resources/LICENSE"
         printf '%s\n' "$4" >> "$MOCK_SIGN_LOG"
         ;;
       --verify)
-        [[ $# == 3 && "$2" == --strict && -d "$3" ]]
+        [[ $# == 3 && "$2" == --strict && -e "$3" ]]
         ;;
       -dvv)
         [[ $# == 2 && -d "$2" ]]
@@ -168,6 +182,7 @@ out="$fixture/build.noindex/bijou"
 fixture_package env -u OUT_DIR -u SIGN_IDENTITY VERSION="$version" "$package"
 cmp "$work/original.json" "$fixture/mygo.json"
 cmp "$fixture/LICENSE" "$out/Bijou.app/Contents/Resources/LICENSE"
+[[ -x "$out/Bijou.app/Contents/Helpers/bijou" ]] || fail "The bijou command is not in the app"
 touch "$out/Bijou.app/replaced"
 fixture_package env OUT_DIR=build.noindex/bijou SIGN_IDENTITY="Bijou Release" VERSION="$version" "$package"
 [[ ! -e "$out/Bijou.app/replaced" ]] || fail "Previous bundle was not replaced"

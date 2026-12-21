@@ -13,6 +13,7 @@ import (
 
 	"github.com/jxu-dev-c/Bijou/internal/bili"
 	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/notes"
 	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
@@ -24,6 +25,9 @@ func (a *app) openHubLog() {
 		path = filepath.Join(filepath.Dir(a.settingsFile), "hub.json")
 		if err := a.favorites.Open(filepath.Join(filepath.Dir(a.settingsFile), "favorites.json")); err != nil {
 			log.Printf("bijou: favorites: %v", err)
+		}
+		if err := a.notes.Open(filepath.Join(filepath.Dir(a.settingsFile), notes.File)); err != nil {
+			log.Printf("bijou: notes: %v", err)
 		}
 	}
 	l, err := hub.OpenLog(path)

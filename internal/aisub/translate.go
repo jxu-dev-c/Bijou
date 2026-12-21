@@ -66,6 +66,9 @@ func (t translator) translate(ctx context.Context, cues []Cue, preceding []strin
 	return out, err
 }
 
+// LanguageCode is languageCode for what lists a transcript's language.
+func LanguageCode(name string) string { return languageCode(name) }
+
 func languageCode(name string) string {
 	name = strings.ToLower(strings.TrimSpace(name))
 	switch name {

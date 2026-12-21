@@ -47,7 +47,7 @@ go run .
 
 - **macOS 本地打包**：在 Apple Silicon Mac 上执行 `VERSION=0.2.95-bijou.0 scripts/bijou-package`。默认使用临时签名，生成 `build.noindex/bijou/Bijou.app`，不会发布。
 - **Android TV**：设置 `ANDROID_HOME`、`JAVA_HOME` 和 Android NDK，运行 `./scripts/build-android-tv.sh --test debug`。Android 5.1 加 `--api22`。两种构建都包含 ARM64 和 ARMv7；32 位构建需要独立安装的 Go 工具链，不能把运行时覆盖文件放在模块缓存中。
-- **本机 CLI**：运行 `go run ./cmd/bijou --pretty status` 查看频道和本机权限状态，详见 [CLI 文档](docs/agent-cli.md)。
+- **本机 CLI**：`bijou` 让本机 Agent 查询正在播放的视频、字幕、历史和笔记，并在你允许时控制播放。安装方式和全部命令见 [CLI 文档](docs/agent-cli.md)，从源码运行用 `go run ./cmd/bijou --pretty status`。
 - **验证**：`go test ./...` 包含本地媒体集成测试，部分用例需要 FFmpeg 或可选素材。详见 [播放验证](PERFORMANCE.md)、[已知限制](PROGRESS.md) 和 [贡献指南](CONTRIBUTING.md)。
 
 ## 常见问题（FAQ）

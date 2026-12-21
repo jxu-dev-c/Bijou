@@ -14,6 +14,20 @@ import (
 
 var errNotLoggedIn = errors.New("请先扫码登录 B 站账号")
 
+// NeedsLogin reports whether err is for want of a sign-in, or of one that
+// still holds; ErrorCode is the code Bilibili failed a request with, 0 for
+// any other error.
+func NeedsLogin(err error) bool {
+	return errors.Is(err, errNotLoggedIn) || ErrorCode(err) == -101
+}
+
+func ErrorCode(err error) int {
+	if e, ok := errors.AsType[*apiError](err); ok {
+		return e.Code
+	}
+	return 0
+}
+
 func (c *Client) requireLogin() error {
 	if !c.LoggedIn() {
 		return errNotLoggedIn

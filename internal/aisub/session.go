@@ -43,6 +43,7 @@ type subtitleSession struct {
 	stopWork  context.CancelFunc
 	liveCueAt time.Duration
 	liveReady time.Time
+	covered   []timeRange // what has been transcribed
 }
 
 func newSession(parent context.Context, cfg Config, src StreamSource, open func(context.Context, StreamSource) (subtitleAudio, error), onUpdate func()) *subtitleSession {
@@ -87,7 +88,19 @@ func (s *subtitleSession) Snapshot(at time.Duration) (Status, Cue, bool) {
 }
 
 func (s *subtitleSession) Cues() []Cue { return s.store.Cues() }
-func (s *subtitleSession) Close()      { s.cancel() }
+
+// Coverage is the stretches transcribed so far, silent ones too.
+func (s *subtitleSession) Coverage() []Range {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Range, len(s.covered))
+	for i, r := range s.covered {
+		out[i] = Range{Start: r.start, End: r.end}
+	}
+	return out
+}
+
+func (s *subtitleSession) Close() { s.cancel() }
 
 func (s *subtitleSession) notify() {
 	if s.onUpdate != nil && s.ctx.Err() == nil {
@@ -203,6 +216,7 @@ func (s *subtitleSession) run(cfg Config, src StreamSource, open func(context.Co
 			return
 		}
 		coverage = addCoverage(coverage, timeRange{start, processed})
+		s.covered = slices.Clone(coverage)
 		liveAt = processed
 		cues := reply.cues(chunk)
 		var preceding []string

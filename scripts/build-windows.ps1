@@ -29,6 +29,15 @@ try {
     $env:ALL_PROXY = 'socks5://127.0.0.1:10808'
     Push-Location $source
     try {
+        # The bijou command, installed in cli\: beside Bijou.exe it would be the same file.
+        New-Item -ItemType Directory -Path 'resources/windows-amd64/cli' -Force | Out-Null
+        $env:CGO_ENABLED, $env:GOOS, $env:GOARCH = '0', 'windows', 'amd64'
+        try {
+            & go build -trimpath -ldflags '-s -w' -o 'resources/windows-amd64/cli/bijou.exe' ./cmd/bijou
+            if ($LASTEXITCODE -ne 0) { throw 'Building the bijou command failed.' }
+        } finally {
+            Remove-Item Env:CGO_ENABLED, Env:GOOS, Env:GOARCH -ErrorAction SilentlyContinue
+        }
         $buildArgs = @('tool','mygo','build','-platform','windows/amd64','-o',$OutDir)
         if ($SkipInstaller) { $buildArgs += '-skip-installer' }
         & go @buildArgs
