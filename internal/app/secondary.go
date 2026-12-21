@@ -155,14 +155,23 @@ func (a *app) pageBody(c *ui.Context, key, title string, maxWidth float32, body 
 }
 
 func (a *app) pageBodyWithToolbar(c *ui.Context, key, title string, maxWidth float32, toolbar func(), body func(ui.Element)) {
-	w, _ := c.Size()
+	w, h := c.Size()
 	bar := c.TitleBar()
+	left := float32(0)
+	if a.libraryPage() {
+		left = a.pageLeft()
+		w -= left
+		defer a.libraryNav(c, h)
+	}
 	theme := *c.Theme()
 	theme.Background = pal.popover
-	ui.Themed(c.Key(key), &theme).Fill().Background(pal.bg).AlignItems(ui.Center).Children(func() {
+	ui.Themed(c.Key(key), &theme).Fill().Background(pal.bg).PaddingStart(left).AlignItems(ui.Center).Children(func() {
 		back := false
 		ui.Row(c.Key(key+"-bar")).FillWidth().Height(max(float32(topBarHeight), bar.Bottom)).
-			Padding(0, 16+windowTitleBarRight(c), 0, max(float32(16), bar.Left+8)).Gap(8).AlignItems(ui.Center).DragWindow().Children(func() {
+			Padding(0, 16+windowTitleBarRight(c), 0, max(float32(16), bar.Left+8-left)).Gap(8).AlignItems(ui.Center).DragWindow().Children(func() {
+			if left > 0 && a.sidebarHidden() {
+				a.sidebarToggleButton(c, "library-expand")
+			}
 			back = iconButton(c.Key(key+"-back"), iconBack, iconLG, pal.strong, "返回").Tooltip(tl("返回")).Clicked()
 			ui.Text(c, tl(title)).FontSize(17).FontWeight(700).TextColor(pal.strong).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 			if toolbar != nil {
