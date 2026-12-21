@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Menu
@@ -114,11 +115,19 @@ fun Rail(vm: AppViewModel, requester: FocusRequester, modifier: Modifier = Modif
                 afterPointerClick = ::leaveRailAfterPointerClick) { openPage(Page.SEARCH) }
             RailItem(Icons.Outlined.History, "继续观看", expanded, selected = vm.page == Page.HISTORY,
                 afterPointerClick = ::leaveRailAfterPointerClick) { openPage(Page.HISTORY) }
+            val channels = vm.channels.valueOrNull.orEmpty()
+            channels.firstOrNull { it.id == "favorites" }?.let { tab ->
+                RailItem(Icons.Outlined.BookmarkBorder, tab.title, expanded,
+                    selected = vm.page == Page.FEED && vm.channelId == tab.id,
+                    afterPointerClick = ::leaveRailAfterPointerClick) {
+                    vm.selectChannel(tab)
+                    if (!isTv) contentSelected()
+                }
+            }
             ModeCapsule(vm, expanded)
             Box(Modifier.padding(vertical = 4.dp, horizontal = 12.dp).fillMaxWidth().height(1.dp).background(Color(0x22FFFFFF)))
-            val channels = vm.channels.valueOrNull.orEmpty()
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(channels, key = { it.id }) { tab ->
+                items(channels.filterNot { it.id == "favorites" }, key = { it.id }) { tab ->
                     RailItem(
                         icon = Icons.Outlined.Movie,
                         label = tab.title,

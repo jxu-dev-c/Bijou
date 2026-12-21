@@ -205,7 +205,7 @@ func (a *app) ytLoginPage(c *ui.Context) {
 	a.pageBody(c, "yt-login", "登录 YouTube", 480, func(panel ui.Element) {
 		formScroll(c).TrackScroll(&y.authScroll).AlignItems(ui.Center).Children(func() {
 			brandBadge(c, youtubeLogo, badgeXL)
-			ui.Text(c, tl("登录后自动同步个性化首页、频道订阅、观看历史、稍后观看与点赞互动")).
+			ui.Text(c, tl("登录后自动同步个性化首页、频道订阅、观看历史与点赞互动")).
 				FontSize(12).TextColor(pal.muted).TextAlign(ui.Center)
 
 			// Primary one-click browser login button (opens pre-filled youtube.com/activate)

@@ -12,9 +12,8 @@ import (
 )
 
 const (
-	biliMineTabHistory    = 0
-	biliMineTabFavorites  = 1
-	biliMineTabWatchLater = 2
+	biliMineTabHistory   = 0
+	biliMineTabFavorites = 1
 
 	biliSearchTabVideo = 0
 	biliSearchTabPGC   = 1
@@ -124,7 +123,7 @@ func (h *biliHistoryState) reset() {
 }
 
 type biliMineState struct {
-	tab int // 0=history, 1=favorites, 2=watch later
+	tab int // 0=history, 1=Bilibili folders
 
 	history *biliHistoryState
 
@@ -136,13 +135,6 @@ type biliMineState struct {
 	activeFolderID int64
 	foldersScroll  ui.ScrollState
 	favLists       map[int64]*biliVideoList
-
-	watchLater        []bili.Video
-	watchLaterLoaded  bool
-	watchLaterLoading bool
-	watchLaterErr     string
-	watchLaterGen     int
-	watchLaterList    ui.ListState
 }
 
 func newBiliMineState() *biliMineState {
@@ -171,12 +163,6 @@ func (m *biliMineState) resetAll() {
 	m.activeFolderID = 0
 	m.foldersScroll = ui.ScrollState{}
 	m.favLists = map[int64]*biliVideoList{}
-	m.watchLater = nil
-	m.watchLaterLoaded = false
-	m.watchLaterLoading = false
-	m.watchLaterErr = ""
-	m.watchLaterGen++
-	m.watchLaterList = ui.ListState{}
 }
 
 type biliSpaceState struct {
@@ -384,7 +370,7 @@ func (a *app) biliDynamicUps(c *ui.Context, b *biliApp, d *biliDynamicState, ins
 	})
 }
 
-// --- Mine (History / Favorites / Watch Later) ---
+// --- Mine (History / Bilibili folders) ---
 
 func (a *app) biliEnsureMineLoaded() {
 	b := a.bili
@@ -408,10 +394,6 @@ func (a *app) biliEnsureMineLoaded() {
 			if !fl.loaded && !fl.loading && fl.err == "" {
 				a.biliLoadFavFolderVideos(m.activeFolderID, false)
 			}
-		}
-	case biliMineTabWatchLater:
-		if !m.watchLaterLoaded && !m.watchLaterLoading && m.watchLaterErr == "" {
-			a.biliLoadWatchLater()
 		}
 	}
 }
@@ -550,103 +532,9 @@ func (a *app) biliLoadFavFolderVideos(folderID int64, reset bool) {
 	}()
 }
 
-func (a *app) biliLoadWatchLater() {
-	b := a.bili
-	if b == nil || b.svc == nil || !b.signedIn {
-		return
-	}
-	if b.mine == nil {
-		b.mine = newBiliMineState()
-	}
-	m := b.mine
-	if m.watchLaterLoading {
-		return
-	}
-	m.watchLaterLoading = true
-	m.watchLaterErr = ""
-	m.watchLaterGen++
-	gen, svc := m.watchLaterGen, b.svc
-
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), biliRequestTimeout)
-		items, err := svc.WatchLater(ctx)
-		cancel()
-		a.post(func() {
-			if a.bili != b || m.watchLaterGen != gen {
-				return
-			}
-			m.watchLaterLoading = false
-			if err != nil {
-				m.watchLaterErr = err.Error()
-				return
-			}
-			m.watchLaterLoaded = true
-			m.watchLater = items
-		})
-	}()
-}
-
-func (a *app) biliAddWatchLater(bvid string) {
-	if !a.biliRequireLogin("登录后可使用稍后再看") || bvid == "" {
-		return
-	}
-	b := a.bili
-	svc := b.svc
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), biliRequestTimeout)
-		err := svc.AddWatchLater(ctx, bvid)
-		cancel()
-		a.post(func() {
-			if a.bili != b {
-				return
-			}
-			if err != nil {
-				a.toast = err.Error()
-				return
-			}
-			if b.mine != nil {
-				b.mine.watchLaterLoaded = false
-			}
-			a.toast = "已加入稍后再看"
-		})
-	}()
-}
-
-func (a *app) biliRemoveWatchLater(aid int64) {
-	b := a.bili
-	if b == nil || b.svc == nil || !b.signedIn || aid <= 0 {
-		return
-	}
-	svc := b.svc
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), biliRequestTimeout)
-		err := svc.RemoveWatchLater(ctx, aid)
-		cancel()
-		a.post(func() {
-			if a.bili != b {
-				return
-			}
-			if err != nil {
-				a.toast = err.Error()
-				return
-			}
-			if b.mine != nil {
-				filtered := b.mine.watchLater[:0]
-				for _, v := range b.mine.watchLater {
-					if v.AID != aid {
-						filtered = append(filtered, v)
-					}
-				}
-				b.mine.watchLater = filtered
-			}
-			a.toast = "已从稍后再看移除"
-		})
-	}()
-}
-
 func (a *app) biliMineView(c *ui.Context, b *biliApp) {
 	if !b.signedIn {
-		a.biliLoginRequiredCard(c, "mine", "登录同步我的 B 站空间", "扫码登录后可查看历史记录、收藏夹与稍后再看队列")
+		a.biliLoginRequiredCard(c, "mine", "登录同步我的 B 站空间", "扫码登录后可查看历史记录与收藏夹")
 		return
 	}
 	if b.mine == nil {
@@ -664,10 +552,6 @@ func (a *app) biliMineView(c *ui.Context, b *biliApp) {
 			}
 			if a.biliUnderlineTab(c, "bmine-fav", "收藏夹", m.tab == biliMineTabFavorites) {
 				m.tab = biliMineTabFavorites
-				a.biliEnsureMineLoaded()
-			}
-			if a.biliUnderlineTab(c, "bmine-wl", "稍后再看", m.tab == biliMineTabWatchLater) {
-				m.tab = biliMineTabWatchLater
 				a.biliEnsureMineLoaded()
 			}
 			if a.biliUnderlineTab(c, "bmine-pgc", "我的追番", false) { // lives on 番剧, which it opens (#301)
@@ -692,8 +576,6 @@ func (a *app) biliMineView(c *ui.Context, b *biliApp) {
 					} else {
 						a.biliLoadMineFolders()
 					}
-				case biliMineTabWatchLater:
-					a.biliLoadWatchLater()
 				}
 			}
 		})
@@ -703,8 +585,6 @@ func (a *app) biliMineView(c *ui.Context, b *biliApp) {
 	switch m.tab {
 	case biliMineTabFavorites:
 		a.biliMineFavoritesBody(c, b, m)
-	case biliMineTabWatchLater:
-		a.biliMineWatchLaterBody(c, b, m)
 	default:
 		a.biliMineHistoryBody(c, b, m.history)
 	}
@@ -812,28 +692,6 @@ func (a *app) biliMineFavoritesBody(c *ui.Context, b *biliApp, m *biliMineState)
 			a.biliLoadFavFolderVideos(m.activeFolderID, len(fl.items) == 0)
 		})
 	}
-}
-
-func (a *app) biliMineWatchLaterBody(c *ui.Context, b *biliApp, m *biliMineState) {
-	a.wideGrid(c).feed(c, "bili-wl-list", &m.watchLaterList, len(m.watchLater), gridFeed{
-		loading: m.watchLaterLoading, loaded: m.watchLaterLoaded, err: m.watchLaterErr, empty: "稍后再看列表为空",
-		showError: func() { a.biliErrorBanner(c, "watchlater", m.watchLaterErr, a.biliLoadWatchLater) },
-	}, func(i int) ui.Element {
-		v := m.watchLater[i]
-		return a.biliWideCardView(c, b, biliWideCard{
-			key: "bwl:" + v.BVID, title: v.Title, cover: v.Cover, dur: v.Duration,
-			foot: func() {
-				biliUPLine(c, v.Owner.Name, "")
-				biliStatLine(c, v.Stat.View, v.Stat.Danmaku, v.Stat.Like)
-			},
-			aside: func() {
-				if iconButton(c.Key(fmt.Sprintf("bwl-del:%d", v.AID)), iconClose, iconSM, pal.muted, "从稍后再看移除").AlignSelf(ui.Start).Clicked() {
-					a.biliRemoveWatchLater(v.AID)
-				}
-			},
-			open: func() { a.biliOpenVideo(v) },
-		})
-	})
 }
 
 // --- UP Space Page ---

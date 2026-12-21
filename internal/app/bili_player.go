@@ -1560,9 +1560,16 @@ func (a *app) biliPlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 			if watchAction(c, "watch-like", onOff(bp.rel.Liked, iconThumbFill, iconThumb), "点赞", count, bp.rel.Liked, bp.likeBusy).Clicked() {
 				a.biliToggleLike(bp)
 			}
-			if watchAction(c, "watch-save", iconBookmark, "稍后再看", "稍后观看", false, false).Clicked() {
-				a.biliAddWatchLater(bp.video.BVID)
+			it := biliFavorite(bp.video)
+			it.Duration = bp.duration()
+			it.Ref = bp.currentCID()
+			if bp.pgc != nil && bp.pgc.SeasonID > 0 {
+				it.ID = biliSeasonID(bp.pgc.SeasonID)
+				if ep, ok := bp.currentPGCEpisode(); ok {
+					it.Ref, it.Episode = ep.EPID, bp.pgcEpIdx+1
+				}
 			}
+			a.watchFavorite(c, it)
 		}
 		a.watchShare(c, bp.shareLink())
 	}

@@ -242,11 +242,12 @@ type ProgressReport struct {
 
 // Interaction is POST /api/v1/play/interact.
 type Interaction struct {
-	Source   Mode   `json:"source"`
-	ID       string `json:"id"`
-	AuthorID string `json:"authorId"`
-	Action   string `json:"action"` // like collect follow coin triple
-	On       bool   `json:"on"`
+	Source   Mode      `json:"source"`
+	ID       string    `json:"id"`
+	AuthorID string    `json:"authorId"`
+	Card     MediaCard `json:"card,omitzero"`
+	Action   string    `json:"action"` // like collect follow coin triple
+	On       bool      `json:"on"`
 }
 
 type DanmakuItem struct {

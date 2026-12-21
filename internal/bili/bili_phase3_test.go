@@ -19,7 +19,7 @@ import (
 	"github.com/coder/websocket"
 )
 
-func TestDynamicHistoryFavWatchLaterAndSpace(t *testing.T) {
+func TestDynamicHistoryFavAndSpace(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/x/frontend/finger/spi":
@@ -32,10 +32,6 @@ func TestDynamicHistoryFavWatchLaterAndSpace(t *testing.T) {
 			_, _ = w.Write([]byte(`{"code":0,"data":{"cursor":{"max":900,"view_at":1735000000,"ps":20},"list":[{"title":"历史视频","cover":"http://i0.hdslb.com/h.jpg","duration":300,"progress":125,"view_at":1735000000,"author_name":"UP甲","author_mid":88,"history":{"oid":600,"bvid":"BV1his000001","cid":6001,"part":"P1"}}]}}`))
 		case "/x/v3/fav/resource/list":
 			_, _ = w.Write([]byte(`{"code":0,"data":{"has_more":false,"medias":[{"id":700,"bvid":"BV1fav000001","title":"收藏视频","cover":"http://i0.hdslb.com/f.jpg","duration":180,"pubtime":1735000000,"upper":{"mid":88,"name":"UP甲"},"cnt_info":{"play":9000,"danmaku":50,"collect":100}}]}}`))
-		case "/x/v2/history/toview":
-			_, _ = w.Write([]byte(`{"code":0,"data":{"list":[{"aid":800,"bvid":"BV1wl0000001","cid":8001,"title":"稍后再看视频","pic":"http://i0.hdslb.com/w.jpg","duration":90,"owner":{"mid":88,"name":"UP甲"}}]}}`))
-		case "/x/v2/history/toview/add", "/x/v2/history/toview/del":
-			_, _ = w.Write([]byte(`{"code":0,"data":{}}`))
 		case "/x/web-interface/card":
 			_, _ = w.Write([]byte(`{"code":0,"data":{"card":{"mid":"99","name":"影视飓风","face":"http://i0.hdslb.com/a.jpg","sign":"无限进步","attention":10,"fans":19000000,"level_info":{"current_level":6},"vip":{"status":1,"label":{"text":"年度大会员"}}},"archive_count":500,"follower":19000000,"like_num":130000000,"following":true}}`))
 		case "/x/relation":
@@ -77,7 +73,7 @@ func TestDynamicHistoryFavWatchLaterAndSpace(t *testing.T) {
 		t.Fatalf("guest SpaceVideos fallback: items=%+v fb=%v err=%v", fbItems, isFB, err)
 	}
 
-	// Sign in and verify Dynamic, History, FavResources, WatchLater, SpaceVideos, SearchUsers.
+	// Sign in and verify Dynamic, History, FavResources, SpaceVideos, SearchUsers.
 	c.SetSession(Session{SESSDATA: "S1", BiliJCT: "J1", Account: Account{MID: 77}})
 	dyn, err := c.DynamicVideos(ctx, DynamicQuery{})
 	if err != nil || len(dyn.Items) != 1 || dyn.Items[0].Stat.View != 152000 || !dyn.HasMore || dyn.NextOffset != "off_2" {
@@ -90,16 +86,6 @@ func TestDynamicHistoryFavWatchLaterAndSpace(t *testing.T) {
 	favs, more, err := c.FavResources(ctx, 501, 1)
 	if err != nil || len(favs) != 1 || more {
 		t.Fatalf("FavResources: %+v more=%v err=%v", favs, more, err)
-	}
-	wl, err := c.WatchLater(ctx)
-	if err != nil || len(wl) != 1 || wl[0].BVID != "BV1wl0000001" {
-		t.Fatalf("WatchLater: %+v err=%v", wl, err)
-	}
-	if err := c.AddWatchLater(ctx, "BV1wl0000001"); err != nil {
-		t.Fatalf("AddWatchLater: %v", err)
-	}
-	if err := c.RemoveWatchLater(ctx, 800); err != nil {
-		t.Fatalf("RemoveWatchLater: %v", err)
 	}
 	spVids, _, isFB2, err := c.SpaceVideos(ctx, 99, 1, "pubdate", "影视飓风")
 	if err != nil || isFB2 || len(spVids) != 1 || spVids[0].BVID != "BV1spc000001" {

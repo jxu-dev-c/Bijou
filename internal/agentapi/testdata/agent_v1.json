@@ -13,6 +13,19 @@
       "action": "launch"
     }
   },
+  "favorites": {
+    "schema": "bijou.favorites/v1",
+    "items": [
+      {
+        "src": "youtube",
+        "id": "dQw4w9WgXcQ",
+        "title": "标题",
+        "author": "频道",
+        "dur": 1832,
+        "savedAt": "2026-12-13T20:15:00Z"
+      }
+    ]
+  },
   "item": {
     "src": "youtube",
     "id": "dQw4w9WgXcQ",

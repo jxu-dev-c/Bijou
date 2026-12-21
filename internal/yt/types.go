@@ -54,12 +54,11 @@ var ExploreChannels = []TopicChannel{
 }
 
 const (
-	LiveChannelID    = "UC4R8DWoMoI7CAwX8_LjQHig"
-	BrowseHome       = "FEwhat_to_watch"
-	BrowseSubs       = "FEsubscriptions"
-	BrowseHistory    = "FEhistory"
-	BrowseWatchLater = "VLWL"
-	BrowseLiked      = "VLLL"
+	LiveChannelID = "UC4R8DWoMoI7CAwX8_LjQHig"
+	BrowseHome    = "FEwhat_to_watch"
+	BrowseSubs    = "FEsubscriptions"
+	BrowseHistory = "FEhistory"
+	BrowseLiked   = "VLLL"
 )
 
 // Video represents a video card across home, explore, search, channel, and
@@ -297,7 +296,6 @@ type Service interface {
 	PostComment(ctx context.Context, videoID, rootID, message string) (Comment, error)
 	SetLiked(ctx context.Context, videoID string, like bool) error
 	SetSubscribed(ctx context.Context, channelID string, subscribe bool) error
-	AddToWatchLater(ctx context.Context, videoID string) error
 
 	StartDeviceLogin(ctx context.Context) (DeviceAuthCode, error)
 	PollDeviceLogin(ctx context.Context, deviceCode string) (DeviceAuthPollResult, error)

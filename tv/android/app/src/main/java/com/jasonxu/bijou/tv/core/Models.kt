@@ -299,6 +299,7 @@ data class InteractRequest(
     val action: InteractAction,
     val on: Boolean = true,
     val authorId: String = "",
+    val card: MediaCard? = null,
 )
 
 @Serializable

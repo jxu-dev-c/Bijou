@@ -70,6 +70,7 @@ func (a *app) openBijouHome() {
 	a.dropPage(pageHub)
 	a.hubUI.picker = searchPicker{}
 	a.bijouHomeOpen = true
+	a.hubUI.favorites.open = false
 }
 
 // openActiveDownloads opens the downloads page appropriate for the active channel.
@@ -82,6 +83,8 @@ func (a *app) openActiveDownloads() {
 // The two shared destinations take precedence over the source beneath them.
 func (a *app) navigationTitle() string {
 	switch {
+	case a.favoritesOpen():
+		return favoritesTitle()
 	case a.bijouHomeOpen:
 		return "继续观看"
 	case a.videoRoot():
@@ -116,16 +119,18 @@ func (a *app) sidebarToggleButton(c *ui.Context, key string) {
 // windows, collapsed state, or dockAway playback).
 func (a *app) renderSideNav(c *ui.Context, key string, winH float32, rows, divs int, railBody func(dockLook), channelRoots func(dockLook)) {
 	if !a.sidebarExpanded() {
-		addUpNext := !a.bijouHomeOpen && !a.split.on
 		totalRows := rows
-		if addUpNext {
-			totalRows++
+		if !a.split.on {
+			totalRows += 2 // Up Next and Favorites
 		}
 		dock, look := a.dockFrame(c, key, winH, totalRows, divs)
 		dock.Children(func() {
-			if addUpNext {
-				if dockRow(c, key+":upnext", iconPlayNow, "继续观看", false, pal.accent, look, "") {
+			if !a.split.on {
+				if dockRow(c, key+":upnext", iconPlayNow, "继续观看", a.bijouHomeOpen && !a.favoritesOpen(), pal.accent, look, "") {
 					a.openBijouHome()
+				}
+				if dockRow(c, key+":favorites", iconBookmark, favoritesTitle(), a.favoritesOpen(), pal.accent, look, "") {
+					a.openFavorites()
 				}
 			}
 			railBody(look)
@@ -137,7 +142,7 @@ func (a *app) renderSideNav(c *ui.Context, key string, winH float32, rows, divs 
 
 // bijouSidebar draws the full-height translucent Apple TV macOS sidebar:
 // window-drag header clearing traffic lights, Library items (Up Next,
-// Watch History, Downloads), Channels list with expandable active-channel roots,
+// Favorites, Watch History, Downloads), Channels list with expandable active-channel roots,
 // drag-to-split, context menus, and a clean utility footer.
 func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook)) {
 	useVibrancy := c.Vibrancy() && !c.Preferences().ReduceTransparency
@@ -172,8 +177,11 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 			ui.Scroll(c.Key("sb-scroll")).TrackScroll(&a.sidebarScroll).Grow(1).MinHeight(0).Padding(2, 10, 12, 10).Gap(2).Children(func() {
 				// Library section
 				sidebarSectionLabel(c, "资料库", false)
-				if sidebarNavRow(c, "sb-upnext", iconPlayNow, "继续观看", a.bijouHomeOpen, pal.accent) {
+				if sidebarNavRow(c, "sb-upnext", iconPlayNow, "继续观看", a.bijouHomeOpen && !a.favoritesOpen(), pal.accent) {
 					a.openBijouHome()
+				}
+				if sidebarNavRow(c, "sb-favorites", iconBookmark, favoritesTitle(), a.favoritesOpen(), pal.accent) {
+					a.openFavorites()
 				}
 				if sidebarNavRow(c, "sb-history", iconHistory, "历史", false, pal.accent) {
 					a.openHubHistory()

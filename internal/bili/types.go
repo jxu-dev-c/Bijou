@@ -744,9 +744,6 @@ type Service interface {
 	DynamicUps(ctx context.Context) ([]DynamicUp, error)
 	History(ctx context.Context, cursor HistoryCursor) (HistoryPage, error)
 	FavResources(ctx context.Context, folderID int64, page int) ([]Video, bool, error)
-	WatchLater(ctx context.Context) ([]Video, error)
-	AddWatchLater(ctx context.Context, bvid string) error
-	RemoveWatchLater(ctx context.Context, aid int64) error
 	SpaceProfile(ctx context.Context, mid int64) (SpaceProfile, error)
 	SpaceVideos(ctx context.Context, mid int64, page int, order, fallbackAuthor string) (items []Video, hasMore bool, guestFallback bool, err error)
 	SearchUsers(ctx context.Context, keyword string, page int) ([]SearchUser, bool, error)

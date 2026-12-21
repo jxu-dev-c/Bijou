@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/jxu-dev-c/Bijou/internal/hub"
 	"github.com/jxu-dev-c/Bijou/internal/profile"
@@ -18,6 +19,25 @@ import (
 
 // Schemas name each answer's shape and version, in its schema field.
 const StatusSchema = "bijou.status/v1"
+const FavoritesSchema = "bijou.favorites/v1"
+
+type Favorites struct {
+	Schema string     `json:"schema"`
+	Items  []Favorite `json:"items"`
+}
+
+type Favorite struct {
+	Item
+	SavedAt time.Time `json:"savedAt"`
+}
+
+func favoritesOf(rows []hub.Favorite) Favorites {
+	out := Favorites{Schema: FavoritesSchema, Items: make([]Favorite, len(rows))}
+	for i, row := range rows {
+		out.Items[i] = Favorite{Item: ItemOf(row.Item), SavedAt: row.SavedAt}
+	}
+	return out
+}
 
 // Error codes, which every route and the CLI share (docs/agent-cli.md).
 const (

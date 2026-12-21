@@ -692,8 +692,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val c = client ?: return
         viewModelScope.launch {
-            runCatching { c.interact(InteractRequest(card.source, card.id, action, target, card.authorId)) }
-                .onSuccess { a -> detail = detail?.copy(load = Load.Ready(det.copy(collected = a.collected, followed = a.followed))) }
+            val favorite = card.takeIf { action == InteractAction.COLLECT }
+            runCatching { c.interact(InteractRequest(card.source, card.id, action, target, card.authorId, favorite)) }
+                .onSuccess { a ->
+                    if (favorite != null) favoritesChanged(card, a.collected)
+                    else if (detail?.card == d.card) detail = detail?.copy(load = Load.Ready(det.copy(followed = a.followed)))
+                }
                 .onFailure(::showError)
         }
     }
@@ -845,13 +849,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> true
         }
         viewModelScope.launch {
-            runCatching { c.interact(InteractRequest(s.source, s.id, action, target, authorIdOf(s))) }
+            val favorite = if (action == InteractAction.COLLECT) {
+                val base = playOrigin?.takeIf { it.source == s.source && it.id == s.id } ?: MediaCard(s.source, s.id)
+                base.copy(
+                    title = s.title.ifEmpty { base.title }, author = s.author.ifEmpty { base.author },
+                    cover = s.cover.ifEmpty { base.cover }, durationSec = s.durationSec.takeIf { it > 0 } ?: base.durationSec,
+                    isLive = s.isLive, ref = s.episodes.firstOrNull { it.index == s.currentEpisodeIndex }?.ref ?: base.ref,
+                )
+            } else null
+            runCatching { c.interact(InteractRequest(s.source, s.id, action, target, authorIdOf(s), favorite)) }
                 .onSuccess { a ->
-                    if (playback.session?.sessionId == s.sessionId) playback.updateActions(a)
+                    if (favorite != null) favoritesChanged(favorite, a.collected)
+                    else if (playback.session?.sessionId == s.sessionId) playback.updateActions(a)
                     showToast(actionToast(action, a))
                 }
                 .onFailure(::showError)
         }
+    }
+
+    private fun favoritesChanged(card: MediaCard, collected: Boolean) {
+        playback.session?.takeIf { it.source == card.source && it.id == card.id }?.let {
+            playback.updateActions(it.actions.copy(collected = collected))
+        }
+        detail?.let { d ->
+            val det = d.load.valueOrNull ?: return@let
+            val item = det.card ?: d.card
+            if (item.source == card.source && item.id == card.id) {
+                detail = d.copy(load = Load.Ready(det.copy(collected = collected)))
+            }
+        }
+        for (m in Mode.entries) feeds.remove(feedKey(m, "favorites"))
+        if (channelId == "favorites") reloadFeed()
     }
 
     private fun authorIdOf(s: PlaySession): String =

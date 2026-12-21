@@ -5,16 +5,16 @@ import "github.com/jxu-dev-c/Bijou/internal/hub"
 // Pending opens follow the visible page. Edits to the search field don't
 // change that page, but a new search or a different history filter does.
 type videoLocation struct {
-	mode         appMode
-	home, videos bool
-	search       *hubSearchResults
-	history      bool
-	filter       hub.Source
-	unfinished   bool
+	mode               appMode
+	home, videos       bool
+	search             *hubSearchResults
+	history, favorites bool
+	filter             hub.Source
+	unfinished         bool
 }
 
 func (a *app) videoLocation() videoLocation {
-	from := videoLocation{mode: a.mode, home: a.bijouHomeOpen, videos: a.videos.active}
+	from := videoLocation{mode: a.mode, home: a.bijouHomeOpen, favorites: a.favoritesOpen(), videos: a.videos.active}
 	if a.onPage(pageHub) {
 		if a.hubUI.mode == hubPanelSearch {
 			from.search = a.hubUI.hubSearchResults
@@ -48,6 +48,7 @@ func (a *app) restoreVideoOrigin(from *videoOrigin) {
 	a.switchMode(from.mode)
 	a.bijouHomeOpen, a.videos.active, a.query = from.home, from.videos, from.query
 	a.videos.parent = from.parent
+	a.hubUI.favorites.open = from.favorites
 	switch {
 	case from.search != nil:
 		a.hubUI.mode, a.hubUI.hubSearchResults = hubPanelSearch, from.search

@@ -65,9 +65,6 @@ type stubBiliService struct {
 	dynamicUpsFn    func(ctx context.Context) ([]bili.DynamicUp, error)
 	historyFn       func(ctx context.Context, cursor bili.HistoryCursor) (bili.HistoryPage, error)
 	favResourcesFn  func(ctx context.Context, folderID int64, page int) ([]bili.Video, bool, error)
-	watchLaterFn    func(ctx context.Context) ([]bili.Video, error)
-	addWatchLaterFn func(ctx context.Context, bvid string) error
-	remWatchLaterFn func(ctx context.Context, aid int64) error
 	spaceProfileFn  func(ctx context.Context, mid int64) (bili.SpaceProfile, error)
 	spaceVideosFn   func(ctx context.Context, mid int64, page int, order, fallback string) ([]bili.Video, bool, bool, error)
 	searchUsersFn   func(ctx context.Context, keyword string, page int) ([]bili.SearchUser, bool, error)
@@ -486,36 +483,6 @@ func (s *stubBiliService) FavResources(ctx context.Context, folderID int64, page
 		return fn(ctx, folderID, page)
 	}
 	return nil, false, nil
-}
-
-func (s *stubBiliService) WatchLater(ctx context.Context) ([]bili.Video, error) {
-	s.mu.Lock()
-	fn := s.watchLaterFn
-	s.mu.Unlock()
-	if fn != nil {
-		return fn(ctx)
-	}
-	return nil, nil
-}
-
-func (s *stubBiliService) AddWatchLater(ctx context.Context, bvid string) error {
-	s.mu.Lock()
-	fn := s.addWatchLaterFn
-	s.mu.Unlock()
-	if fn != nil {
-		return fn(ctx, bvid)
-	}
-	return nil
-}
-
-func (s *stubBiliService) RemoveWatchLater(ctx context.Context, aid int64) error {
-	s.mu.Lock()
-	fn := s.remWatchLaterFn
-	s.mu.Unlock()
-	if fn != nil {
-		return fn(ctx, aid)
-	}
-	return nil
 }
 
 func (s *stubBiliService) SpaceProfile(ctx context.Context, mid int64) (bili.SpaceProfile, error) {
@@ -1398,9 +1365,6 @@ func TestBiliPhase3DynamicMineSpacePGCAndLive(t *testing.T) {
 	svc.favResourcesFn = func(context.Context, int64, int) ([]bili.Video, bool, error) {
 		return []bili.Video{{BVID: "BV1fav000001", Title: "收藏好片"}}, false, nil
 	}
-	svc.watchLaterFn = func(context.Context) ([]bili.Video, error) {
-		return []bili.Video{{AID: 800, BVID: "BV1wl0000001", Title: "稍后再看片"}}, nil
-	}
 	svc.spaceProfileFn = func(_ context.Context, mid int64) (bili.SpaceProfile, error) {
 		return bili.SpaceProfile{MID: mid, Name: "影视飓风", Fans: 19000000, Level: 6, Sign: "无限进步"}, nil
 	}
@@ -1448,18 +1412,13 @@ func TestBiliPhase3DynamicMineSpacePGCAndLive(t *testing.T) {
 	a.biliSelectRoot(biliRootDynamic)
 	waitUntil(t, a, tt, "dynamic loaded", func() bool { return tt.HasText("动态新片") })
 
-	// 2. Mine tabs: History -> Favorites -> Watch Later
+	// 2. Mine tabs: History -> Favorites
 	a.biliSelectRoot(biliRootMine)
 	waitUntil(t, a, tt, "history loaded", func() bool { return tt.HasText("历史回看") })
 	if err := tt.Click("收藏夹"); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, a, tt, "favorites loaded", func() bool { return tt.HasText("收藏好片") })
-	if err := tt.Click("稍后再看"); err != nil {
-		t.Fatal(err)
-	}
-	waitUntil(t, a, tt, "watch later loaded", func() bool { return tt.HasText("稍后再看片") })
-
 	// 3. UP Space
 	a.biliOpenSpace(99, "影视飓风", "")
 	waitUntil(t, a, tt, "space loaded", func() bool { return tt.HasText("无限进步") && tt.HasText("空间投稿1") })
@@ -1855,9 +1814,9 @@ func TestBiliWatchPageActionsBeforeDescription(t *testing.T) {
 		t.Fatalf("expected the title in the bar and under the video: %q", tt.Texts())
 	}
 	desc, ok := tt.Access("简介")
-	later, ok2 := tt.Access("稍后再看")
-	if !ok || !ok2 || desc.Bounds.Y <= later.Bounds.Y {
-		t.Fatalf("description %+v should follow the actions %+v", desc, later)
+	favorite, ok2 := tt.Access("收藏")
+	if !ok || !ok2 || desc.Bounds.Y <= favorite.Bounds.Y {
+		t.Fatalf("description %+v should follow the actions %+v", desc, favorite)
 	}
 	if a.biliBullets {
 		t.Fatal("timed comments should be opt-in")
@@ -1966,7 +1925,7 @@ func TestBiliWatchPlayerFitsWindow(t *testing.T) {
 		if _, ok := tt.Access("简介"); !ok {
 			t.Fatalf("%v: 简介 not shown", sz)
 		}
-		acts, ok := tt.Access("稍后再看")
+		acts, ok := tt.Access("收藏")
 		if !ok {
 			t.Fatalf("%v: actions not shown", sz)
 		}

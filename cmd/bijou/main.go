@@ -101,7 +101,8 @@ func (o opts) output(tty bool) (string, error) {
 const usage = `用法：bijou [--json | --pretty | --format json|text] [--timeout 5s] <命令>
 
 命令：
-  status    Bijou 是否在运行、数据目录、Agent 开关和各频道是否启用
+  favorites  列出本机收藏的视频
+  status     Bijou 是否在运行、数据目录、Agent 开关和各频道是否启用
 
 stdout 不是终端时默认输出 JSON。文档：docs/agent-cli.md
 `
@@ -127,7 +128,7 @@ func run(args []string, c cli) int {
 	cmd.SetOutput(io.Discard)
 	o.register(cmd) // its flags may come after the command's name too
 	switch name {
-	case "status":
+	case "status", "favorites":
 	case "help":
 		fmt.Fprint(c.stdout, usage)
 		return exitOK
@@ -146,12 +147,34 @@ func run(args []string, c cli) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), o.timeout)
 	defer cancel()
+	if name == "favorites" {
+		return c.favorites(ctx, o, format)
+	}
 	return c.status(ctx, o, format)
 }
 
 func (c cli) usage(err error) int {
 	fmt.Fprintf(c.stderr, "bijou: %v\n\n%s", err, usage)
 	return exitUsage
+}
+
+func (c cli) favorites(ctx context.Context, o opts, format string) int {
+	var list agentapi.Favorites
+	cl, err := agentapi.Dial(c.paths.Socket, o.timeout)
+	if err == nil {
+		err = cl.Get(ctx, agentapi.RouteFavorites, nil, &list)
+	}
+	if err != nil {
+		return c.fail(err, format, o.pretty)
+	}
+	if format == "json" {
+		c.writeJSON(list, o.pretty)
+	} else {
+		for _, it := range list.Items {
+			fmt.Fprintf(c.stdout, "%s:%s\t%s\t%s\n", it.Source, it.ID, it.Title, it.Author)
+		}
+	}
+	return exitOK
 }
 
 // status answers from the running app, or from its files when it does not

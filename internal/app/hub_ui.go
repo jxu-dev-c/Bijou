@@ -22,6 +22,9 @@ func (a *app) openHubLog() {
 	path := ""
 	if a.settingsFile != "" {
 		path = filepath.Join(filepath.Dir(a.settingsFile), "hub.json")
+		if err := a.favorites.Open(filepath.Join(filepath.Dir(a.settingsFile), "favorites.json")); err != nil {
+			log.Printf("bijou: favorites: %v", err)
+		}
 	}
 	l, err := hub.OpenLog(path)
 	if err != nil {
@@ -150,7 +153,7 @@ func hubPressText(c *ui.Context, key, text, label string, act func()) {
 	t.Children(func() { ui.Text(c, tl(text)).FontSize(12).TextColor(color).SingleLine() })
 }
 
-// hubPanelMode is which of the hub's two lists the panel shows.
+// hubPanelMode is which of the hub's lists the panel shows.
 type hubPanelMode uint8
 
 const (
@@ -162,9 +165,10 @@ const (
 // cross-source search panel.
 const hubSearchPerSource = 6
 
-// hubUIState is the 历史 and 全部来源搜索 page shared by all modes.
+// hubUIState holds the history, favorites and search pages shared by all modes.
 type hubUIState struct {
 	*hubSearchResults
+	favorites  favoritesView
 	picker     searchPicker
 	mode       hubPanelMode
 	filter     hub.Source // "" lists every source
@@ -630,41 +634,42 @@ func (a *app) hubFilters(c *ui.Context) {
 	counts := onOff(u.unfinished, u.counts.unfinished, u.counts.all)
 	allN, unfinishedN := counts[""], u.counts.unfinished[u.filter]
 	ui.Row(c.Key("hub-filters")).Height(40).Padding(0, 16, 4, 20).Gap(6).AlignItems(ui.Center).Children(func() {
-		chip := func(key, label string, on bool, n int, act func()) {
-			b := ui.ButtonBase(c.Key("hub-filter:" + key)).Height(28).PaddingX(12).Radius(14).Center().
-				FocusRing(false).Label(tl(label))
-			bg, tc := ui.Transparent, pal.muted
-			switch {
-			case on:
-				bg, tc = pal.tabActiveBg, pal.text
-				b.Border(1, pal.tabActiveBd)
-			case b.Hovered():
-				bg, tc = pal.tabHoverBg, pal.text
-			}
-			b.Background(bg)
-			b.Children(func() {
-				text := label
-				if n > 0 {
-					text = fmt.Sprintf("%s %d", label, n)
-				}
-				ui.Text(c, tl(text)).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(tc).SingleLine()
-			})
-			if b.Clicked() {
-				act()
-			}
-		}
-		chip("all", "全部", a.hubUI.filter == "", allN, func() { a.hubUI.filter = "" })
+		hubFilterChip(c, "all", "全部", a.hubUI.filter == "", allN, func() { a.hubUI.filter = "" })
 		for _, src := range hub.Sources() {
 			s := src
 			if counts[s] > 0 || a.hubUI.filter == s {
-				chip(string(s), s.Label(), a.hubUI.filter == s, counts[s], func() { a.hubUI.filter = s })
+				hubFilterChip(c, string(s), s.Label(), a.hubUI.filter == s, counts[s], func() { a.hubUI.filter = s })
 			}
 		}
 		ui.Box(c).Grow(1)
-		chip("unfinished", "继续观看", a.hubUI.unfinished, unfinishedN, func() {
+		hubFilterChip(c, "unfinished", "继续观看", a.hubUI.unfinished, unfinishedN, func() {
 			a.hubUI.unfinished = !a.hubUI.unfinished
 		})
 	})
+}
+
+func hubFilterChip(c *ui.Context, key, label string, on bool, n int, act func()) {
+	b := ui.ButtonBase(c.Key("hub-filter:" + key)).Height(28).PaddingX(12).Radius(14).Center().
+		FocusRing(false).Label(tl(label))
+	bg, tc := ui.Transparent, pal.muted
+	switch {
+	case on:
+		bg, tc = pal.tabActiveBg, pal.text
+		b.Border(1, pal.tabActiveBd)
+	case b.Hovered():
+		bg, tc = pal.tabHoverBg, pal.text
+	}
+	b.Background(bg)
+	b.Children(func() {
+		suffix := ""
+		if n > 0 {
+			suffix = fmt.Sprintf(" %d", n)
+		}
+		ui.Text(c, fmt.Sprintf("%s%s", tl(label), suffix)).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(tc).SingleLine()
+	})
+	if b.Clicked() {
+		act()
+	}
 }
 
 // The panel shows its entries two to a line once it is wide enough for two

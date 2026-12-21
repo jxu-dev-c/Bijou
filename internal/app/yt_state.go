@@ -133,7 +133,7 @@ type ytApp struct {
 	exploreList map[int]*ytVideoList
 	subs        *ytVideoList
 	live        *ytVideoList
-	mineTab     int // 0=历史 1=稍后观看 2=赞过
+	mineTab     int // 0=历史 1=赞过
 	mineLists   map[int]*ytVideoList
 	exploreTabs ui.ScrollState
 
@@ -433,10 +433,7 @@ func (a *app) ytLoadMine(tab int, reset bool) {
 	}
 	y.mineTab = tab
 	bid := yt.BrowseHistory
-	switch tab {
-	case 1:
-		bid = yt.BrowseWatchLater
-	case 2:
+	if tab == 1 {
 		bid = yt.BrowseLiked
 	}
 	svc := y.svc

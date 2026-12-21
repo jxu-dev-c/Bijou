@@ -217,7 +217,7 @@ type biliApp struct {
 	liveLobby *biliLiveList
 	live      *biliLivePlayer
 
-	// Personal library (history / favorites / watch later)
+	// Personal library (history / Bilibili folders)
 	mine *biliMineState
 
 	// Search & suggest & hot words

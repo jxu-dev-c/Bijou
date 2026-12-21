@@ -131,6 +131,8 @@ type fakeProvider struct {
 	st Status
 }
 
+func (p *fakeProvider) Favorites() ([]hub.Favorite, error) { return nil, nil }
+
 func (p *fakeProvider) Status() Status {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -175,7 +177,14 @@ func TestServer(t *testing.T) {
 	if e, ok := err.(*Error); !ok || e.Code != CodeAgentDisabled || e.Action != ActionSettings || e.Status != 403 {
 		t.Fatalf("with reading off: %#v", err)
 	}
+	var favorites Favorites
+	if err := cl.Get(ctx, RouteFavorites, nil, &favorites); Code(err) != CodeAgentDisabled {
+		t.Fatalf("favorites without permission: %v", err)
+	}
 	p.setRead(true)
+	if err := cl.Get(ctx, RouteFavorites, nil, &favorites); err != nil || favorites.Schema != FavoritesSchema || favorites.Items == nil {
+		t.Fatalf("empty favorites: %+v %v", favorites, err)
+	}
 	if err := cl.Get(ctx, "/agent/v1/now", nil, &struct{}{}); Code(err) != CodeNotFound {
 		t.Fatalf("an unknown route with reading on: %v", err)
 	}
@@ -251,6 +260,10 @@ func TestOfflineStatus(t *testing.T) {
 
 func goldenFixtures() map[string]any {
 	return map[string]any{
+		"favorites": favoritesOf([]hub.Favorite{{
+			Item:    hub.Item{Source: hub.YouTube, ID: "dQw4w9WgXcQ", Title: "标题", Author: "频道", Duration: 1832 * time.Second},
+			SavedAt: time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC),
+		}}),
 		"status": Status{
 			Schema: StatusSchema, Running: true, Version: "0.3.0", AgentRead: true,
 			DataDir:  "/home/me/.config/Bijou",
