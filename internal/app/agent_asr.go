@@ -150,7 +150,7 @@ func (b *agentBridge) Transcribe(ctx context.Context, q agentapi.Transcribe) (ag
 	folder := src.Folder(s)
 	switch {
 	case !cfg.Ready():
-		return none, agentapi.NewError(agentapi.CodeUnsupported, "还没有配置语音识别接口：在 Bijou 的设置里填写 AI 字幕的接口地址和模型")
+		return none, agentapi.NewError(agentapi.CodeUnsupported, "还没有配置语音识别接口：在 Bijou 设置的「AI 实时字幕接口」里填写")
 	case q.MaxMinutes > 0 && v.Duration <= 0:
 		return none, agentapi.NewError(agentapi.CodeInternal, "没有取得视频时长，不知道会不会超过 --max-minutes")
 	case q.MaxMinutes > 0 && v.Duration > time.Duration(q.MaxMinutes)*time.Minute:
