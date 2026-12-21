@@ -159,7 +159,6 @@ type hubPanelMode uint8
 const (
 	hubPanelHistory hubPanelMode = iota
 	hubPanelSearch
-	hubPanelFavorites
 )
 
 // hubSearchPerSource is how many results each source contributes to the
@@ -515,10 +514,6 @@ func (a *app) hubResume(it hub.Item) {
 }
 
 func (a *app) hubPage(c *ui.Context) {
-	if a.hubUI.mode == hubPanelFavorites {
-		a.favoritesPage(c)
-		return
-	}
 	w, _ := c.Size()
 	panelW := min(hubPanelMaxW, w)
 	if a.hubUI.mode == hubPanelSearch && (a.hubUI.searchSource == hubVideos || a.hubUI.videoGrid()) {

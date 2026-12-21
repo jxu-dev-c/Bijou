@@ -11,6 +11,7 @@ import (
 
 func TestFavoritesSidebarAndBack(t *testing.T) {
 	a, tt := allModesApp(t)
+	a.openBijouHome()
 	tt.SetSize(1440, 900)
 	a.setFavorite(hub.Item{Source: hub.Bili, ID: "BV1", Title: "Bili video", Author: "Test", Duration: time.Minute}, true)
 	a.setFavorite(hub.Item{Source: hub.YouTube, ID: "yt1", Title: "YouTube video", Author: "Test channel", Duration: 2 * time.Minute}, true)
@@ -24,7 +25,16 @@ func TestFavoritesSidebarAndBack(t *testing.T) {
 		tt.Frame()
 		tt.Frame()
 	}
+	upNext, ok1 := tt.Access("继续观看")
+	fav, ok2 := tt.Access("收藏")
+	history, ok3 := tt.Access("历史")
+	if !ok1 || !ok2 || !ok3 || fav.Bounds.X >= bijouSidebarWidth || !(upNext.Bounds.Y < fav.Bounds.Y && fav.Bounds.Y < history.Bounds.Y) {
+		t.Fatal("favorites must be in the home sidebar between Up Next and History")
+	}
 	click("收藏")
+	if !a.favoritesOpen() || !tt.HasText("资料库") || a.currentPage() != 0 {
+		t.Fatal("favorites should keep the home sidebar visible")
+	}
 	shot(t, tt, "favorites.png")
 	if !tt.HasText("Bili video") || !tt.HasText("YouTube video") {
 		t.Fatal(tt.Texts())
@@ -49,7 +59,10 @@ func TestFavoritesSidebarAndBack(t *testing.T) {
 	if !tt.HasText("暂无收藏") {
 		t.Fatal(tt.Texts())
 	}
-	click("返回")
+	click("继续观看")
+	if a.favoritesOpen() || !a.bijouHomeOpen {
+		t.Fatal("did not return to Up Next")
+	}
 	tt.SetSize(920, 680)
 	tt.Frame()
 	tt.Frame()

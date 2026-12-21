@@ -14,12 +14,10 @@ type videoLocation struct {
 }
 
 func (a *app) videoLocation() videoLocation {
-	from := videoLocation{mode: a.mode, home: a.bijouHomeOpen, videos: a.videos.active}
+	from := videoLocation{mode: a.mode, home: a.bijouHomeOpen, favorites: a.favoritesOpen(), videos: a.videos.active}
 	if a.onPage(pageHub) {
 		if a.hubUI.mode == hubPanelSearch {
 			from.search = a.hubUI.hubSearchResults
-		} else if a.hubUI.mode == hubPanelFavorites {
-			from.favorites = true
 		} else {
 			from.history, from.filter, from.unfinished = true, a.hubUI.filter, a.hubUI.unfinished
 		}
@@ -50,12 +48,10 @@ func (a *app) restoreVideoOrigin(from *videoOrigin) {
 	a.switchMode(from.mode)
 	a.bijouHomeOpen, a.videos.active, a.query = from.home, from.videos, from.query
 	a.videos.parent = from.parent
+	a.hubUI.favorites.open = from.favorites
 	switch {
 	case from.search != nil:
 		a.hubUI.mode, a.hubUI.hubSearchResults = hubPanelSearch, from.search
-		a.pushPage(pageHub)
-	case from.favorites:
-		a.hubUI.mode = hubPanelFavorites
 		a.pushPage(pageHub)
 	case from.history:
 		a.hubUI.mode, a.hubUI.clearAsk = hubPanelHistory, false

@@ -60,10 +60,7 @@ func (a *app) bijouHomeView(c *ui.Context) {
 	a.mainVideo.background(c, pal.bg)
 
 	// Render sidebar / rail and slim top-right chrome.
-	a.renderSideNav(c, "bijou-home-dock", h, 4, 0, func(look dockLook) {
-		if dockRow(c, "bh-dock:upnext", iconPlayNow, "继续观看", true, pal.accent, look, "") {
-			a.bijouHomeOpen = true
-		}
+	a.renderSideNav(c, "bijou-home-dock", h, 2, 0, func(look dockLook) {
 		if dockRow(c, "bh-dock:hist", iconHistory, "历史", false, pal.strong, look, "") {
 			a.openHubHistory()
 		}
@@ -72,6 +69,14 @@ func (a *app) bijouHomeView(c *ui.Context) {
 		}
 	}, nil)
 	a.topRight(c)
+
+	if a.favoritesOpen() {
+		ui.Column(c.Key("bijou-favorites")).Fill().Children(func() {
+			a.bijouHomeTopBar(c)
+			a.favoritesBody(c, w-a.pageLeft())
+		})
+		return
+	}
 
 	var items []hub.Item
 	if a.hub != nil {

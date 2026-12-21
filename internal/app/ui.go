@@ -79,7 +79,7 @@ func (a *app) view(c *ui.Context) {
 	t.Selection = pal.accent.Alpha(0.35)
 	t.Font = appFont
 	c.SetTheme(&t)
-	defer a.sweepModeImages(a.onPage(pageHub) || a.videoRoot())
+	defer a.sweepModeImages(a.onPage(pageHub) || a.videoRoot() || a.favoritesOpen())
 	defer a.saveSettings()
 
 	biliSearchFocused := a.mode == modeBili && a.bili != nil && c.Focused(a.bili.searchBox)

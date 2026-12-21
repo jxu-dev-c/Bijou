@@ -40,20 +40,26 @@ func favoritesTitle() string {
 }
 
 type favoritesView struct {
+	open    bool
 	filter  hub.Source
 	indices map[hub.Source][]int // rebuilt only when the table changes
 	list    ui.ListState
 }
 
 func (a *app) openFavorites() {
-	a.hubUI.mode = hubPanelFavorites
-	a.hubUI.favorites = favoritesView{}
-	a.pushPage(pageHub)
+	if a.favoritesOpen() {
+		return
+	}
+	a.openBijouHome()
+	a.hubUI.favorites = favoritesView{open: true}
 }
 
-func (a *app) favoritesPage(c *ui.Context) {
-	w, _ := c.Size()
-	a.pageBody(c, "favorites", favoritesTitle(), w, func(ui.Element) {
+func (a *app) favoritesOpen() bool {
+	return a.bijouHomeOpen && a.hubUI.favorites.open
+}
+
+func (a *app) favoritesBody(c *ui.Context, w float32) {
+	ui.Column(c.Key("favorites")).Grow(1).MinHeight(0).PaddingStart(a.pageLeft()).Children(func() {
 		rows, err := a.favorites.List()
 		if len(rows) == 0 {
 			ui.Column(c).Grow(1).Center().Gap(10).Children(func() {

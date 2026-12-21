@@ -456,6 +456,10 @@ func (a *app) escape() {
 		a.edge = modeDock{}
 		return
 	}
+	if a.favoritesOpen() {
+		a.openBijouHome()
+		return
+	}
 	if a.bijouHomeOpen {
 		a.bijouHomeOpen = false
 		return
