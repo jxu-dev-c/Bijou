@@ -178,9 +178,11 @@ type hubUIState struct {
 	filter     hub.Source // "" lists every source
 	unfinished bool       // true shows only items with resumable progress
 
+	historyQuery string
+
 	items     []hub.Item // the merged timeline
 	itemsRev  uint64
-	counts    hubFilterCounts
+	matches   hubHistoryMatches
 	timeline  hubTimelineCache
 	list      ui.ListState
 	loading   bool
@@ -240,7 +242,7 @@ func (a *app) openHubHistory() {
 	a.hubCheckpointActive()
 	a.dropPage(pageYTDownloads)
 	a.pushPage(pageHub)
-	a.hubUI.mode, a.hubUI.clearAsk = hubPanelHistory, false
+	a.hubUI.mode, a.hubUI.clearAsk, a.hubUI.historyQuery = hubPanelHistory, false, ""
 	if a.hubUI.loading || (time.Since(a.hubUI.loaded) < time.Minute && a.hubUI.loadedRev == a.hubRev) {
 		return
 	}
@@ -531,7 +533,23 @@ func (a *app) hubPage(c *ui.Context) {
 	}
 	title := "观看历史"
 	var toolbar func()
-	if a.hubUI.mode == hubPanelSearch {
+	if a.hubUI.mode == hubPanelHistory {
+		toolbar = func() {
+			q := &a.hubUI.historyQuery
+			row := ui.Row(c.Key("history-search")).Width(min(searchMaxW, w/2)).Height(32).Radius(8).PaddingX(10).Gap(8).AlignItems(ui.Center)
+			row.Children(func() {
+				ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(pal.faint)
+				in := ui.TextInputBase(c.Key("history-query"), q).Grow(1).Shrink(1).MinWidth(0).
+					Placeholder(tl("搜索标题或上传者")).FontSize(13).Label(tl("搜索观看历史"))
+				focused := in.Focused()
+				row.Background(onOff(focused, pal.searchFocus, pal.searchTint)).
+					Border(1, onOff(focused, pal.focusBorder, pal.searchBorder))
+				if *q != "" && iconButton(c.Key("history-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
+					*q = ""
+				}
+			})
+		}
+	} else {
 		if a.hubUI.query == "" {
 			title = "搜索"
 			panelW = min(w, searchMaxW+40)
@@ -603,6 +621,10 @@ func (a *app) hubPage(c *ui.Context) {
 // the chip's source, or every source under 全部.
 func (a *app) hubClearControl(c *ui.Context) {
 	u := &a.hubUI
+	if strings.TrimSpace(u.historyQuery) != "" {
+		u.clearAsk = false
+		return
+	}
 	if !u.clearAsk || u.clearFor != u.filter {
 		if len(u.items) > 0 {
 			hubPressText(c, "hub-clear", "清空", "清空观看历史", func() { u.clearAsk, u.clearFor = true, u.filter })
@@ -630,32 +652,60 @@ func (a *app) hubClearControl(c *ui.Context) {
 	}
 }
 
-type hubFilterCounts struct {
+type hubHistoryMatches struct {
 	rev             uint64
+	query           string
+	items           []hub.Item
 	all, unfinished map[hub.Source]int
+}
+
+func historyMatches(it hub.Item, terms []string) bool {
+	source := it.Source.Label()
+	text := strings.ToLower(it.Title + " " + hubItemSub(it) + " " + it.ID + " " + it.UID + " " + source + " " + english(source))
+	for _, term := range terms {
+		if !strings.Contains(text, term) {
+			return false
+		}
+	}
+	return true
 }
 
 // hubFilters is the source row: 全部 and one per mode, with how many each has,
 // plus the 继续观看 toggle chip that narrows to unfinished items.
 func (a *app) hubFilters(c *ui.Context) {
 	u := &a.hubUI
-	if u.counts.all == nil || u.counts.rev != u.itemsRev {
-		u.counts = hubFilterCounts{rev: u.itemsRev, all: map[hub.Source]int{}, unfinished: map[hub.Source]int{}}
+	query := strings.TrimSpace(u.historyQuery)
+	if u.matches.query != query {
+		u.list = ui.ListState{}
+	}
+	if u.matches.all == nil || u.matches.rev != u.itemsRev || u.matches.query != query {
+		m := hubHistoryMatches{rev: u.itemsRev, query: query, all: map[hub.Source]int{}, unfinished: map[hub.Source]int{}}
+		terms := strings.Fields(strings.ToLower(query))
+		if len(terms) == 0 {
+			m.items = u.items
+		}
 		for _, it := range u.items {
-			u.counts.all[""]++
+			if len(terms) > 0 {
+				if !historyMatches(it, terms) {
+					continue
+				}
+				m.items = append(m.items, it)
+			}
+			m.all[""]++
 			if it.Source != "" {
-				u.counts.all[it.Source]++
+				m.all[it.Source]++
 			}
 			if it.Unfinished() {
-				u.counts.unfinished[""]++
+				m.unfinished[""]++
 				if it.Source != "" {
-					u.counts.unfinished[it.Source]++
+					m.unfinished[it.Source]++
 				}
 			}
 		}
+		u.matches = m
 	}
-	counts := onOff(u.unfinished, u.counts.unfinished, u.counts.all)
-	allN, unfinishedN := counts[""], u.counts.unfinished[u.filter]
+	counts := onOff(u.unfinished, u.matches.unfinished, u.matches.all)
+	allN, unfinishedN := counts[""], u.matches.unfinished[u.filter]
 	ui.Row(c.Key("hub-filters")).Height(40).Padding(0, 16, 4, 20).Gap(6).AlignItems(ui.Center).Children(func() {
 		hubFilterChip(c, "all", "全部", a.hubUI.filter == "", allN, func() { a.hubUI.filter = "" })
 		for _, src := range hub.Sources() {
@@ -796,6 +846,7 @@ func hubWhen(t, now time.Time) string {
 
 type hubTimelineKey struct {
 	rev        uint64
+	query      string
 	filter     hub.Source
 	unfinished bool
 	cols       int
@@ -815,16 +866,18 @@ func (a *app) hubHistoryBody(c *ui.Context, panelW float32, cols int) {
 	now := time.Now()
 	u := &a.hubUI
 	y, m, d := now.Date()
-	key := hubTimelineKey{u.itemsRev, u.filter, u.unfinished, cols, time.Date(y, m, d, 0, 0, 0, 0, now.Location())}
+	key := hubTimelineKey{u.itemsRev, u.matches.query, u.filter, u.unfinished, cols, time.Date(y, m, d, 0, 0, 0, 0, now.Location())}
 	if u.timeline.key != key {
-		u.timeline = hubTimelineCache{key: key, lines: hubTimeline(u.items, u.filter, u.unfinished, now, cols)}
+		u.timeline = hubTimelineCache{key: key, lines: hubTimeline(u.matches.items, u.filter, u.unfinished, now, cols)}
 	}
 	lines := u.timeline.lines
 	colW := hubColW(panelW, cols)
 	when := func(it hub.Item) string { return hubWhen(it.WatchedAt, now) }
 	if len(lines) == 0 {
 		ui.Column(c).Gap(4).Padding(20, 22).Children(func() {
-			if a.hubUI.unfinished {
+			if u.matches.query != "" {
+				ui.Text(c, tl("没有匹配的观看记录")).FontSize(14).FontWeight(600).TextColor(pal.muted)
+			} else if a.hubUI.unfinished {
 				ui.Text(c, tl("没有未看完的记录")).FontSize(14).FontWeight(600).TextColor(pal.muted)
 				ui.Text(c, tl("播到一半的视频和剧集会出现在这里，方便接着上次的位置继续看。")).FontSize(12.5).TextColor(pal.faint)
 			} else {
