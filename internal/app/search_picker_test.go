@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -37,6 +38,9 @@ func TestVideoSearchPickerAndPaging(t *testing.T) {
 	a.openVideos(modeYouTube)
 	tt.SetSize(1440, 980)
 	tt.Frame()
+	tt.Frame()
+	click(t, tt, "搜索")
+	tt.Advance(time.Second)
 	tt.Frame()
 	if picker, ok := tt.Access("搜索来源"); !ok || picker.Value != "长视频" {
 		t.Fatalf("default video scope: %+v", picker)
@@ -275,6 +279,9 @@ func TestVideoSearchEditAndBack(t *testing.T) {
 		return []bili.Video{{BVID: "BV1", Title: "B站 · " + q}}, false, nil
 	}
 	a.openVideos(modeYouTube)
+	tt.Frame()
+	click(t, tt, "搜索")
+	tt.Advance(time.Second)
 	tt.Frame()
 	click(t, tt, "搜索来源")
 	click(t, tt, "选择哔哩哔哩")

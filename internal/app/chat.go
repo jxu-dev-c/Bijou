@@ -70,6 +70,7 @@ type chatState struct {
 	tabOf   *int        // the selected tab of the panel last built
 	stage   chatStage   // of the player on the page, set as it builds
 	over    bool        // the pointer is on the pill
+	grow    bool        // it was closed to the home page's gem, which the field grows from
 	capsule chatCapsule // where a video fills the window
 	md      markdown.Options
 
@@ -652,7 +653,8 @@ func (a *app) chatView(c *ui.Context) {
 		return
 	}
 	w, h := c.Size()
-	left := onOff(a.showsPlayer() || a.theater, 0, a.pageLeft()-16)
+	onHome := a.homeTab() != homeNone
+	left := onOff(a.showsPlayer() || a.theater || onHome, 0, a.pageLeft()-16)
 	right, bottom, alpha := float32(0), chatBottom, float32(1)
 	if r := stage.bounds; r.W >= chatWidth+32 || !s.open && r.W > 0 {
 		// Under the picture, off what is beside it; the pill of a picture
@@ -669,9 +671,20 @@ func (a *app) chatView(c *ui.Context) {
 	if alpha <= 0.01 {
 		return
 	}
+	if onHome {
+		bottom = homeBottom
+	}
 	wrap := ui.Row(c.Key("chat")).Absolute().Left(left).Right(right).Bottom(bottom).ZIndex(45).
 		Justify(ui.Center).PassThrough()
 	wrap.Children(func() {
+		if onHome && !s.open && s.ask == nil {
+			// The gem of the rail beside a video, which the field grows from.
+			b := railButton(c.Key("chat-gem"), watchTab{label: "AI 对话", gem: true, busy: s.busy}, false, railEnd).Role(ui.RoleButton)
+			if s.grow = true; b.Clicked() {
+				a.toggleChat()
+			}
+			return
+		}
 		if !s.open {
 			a.chatPill(c, alpha)
 			return
@@ -721,8 +734,13 @@ func (a *app) chatBox(c *ui.Context, w, h float32) {
 	if a.chatAtStart() && !none {
 		w = min(chatLineW, w)
 	}
-	box := ui.Column(c.Key("chat-box")).MaxHeight(h).Gap(10).AlignItems(ui.Stretch).PassThrough().Label(tl("AI 对话")).
-		Transition(ui.ElementTransition{Animation: &snappy, Enter: &ui.Motion{Y: 14, Scale: 0.97}})
+	box := ui.Column(c.Key("chat-box")).MaxHeight(h).Gap(10).AlignItems(ui.Stretch).PassThrough().Label(tl("AI 对话"))
+	if s.grow {
+		box.Jump("w", watchRailW)
+		s.grow = false
+	} else if a.homeTab() == homeNone {
+		box.Transition(ui.ElementTransition{Animation: &snappy, Enter: &ui.Motion{Y: 14, Scale: 0.97}})
+	}
 	box.Width(box.AnimateTo("w", w, snappy))
 	box.Children(func() {
 		if len(s.messages) > 0 || none {

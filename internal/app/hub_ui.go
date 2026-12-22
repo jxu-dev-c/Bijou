@@ -633,10 +633,10 @@ type hubHistoryMatches struct {
 
 // libraryFilterField narrows a list already on this computer, as typed. It
 // has no source picker or suggestions: those belong to searches of the sites.
-func libraryFilterField(c *ui.Context, row ui.Element, q *string, label string) {
+func libraryFilterField(c *ui.Context, row ui.Element, q *string, label string) (in ui.Element) {
 	row.Height(32).Radius(8).PaddingX(10).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(pal.faint)
-		in := ui.TextInputBase(c.Key("filter-query"), q).Grow(1).Shrink(1).MinWidth(0).
+		in = ui.TextInputBase(c.Key("filter-query"), q).Grow(1).Shrink(1).MinWidth(0).
 			Placeholder(tl("搜索标题或上传者")).FontSize(13).Label(tl(label))
 		focused := in.Focused()
 		row.Background(onOff(focused, pal.searchFocus, pal.searchTint)).
@@ -645,6 +645,7 @@ func libraryFilterField(c *ui.Context, row ui.Element, q *string, label string) 
 			*q = ""
 		}
 	})
+	return in
 }
 
 func hubItemMatches(it hub.Item, terms []string) bool {
@@ -658,9 +659,9 @@ func hubItemMatches(it hub.Item, terms []string) bool {
 	return true
 }
 
-// hubFilters is the source row: 全部 and one per mode, with how many each has,
-// plus the 继续观看 toggle chip that narrows to unfinished items.
-func (a *app) hubFilters(c *ui.Context) {
+// hubMatchHistory finds what of the timeline the query matches, and counts it
+// by source, for the chips.
+func (a *app) hubMatchHistory() {
 	u := &a.hubUI
 	query := strings.TrimSpace(u.historyQuery)
 	if u.matches.query != query {
@@ -692,21 +693,34 @@ func (a *app) hubFilters(c *ui.Context) {
 		}
 		u.matches = m
 	}
-	counts := onOff(u.unfinished, u.matches.unfinished, u.matches.all)
-	allN, unfinishedN := counts[""], u.matches.unfinished[u.filter]
+}
+
+// hubFilters is the source row: 全部 and one per mode, with how many each has,
+// plus the 继续观看 toggle chip that narrows to unfinished items.
+func (a *app) hubFilters(c *ui.Context) {
+	a.hubMatchHistory()
 	ui.Row(c.Key("hub-filters")).Height(40).Padding(0, 16, 4, 20).Gap(6).AlignItems(ui.Center).Children(func() {
-		hubFilterChip(c, "all", "全部", a.hubUI.filter == "", allN, func() { a.hubUI.filter = "" })
-		for _, src := range hub.Sources() {
-			s := src
-			if counts[s] > 0 || a.hubUI.filter == s {
-				hubFilterChip(c, string(s), s.Label(), a.hubUI.filter == s, counts[s], func() { a.hubUI.filter = s })
-			}
-		}
-		ui.Box(c).Grow(1)
-		hubFilterChip(c, "unfinished", "继续观看", a.hubUI.unfinished, unfinishedN, func() {
-			a.hubUI.unfinished = !a.hubUI.unfinished
-		})
+		a.hubSourceChips(c)
+		ui.Spacer(c)
+		a.hubUnfinishedChip(c)
 	})
+}
+
+func (a *app) hubSourceChips(c *ui.Context) {
+	u := &a.hubUI
+	counts := onOff(u.unfinished, u.matches.unfinished, u.matches.all)
+	hubFilterChip(c, "all", "全部", u.filter == "", counts[""], func() { u.filter = "" })
+	for _, src := range hub.Sources() {
+		s := src
+		if counts[s] > 0 || u.filter == s {
+			hubFilterChip(c, string(s), s.Label(), u.filter == s, counts[s], func() { u.filter = s })
+		}
+	}
+}
+
+func (a *app) hubUnfinishedChip(c *ui.Context) {
+	u := &a.hubUI
+	hubFilterChip(c, "unfinished", "继续观看", u.unfinished, u.matches.unfinished[u.filter], func() { u.unfinished = !u.unfinished })
 }
 
 func hubFilterChip(c *ui.Context, key, label string, on bool, n int, act func()) {
@@ -846,11 +860,21 @@ type hubTimelineCache struct {
 	lines []hubLine
 }
 
-func (a *app) hubHistoryBody(c *ui.Context, panelW float32, cols int) {
-	if a.hubUI.loading && len(a.hubUI.items) == 0 {
-		ui.Text(c, tl("正在读取各模式的观看历史…")).FontSize(13).TextColor(pal.faint).Padding(12, 22)
-		return
+// hubHistoryNote is what an empty timeline says, and why it may be so.
+func (a *app) hubHistoryNote() (title, hint string) {
+	u := &a.hubUI
+	switch {
+	case u.loading && len(u.items) == 0:
+		return "正在读取各模式的观看历史…", ""
+	case u.matches.query != "":
+		return "没有匹配的观看记录", ""
+	case u.unfinished:
+		return "没有未看完的记录", "播到一半的视频和剧集会出现在这里，方便接着上次的位置继续看。"
 	}
+	return "还没有观看记录", "在任一模式里播放过的视频和剧集会出现在这里，登录后还会并进各站自己的历史。"
+}
+
+func (a *app) hubHistoryBody(c *ui.Context, panelW float32, cols int) {
 	now := time.Now()
 	u := &a.hubUI
 	y, m, d := now.Date()
@@ -863,14 +887,10 @@ func (a *app) hubHistoryBody(c *ui.Context, panelW float32, cols int) {
 	when := func(it hub.Item) string { return hubWhen(it.WatchedAt, now) }
 	if len(lines) == 0 {
 		ui.Column(c).Gap(4).Padding(20, 22).Children(func() {
-			if u.matches.query != "" {
-				ui.Text(c, tl("没有匹配的观看记录")).FontSize(14).FontWeight(600).TextColor(pal.muted)
-			} else if a.hubUI.unfinished {
-				ui.Text(c, tl("没有未看完的记录")).FontSize(14).FontWeight(600).TextColor(pal.muted)
-				ui.Text(c, tl("播到一半的视频和剧集会出现在这里，方便接着上次的位置继续看。")).FontSize(12.5).TextColor(pal.faint)
-			} else {
-				ui.Text(c, tl("还没有观看记录")).FontSize(14).FontWeight(600).TextColor(pal.muted)
-				ui.Text(c, tl("在任一模式里播放过的视频和剧集会出现在这里，登录后还会并进各站自己的历史。")).FontSize(12.5).TextColor(pal.faint)
+			title, hint := a.hubHistoryNote()
+			ui.Text(c, tl(title)).FontSize(14).FontWeight(600).TextColor(pal.muted)
+			if hint != "" {
+				ui.Text(c, tl(hint)).FontSize(12.5).TextColor(pal.faint)
 			}
 		})
 		return

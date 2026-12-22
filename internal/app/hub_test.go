@@ -86,7 +86,9 @@ func TestHubHistorySearch(t *testing.T) {
 	waitUntil(t, a, tt, "history", func() bool { return !a.hubUI.loading })
 	tt.Frame()
 
-	click(t, tt, "搜索观看历史")
+	click(t, tt, "搜索")
+	tt.Advance(time.Second)
+	tt.Frame()
 	tt.Type("冰岛")
 	tt.Frame()
 	if !tt.HasText("冰岛旅行") || !tt.HasText("冰岛风光") || tt.HasText("挪威旅行") || !tt.HasText("全部 2") {

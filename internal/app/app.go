@@ -168,6 +168,7 @@ type app struct {
 	upd                 updates // checking for new versions and installing them (update.go)
 	secondary           []secondaryPage
 	settingsScroll      [len(settingsPageNames)]ui.ScrollState
+	home                homeState
 	homeScroll          struct{ body, upNext, recent, channels ui.ScrollState }
 	sidebarScroll       ui.ScrollState
 	settingsPage        settingsPage // the page of it shown
@@ -531,6 +532,10 @@ func (a *app) escape() {
 		a.toggleChat()
 		return
 	}
+	if tab := a.homeTab(); tab != homeNone && tab != homeResults && a.currentPage().dialog() == nil && a.homeSearching(tab) {
+		a.homeCloseSearch(tab)
+		return
+	}
 	if a.currentPage() != 0 {
 		a.backPage()
 		return
@@ -541,6 +546,10 @@ func (a *app) escape() {
 	}
 	if a.edge.open {
 		a.edge = modeDock{}
+		return
+	}
+	if a.homeTab() == homeSaved {
+		a.closeFavorites()
 		return
 	}
 	if a.favoritesOpen() {
@@ -852,7 +861,7 @@ func Run() error {
 			// As MySpotify's: no title bar, the window buttons inset at the top left.
 			TitleBarStyle:        mygo.TitleBarHidden,
 			TitleBarHeight:       topBarHeight,
-			TrafficLightPosition: &mygo.Point{X: 20, Y: 20},
+			TrafficLightPosition: &mygo.Point{X: trafficLights, Y: trafficLights},
 			Vibrancy:             onOff(runtime.GOOS == "darwin", mygo.VibrancySidebar, mygo.VibrancyNone),
 			BackgroundColor:      onOff(a.theme == "dark" || a.theme == "" && mygo.Theme.IsDark(), darkPal.bgHex, lightPal.bgHex),
 			Content:              ui.View(a.view),

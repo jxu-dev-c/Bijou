@@ -15,12 +15,15 @@ var enText = map[string]string{
 	"在主栏打开 B 站或 YouTube 视频，点播放栏里的「固定到分屏」放到这里": "Open a Bilibili or YouTube video in the main pane and select “Pin to split view” in the player controls.",
 
 	// Unified video library and watch page
-	"%s次观看": "%s views",
-	"章节":    "Chapters",
-	"长视频":   "Videos",
-	"搜索长视频": "Search videos",
-	"影片与剧集": "Movies and series",
-	"加载失败":  "Couldn’t load videos",
+	"%s次观看":   "%s views",
+	"章节":      "Chapters",
+	"长视频":     "Videos",
+	"主页":      "Home",
+	"收起搜索":    "Close search",
+	"从观看历史删除": "Remove from history",
+	"搜索长视频":   "Search videos",
+	"影片与剧集":   "Movies and series",
+	"加载失败":    "Couldn’t load videos",
 
 	// aisub_ui.go
 	"自动检测":          "Auto detect",

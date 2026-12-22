@@ -13,6 +13,7 @@ import (
 
 func TestFavoritesSidebarAndBack(t *testing.T) {
 	a, tt := allModesApp(t)
+	a.splitSources = true
 	a.openBijouHome()
 	tt.SetSize(1440, 900)
 	a.setFavorite(hub.Item{Source: hub.Bili, ID: "BV1", Title: "Bili video", Author: "Test", Duration: time.Minute}, true)
@@ -129,6 +130,7 @@ func TestFavoritesKeepScrollOnBack(t *testing.T) {
 
 func TestFavoritesSearchIsItsOwn(t *testing.T) {
 	a, tt := allModesApp(t)
+	a.splitSources = true
 	tt.SetSize(1440, 900)
 	a.setFavorite(hub.Item{Source: hub.Bili, ID: "BV1", Title: "Ocean", Author: "Harbour"}, true)
 	a.setFavorite(hub.Item{Source: hub.YouTube, ID: "yt1", Title: "Mountain", Author: "Summit"}, true)

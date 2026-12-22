@@ -29,7 +29,7 @@ func TestVideosLibraryAndBack(t *testing.T) {
 	y := a.ensureYT().home
 	y.loaded, y.hasMore = true, false
 	y.items = []yt.Video{{ID: "short", Title: "Vertical", IsShort: true}, {ID: "yt1", Title: "Y1", Author: "Touring"}}
-	if err := tt.Click("长视频"); err != nil {
+	if err := tt.Click("主页"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -82,9 +82,7 @@ func TestVideoSearchEnabledSources(t *testing.T) {
 	}
 	a.openVideos(modeBili)
 	tt.Frame()
-	if err := tt.Click("搜索长视频"); err != nil {
-		t.Fatal(err)
-	}
+	click(t, tt, "搜索")
 	tt.Type("Harbour")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -260,7 +258,7 @@ func TestPlayerHomeSkipsNestedVideoPages(t *testing.T) {
 			t.Fatalf("theater=%v: %v, %q", theater, err, tt.Texts())
 		}
 		tt.Frame()
-		if !a.videoRoot() || a.theater || a.fullScreen() || y.player != nil || len(y.stack) != 0 || !tt.HasText("长视频") {
+		if !a.videoRoot() || a.theater || a.fullScreen() || y.player != nil || len(y.stack) != 0 || !tt.HasText("主页") {
 			t.Fatalf("theater=%v: Home did not leave the player for Videos: %q", theater, tt.Texts())
 		}
 	}
@@ -482,14 +480,13 @@ func TestWatchTimeFollowsPointer(t *testing.T) {
 }
 
 // #11: once 隐藏侧栏 puts the wide sidebar away, every page shows 显示侧栏
-// to bring it back, 长视频 among them, and so does the shortcut its tooltip
+// to bring it back, and so does the shortcut its tooltip
 // names.
 func TestSidebarShowsAgainAfterHiding(t *testing.T) {
 	pages := []struct {
 		name string
 		open func(a *app)
 	}{
-		{"长视频", func(a *app) { a.openVideos(modeBili) }},
 		{"YouTube", func(a *app) { a.switchMode(modeYouTube) }},
 	}
 	for _, p := range pages {
@@ -538,7 +535,7 @@ func TestVideoCardSourceShowsOnlyTheLogo(t *testing.T) {
 	b := a.ensureBili().homeList(0)
 	b.loaded, b.hasMore = true, false
 	b.items = []bili.Video{{BVID: "BV1", Title: "B1", Duration: time.Minute}}
-	if err := tt.Click("长视频"); err != nil {
+	if err := tt.Click("主页"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

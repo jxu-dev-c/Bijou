@@ -100,18 +100,19 @@ func TestSidebarSourceLayout(t *testing.T) {
 		tt.Frame()
 		tt.Frame()
 		for label, want := range map[string]bool{
-			"长视频":         combined,
+			"主页":          combined,
 			"切换到 哔哩哔哩":    bili,
 			"切换到 YouTube": youtube,
 		} {
-			if _, ok := tt.AccessByRole(ui.RoleButton, label); ok != want {
+			if _, ok := tt.Access(label); ok != want {
 				t.Errorf("sidebar button %q present = %v, want %v", label, ok, want)
 			}
 		}
 	}
 	pick := func(choice string) {
 		t.Helper()
-		click(t, tt, "设置")
+		a.openSettings(settingsWatch)
+		tt.Frame()
 		click(t, tt, "频道与账号")
 		click(t, tt, choice)
 		tt.Key(0, ui.KeyEscape)
@@ -119,7 +120,7 @@ func TestSidebarSourceLayout(t *testing.T) {
 	check(true, false, false)
 	pick("分开")
 	check(false, true, true)
-	if a.videoRoot() || tt.HasText("长视频") {
+	if a.videoRoot() || tt.HasText("主页") {
 		t.Fatal("separate sources left the combined library open")
 	}
 	flushTestSettings(t, a)
@@ -140,7 +141,7 @@ func TestSidebarSourceLayout(t *testing.T) {
 	}
 	pick("聚合")
 	check(true, false, false)
-	click(t, tt, "长视频")
+	click(t, tt, "主页")
 	if !a.videoRoot() || !a.modes.hidden[modeBili] {
 		t.Fatal("reopening the library should preserve channel visibility")
 	}
@@ -174,6 +175,7 @@ func TestSidebarSourceLayout(t *testing.T) {
 
 func TestBijouCompactRailProvidesUpNextHomeAccess(t *testing.T) {
 	a := newHubApp(t)
+	a.splitSources = true
 
 	a.hub.Record(hub.Item{
 		Source:    hub.YouTube,
@@ -220,6 +222,7 @@ func TestBijouUpNextHeroSelectionAndLocalView(t *testing.T) {
 	// Opening Up Next renders hero + shelves strictly from local hub.json
 	// without triggering lazy initialization of untouched mode services.
 	a := newHubApp(t)
+	a.splitSources = true
 
 	for _, it := range items {
 		a.hub.Record(it)
@@ -259,6 +262,7 @@ func TestBijouUpNextHeroSelectionAndLocalView(t *testing.T) {
 
 func TestLibrarySidebarNavigation(t *testing.T) {
 	a, tt := allModesApp(t)
+	a.splitSources = true
 	a.openHubLog()
 	a.openFavorites()
 	a.hubUI.loaded = time.Now()

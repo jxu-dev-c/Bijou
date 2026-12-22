@@ -29,6 +29,9 @@ func (a *app) sidebarHidden() bool {
 // pages also use the full window; their background must not leave a
 // transparent sidebar strip.
 func (a *app) sidebarRoom() bool {
+	if a.homeTab() != homeNone { // its own buttons float over the page
+		return false
+	}
 	if a.libraryPage() {
 		return a.winW >= bijouSidebarBreakpoint && !a.split.on && !a.theater
 	}
@@ -106,7 +109,7 @@ func (a *app) navigationTitle() string {
 	case a.bijouHomeOpen:
 		return "继续观看"
 	case a.videoRoot():
-		return "长视频"
+		return "主页"
 	case a.mode == modeBili && a.bili != nil:
 		if p := a.bili.top(); p != nil {
 			return p.title
@@ -136,6 +139,10 @@ func (a *app) sidebarToggleButton(c *ui.Context, key string) {
 // window width >= 1180 and expanded) or the compact floating icon rail (narrow
 // windows, collapsed state, or dockAway playback).
 func (a *app) renderSideNav(c *ui.Context, key string, winH float32, rows, divs int, railBody func(dockLook), channelRoots func(dockLook)) {
+	if tab := a.homeTab(); tab != homeNone {
+		a.homeNav(c, tab, winH)
+		return
+	}
 	if !a.sidebarExpanded() {
 		totalRows := rows
 		if !a.split.on {
@@ -144,8 +151,8 @@ func (a *app) renderSideNav(c *ui.Context, key string, winH float32, rows, divs 
 		dock, look := a.dockFrame(c, key, winH, totalRows, divs)
 		dock.Children(func() {
 			if !a.split.on {
-				if dockRow(c, key+":upnext", iconPlayNow, "继续观看", !a.libraryPage() && a.bijouHomeOpen && !a.favoritesOpen(), pal.accent, look, "") {
-					a.openBijouHome()
+				if dockRow(c, key+":upnext", a.homeIcon(), a.homeTitle(), !a.libraryPage() && a.bijouHomeOpen && !a.favoritesOpen(), pal.accent, look, "") {
+					a.openHome()
 				}
 				if dockRow(c, key+":favorites", iconBookmark, favoritesTitle(), !a.libraryPage() && a.favoritesOpen(), pal.accent, look, "") {
 					a.openFavorites()
@@ -195,8 +202,8 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 			ui.Scroll(c.Key("sb-scroll")).TrackScroll(&a.sidebarScroll).Grow(1).MinHeight(0).Padding(2, 10, 12, 10).Gap(2).Children(func() {
 				// Library section
 				sidebarSectionLabel(c, "资料库", false)
-				if sidebarNavRow(c, "sb-upnext", iconPlayNow, "继续观看", !a.libraryPage() && a.bijouHomeOpen && !a.favoritesOpen(), pal.accent) {
-					a.openBijouHome()
+				if sidebarNavRow(c, "sb-upnext", a.homeIcon(), a.homeTitle(), !a.libraryPage() && a.bijouHomeOpen && !a.favoritesOpen(), pal.accent) {
+					a.openHome()
 				}
 				if sidebarNavRow(c, "sb-favorites", iconBookmark, favoritesTitle(), !a.libraryPage() && a.favoritesOpen(), pal.accent) {
 					a.openFavorites()
@@ -209,20 +216,17 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 				}
 
 				// Channels section
-				sidebarSectionLabel(c, "来源", true)
 				if a.splitSources {
+					sidebarSectionLabel(c, "来源", true)
 					shown := a.modes.shown()
 					for _, m := range shown {
 						a.sidebarChannelRow(c, m, len(shown) > 1, channelRoots)
 					}
-				} else {
-					if sidebarNavRow(c, "sb-videos", iconPlayNow, "长视频", !a.libraryPage() && a.inVideoLibrary() && !a.bijouHomeOpen, pal.accent) {
-						a.openVideos(a.mode)
-					}
-					// A shortcut can still open a channel with its own navigation.
-					if !a.inVideoLibrary() && channelRoots != nil {
-						sidebarChannelRoots(c, a.mode, channelRoots)
-					}
+				} else if !a.inVideoLibrary() && channelRoots != nil {
+					// The home page's menu, or a shortcut, opened a channel with its
+					// own navigation.
+					sidebarSectionLabel(c, sourceLabel(a.mode), true)
+					sidebarChannelRoots(c, a.mode, channelRoots)
 				}
 			})
 
