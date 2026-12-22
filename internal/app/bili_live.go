@@ -108,6 +108,7 @@ type biliLivePlayer struct {
 	chatList    ui.ListState
 	chatDraft   string
 	chatBox     ui.Handle
+	chatFocus   bool
 	chatSending bool
 }
 
@@ -532,7 +533,7 @@ func (a *app) biliSendLiveChat(lp *biliLivePlayer) {
 	if !a.biliRequireLogin("登录后可发送直播弹幕") || lp == nil || lp.chatSending {
 		return
 	}
-	text := strings.TrimSpace(lp.chatDraft)
+	text := strings.TrimSpace(strings.ReplaceAll(lp.chatDraft, "\n", " ")) // 弹幕 has one line
 	if text == "" {
 		return
 	}
@@ -721,7 +722,7 @@ func (a *app) biliLivePlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 		row.Children(func() {
 			a.biliLiveStage(c, b, lp, false)
 			if lp.drawerOpen {
-				a.theaterSide(c, "bili-live-theater-drawer", 332, func() { a.biliLiveDrawer(c, b, lp, true) })
+				a.theaterSide(c, "bili-live-theater-drawer", biliLivePanelW, func() { a.biliLiveDrawer(c, b, lp, true) })
 			}
 		})
 		return
@@ -755,11 +756,11 @@ func (a *app) biliLiveFollowButton(c *ui.Context, b *biliApp, lp *biliLivePlayer
 		return
 	}
 	lbl := onOff(lp.following, "已关注", "+ 关注")
-	fb := ui.ButtonBase(c.Key("blive-follow")).Height(30).PaddingX(14).Radius(6).Center().FocusRing(false).Disabled(lp.followBusy).Label(tl(lbl))
+	fb := ui.ButtonBase(c.Key("blive-follow")).Height(30).PaddingX(14).Radius(15).Center().FocusRing(true).Disabled(lp.followBusy).Label(tl(lbl))
 	if lp.following {
-		fb.Background(onOff(fb.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.hairline)
+		fb.Background(onOff(fb.Hovered(), pal.pillHoverBg, pal.pillBg))
 	} else {
-		fb.Background(onOff(fb.Hovered(), pal.accent.Alpha(0.88), pal.accent))
+		fb.Background(onOff(fb.Hovered(), bijouAccentLight.Alpha(0.88), bijouAccentLight))
 	}
 	fb.Children(func() {
 		ui.Text(c, tl(lbl)).FontSize(12.5).FontWeight(600).TextColor(onOff(lp.following, pal.muted, white)).SingleLine()
@@ -873,6 +874,7 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer, attac
 			c.After(hideIn)
 		}
 		alpha := box.AnimateTo("bili-live-ctrl-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
+		a.chat.stage = chatStage{bounds, 64, alpha}
 
 		picture.Children(func() {
 			if a.pipOn { // playing in 小窗 (#297)
@@ -961,7 +963,7 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer, attac
 			if !wantControls {
 				bar.PassThrough()
 			}
-			fit := a.fitFor(c, lp.pl.vp, bounds.W, biliLiveBarBase, a.drawerPanel(&lp.drawerOpen, 332))
+			fit := a.fitFor(c, lp.pl.vp, bounds.W, biliLiveBarBase, a.drawerPanel(&lp.drawerOpen, biliLivePanelW))
 			// 收起栏 / 展开栏 only in 网页全屏 and 全屏, as the video's (#296): elsewhere the
 			// chat's × closes it and 展开互动 over the video opens it again.
 			show := fitBar(bounds.W-fit.width(), biliLiveBarBase, []float32{
@@ -1151,110 +1153,91 @@ func (a *app) biliLiveVolumeButton(c *ui.Context, lp *biliLivePlayer) {
 }
 
 func (a *app) biliLiveDrawer(c *ui.Context, b *biliApp, lp *biliLivePlayer, showAnchor bool) {
-	a.panelWidth(ui.Column(c.Key("bili-live-drawer")), 332).Radius(8).Clip().Background(pal.raised).Border(1, pal.cardBorder).Children(func() {
-		// Panel header: 直播互动 (or anchor summary in theater mode)
+	winW, _ := a.roomSize(c)
+	a.floatPanel(c, floatPanel{
+		key: "bili-live-drawer", width: biliLivePanelW,
+		over:       a.theater && !a.commentsBelow && !panelBeside(winW, biliLivePanelW),
+		head:       func() { a.biliLivePanelHead(c, b, lp, showAnchor) },
+		closeLabel: "收起互动栏",
+		close:      func() { lp.drawerOpen = false },
+		body:       func(in panelInsets) { a.biliLiveChat(c, lp, in) },
+		foot: func() {
+			composer{
+				key: "bili-live-composer", hint: "发一条直播弹幕…", label: "直播弹幕输入框", send: "发送",
+				draft: &lp.chatDraft, field: &lp.chatBox, focus: &lp.chatFocus, sending: lp.chatSending,
+				submit: func() { a.biliSendLiveChat(lp) },
+			}.draw(c)
+		},
+	})
+}
+
+const biliLivePanelW = 332
+
+// biliLivePanelHead says whether 弹幕 comes in, and whose room it is where the
+// page's header does not.
+func (a *app) biliLivePanelHead(c *ui.Context, b *biliApp, lp *biliLivePlayer, showAnchor bool) {
+	bar := ui.Row(c.Key("bili-live-head")).Height(panelBarH).Padding(0, 14, 0, onOff[float32](showAnchor, 5, 14)).Gap(8).Radius(panelBarH / 2).
+		AlignItems(ui.Center).Shrink(1).MinWidth(0)
+	floatGlass(c, bar).Children(func() {
 		if showAnchor {
-			ui.Row(c.Key("bili-live-head")).Padding(12, 14).Gap(10).AlignItems(ui.Center).Children(func() {
-				upBtn := ui.ButtonBase(c.Key("blive-open-space")).Row().Grow(1).Shrink(1).MinWidth(0).Gap(10).
-					AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(tl(biliFirstNonEmpty(lp.room.UName, "主播")))
-				upBtn.Children(func() {
-					a.biliAvatar(c, b, lp.room.Face, lp.room.UName, 34)
-					ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-						ui.Text(c, tl(biliFirstNonEmpty(lp.room.UName, fmt.Sprintf("房间 %d", lp.room.RoomID)))).FontSize(13.5).FontWeight(700).TextColor(pal.strong).SingleLine()
-						meta := fmt.Sprintf("人气 %s", biliCount(lp.room.Online))
-						if lp.wsOnline {
-							meta += " · 弹幕已连接"
-						}
-						ui.Text(c, tl(meta)).FontSize(11).TextColor(pal.faint).SingleLine()
-					})
-				})
-				if upBtn.Clicked() && lp.room.UID > 0 {
-					a.biliOpenSpace(lp.room.UID, lp.room.UName, lp.room.Face)
-				}
-				a.biliLiveFollowButton(c, b, lp)
+			name := biliFirstNonEmpty(lp.room.UName, "主播")
+			up := ui.ButtonBase(c.Key("blive-open-space")).Row().Shrink(1).MinWidth(0).Gap(8).Radius(15).
+				AlignItems(ui.Center).Justify(ui.Start).FocusRing(true).Label(tl(name))
+			up.Children(func() {
+				a.biliAvatar(c, b, lp.room.Face, lp.room.UName, 30)
+				ui.Text(c, tl(name)).FontSize(13).FontWeight(600).TextColor(pal.strong).SingleLine().Shrink(1).MinWidth(0)
 			})
-		} else {
-			ui.Row(c.Key("bili-live-chat-head")).Height(44).PaddingX(14).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tl("直播互动")).FontSize(14).FontWeight(700).TextColor(pal.strong).SingleLine()
-				dotColor := pal.faint
-				statusText := "连接中…"
-				if lp.wsOnline {
-					dotColor = ui.Hex("#59ca73")
-					statusText = "弹幕已连接"
-				}
-				ui.Box(c).Size(6, 6).Radius(3).Background(dotColor)
-				ui.Text(c, tl(statusText)).FontSize(11.5).TextColor(pal.faint).SingleLine()
-				ui.Spacer(c)
-				if iconButton(c.Key("blive-drawer-close"), iconClose, iconSM, pal.muted, "收起互动栏").Clicked() {
-					lp.drawerOpen = false
-				}
-			})
-		}
-		ui.Box(c).Height(1).Background(pal.hairline)
-
-		// Live chat list
-		if len(lp.messages) == 0 {
-			ui.Column(c).Grow(1).Center().Padding(20).Children(func() {
-				ui.Text(c, tl(onOff(lp.wsOnline, "等待直播间实时弹幕…", "正在连接直播弹幕服务器…"))).FontSize(12.5).TextColor(pal.faint)
-			})
-		} else {
-			lp.chatList.FollowEnd = true
-			lp.chatList.KeepOffset = false
-			lp.chatList.Key = func(row int) any { return lp.messages[row].seq }
-			ui.List(c.Key("bili-live-chat-list"), &lp.chatList, len(lp.messages), func(row int) {
-				m := lp.messages[row]
-				ui.Box(c).Padding(4, 14).Children(func() {
-					switch m.kind {
-					case bili.LiveEventSuperChat:
-						ui.Column(c).Padding(8, 10).Gap(3).Radius(8).Background(ui.Hex("#ffb020").Alpha(0.18)).Border(1, ui.Hex("#ffb020").Alpha(0.5)).Children(func() {
-							ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, tl(m.user)).FontSize(12).FontWeight(700).TextColor(pal.strong).SingleLine().Grow(1)
-								ui.Text(c, fmt.Sprintf("SC ¥%.0f", m.price)).FontSize(11).FontWeight(700).TextColor(ui.Hex("#ffb020")).SingleLine()
-							})
-							ui.Text(c, tl(m.text)).FontSize(12.5).TextColor(pal.text).MaxLines(4)
-						})
-					case bili.LiveEventGift:
-						ui.Row(c).Padding(5, 8).Radius(6).Background(pal.accent.Alpha(0.12)).Children(func() {
-							ui.Text(c, tl(fmt.Sprintf("%s 投喂了 %s ×%d", m.user, m.giftName, m.giftNum))).FontSize(12).FontWeight(600).TextColor(pal.accent).MaxLines(2)
-						})
-					case bili.LiveEventStatus, bili.LiveEventInteract:
-						ui.Text(c, tl(strings.TrimSpace(m.user+" "+m.text))).FontSize(11.5).TextColor(pal.faint).MaxLines(2)
-					default:
-						line := m.text
-						if m.user != "" {
-							line = m.user + "：" + m.text
-						}
-						ui.Text(c, tl(line)).FontSize(12.5).TextColor(pal.text).MaxLines(4)
-					}
-				})
-			}).Grow(1)
-		}
-
-		ui.Box(c).Height(1).Background(pal.hairline)
-
-		// Live chat composer (Bilibili pink send button)
-		ui.Row(c.Key("bili-live-composer")).Padding(10, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Row(c).Grow(1).MinWidth(0).Height(34).Radius(6).Clip().Background(pal.searchTint).Border(1, pal.searchBorder).AlignItems(ui.Center).Children(func() {
-				in := ui.TextInputBase(c.Key("bili-live-input"), &lp.chatDraft).Bind(&lp.chatBox).Grow(1).MinWidth(0).
-					Padding(0, 8, 0, 10).Placeholder(tl("发一条直播弹幕…")).FontSize(12.5).Label(tl("直播弹幕输入框"))
-				if in.Submitted() {
-					a.biliSendLiveChat(lp)
-				}
-			})
-			disabled := lp.chatSending || strings.TrimSpace(lp.chatDraft) == ""
-			sendBtn := ui.ButtonBase(c.Key("bili-live-send")).Height(34).PaddingX(14).Radius(6).Center().
-				FocusRing(false).Disabled(disabled).Label(tl("发送"))
-			if disabled {
-				sendBtn.Background(pal.accent.Alpha(0.45))
-			} else {
-				sendBtn.Background(onOff(sendBtn.Hovered(), pal.accent.Alpha(0.88), pal.accent))
+			if up.Clicked() && lp.room.UID > 0 {
+				a.biliOpenSpace(lp.room.UID, lp.room.UName, lp.room.Face)
 			}
-			sendBtn.Children(func() {
-				ui.Text(c, tl(onOff(lp.chatSending, "…", "发送"))).FontSize(12.5).FontWeight(600).TextColor(white).SingleLine()
-			})
-			if sendBtn.Clicked() {
-				a.biliSendLiveChat(lp)
+		} else {
+			ui.Text(c, tl("直播互动")).FontSize(13).FontWeight(600).TextColor(pal.strong).SingleLine()
+		}
+		status := onOff(lp.wsOnline, "弹幕已连接", "连接中…")
+		ui.Box(c.Key("status")).Size(6, 6).Shrink(0).Radius(3).Background(onOff(lp.wsOnline, ui.Hex("#59ca73"), pal.faint)).Label(tl(status)).Tooltip(tl(status))
+		if lp.room.Online > 0 {
+			ui.Text(c, tl(biliCount(lp.room.Online))).FontSize(12).TextColor(pal.muted).SingleLine().Tooltip(tl("人气 " + biliCount(lp.room.Online)))
+		}
+	})
+	if showAnchor {
+		a.biliLiveFollowButton(c, b, lp)
+	}
+}
+
+func (a *app) biliLiveChat(c *ui.Context, lp *biliLivePlayer, in panelInsets) {
+	if len(lp.messages) == 0 {
+		panelBlank(c, in, onOff(lp.wsOnline, "等待直播间实时弹幕…", "正在连接直播弹幕服务器…"), "", !lp.wsOnline)
+		return
+	}
+	lp.chatList.FollowEnd = true
+	lp.chatList.KeepOffset = false
+	lp.chatList.Key = func(row int) any { return lp.messages[row].seq }
+	in.list(ui.List(c.Key("bili-live-chat-list"), &lp.chatList, len(lp.messages), func(row int) {
+		m := lp.messages[row]
+		ui.Box(c).PaddingY(4).Children(func() {
+			switch m.kind {
+			case bili.LiveEventSuperChat:
+				gold := ui.Hex("#ffb020")
+				ui.Column(c).Padding(10, 12).Gap(3).Radius(14).Background(gold.Alpha(0.18)).Children(func() {
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, tl(m.user)).FontSize(12).FontWeight(700).TextColor(pal.strong).SingleLine().Grow(1)
+						ui.Text(c, fmt.Sprintf("SC ¥%.0f", m.price)).FontSize(11).FontWeight(700).TextColor(onOff(pal.dark, gold, ui.Hex("#8a5a00"))).SingleLine()
+					})
+					ui.Text(c, tl(m.text)).FontSize(13).TextColor(pal.text).MaxLines(4)
+				})
+			case bili.LiveEventGift:
+				ui.Row(c).Padding(6, 12).Radius(14).Background(pal.hover).Children(func() {
+					ui.Text(c, tl(fmt.Sprintf("%s 投喂了 %s ×%d", m.user, m.giftName, m.giftNum))).FontSize(12).FontWeight(500).TextColor(pal.text).MaxLines(2)
+				})
+			case bili.LiveEventStatus, bili.LiveEventInteract:
+				ui.Text(c, tl(strings.TrimSpace(m.user+" "+m.text))).FontSize(12).TextColor(pal.muted).MaxLines(2)
+			default:
+				line := m.text
+				if m.user != "" {
+					line = m.user + "：" + m.text
+				}
+				ui.Text(c, tl(line)).FontSize(13).TextColor(pal.text).MaxLines(4)
 			}
 		})
-	})
+	}), cmPadX)
 }

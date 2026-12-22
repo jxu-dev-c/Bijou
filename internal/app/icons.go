@@ -18,6 +18,8 @@ import "github.com/egoist/mygo/ui"
 //     app icons, shown as they are, rounded corners and all; see logo.go.
 //     brandBadge draws them, at one of the badge sizes, and nothing else
 //     crops or rounds them again.
+//   - The AI's mark is gem, in gem.go: drawn, as its facets light up, and at
+//     the sizes below.
 
 // Icon sizes, in points.
 const (
@@ -99,7 +101,9 @@ var (
 	iconRestart    = strokeIcon(`<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>`)
 	iconCopy       = strokeIcon(`<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>`)
 	iconWatchShare = strokeIcon(`<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" x2="12" y1="2" y2="15"/>`)
-	iconSend       = strokeIcon(`<path d="M3.714 3.048a.498.498 0 0 0-.683.627l2.843 7.627a2 2 0 0 1 0 1.396l-2.842 7.627a.498.498 0 0 0 .682.627l18-8.5a.5.5 0 0 0 0-.904z"/><path d="M6 12h16"/>`)
+	iconSend       = strokeIcon(`<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>`)
+	iconStop       = fillIcon(`<rect width="12" height="12" x="6" y="6" rx="2"/>`)
+	iconCompose    = strokeIcon(`<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>`)
 	iconLogout     = strokeIcon(`<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>`)
 	iconZoomIn     = strokeIcon(`<circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/>`)
 	iconZoomOut    = strokeIcon(`<circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="8" x2="14" y1="11" y2="11"/>`)

@@ -798,7 +798,7 @@ func (a *app) biliSearchUsersList(c *ui.Context, b *biliApp, p *biliPage) {
 				a.biliOpenSpace(u.MID, u.Name, u.Avatar)
 			}
 		})
-	}).Grow(1).Padding(8, 0, 0, 0)
+	}).Grow(1).Padding(8, 0, chatRoom, 0)
 }
 
 // biliVideoGrid renders a full-width responsive 16:9 video card grid whose

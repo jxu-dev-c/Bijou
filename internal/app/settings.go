@@ -73,6 +73,10 @@ type settings struct {
 	Lang           string        `json:"lang,omitempty"`           // 界面语言: "" for Chinese, "en" for English (#228)
 	AgentRead      bool          `json:"agentRead,omitempty"`      // 允许本机 Agent 读取: the bijou CLI may read (#20)
 	AgentControl   bool          `json:"agentControl,omitempty"`   // 允许本机 Agent 控制播放 (#20)
+	ChatOff        bool          `json:"chatOff,omitempty"`        // 显示 AI 对话 is off
+	ChatAgent      string        `json:"chatAgent,omitempty"`      // the agent AI 对话 uses, "" for the first found
+
+	ChatPicks map[string]map[string]string `json:"chatPicks,omitempty"` // the model and such chosen for each agent
 
 	BiliGridDensity string `json:"biliGridDensity,omitempty"` // MyBili feed card density: "", "medium", or "compact"
 	BiliWatchLayout string `json:"biliWatchLayout,omitempty"` // MyBili watch page layout: "" (classic wide) or "immersive"
@@ -159,6 +163,9 @@ func (s settings) equal(other settings) bool {
 		s.Lang == other.Lang &&
 		s.AgentRead == other.AgentRead &&
 		s.AgentControl == other.AgentControl &&
+		s.ChatOff == other.ChatOff &&
+		s.ChatAgent == other.ChatAgent &&
+		maps.EqualFunc(s.ChatPicks, other.ChatPicks, maps.Equal[map[string]string, map[string]string]) &&
 		s.BiliGridDensity == other.BiliGridDensity &&
 		s.BiliWatchLayout == other.BiliWatchLayout &&
 		s.BiliSponsor == other.BiliSponsor &&
@@ -257,6 +264,8 @@ func (a *app) loadSettings(file string) {
 		}
 	}
 	a.agent.read, a.agent.control = s.AgentRead, s.AgentControl
+	a.chat.agent, a.chat.picks = s.ChatAgent, s.ChatPicks
+	a.chatHide(s.ChatOff)
 	a.backup.dav = loadWebDAV(webdavFile(file))
 	a.backup.saved = a.backup.dav
 	a.settingsFile, a.saved = file, a.current()
@@ -332,6 +341,9 @@ func (a *app) current() settings {
 		Lang:           uiLang(),
 		AgentRead:      a.agent.read,
 		AgentControl:   a.agent.control,
+		ChatOff:        a.chat.hidden,
+		ChatAgent:      a.chat.agent,
+		ChatPicks:      a.chat.picks,
 		KeyBindings:    a.keyOverrides,
 
 		BiliGridDensity: normalizeBiliGridDensity(a.biliGridDensity),
@@ -434,16 +446,18 @@ const (
 	settingsLook
 	settingsChannels
 	settingsKeys
+	settingsChat
 	settingsGeneral
 )
 
-var settingsPageNames = [...]string{"观影", "外观与窗口", "频道与账号", "快捷键", "通用"}
+var settingsPageNames = [...]string{"观影", "外观与窗口", "频道与账号", "快捷键", "AI 对话", "通用"}
 
 var settingsPageIcons = [...]*ui.SVG{
 	settingsWatch:    iconSettingsWatch,
 	settingsLook:     iconSettingsLook,
 	settingsChannels: iconGrid,
 	settingsKeys:     iconSettingsKeys,
+	settingsChat:     iconSpark,
 	settingsGeneral:  iconSettings,
 }
 
@@ -468,6 +482,7 @@ func (a *app) settingsView(c *ui.Context) {
 				ui.Hex("#5E5CE6"), // 外观与窗口 (Appearance)
 				ui.Hex("#0A84FF"), // 频道与账号 (Channels)
 				ui.Hex("#FF9F0A"), // 快捷键 (Shortcuts)
+				ui.Hex("#34C759"), // AI 对话 (AI chat)
 				ui.Hex("#8E8E93"), // 通用 (General)
 			}
 			ui.Column(c.Key("settings-nav")).Width(min(240, max(174, w*0.21))).Padding(18, 12, 14, 12).Gap(3).
@@ -951,6 +966,9 @@ func (a *app) settingsBody(c *ui.Context) {
 		if !matchedAny {
 			ui.Text(c, tl("没有匹配的快捷键")).FontSize(13).TextColor(pal.muted).Padding(24, 0, 24, 0)
 		}
+
+	case settingsChat:
+		group("AI 对话", func() { a.chatSettingsRows(c, row) })
 
 	case settingsGeneral:
 		group("网络与外部设备", func() {

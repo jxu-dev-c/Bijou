@@ -2,7 +2,7 @@ package app
 
 import (
 	"cmp"
-	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -82,7 +82,7 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 		ui.Row(c.Key("watch-columns")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(0, gutter, 16, gutter).Gap(gutter).Children(func() {
 			main()
 			if *v.open {
-				if w < 820 {
+				if w < watchBesideW {
 					ui.Row(c.Key("watch-floating")).Absolute().Top(0).Right(gutter).Bottom(16).ZIndex(40).AlignItems(ui.Stretch).Children(func() { v.panel(side) })
 				} else {
 					v.panel(side)
@@ -91,6 +91,9 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 		})
 	})
 }
+
+// watchBesideW is the least window that has the panel beside the video.
+const watchBesideW = 820
 
 // watchBarButton is an icon button of the watch bar: an iconLG glyph and its padding.
 const watchBarButton = iconLG + 16
@@ -269,63 +272,69 @@ func (a *app) watchShare(c *ui.Context, link string) {
 	}
 }
 
+// watchTab is one of the panel's: what it lists, and what floats under that,
+// where nil leaves the place to the AI chat's field.
 type watchTab struct {
-	id    int
-	label string
+	id           int
+	label, count string
+	gem, busy    bool // the AI's, and at work
+	body         func(in panelInsets)
+	foot         func()
 }
 
-func watchCommentsTab(id int, count string) watchTab {
-	// Some sources return a localized sentence instead of the count.
+func (t watchTab) name() string { return strings.TrimSpace(t.label + " " + t.count) }
+
+// watchCount is the number in a count of comments: some sources return a
+// localized sentence instead.
+func watchCount(count string) string {
 	n := strings.FieldsFunc(count, func(r rune) bool { return !(r >= '0' && r <= '9' || strings.ContainsRune(".,万亿KkMm", r)) })
 	for _, part := range n {
 		if part[0] >= '0' && part[0] <= '9' {
-			return watchTab{id, "评论 " + part}
+			return part
 		}
 	}
-	return watchTab{id, "评论"}
+	return ""
 }
 
 // The selected tab can disappear when an episode or its metadata changes.
-func (a *app) watchPanel(c *ui.Context, width float32, open *bool, selected *int, tabs []watchTab, body func()) {
-	valid := false
-	for _, tab := range tabs {
-		valid = valid || tab.id == *selected
+func (a *app) watchPanel(c *ui.Context, width float32, open *bool, selected *int, tabs []watchTab) {
+	tabs = a.chatTab(c, selected, tabs)
+	at := max(0, slices.IndexFunc(tabs, func(t watchTab) bool { return t.id == *selected }))
+	*selected = tabs[at].id
+	tab := tabs[at]
+	if tab.foot == nil && !a.chat.hidden {
+		tab.foot = func() { a.chatComposer(c, chatAside, selected) }
 	}
-	if !valid {
-		*selected = tabs[0].id
-	}
-	a.panelWidth(ui.Column(c.Key("watch-panel")), width).MinHeight(0).Radius(18).Clip().Background(pal.raised).Border(1, pal.cardBorder).Children(func() {
-		ui.Row(c.Key("watch-tabs")).Height(54).Padding(0, 10, 0, 18).Gap(14).AlignItems(ui.Center).Children(func() {
-			for _, tab := range tabs {
-				on := *selected == tab.id
-				btn := ui.ButtonBase(c.Key(fmt.Sprintf("watch-tab:%d", tab.id))).Height(54).Center().Shrink(1).MinWidth(0).Label(tl(tab.label)).AccessSelected(on)
-				btn.Children(func() {
-					ui.Text(c, tl(tab.label)).FontSize(14).FontWeight(onOff(on, 650, 500)).TextColor(onOff(on || btn.Hovered(), pal.strong, pal.muted)).SingleLine().Shrink(1).MinWidth(0)
-					if on && len(tabs) > 1 {
-						ui.Box(c).Absolute().Bottom(0).Left(0).Right(0).Height(2.5).Radius(2).Background(pal.strong)
-					}
-				})
-				if btn.Clicked() {
-					*selected = tab.id
-				}
-			}
-			ui.Spacer(c)
-			if iconButton(c.Key("watch-close"), iconClose, iconSM, pal.muted, "收起侧栏").Tooltip(tl("收起侧栏")).Clicked() {
-				*open = false
-			}
-		})
-		ui.Box(c).Height(1).Background(pal.hairline)
-		body()
+	w, _ := a.roomSize(c)
+	a.floatPanel(c, floatPanel{
+		key: "watch-panel", width: width,
+		over:       !a.commentsBelow && (a.theater && !panelBeside(w, width) || !a.theater && w < watchBesideW),
+		head:       func() { panelTabs(c, tabs, selected) },
+		closeLabel: "收起侧栏",
+		close:      func() { *open = false },
+		body:       tab.body,
+		foot:       tab.foot,
 	})
+	a.chat.open = *open && *selected == chatTabID
 }
 
 func watchComment(c *ui.Context, key string, avatar, content func()) {
-	ui.Column(c.Key(key)).Padding(16, cmPadX, 0, cmPadX).Children(func() {
-		ui.Row(c).Gap(cmGap).AlignItems(ui.Start).Children(func() {
-			avatar()
-			ui.Column(c).Gap(6).Grow(1).Shrink(1).MinWidth(0).Children(content)
-		})
-		ui.Box(c).Height(1).Background(pal.hairline).Margin(14, 0, 0, cmAvatar+cmGap)
+	ui.Row(c.Key(key)).Padding(11, cmPadX).Gap(cmGap).AlignItems(ui.Start).Children(func() {
+		avatar()
+		ui.Column(c).Gap(5).Grow(1).Shrink(1).MinWidth(0).Children(content)
+	})
+}
+
+// watchThread is the replies under a comment.
+func watchThread(c *ui.Context, key string, replies func()) {
+	ui.Column(c.Key(key)).Margin(4, 0, 0, 0).Padding(12, 12, 6, 12).Gap(12).Radius(16).Background(pal.hover).Children(replies)
+}
+
+// watchReply is one of them.
+func watchReply(c *ui.Context, key string, avatar, content func()) {
+	ui.Row(c.Key(key)).Gap(10).AlignItems(ui.Start).Children(func() {
+		avatar()
+		ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(content)
 	})
 }
 
@@ -347,12 +356,7 @@ func (cc *commentComposer[ID]) cancelReply() {
 }
 
 func (cc *commentComposer[ID]) replyButton(c *ui.Context, key string, root, parent ID, author string) {
-	rb := ui.ButtonBase(c.Key(key)).PaddingX(6).Height(26).Radius(6).Center().
-		FocusRing(false).Label(tl("回复评论")).Disabled(cc.cmSending)
-	rb.Children(func() {
-		ui.Text(c, tl("回复")).FontSize(cmSmall).TextColor(onOff(rb.Hovered(), pal.text, pal.faint))
-	})
-	if rb.Clicked() {
+	if quietButton(c.Key(key), nil, "回复评论", "回复", pal.muted).Disabled(cc.cmSending).Clicked() {
 		cc.cmReplyRoot, cc.cmReplyParent, cc.cmReplyToName = root, parent, author
 		cc.cmWantFocus = true
 	}
@@ -360,30 +364,21 @@ func (cc *commentComposer[ID]) replyButton(c *ui.Context, key string, root, pare
 
 func (cc *commentComposer[ID]) drawComposer(c *ui.Context, key string, post func()) {
 	var zero ID
-	ui.Box(c).FillWidth().Height(1).Background(pal.hairline)
-	ui.Column(c.Key(key+"-composer")).Padding(10, 14, 12, 14).Gap(5).Children(func() {
-		if cc.cmReplyRoot != zero {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	v := composer{
+		key: key, hint: "发一条友善的评论…", label: "评论输入框", send: "发布",
+		draft: &cc.cmDraft, field: &cc.cmInputBox, focus: &cc.cmWantFocus, sending: cc.cmSending, submit: post,
+	}
+	if cc.cmReplyRoot != zero {
+		v.hint = "写下回复内容…"
+		v.over = func() {
+			ui.Row(c.Key("reply")).Padding(0, 0, 0, 10).Gap(6).AlignItems(ui.Center).Children(func() {
 				name := cmp.Or(strings.TrimPrefix(cc.cmReplyToName, "@"), "用户")
-				ui.Text(c, tl("回复 @"+name)).FontSize(11).FontWeight(600).TextColor(pal.accent).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-				if iconButton(c.Key(key+"-reply-cancel"), iconClose, iconXS, pal.muted, "取消回复").Disabled(cc.cmSending).Clicked() {
+				ui.Text(c, tl("回复 @"+name)).FontSize(12).FontWeight(600).TextColor(pal.accent).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+				if iconButton(c.Key("cancel"), iconClose, iconXS, pal.muted, "取消回复").FocusRing(true).Disabled(cc.cmSending).Clicked() {
 					cc.cancelReply()
 				}
 			})
 		}
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ph := onOff(cc.cmReplyRoot != zero, "写下回复内容…", "发一条友善的评论…")
-			in := ui.TextInput(c.Key(key+"-input"), &cc.cmDraft).Bind(&cc.cmInputBox).Grow(1).Height(36).
-				Placeholder(tl(ph)).FontSize(13.5).Label(tl("评论输入框")).Disabled(cc.cmSending)
-			if cc.cmWantFocus {
-				in.Focus()
-				cc.cmWantFocus = false
-			}
-			send := ui.Button(c.Key(key+"-send"), tl(onOff(cc.cmSending, "…", "发布"))).
-				Disabled(cc.cmSending || strings.TrimSpace(cc.cmDraft) == "")
-			if in.Submitted() || send.Clicked() {
-				post()
-			}
-		})
-	})
+	}
+	v.draw(c)
 }

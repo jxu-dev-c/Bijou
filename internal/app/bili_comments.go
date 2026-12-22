@@ -30,14 +30,13 @@ func (a *app) biliCommentItem(c *ui.Context, b *biliApp, bp *biliPlayer, f *bili
 }
 
 func (a *app) biliReplyItem(c *ui.Context, b *biliApp, bp *biliPlayer, f *biliCommentFeed, root int64, cm bili.Comment) {
-	ui.Row(c.Key(fmt.Sprintf("bcr:%d", cm.RPID))).Gap(10).AlignItems(ui.Start).Children(func() {
+	watchReply(c, fmt.Sprintf("bcr:%d", cm.RPID), func() {
 		a.biliCommenterAvatar(c, b, cm, cmReplyAvatar)
-		ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-			a.biliCommenterLine(c, bp, cm, cmReplyText-2)
-			a.biliCommentText(c, b, f, cm, cmReplyText)
-			a.biliCommentPictures(c, b, cm)
-			a.biliCommentMeta(c, bp, f, cm, root)
-		})
+	}, func() {
+		a.biliCommenterLine(c, bp, cm, cmReplyText-2)
+		a.biliCommentText(c, b, f, cm, cmReplyText)
+		a.biliCommentPictures(c, b, cm)
+		a.biliCommentMeta(c, bp, f, cm, root)
 	})
 }
 
@@ -303,18 +302,14 @@ func (a *app) biliCommentMeta(c *ui.Context, bp *biliPlayer, f *biliCommentFeed,
 		if cm.Location != "" {
 			meta = strings.TrimPrefix(meta+" · "+cm.Location, " · ")
 		}
-		ui.Text(c, tl(meta)).FontSize(cmSmall).TextColor(pal.faint).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+		ui.Text(c, tl(meta)).FontSize(cmSmall).TextColor(pal.muted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 		bp.replyButton(c, fmt.Sprintf("bcm-rbtn:%d", cm.RPID), root, cm.RPID, cm.Author)
-		lb := ui.ButtonBase(c.Key(fmt.Sprintf("bcm-like:%d", cm.RPID))).Row().Gap(4).PaddingX(6).Height(26).Radius(6).
-			AlignItems(ui.Center).FocusRing(false).Label(tl(onOff(cm.Liked, "取消点赞评论", "点赞评论")))
-		color := onOff(cm.Liked, pal.accent, onOff(lb.Hovered(), pal.text, pal.faint))
-		lb.Children(func() {
-			ui.Icon(c, onOff(cm.Liked, iconHeartFill, iconHeart)).Size(iconSM, iconSM).TextColor(color)
-			if cm.Likes > 0 {
-				ui.Text(c, tl(biliCount(cm.Likes))).FontSize(cmSmall).TextColor(color)
-			}
-		})
-		if lb.Clicked() {
+		likes := ""
+		if cm.Likes > 0 {
+			likes = biliCount(cm.Likes)
+		}
+		if quietButton(c.Key(fmt.Sprintf("bcm-like:%d", cm.RPID)), onOff(cm.Liked, iconHeartFill, iconHeart),
+			onOff(cm.Liked, "取消点赞评论", "点赞评论"), likes, onOff(cm.Liked, pal.accent, pal.muted)).Clicked() {
 			a.biliToggleCommentLike(f, cm.RPID)
 		}
 	})
@@ -336,8 +331,7 @@ func (a *app) biliCommentReplies(c *ui.Context, b *biliApp, bp *biliPlayer, f *b
 		}
 		return
 	}
-	ui.Column(c.Key(fmt.Sprintf("bcm-th:%d", cm.RPID))).Margin(4, 0, 0, 0).Padding(12, 12, 8, 12).Gap(14).Radius(8).
-		Background(pal.hover).Children(func() {
+	watchThread(c, fmt.Sprintf("bcm-th:%d", cm.RPID), func() {
 		for _, sub := range subs {
 			a.biliReplyItem(c, b, bp, f, cm.RPID, sub)
 		}
@@ -364,9 +358,5 @@ func (a *app) biliCommentReplies(c *ui.Context, b *biliApp, bp *biliPlayer, f *b
 }
 
 func biliTextButton(c *ui.Context, key, label string) bool {
-	btn := ui.ButtonBase(c.Key(key)).Height(26).PaddingX(4).Margin(0, 0, 0, -4).Radius(5).AlignItems(ui.Center).AlignSelf(ui.Start).FocusRing(false).Label(tl(label))
-	btn.Children(func() {
-		ui.Text(c, tl(label)).FontSize(cmLink).FontWeight(600).TextColor(onOff(btn.Hovered(), pal.strong, biliMentionColor)).SingleLine()
-	})
-	return btn.Clicked()
+	return quietButton(c.Key(key), nil, label, label, pal.muted).Margin(0, 0, 0, -8).AlignSelf(ui.Start).Clicked()
 }

@@ -1634,6 +1634,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 			c.After(hideIn)
 		}
 		alpha := box.AnimateTo("bili-controls-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
+		a.chat.stage = chatStage{bounds, watchBarInset, alpha}
 		if !wantControls {
 			box.Cursor(ui.CursorNone)
 			picture.Cursor(ui.CursorNone)
@@ -1987,39 +1988,35 @@ func (a *app) biliQualityOptions(c *ui.Context, bp *biliPlayer) {
 
 func (a *app) biliDrawer(c *ui.Context, b *biliApp, bp *biliPlayer, width float32) {
 	bp.drawerW = width
-	count := ""
-	if bp.comments != nil && bp.comments.total > 0 {
-		count = biliCount(bp.comments.total)
+	comments := watchTab{id: biliDrawerTabComments, label: "评论", body: func(in panelInsets) { a.biliCommentsDrawerBody(c, b, bp, in) }}
+	if bp.comments != nil {
+		if bp.comments.total > 0 {
+			comments.count = biliCount(bp.comments.total)
+		}
+		comments.foot = func() { bp.drawComposer(c, "bili-cm", func() { a.biliPostComment(bp) }) }
 	}
-	tabs := []watchTab{watchCommentsTab(biliDrawerTabComments, count)}
+	tabs := []watchTab{comments}
 	if bp.hasCollection() {
-		tabs = append(tabs, watchTab{biliDrawerTabParts, "选集"})
+		tabs = append(tabs, watchTab{id: biliDrawerTabParts, label: "选集", body: func(in panelInsets) { a.biliPartsDrawerBody(c, b, bp, in) }})
 	}
 	if bp.pgc == nil || strings.HasPrefix(bp.video.BVID, "BV") {
-		tabs = append(tabs, watchTab{biliDrawerTabRelated, "相关推荐"})
-	}
-	a.watchPanel(c, width, &bp.drawerOpen, &bp.drawerTab, tabs, func() {
-		switch bp.drawerTab {
-		case biliDrawerTabParts:
-			a.biliPartsDrawerBody(c, b, bp)
-		case biliDrawerTabRelated:
+		tabs = append(tabs, watchTab{id: biliDrawerTabRelated, label: "相关推荐", body: func(in panelInsets) {
 			if !bp.relatedLoaded && !bp.relatedLoading {
 				a.biliLoadRelated(bp)
 			}
-			a.biliRelatedDrawerBody(c, b, bp)
-		default:
-			a.biliCommentsDrawerBody(c, b, bp)
-		}
-	})
+			a.biliRelatedDrawerBody(c, b, bp, in)
+		}})
+	}
+	a.watchPanel(c, width, &bp.drawerOpen, &bp.drawerTab, tabs)
 }
 
 // biliEpisodeRow is one row of 选集, read as 相关推荐's are: the cover with
 // its length on it where the episode has one, else the length under the
-// title; the one playing tinted, its title in the accent.
+// title; the one playing filled, its title bold.
 func (a *app) biliEpisodeRow(c *ui.Context, b *biliApp, bp *biliPlayer, key, title, cover string, dur time.Duration, active bool) bool {
 	return a.biliSideRow(c, b, bp, key, title, cover, dur, active, func() {
 		if cover == "" && dur > 0 {
-			ui.Text(c, tl(biliClock(dur))).FontSize(12).TextColor(pal.faint).SingleLine()
+			ui.Text(c, tl(biliClock(dur))).FontSize(12).TextColor(pal.muted).SingleLine()
 		}
 	}) && !active
 }
@@ -2037,34 +2034,25 @@ func (a *app) biliSideRow(c *ui.Context, b *biliApp, bp *biliPlayer, key, title,
 	return sideRow(c, key, title, cover != "", bmp, length, bp.drawerW, active, sub).Clicked()
 }
 
-func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer) {
+func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in panelInsets) {
 	if bp.pgc != nil && len(bp.pgc.Episodes) > 0 {
 		eps := bp.pgc.Episodes
 		if !bp.epGridInit {
-			bp.epGridMode = len(eps) > 12
+			bp.epGridMode = pgcByNumber(eps)
 			bp.epGridInit = true
 		}
-		ui.Row(c.Key("bili-pgc-parts-head")).Padding(10, 14, 6, 14).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tl(fmt.Sprintf("正片选集（%d/%d）", bp.pgcEpIdx+1, len(eps)))).FontSize(12).FontWeight(600).TextColor(pal.faint).Grow(1)
-			if bp.pgcEpIdx > 0 {
-				loc := ui.ButtonBase(c.Key("bili-pgc-locate")).Height(22).PaddingX(7).Radius(5).Center().FocusRing(false).Label(tl("定位当前集"))
-				loc.Background(onOff(loc.Hovered(), pal.pillHoverBg, pal.pillBg)).Children(func() {
-					ui.Text(c, tl("定位")).FontSize(11).TextColor(pal.muted).SingleLine()
-				})
-				if loc.Clicked() {
-					row := bp.pgcEpIdx
-					if bp.epGridMode {
-						row = bp.pgcEpIdx / 5
-					}
-					bp.partsList.ScrollTo(row, ui.Center)
+		in.top, in.head = in.top+panelPartsHead, panelPartsHead
+		ui.Row(c.Key("bili-pgc-parts-head")).Absolute().Top(in.top-panelPartsHead).Left(in.side).Right(in.side).ZIndex(1).Height(panelPartsHead).Padding(0, panelPad+2, 0, cmPadX).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, tl(fmt.Sprintf("正片选集（%d/%d）", bp.pgcEpIdx+1, len(eps)))).FontSize(12).FontWeight(600).TextColor(pal.muted).Grow(1)
+			if bp.pgcEpIdx > 0 && panelPill(c.Key("bili-pgc-locate"), "定位", false).Label(tl("定位当前集")).Clicked() {
+				row := bp.pgcEpIdx
+				if bp.epGridMode {
+					row = bp.pgcEpIdx / 5
 				}
+				bp.partsList.ScrollTo(row, ui.Center)
 			}
 			// Classic bilibili.com Grid / List switcher
-			modeBtn := ui.ButtonBase(c.Key("bili-pgc-mode")).Height(22).PaddingX(8).Radius(5).Center().FocusRing(false).Label(tl("切换视图"))
-			modeBtn.Background(onOff(modeBtn.Hovered(), pal.pillHoverBg, pal.pillBg)).Children(func() {
-				ui.Text(c, tl(onOff(bp.epGridMode, "列表", "网格"))).FontSize(11).FontWeight(500).TextColor(pal.muted).SingleLine()
-			})
-			if modeBtn.Clicked() {
+			if panelPill(c.Key("bili-pgc-mode"), onOff(bp.epGridMode, "列表", "网格"), false).Label(tl("切换视图")).Clicked() {
 				bp.epGridMode = !bp.epGridMode
 				bp.partsList = ui.ListState{}
 			}
@@ -2075,9 +2063,9 @@ func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer) {
 			nRows := (len(eps) + cols - 1) / cols
 			bp.partsList.KeepOffset = true
 			bp.partsList.Key = func(row int) any { return row }
-			ui.List(c.Key(fmt.Sprintf("bili-pgc-ep-grid:%d", bp.pgc.SeasonID)), &bp.partsList, nRows, func(row int) {
+			in.list(ui.List(c.Key(fmt.Sprintf("bili-pgc-ep-grid:%d", bp.pgc.SeasonID)), &bp.partsList, nRows, func(row int) {
 				start := row * cols
-				ui.Row(c).Padding(4, 14).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).PaddingY(4).Gap(8).AlignItems(ui.Center).Children(func() {
 					for j := range cols {
 						idx := start + j
 						if idx >= len(eps) {
@@ -2090,26 +2078,19 @@ func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer) {
 						if shortNum == "" {
 							shortNum = fmt.Sprint(idx + 1)
 						}
-						cell := ui.ButtonBase(c.Key(fmt.Sprintf("bpgcg:%d:%d", idx, ep.EPID))).Height(42).Radius(6).Clip().
-							Grow(1).Basis(0).MinWidth(0).Center().FocusRing(false).Label(tl(pgcEpisodeLabel(ep)))
-						switch {
-						case active:
-							cell.Background(pal.accent)
-						case cell.Hovered():
-							cell.Background(pal.pillHoverBg).Border(1, pal.accent.Alpha(0.45))
-						default:
-							cell.Background(pal.pillBg).Border(1, pal.cardBorder)
-						}
+						cell := ui.ButtonBase(c.Key(fmt.Sprintf("bpgcg:%d:%d", idx, ep.EPID))).Height(42).Radius(13).Clip().
+							Grow(1).Basis(0).MinWidth(0).Center().FocusRing(true).Label(tl(pgcEpisodeLabel(ep))).Tooltip(tl(pgcEpisodeLabel(ep)))
+						cell.Background(onOff(active, pal.strong, onOff(cell.Hovered(), pal.pillHoverBg, pal.pillBg)))
 						cell.Children(func() {
 							num := ui.Text(c, tl(shortNum)).FontSize(12).FontWeight(onOff(active, 700, 500)).
-								TextColor(onOff(active, white, pal.text)).SingleLine()
+								TextColor(onOff(active, pal.bg, pal.text)).SingleLine()
 							if ep.Badge != "" {
 								num.Padding(6, 0, 0, 0)
 							}
 							if ep.Badge != "" {
-								ui.Box(c).Absolute().Top(0).Right(0).Padding(1, 3).Radius(0, 6, 0, 4).
-									Background(onOff(active, ui.RGBA(0, 0, 0, 0.28), pal.accent)).Children(func() {
-									ui.Text(c, tl(ep.Badge)).FontSize(8).FontWeight(700).TextColor(white).SingleLine()
+								ui.Box(c).Absolute().Top(0).Right(0).Padding(1, 6, 1, 5).Radius(0, 13, 0, 7).
+									Background(onOff(active, pal.bg.Alpha(0.2), pal.press)).Children(func() {
+									ui.Text(c, tl(ep.Badge)).FontSize(8).FontWeight(700).TextColor(onOff(active, pal.bg, pal.muted)).SingleLine()
 								})
 							}
 						})
@@ -2118,13 +2099,13 @@ func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer) {
 						}
 					}
 				})
-			}).Grow(1).Padding(2, 0, 12, 0)
+			}), cmPadX)
 			return
 		}
 
 		bp.partsList.KeepOffset = true
 		bp.partsList.Key = func(row int) any { return eps[row].EPID }
-		ui.List(c.Key(fmt.Sprintf("bili-pgc-ep-list:%d", bp.pgc.SeasonID)), &bp.partsList, len(eps), func(row int) {
+		in.list(ui.List(c.Key(fmt.Sprintf("bili-pgc-ep-list:%d", bp.pgc.SeasonID)), &bp.partsList, len(eps), func(row int) {
 			ep := eps[row]
 			active := row == bp.pgcEpIdx
 			title := pgcEpisodeLabel(ep)
@@ -2134,7 +2115,7 @@ func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer) {
 			if a.biliEpisodeRow(c, b, bp, fmt.Sprintf("bpgcep:%d:%d", row, ep.EPID), title, ep.Cover, ep.Duration, active) {
 				a.biliPlayPGCEpisode(row)
 			}
-		}).Grow(1).Padding(2, 8, 12, 8)
+		}), panelPad)
 		return
 	}
 
@@ -2175,11 +2156,11 @@ func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer) {
 		}
 		return fmt.Sprintf("pg:%d", bp.detail.Pages[r.pageIdx].CID)
 	}
-	ui.List(c.Key("bili-parts-list:"+bp.video.BVID), &bp.partsList, len(rows), func(row int) {
+	in.list(ui.List(c.Key("bili-parts-list:"+bp.video.BVID), &bp.partsList, len(rows), func(row int) {
 		r := rows[row]
 		if r.isHeader {
 			ui.Box(c).Padding(8, 12, 4, 12).Children(func() {
-				ui.Text(c, tl(r.header)).FontSize(12).FontWeight(600).TextColor(pal.faint).SingleLine()
+				ui.Text(c, tl(r.header)).FontSize(12).FontWeight(600).TextColor(pal.muted).SingleLine()
 			})
 			return
 		}
@@ -2197,25 +2178,20 @@ func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer) {
 		if a.biliEpisodeRow(c, b, bp, fmt.Sprintf("bpart:%d:%d", r.pageIdx, pg.CID), title, "", pg.Duration, active) {
 			a.biliPlayPart(r.pageIdx)
 		}
-	}).Grow(1).Padding(4, 8, 12, 8)
+	}), panelPad)
 }
 
-func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer) {
+func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in panelInsets) {
 	f := bp.comments
 	if f == nil {
 		return
 	}
-	composer := func() {
-		bp.drawComposer(c, "bili-cm", func() { a.biliPostComment(bp) })
-	}
-
 	if f.err != "" && len(f.items) == 0 {
-		ui.Column(c.Key("bili-cm-err")).Grow(1).Padding(12, 14).Children(func() {
+		ui.Column(c.Key("bili-cm-err")).Grow(1).Padding(in.top, 14, in.bottom, 14).Children(func() {
 			a.biliErrorBanner(c, "comments", f.err, func() {
 				a.biliLoadComments(f, true)
 			})
 		})
-		composer()
 		return
 	}
 
@@ -2229,70 +2205,65 @@ func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer) 
 		return f.items[row].RPID
 	}
 
-	ui.List(c.Key(fmt.Sprintf("bili-cm-list:%d:%d", f.aid, f.sortMode)), &f.list, totalRows, func(row int) {
+	in.list(ui.List(c.Key(fmt.Sprintf("bili-cm-list:%d:%d", f.aid, f.sortMode)), &f.list, totalRows, func(row int) {
 		if row >= nItems-2 && f.hasMore && !f.loading && f.err == "" {
 			a.biliLoadComments(f, false)
 		}
 		if row == nItems {
-			ui.Column(c.Key("bcm-foot")).Padding(12, 14, 20, 14).AlignItems(ui.Center).Gap(6).Children(func() {
-				switch {
-				case f.loading:
-					ui.Text(c, tl("正在加载评论…")).FontSize(12).TextColor(pal.faint)
-				case f.err != "":
+			switch {
+			case f.loading:
+				panelNote(c, "正在加载评论…", "", true)
+			case f.err != "":
+				ui.Column(c.Key("bcm-foot")).Padding(12, 14).Children(func() {
 					a.biliErrorBanner(c, "comments-more", f.err, func() { a.biliLoadComments(f, false) })
-				case f.guestLimited && !b.signedIn:
-					ui.Text(c, tl("当前为游客模式，仅展示部分热门评论")).FontSize(11.5).TextColor(pal.faint).TextAlign(ui.Center)
-					if ui.Button(c.Key("bili-cm-login"), tl("扫码登录解锁全部评论")).Clicked() {
+				})
+			case f.guestLimited && !b.signedIn:
+				ui.Column(c.Key("bcm-foot")).Padding(12, 14).Gap(8).AlignItems(ui.Center).Children(func() {
+					panelNote(c, "当前为游客模式，仅展示部分热门评论", "", false)
+					if panelPill(c.Key("bili-cm-login"), "扫码登录解锁全部评论", false).Clicked() {
 						a.biliOpenLogin()
 					}
-				case f.loaded && nItems == 0:
-					ui.Text(c, tl("暂无评论")).FontSize(12).TextColor(pal.faint)
-				case f.loaded && !f.hasMore:
-					ui.Text(c, tl("没有更多评论了")).FontSize(11.5).TextColor(pal.faint)
-				}
-			})
+				})
+			case f.loaded && nItems == 0:
+				panelNote(c, "暂无评论", "", false)
+			case f.loaded && !f.hasMore:
+				panelNote(c, "没有更多评论了", "", false)
+			}
 			return
 		}
 		a.biliCommentItem(c, b, bp, f, f.items[row])
-	}).Grow(1)
-	composer()
+	}), 0)
 }
 
-func (a *app) biliRelatedDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer) {
+func (a *app) biliRelatedDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in panelInsets) {
 	if len(bp.related) == 0 {
-		ui.Column(c.Key("bili-rel-empty")).Grow(1).Center().Padding(20).Children(func() {
-			msg := "暂无相关推荐"
-			if bp.relatedLoading {
-				msg = "正在加载相关推荐…"
-			}
-			ui.Text(c, tl(msg)).FontSize(12.5).TextColor(pal.faint)
-		})
+		panelBlank(c, in, onOff(bp.relatedLoading, "正在加载相关推荐…", "暂无相关推荐"), "", bp.relatedLoading)
 		return
 	}
 	bp.relatedList.KeepOffset = true
 	bp.relatedList.Key = func(row int) any { return bp.related[row].BVID }
-	ui.List(c.Key("bili-rel-list"), &bp.relatedList, len(bp.related), func(row int) {
+	in.list(ui.List(c.Key("bili-rel-list"), &bp.relatedList, len(bp.related), func(row int) {
 		v := bp.related[row]
 		if a.biliSideRow(c, b, bp, "brel:"+v.BVID, v.Title, v.Cover, v.Duration, false, func() {
 			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 				biliPayBadge(c, v.PayBadge)
 				biliUPBadge(c)
-				ui.Text(c, tl(v.Owner.Name)).FontSize(12).TextColor(pal.faint).SingleLine().Shrink(1).MinWidth(0)
+				ui.Text(c, tl(v.Owner.Name)).FontSize(12).TextColor(pal.muted).SingleLine().Shrink(1).MinWidth(0)
 			})
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconPlay).Size(iconXS, iconXS).TextColor(pal.faint)
-					ui.Text(c, tl(biliCount(v.Stat.View))).FontSize(12).TextColor(pal.faint).SingleLine()
+					ui.Icon(c, iconPlay).Size(iconXS, iconXS).TextColor(pal.muted)
+					ui.Text(c, tl(biliCount(v.Stat.View))).FontSize(12).TextColor(pal.muted).SingleLine()
 				})
 				if v.Stat.Danmaku > 0 {
 					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, tl("弹")).FontSize(10.5).FontWeight(600).TextColor(pal.faint).SingleLine()
-						ui.Text(c, tl(biliCount(v.Stat.Danmaku))).FontSize(12).TextColor(pal.faint).SingleLine()
+						ui.Text(c, tl("弹")).FontSize(10.5).FontWeight(600).TextColor(pal.muted).SingleLine()
+						ui.Text(c, tl(biliCount(v.Stat.Danmaku))).FontSize(12).TextColor(pal.muted).SingleLine()
 					})
 				}
 			})
 		}) {
 			a.biliOpenVideo(v)
 		}
-	}).Grow(1).Padding(4, 8, 12, 8)
+	}), panelPad)
 }

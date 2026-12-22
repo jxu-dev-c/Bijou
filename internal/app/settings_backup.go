@@ -57,6 +57,7 @@ func (s *settings) keepLocal(from settings) {
 	s.ProxyURL = from.ProxyURL
 	s.Companion = from.Companion
 	s.AgentRead, s.AgentControl = from.AgentRead, from.AgentControl // what a local agent may do is each computer's to allow (#20)
+	s.ChatAgent, s.ChatPicks = from.ChatAgent, from.ChatPicks       // and which are there, its own
 	var cfg, local aisub.Config
 	if s.AISub != nil {
 		cfg = *s.AISub
