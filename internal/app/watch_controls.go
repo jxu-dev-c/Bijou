@@ -379,12 +379,6 @@ type watchTimeline struct {
 	marks          []biliSponsorMark
 }
 
-// The edge separates the track from both the white picture and its fade.
-func drawMediaTrack(p *ui.Painter, x, y, width, height float32) {
-	p.Fill(ui.Rect{X: x - 1, Y: y - 1, W: width + 2, H: height + 2}, ui.RGBA(0, 0, 0, 0.82), height/2+1)
-	p.Fill(ui.Rect{X: x, Y: y, W: width, H: height}, mediaTrack, height/2)
-}
-
 func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, at, dur time.Duration, paused bool, color ui.Color) (fullyBuffered bool) {
 	if buffer == nil || dur <= 0 {
 		return true
@@ -439,8 +433,9 @@ func (t watchTimeline) draw(c *ui.Context) {
 		}
 		height := onOff[float32](hot, 6, 4)
 		y := r.Y + (r.H-height)/2
-		drawMediaTrack(p, r.X, y, r.W, height)
-		drawPlaybackBuffer(p, ui.Rect{X: r.X, Y: y, W: r.W, H: height}, t.buffer, pos, t.duration, !t.playing, mediaBuffered)
+		track := ui.Rect{X: r.X, Y: y, W: r.W, H: height}
+		p.Fill(track, mediaTrack, height/2)
+		drawPlaybackBuffer(p, track, t.buffer, pos, t.duration, !t.playing, mediaBuffered)
 		if hot && pointer > f {
 			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * pointer, H: height}, ui.RGBA(255, 255, 255, 0.36), height/2)
 		}
