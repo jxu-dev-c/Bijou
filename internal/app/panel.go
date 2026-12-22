@@ -145,7 +145,7 @@ func panelTabs(c *ui.Context, tabs []watchTab, selected *int) {
 	bar.Children(func() {
 		if thumb.W > 0 {
 			t := ui.Box(c.Key("thumb")).Absolute().Top(pad).Height(panelBarH - 2*pad).Radius(panelBarH/2 - pad).PassThrough().ZIndex(-1).Background(pal.press)
-			t.Left(t.AnimateTo("x", thumb.X, ui.Snappy)).Width(t.AnimateTo("w", thumb.W, ui.Snappy))
+			t.Left(t.AnimateTo("x", thumb.X, snappy)).Width(t.AnimateTo("w", thumb.W, snappy))
 		}
 		for _, tab := range tabs {
 			on := *selected == tab.id

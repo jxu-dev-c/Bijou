@@ -420,7 +420,7 @@ func (a *app) ytVideoCard(c *ui.Context, y *ytApp, v yt.Video) ui.Element {
 				coverBg, coverFit = ui.RGB(0, 0, 0), ui.Contain
 			}
 			cover := ui.Box(c).AspectRatio(16.0/9.0).Radius(bijouCardRadius).Clip().Background(coverBg).
-				AnimatePose(bijouCardPose(c, mainBtn.Hovered(), mainBtn.Pressed()), ui.Snappy)
+				AnimatePose(bijouCardPose(c, mainBtn.Hovered(), mainBtn.Pressed()), snappy)
 			if mainBtn.Hovered() {
 				cover.Shadow(0, 14, 28, -8, pal.cardShadow)
 			}

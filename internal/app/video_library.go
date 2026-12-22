@@ -397,7 +397,7 @@ func (a *app) videoCard(c *ui.Context, it hub.Item) ui.Element {
 		a.bili.hoverVideo(c, it.ID, it.Ref)
 	}
 	btn.Children(func() {
-		ui.Box(c).AspectRatio(16.0/9.0).Radius(13).Clip().Background(pal.well).AnimatePose(bijouCardPose(c, btn.Hovered(), btn.Pressed()), ui.Snappy).Children(func() {
+		ui.Box(c).AspectRatio(16.0/9.0).Radius(13).Clip().Background(pal.well).AnimatePose(bijouCardPose(c, btn.Hovered(), btn.Pressed()), snappy).Children(func() {
 			bmp := a.hubCover(it.Source, it.Cover, coverEdge)
 			if bmp != nil {
 				ui.Image(c, bmp).Fill().Fit(ui.Cover)

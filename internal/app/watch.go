@@ -188,7 +188,7 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h float32, below bool) {
 		if still {
 			return to
 		}
-		return root.AnimateTo(key, to, ui.Smooth)
+		return root.AnimateTo(key, to, smooth)
 	}
 	open := move("open", onOff[float32](beside, 1, 0))
 	info := move("info", onOff[float32](*v.open, 1, 0))
@@ -517,7 +517,7 @@ func (a *app) watchPanel(c *ui.Context, width float32, open *bool, selected *int
 	}
 	if *open {
 		panel := ui.Column(c.Key("watch-panel")).Absolute().Top(0).Right(0).Bottom(0).Width(width).MinHeight(0).AlignItems(ui.Stretch).
-			Transition(ui.ElementTransition{Duration: 260 * time.Millisecond, Enter: &ui.Motion{Opacity: 0, X: 24}, Exit: &ui.Motion{Opacity: 0, X: 24}}).
+			Transition(ui.ElementTransition{Duration: 160 * time.Millisecond, Enter: &ui.Motion{Opacity: 0, X: 24}, Exit: &ui.Motion{Opacity: 0, X: 24}}).
 			ObserveInput(func(ev ui.InputEvent) {
 				if ev.Kind == ui.InputScroll && ev.DY != 0 {
 					a.railAway = a.clockNow().Add(watchRailBack)
@@ -559,6 +559,7 @@ const (
 	watchRailBack = 450 * time.Millisecond
 
 	watchRailGapY float32 = 12
+	watchLabelMax float32 = 400 // more than a tab's name takes
 )
 
 // watchRail is the panel's tabs as round buttons at the window's right edge,
@@ -575,7 +576,7 @@ func (a *app) watchRail(c *ui.Context, h float32, tabs []watchTab, open *bool, s
 		away = true
 		c.After(left)
 	}
-	shown := rail.AnimateTo("shown", onOff[float32](away, 0, 1), ui.Animation{Duration: onOff(away, 160*time.Millisecond, 360*time.Millisecond)})
+	shown := rail.AnimateTo("shown", onOff[float32](away, 0, 1), ui.Animation{Duration: 160 * time.Millisecond})
 	rail.Opacity(shown)
 	if !c.Preferences().ReduceMotion {
 		rail.Translate(28*(1-shown), 0)
@@ -641,14 +642,18 @@ func railButton(c *ui.Context, tab watchTab, on bool) ui.Element {
 	}
 	b.Shadow(0, 0, 0, 1, watchGlow.Alpha(0.16)).Shadow(0, 0, 20, 3, watchGlow.Alpha(onOff[float32](out, 0.5, 0.34))).Shadow(0, 8, 22, 0, ui.RGBA(0, 0, 0, 0.4))
 	labelW := ui.Local(b, "label", func() float32 { return float32(len([]rune(tab.name())))*16 + 4 })
-	room := b.AnimateTo("out", onOff(out, *labelW+18, 0), ui.Snappy)
+	room := b.AnimateTo("out", onOff(out, *labelW+18, 0), snappy)
 	return b.Children(func() {
 		if room > 0.5 {
 			ui.Box(c.Key("label")).Width(room).Height(watchRailW).Clip().PassThrough().Children(func() {
-				text := ui.Text(c, tl(tab.name())).Absolute().Right(0).Top(0).Height(watchRailW).LineHeight(watchRailW / 15).FontSize(15).FontWeight(600).TextColor(ink).SingleLine().Opacity(min(1, room / *labelW))
-				if w := text.Bounds().W; w > 0 {
-					measured(c, labelW, w)
-				}
+				// Whole in a room of its own: cut to what is unfolded so far, its
+				// width would hold back what the button unfolds to.
+				ui.Row(c.Key("whole")).Absolute().Right(0).Top(0).Width(watchLabelMax).Justify(ui.End).PassThrough().Children(func() {
+					text := ui.Text(c, tl(tab.name())).Shrink(0).Height(watchRailW).LineHeight(watchRailW / 15).FontSize(15).FontWeight(600).TextColor(ink).SingleLine().Opacity(min(1, room / *labelW))
+					if w := text.Bounds().W; w > 0 {
+						measured(c, labelW, w)
+					}
+				})
 			})
 		}
 		ui.Box(c.Key("icon")).Size(watchRailW, watchRailW).Shrink(0).Center().PassThrough().Children(func() {

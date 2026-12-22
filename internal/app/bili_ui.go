@@ -844,7 +844,7 @@ func (a *app) biliVideoCard(c *ui.Context, b *biliApp, v bili.Video, spec biliGr
 	}
 	wrap.Children(func() {
 		coverWrap := ui.Box(c.Key("cover")).AspectRatio(16.0/9.0).Radius(onOff(spec.framed, spec.coverRadius, bijouCardRadius)).Clip().Background(pal.well).
-			AnimatePose(bijouCardPose(c, cardHov && !spec.framed, false), ui.Snappy)
+			AnimatePose(bijouCardPose(c, cardHov && !spec.framed, false), snappy)
 		if cardHov && !spec.framed {
 			coverWrap.Shadow(0, 14, 28, -8, pal.cardShadow)
 		}

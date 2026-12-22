@@ -53,6 +53,14 @@ var (
 	mediaProgress = ui.Hex("#e2d9ff")
 )
 
+// The springs of the whole app, over twice as fast as the toolkit's ui.Snappy
+// and ui.Smooth, which take half a second: snappy for what answers the pointer,
+// smooth for the parts of a page as they make room for each other.
+var (
+	snappy = ui.Animation{Spring: ui.SpringOptions{Duration: 180 * time.Millisecond, Bounce: 0.15}}
+	smooth = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond}}
+)
+
 // bijouPageGutter returns the horizontal page gutter for the current width.
 func bijouPageGutter(w float32) float32 {
 	if w >= 1200 {
@@ -117,7 +125,7 @@ func bijouCapsuleButton(c *ui.Context, key string, icon *ui.SVG, label string, p
 		if b.Pressed() {
 			pose.Scale = 0.97
 		}
-		b.AnimatePose(pose, ui.Snappy)
+		b.AnimatePose(pose, snappy)
 	}
 	ink := white
 	if primary {

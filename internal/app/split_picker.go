@@ -296,7 +296,7 @@ func (a *app) sideModeSwitcher(c *ui.Context) {
 	ui.PopoverBase(c.Key("split-side-mode-menu"), b, &open, func(panel ui.Element) {
 		panel.AttachTo(b, ui.AnchorBottomLeft, ui.AnchorTopLeft).Margin(6, 0, 0, 0).Padding(6).Gap(2).Width(272).Radius(12).
 			Background(pal.popover).Border(1, pal.popoverBd).Shadow(0, 14, 34, -6, pal.cardShadow).Role(ui.RoleMenu).FocusGroup(ui.Vertical).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.97, Y: -4}, Exit: &ui.Motion{Scale: 0.98}})
+			Transition(ui.ElementTransition{Animation: &snappy, Enter: &ui.Motion{Scale: 0.97, Y: -4}, Exit: &ui.Motion{Scale: 0.98}})
 		panel.Children(func() {
 			for _, m := range sideModes {
 				a.sideModeItem(c, m)

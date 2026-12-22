@@ -988,7 +988,7 @@ func barMenuRect(c *ui.Context, key string, anchor ui.Element, open *bool, width
 		panel.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 8, 0).Padding(5).Gap(2).Width(width).
 			Radius(bijouPopoverRadius).Background(ui.Hex("#2c2c2e")).Border(0.5, ui.RGBA(255, 255, 255, 0.14)).Shadow(0, 12, 32, -6, ui.RGBA(0, 0, 0, 0.52)).
 			Role(ui.RoleMenu).FocusGroup(ui.Vertical).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
+			Transition(ui.ElementTransition{Animation: &snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
 		if rect != nil && panel.Bounds().W > 0 {
 			*rect = panel.Bounds()
 		}
@@ -1068,7 +1068,7 @@ func pressedIcon(c *ui.Context, b ui.Element, icon *ui.SVG, size float32) ui.Ele
 	if b.Pressed() {
 		pose.Scale = 0.88
 	}
-	return ui.Icon(c, icon).Size(size, size).AnimatePose(pose, ui.Snappy)
+	return ui.Icon(c, icon).Size(size, size).AnimatePose(pose, snappy)
 }
 
 // refreshSpinAnim turns a refresh glyph one full circle after a click.

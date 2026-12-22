@@ -657,3 +657,36 @@ func TestWatchWideHidesToolsAndRail(t *testing.T) {
 		t.Fatal("the rail is hidden while paused, when the controls show")
 	}
 }
+
+// A button of the rail is out to its name at once: the width it unfolds to is
+// the whole name's, not that of the part there is room for so far.
+func TestWatchRailUnfoldsAtOnce(t *testing.T) {
+	t.Parallel()
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	a.bili.player.paused = true
+	tt.SetSize(1280, 800)
+	tt.Frame()
+	width := func() float32 {
+		t.Helper()
+		tab, ok := tt.Access("相关推荐")
+		if !ok {
+			t.Fatalf("no rail: %q", tt.Texts())
+		}
+		return tab.Bounds.W
+	}
+	tab, _ := tt.Access("相关推荐")
+	tt.Move(tab.Bounds.X+tab.Bounds.W/2, tab.Bounds.Y+tab.Bounds.H/2)
+	run := func(d time.Duration) {
+		for ; d > 0; d -= time.Second / 60 {
+			tt.Frame()
+			tt.Advance(time.Second / 60)
+		}
+		tt.Frame()
+	}
+	run(150 * time.Millisecond)
+	soon := width()
+	run(2 * time.Second)
+	if whole := width(); whole < watchRailW+40 || soon < watchRailW+0.9*(whole-watchRailW) {
+		t.Fatalf("150 ms on the button is %v wide, of %v", soon, whole)
+	}
+}

@@ -720,8 +720,8 @@ func (a *app) chatBox(c *ui.Context, w, h float32) {
 		w = min(chatLineW, w)
 	}
 	box := ui.Column(c.Key("chat-box")).MaxHeight(h).Gap(10).AlignItems(ui.Stretch).PassThrough().Label(tl("AI 对话")).
-		Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Y: 14, Scale: 0.97}})
-	box.Width(box.AnimateTo("w", w, ui.Snappy))
+		Transition(ui.ElementTransition{Animation: &snappy, Enter: &ui.Motion{Y: 14, Scale: 0.97}})
+	box.Width(box.AnimateTo("w", w, snappy))
 	box.Children(func() {
 		if len(s.messages) > 0 || none {
 			sheet := ui.Column(c.Key("chat-sheet")).MinHeight(0).Radius(panelRadius).Clip().AlignItems(ui.Stretch)
@@ -1027,7 +1027,7 @@ func (a *app) chatMoreAnswers(c *ui.Context, beside bool, answers []agentchat.An
 	ui.PopoverBase(c.Key("answers-menu"), more, open, func(panel ui.Element) {
 		panel.AttachTo(more, ui.AnchorTopEnd, ui.AnchorBottomEnd).Margin(0, 0, 8, 0).Padding(5).Gap(2).Width(280).Radius(16).
 			AlignItems(ui.Stretch).Role(ui.RoleMenu).FocusGroup(ui.Vertical).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
+			Transition(ui.ElementTransition{Animation: &snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
 		floating(c, panel, true).Children(func() {
 			for _, an := range answers { // whole, as it says what it allows
 				b := ui.ButtonBase(c.Key(an.ID)).Role(ui.RoleMenuItem).MinHeight(32).Padding(7, 11).Radius(11).AlignItems(ui.Center).Justify(ui.Start).Label(rawStr(an.Name))

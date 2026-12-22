@@ -160,7 +160,7 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 		width = 400
 	}
 	width = max(chatCapsuleH+2*chatCapsuleEdge, min(width, room))
-	shown := shell.AnimateTo("w", width, ui.Snappy)
+	shown := shell.AnimateTo("w", width, snappy)
 	shell.Width(shown)
 	switch phase {
 	case capsuleTyping, capsuleThinking:
@@ -223,7 +223,7 @@ func (a *app) chatCapsuleGem(c *ui.Context, phase capsulePhase, over bool) {
 		b.Tooltip(tl("AI 对话（" + chatKeyName + "）"))
 	}
 	hot := over || b.FocusVisible()
-	b.Opacity(b.AnimateTo("lit", onOff[float32](phase == capsuleIdle && !hot, 0.6, 1), ui.Snappy))
+	b.Opacity(b.AnimateTo("lit", onOff[float32](phase == capsuleIdle && !hot, 0.6, 1), snappy))
 	b.Children(func() { gem(c, iconDock, hot || phase == capsuleTyping, s.busy && s.ask == nil) })
 	if !b.Clicked() {
 		return
