@@ -16,16 +16,28 @@ bijou control seek chapter:3
 - **Windows**：同一个设置项把安装目录下的 `cli` 文件夹加进当前用户的 `PATH`，重新打开终端后生效。
 - **从源码运行**：`go run ./cmd/bijou --pretty status`，或 `go build -o ./build.noindex/bijou-cli ./cmd/bijou`。
 
+### 让 Agent 知道它
+
+```sh
+bijou skill install                       # 检测本机的 Agent，给它们都装上
+bijou skill install --agent claude-code   # 只装给指定的
+bijou skill show                          # 只看内容
+```
+
+skill 内置在 `bijou` 里，只告诉 Agent 有这个命令、先用 `context`，其余由 Agent 自己查 `bijou help` 和 `-h`。检测和安装由 [vercel-labs/skills](https://github.com/vercel-labs/skills) 完成，支持的 Agent 和 `--agent` 的写法见[它的列表](https://github.com/vercel-labs/skills/blob/main/docs/agents.md)。它需要 Node.js 22.20 以上，安装时从 npm 下载到临时目录，用完删除，不发送遥测。装在用户目录里，对所有项目有效；重复运行就是更新，卸载用 `npx skills remove bijou -g`。
+
+没有 Node.js 时，把 `bijou skill show` 的输出存成 Agent 的 `skills/bijou/SKILL.md`（Claude Code 是 `~/.claude/skills/`，Codex、Cursor 等是 `~/.agents/skills/`）。
+
 ## 开关
 
 设置 → 通用 → 本机 Agent 里有两个开关，**默认都关**，存在 `settings.json` 的 `agentRead`、`agentControl` 里，仅保存在本机，不随配置备份或恢复同步：
 
 | 开关 | 允许什么 |
 |---|---|
-| 允许本机 Agent 读取（`agentRead`） | 除 `status` 外的所有命令，包括记笔记和整片转写 |
+| 允许本机 Agent 读取（`agentRead`） | 除 `status` 和 `skill` 外的所有命令，包括记笔记和整片转写 |
 | 允许本机 Agent 控制播放（`agentControl`） | `bijou control`，它同时需要读取开关 |
 
-`status` 不受开关限制，用户要靠它看到开关是关的。app 没有运行时，直接读文件的命令同样先看 `settings.json` 里的读取开关。关掉读取开关会结束 `watch`，并停掉正在进行的整片转写。
+`status` 不受开关限制，用户要靠它看到开关是关的；`skill` 不读任何数据，也不受限制。app 没有运行时，直接读文件的命令同样先看 `settings.json` 里的读取开关。关掉读取开关会结束 `watch`，并停掉正在进行的整片转写。
 
 任何命令都不会输出 cookie、OAuth token 或 API key 原文，CLI 也不读登录文件的内容。
 
@@ -46,6 +58,7 @@ bijou control seek chapter:3
 | [`control …`](#bijou-control) | 控制播放 | 退出码 3 |
 | [`config get`、`history`、`searches`、`downloads`、`favorites`](#本机数据) | 本机数据 | 读文件 |
 | [`accounts`、`library …`、`history --cloud`](#账号和平台上的库) | 账号和平台上的库 | 退出码 3 |
+| [`skill install`、`skill show`](#让-agent-知道它) | 给本机的 Agent 装上 skill | 照常 |
 
 `bijou <命令> -h` 列出一个命令的参数。
 

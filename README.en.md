@@ -88,6 +88,8 @@ bijou notes add "Come back to this" --at now
 bijou control seek chapter:3       # jump to chapter 3
 ```
 
+Run `bijou skill install` to detect the agents on your computer and give them a skill for it, then just ask them. It needs Node.js 22.20 or later.
+
 Reading and control are separate switches under **Settings → General → Local agent**, and **both are off by default**. Cookies, OAuth tokens and API keys never appear in the output. The [CLI reference](docs/agent-cli.md) (in Chinese) covers installation and every command.
 
 ## Build from source

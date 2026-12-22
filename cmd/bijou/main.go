@@ -107,5 +107,7 @@ func commands() []command {
 		{name: "notes edit", args: "<id> [\"<内容>\"] [--at] [--to] [--quote-text] [--tag x]", help: "改一条笔记，没给的保持原样", maxArgs: 2, setup: notesEdit},
 		{name: "notes rm", args: "<id>", help: "删除一条笔记", maxArgs: 1, setup: notesRemove},
 		{name: "notes export", args: "[--target] [--source] [--tag x] [--format md|json] [--links web|bijou] [--out 文件]", help: "把笔记导出成 Markdown，按视频分组，时间是链接", formats: []string{"md", "json"}, fixed: true, setup: notesExport},
+		{name: "skill install", args: "[--agent claude-code,codex]", help: "检测本机装了哪些 Agent，给它们装上教它们用 bijou 的 skill；需要 Node.js", timeout: skillTimeout, setup: skillInstall},
+		{name: "skill show", help: "这个 skill 的内容", formats: []string{"md", "json"}, fixed: true, setup: skillShow},
 	}
 }
