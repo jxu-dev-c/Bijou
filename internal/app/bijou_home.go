@@ -135,6 +135,11 @@ func (a *app) bijouHomeTopBar(c *ui.Context) {
 		}
 
 		left, fieldW := a.searchField(c)
+		if a.favoritesOpen() {
+			row := ui.Row(c.Key("favorites-search")).Absolute().Top(12).Left(left).Width(fieldW)
+			libraryFilterField(c, row, &a.hubUI.favorites.query, "搜索收藏")
+			return
+		}
 		row := ui.Row(c.Key("bijou-home-search-field")).Absolute().Top(12).Left(left)
 		src := a.searchScope("")
 		in, submitted, changed := a.scopedSearchField(c, row, fieldW, &a.bijouHomeQuery, src, "搜索来源")

@@ -528,6 +528,8 @@ var enText = map[string]string{
 	"搜索观看历史":       "Search watch history",
 	"搜索标题或上传者":     "Search by title or uploader",
 	"没有匹配的观看记录":    "No matching watch history",
+	"搜索收藏":         "Search favorites",
+	"没有匹配的收藏":      "No matching favorites",
 	"清空观看历史":       "Clear watch history",
 	"清空%s观看记录？各网站账号里的历史不受影响": "Clear %s watch history? History in your site accounts isn't affected",
 	"确认清空":      "Clear",

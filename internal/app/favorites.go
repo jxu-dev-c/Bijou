@@ -2,6 +2,7 @@ package app
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -42,7 +43,9 @@ func favoritesTitle() string {
 type favoritesView struct {
 	open    bool
 	filter  hub.Source
-	indices map[hub.Source][]int // rebuilt only when the table changes
+	query   string               // narrows this list, apart from the site searches
+	indexed string               // the query indices were built for
+	indices map[hub.Source][]int // rebuilt only when the table or query changes
 	list    ui.ListState
 }
 
@@ -73,20 +76,28 @@ func (a *app) favoritesBody(c *ui.Context, w float32) {
 			return
 		}
 		v := &a.hubUI.favorites
+		query := strings.TrimSpace(v.query)
+		if v.indexed != query {
+			v.indexed, v.indices, v.list = query, nil, ui.ListState{}
+		}
 		if v.indices == nil {
-			v.indices = map[hub.Source][]int{"": make([]int, len(rows))}
+			v.indices = map[hub.Source][]int{}
+			terms := strings.Fields(strings.ToLower(query))
 			for i := range rows {
+				if !hubItemMatches(rows[i].Item, terms) {
+					continue
+				}
 				src := rows[i].Source
-				v.indices[""][i] = i
+				v.indices[""] = append(v.indices[""], i)
 				v.indices[src] = append(v.indices[src], i)
 			}
-			if len(v.indices[v.filter]) == 0 {
+			if query == "" && len(v.indices[v.filter]) == 0 {
 				v.filter, v.list = "", ui.ListState{}
 			}
 		}
 		ui.Row(c.Key("favorites-filters")).Height(56).PaddingX(pageGridInset(w)).Gap(6).AlignItems(ui.Center).Children(func() {
 			for _, src := range append([]hub.Source{""}, hub.Sources()...) {
-				if len(v.indices[src]) == 0 {
+				if query != "" || len(v.indices[src]) == 0 {
 					continue
 				}
 				hubFilterChip(c, string(src), onOff(src == "", "全部", src.Label()), v.filter == src, len(v.indices[src]), func() {
@@ -96,7 +107,12 @@ func (a *app) favoritesBody(c *ui.Context, w float32) {
 			ui.Spacer(c)
 			ui.Text(c, tl("最近收藏")).FontSize(12).TextColor(pal.muted).SingleLine()
 		})
-		indices := v.indices[v.filter]
+		// A search covers every favorite; the source chips are for browsing.
+		indices := v.indices[onOff(query == "", v.filter, "")]
+		if len(indices) == 0 {
+			ui.Text(c, tl("没有匹配的收藏")).FontSize(14).FontWeight(600).TextColor(pal.muted).Padding(20, pageGridInset(w))
+			return
+		}
 		videoPageGrid(w).list(c, "favorites-grid", &v.list, len(indices), func(i int) ui.Element {
 			it := rows[indices[i]].Item
 			a.hubEnsure(it.Source)

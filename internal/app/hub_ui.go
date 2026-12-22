@@ -535,19 +535,8 @@ func (a *app) hubPage(c *ui.Context) {
 	var toolbar func()
 	if a.hubUI.mode == hubPanelHistory {
 		toolbar = func() {
-			q := &a.hubUI.historyQuery
-			row := ui.Row(c.Key("history-search")).Width(min(searchMaxW, w/2)).Height(32).Radius(8).PaddingX(10).Gap(8).AlignItems(ui.Center)
-			row.Children(func() {
-				ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(pal.faint)
-				in := ui.TextInputBase(c.Key("history-query"), q).Grow(1).Shrink(1).MinWidth(0).
-					Placeholder(tl("搜索标题或上传者")).FontSize(13).Label(tl("搜索观看历史"))
-				focused := in.Focused()
-				row.Background(onOff(focused, pal.searchFocus, pal.searchTint)).
-					Border(1, onOff(focused, pal.focusBorder, pal.searchBorder))
-				if *q != "" && iconButton(c.Key("history-search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
-					*q = ""
-				}
-			})
+			row := ui.Row(c.Key("history-search")).Width(min(searchMaxW, w/2))
+			libraryFilterField(c, row, &a.hubUI.historyQuery, "搜索观看历史")
 		}
 	} else {
 		toolbar = func() {
@@ -642,7 +631,23 @@ type hubHistoryMatches struct {
 	all, unfinished map[hub.Source]int
 }
 
-func historyMatches(it hub.Item, terms []string) bool {
+// libraryFilterField narrows a list already on this computer, as typed. It
+// has no source picker or suggestions: those belong to searches of the sites.
+func libraryFilterField(c *ui.Context, row ui.Element, q *string, label string) {
+	row.Height(32).Radius(8).PaddingX(10).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(pal.faint)
+		in := ui.TextInputBase(c.Key("filter-query"), q).Grow(1).Shrink(1).MinWidth(0).
+			Placeholder(tl("搜索标题或上传者")).FontSize(13).Label(tl(label))
+		focused := in.Focused()
+		row.Background(onOff(focused, pal.searchFocus, pal.searchTint)).
+			Border(1, onOff(focused, pal.focusBorder, pal.searchBorder))
+		if *q != "" && iconButton(c.Key("filter-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
+			*q = ""
+		}
+	})
+}
+
+func hubItemMatches(it hub.Item, terms []string) bool {
 	source := it.Source.Label()
 	text := strings.ToLower(it.Title + " " + hubItemSub(it) + " " + it.ID + " " + it.UID + " " + source + " " + english(source))
 	for _, term := range terms {
@@ -669,7 +674,7 @@ func (a *app) hubFilters(c *ui.Context) {
 		}
 		for _, it := range u.items {
 			if len(terms) > 0 {
-				if !historyMatches(it, terms) {
+				if !hubItemMatches(it, terms) {
 					continue
 				}
 				m.items = append(m.items, it)
