@@ -20,6 +20,7 @@ type Layer struct {
 	radius                     float32
 	turns                      int
 	gravities                  [2]objc.ID
+	around                     *surround // what is around the picture (Surround)
 }
 
 type layerRect struct {
@@ -135,6 +136,7 @@ func (v *Layer) PlaceIn(window uintptr, picture, clip ui.Rect, cover bool, radiu
 		if host == 0 {
 			return errors.New("media: cannot create native video host")
 		}
+		v.EndSurround()
 		host.Send(sel("setWantsLayer:"), true)
 		host.Send(sel("setAutoresizingMask:"), uint(18)) // width and height sizeable
 		v.layer.Send(sel("removeFromSuperlayer"))
@@ -287,6 +289,7 @@ func (v *Layer) Hide(window uintptr) {
 		v.layer.Send(sel("setHidden:"), true)
 		transaction.Send(sel("commit"))
 		v.hidden = true
+		v.EndSurround()
 	}
 }
 
@@ -295,6 +298,7 @@ func (v *Layer) Close() {
 	if v.layer == 0 {
 		return
 	}
+	v.EndSurround()
 	v.layer.Send(sel("setPlayer:"), objc.ID(0))
 	v.layer.Send(sel("removeFromSuperlayer"))
 	v.layer.Send(sel("setMask:"), objc.ID(0))

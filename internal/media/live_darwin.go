@@ -81,6 +81,7 @@ const maxRateUnready = 2
 // both follow AVPlayer's clock, so they keep together.
 type Live struct {
 	player, item, out objc.ID
+	glimpse           objc.ID // a small second output, for Glimpse
 	release           func()
 	subtitleInput     subtitleLocation
 
@@ -841,6 +842,7 @@ func (l *Live) Close() error {
 	l.item.Send(sel("cancelPendingSeeks"))
 	l.item.Send(sel("asset")).Send(sel("cancelLoading"))
 	l.item.Send(sel("removeOutput:"), l.out)
+	l.endGlimpseLocked()
 	l.player.Send(sel("replaceCurrentItemWithPlayerItem:"), objc.ID(0))
 	l.player.Send(sel("release"))
 	l.out.Send(sel("release"))

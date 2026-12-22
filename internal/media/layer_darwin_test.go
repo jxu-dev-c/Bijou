@@ -2,6 +2,8 @@ package media
 
 import (
 	"errors"
+	"image"
+	"math"
 	"path/filepath"
 	"testing"
 	"time"
@@ -229,5 +231,49 @@ func TestLayerMasksOnlyWhenCropped(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	// What surrounds the picture meets it at its edges, turned or not, and
+	// leaves nothing behind.
+	picture := ui.Rect{X: 100, Y: 60, W: 160, H: 90}
+	near := func(a, b float64) bool { return math.Abs(a-b) < 0.01 }
+	for turns := range 4 {
+		var got [4]layerPoint
+		var layers int
+		onMain(func() {
+			host := objc.ID(objc.GetClass("CALayer")).Send(sel("layer"))
+			mask := image.NewAlpha(image.Rect(0, 0, 4, 3))
+			if err = layer.surroundIn(host, Surround{Room: ui.Rect{W: 400, H: 300}, Picture: picture, Turns: turns, Stretch: 2, Radius: 40, Blur: mask, Shades: [2]*image.Alpha{mask, mask}}); err != nil {
+				return
+			}
+			layer.Shade([2]float32{0.5, 0.2}, 0)
+			layer.SurroundReady()
+			// The middle of each edge, in the part beside it: over, left, right, under.
+			for i, part := range []int{1, 3, 5, 7} {
+				p := layer.around.parts[part].picture
+				b := objc.Send[layerRect](p, sel("bounds"))
+				edge := [4]layerPoint{{X: b.W / 2}, {Y: b.H / 2}, {X: b.W, Y: b.H / 2}, {X: b.W / 2, Y: b.H}}
+				// Which of the picture's own edges is there once it is turned.
+				at := [4][4]int{{0, 1, 2, 3}, {1, 3, 0, 2}, {3, 2, 1, 0}, {2, 0, 3, 1}}[turns][i]
+				got[i] = objc.Send[layerPoint](p, sel("convertPoint:toLayer:"), edge[at], layer.around.field)
+			}
+			layer.EndSurround()
+			if subs := host.Send(sel("sublayers")); subs != 0 {
+				layers = objc.Send[int](subs, sel("count"))
+			}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := [4]layerPoint{{X: 180, Y: 60}, {X: 100, Y: 105}, {X: 260, Y: 105}, {X: 180, Y: 150}}
+		for i := range want {
+			if !near(got[i].X, want[i].X) || !near(got[i].Y, want[i].Y) {
+				t.Errorf("%d°: the picture's edges are met at %v, want %v", turns*90, got, want)
+				break
+			}
+		}
+		if layer.around != nil || layers > 0 {
+			t.Errorf("%d°: %d layers left", turns*90, layers)
+		}
 	}
 }
