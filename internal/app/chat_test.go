@@ -84,6 +84,7 @@ func openChat(t *testing.T, a *app, tt *ui.Tester) {
 	tt.Frame()
 	waitUntil(t, a, tt, "agents looked for", func() bool { return a.chat.looked })
 	tt.Frame()
+	tt.Advance(time.Second) // the box has come in
 }
 
 func chatIdle(a *app) func() bool { return func() bool { return !a.chat.busy } }
@@ -262,12 +263,12 @@ func TestChatFloatsOverLive(t *testing.T) {
 	waitUntil(t, a, tt, "the answer", chatIdle(a))
 	tt.Frame()
 	chatShoot(t, tt, "live-open")
-	header, ok := tt.Access("新对话")
+	button, ok := tt.Access("新对话")
 	if !ok {
 		t.Fatal("no box")
 	}
-	a.bili.live.paused = true // opening the stream may have cleared it
-	tt.ClickAt(header.Bounds.X-60, header.Bounds.Y+10)
+	a.bili.live.paused = true                        // opening the stream may have cleared it
+	tt.ClickAt(button.Bounds.X, button.Bounds.Y-200) // among the messages
 	tt.Frame()
 	if !a.bili.live.paused {
 		t.Error("the click reached the video")
@@ -388,6 +389,10 @@ func TestChatPlace(t *testing.T) {
 		t.Error("nothing says that there is no agent")
 	}
 	chatShoot(t, tt, "none-dark")
+	if err := tt.Click("收起"); err != nil || a.chat.open {
+		t.Errorf("without an agent the box does not close: %v", err)
+	}
+	a.chat.open = true
 	a.pushPage(pageSettings)
 	if a.chatFloats() {
 		t.Error("over the settings")
@@ -543,5 +548,37 @@ func TestChatPicksModelFirst(t *testing.T) {
 	chatPick(t.Context(), f, map[string]string{"effort": "high", "model": "small", "a": "b"})
 	if want := []string{"model=small", "a=b", "effort=high"}; !slices.Equal(f.options(), want) {
 		t.Errorf("set %v, want %v", f.options(), want)
+	}
+}
+
+// The panel's other tabs have the chat's field, and what is asked there is
+// answered in the chat's tab.
+func TestChatAskedFromAnotherTab(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	tt.SetSize(1280, 800)
+	started := withAgents(a, func(_ context.Context, f *fakeAgent, _ string) error { f.h.Text("好"); return nil }, "codex")
+	bp := a.bili.player
+	bp.drawerTab = biliDrawerTabRelated
+	tt.Frame()
+	if a.chat.looking || a.chat.looked {
+		t.Error("agents are looked for before anyone asks")
+	}
+	if err := tt.Click("AI 对话输入框"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, a, tt, "agents looked for", func() bool { return a.chat.looked })
+	tt.Type("讲讲")
+	tt.Key(0, ui.KeyEnter)
+	waitUntil(t, a, tt, "the answer", func() bool { return !a.chat.busy && len(a.chat.messages) == 2 })
+	tt.Frame()
+	if bp.drawerTab != chatTabID || !a.chat.open || len(*started) != 1 || a.chat.input != "" {
+		t.Errorf("tab %d, open %v, %d agents, %q left", bp.drawerTab, a.chat.open, len(*started), a.chat.input)
+	}
+	if err := tt.Click("评论"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tt.Access("AI 对话输入框"); ok {
+		t.Error("the comments' tab has two fields")
 	}
 }

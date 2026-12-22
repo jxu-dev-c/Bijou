@@ -1157,23 +1157,23 @@ func sideW(winW float32) float32 {
 
 func sideRow(c *ui.Context, key, title string, hasCover bool, cover *ui.Bitmap, length string, panelW float32, active bool, sub func()) ui.Element {
 	thumbW := float32(int(min(max((panelW-36)*0.46, 132), 184)))
-	btn := ui.ButtonBase(c.Key(key)).Row().FillWidth().Padding(8, 10).Gap(12).Radius(8).
-		AlignItems(ui.Start).Justify(ui.Start).FocusRing(false).Label(tl(title))
+	btn := ui.ButtonBase(c.Key(key)).Row().FillWidth().Padding(8).Gap(12).Radius(16).
+		AlignItems(ui.Start).Justify(ui.Start).FocusRing(true).Label(tl(title))
 	switch {
 	case active:
-		// The tint and the accent title show it; screen readers say "current".
-		btn.Background(pal.accent.Alpha(0.10)).Current(ui.CurrentItem)
+		// The fill and the bold title show it; screen readers say "current".
+		btn.Background(pal.press).Current(ui.CurrentItem)
 	case btn.Hovered():
 		btn.Background(pal.hover)
 	}
 	btn.Children(func() {
 		if hasCover {
-			ui.Box(c).Size(thumbW, thumbW*9/16).Shrink(0).Radius(6).Clip().Background(pal.press).Children(func() {
+			ui.Box(c).Size(thumbW, thumbW*9/16).Shrink(0).Radius(10).Clip().Background(pal.press).Children(func() {
 				if cover != nil {
 					ui.Image(c, cover).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover)
 				}
 				if length != "" {
-					ui.Box(c).Absolute().Right(5).Bottom(5).Padding(1, 5).Radius(4).Background(ui.RGBA(0, 0, 0, 0.72)).Children(func() {
+					ui.Box(c).Absolute().Right(5).Bottom(5).Padding(1, 6).Radius(7).Background(ui.RGBA(0, 0, 0, 0.72)).Children(func() {
 						ui.Text(c, tl(length)).FontSize(11).FontWeight(600).TextColor(white).SingleLine()
 					})
 				}
@@ -1181,10 +1181,7 @@ func sideRow(c *ui.Context, key, title string, hasCover bool, cover *ui.Bitmap, 
 		}
 		ui.Column(c).Gap(5).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 			tc := pal.text
-			switch {
-			case active:
-				tc = pal.accent
-			case btn.Hovered():
+			if active || btn.Hovered() {
 				tc = pal.strong
 			}
 			ui.Text(c, tl(title)).FontSize(14).FontWeight(onOff(active, 600, 400)).LineHeight(1.4).TextColor(tc).MaxLines(2)

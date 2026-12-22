@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log"
@@ -19,8 +20,8 @@ import (
 )
 
 // AI 对话: a chat with an agent the user has (internal/agentchat). Beside a
-// video it is a tab of the page's panel, and elsewhere a box floating at the
-// window's bottom.
+// video it is a tab of the page's panel, whose other tabs offer its field, and
+// elsewhere it floats at the window's bottom.
 
 // chatAgent is an agentchat.Session.
 type chatAgent interface {
@@ -110,7 +111,6 @@ const (
 	chatWidth  float32 = 560
 	chatHeight float32 = 560
 	chatPillH  float32 = 40
-	chatPillW  float32 = 220
 	chatBottom float32 = 18
 	chatLeastH float32 = 240
 )
@@ -611,7 +611,7 @@ func (a *app) chatDock() (open *bool, tab *int) {
 
 // chatTab adds the chat's to a panel's tabs. The next video's panel opens at
 // it as well while the chat is open.
-func (a *app) chatTab(selected *int, tabs []watchTab) []watchTab {
+func (a *app) chatTab(c *ui.Context, selected *int, tabs []watchTab) []watchTab {
 	s := &a.chat
 	if s.hidden {
 		return tabs
@@ -622,14 +622,10 @@ func (a *app) chatTab(selected *int, tabs []watchTab) []watchTab {
 			*selected = chatTabID
 		}
 	}
-	return append(tabs, watchTab{chatTabID, "AI"})
-}
-
-// chatPanel is the chat in the tab.
-func (a *app) chatPanel(c *ui.Context) {
-	a.chatLook()
-	ui.Column(c.Key("chat-panel")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Label(tl("AI 对话")).Children(func() {
-		a.chatBody(c, true)
+	return append(tabs, watchTab{
+		id: chatTabID, label: "AI", icon: iconSpark,
+		body: func(in panelInsets) { a.chatLook(); a.chatBody(c, in) },
+		foot: func() { a.chatComposer(c, chatDocked, selected) },
 	})
 }
 
@@ -673,102 +669,84 @@ func (a *app) chatView(c *ui.Context) {
 	})
 }
 
+// chatPill opens the chat where it floats. It is what the field grows from.
 func (a *app) chatPill(c *ui.Context, alpha float32) {
 	s := &a.chat
-	b := ui.ButtonBase(c.Key("chat-pill")).Row().Height(chatPillH).Width(chatPillW).PaddingX(14).Gap(9).Radius(999).
-		AlignItems(ui.Center).FocusRing(false).Label(tl("AI 对话")).
-		Tooltip(tl("AI 对话（"+chatKeyName+"）")).
-		Border(1, pal.dockBorder).InsetShadow(0, 1, 0, 0, pal.dockInset).Shadow(0, 12, 30, -8, pal.dockShadow)
-	b.Background(pal.dockTint).Opacity(alpha)
-	s.over = b.Hovered()
-	b.Children(func() {
-		if s.busy && s.ask == nil {
-			ui.Spinner(c).Size(iconMD, iconMD)
-		} else {
-			ui.Icon(c, iconSpark).Size(iconMD, iconMD).TextColor(pal.accent)
+	ui.Box(c.Key("chat-pill-at")).Opacity(alpha).Children(func() {
+		b := ui.ButtonBase(c.Key("chat-pill")).Row().Height(chatPillH).PaddingX(16).Gap(8).Radius(chatPillH / 2).
+			AlignItems(ui.Center).FocusRing(true).Label(tl("AI 对话")).Tooltip(tl("AI 对话（" + chatKeyName + "）"))
+		floating(c, b, a.chatOnPicture())
+		s.over = b.Hovered()
+		b.Children(func() {
+			if s.busy && s.ask == nil {
+				ui.Spinner(c).Size(iconMD, iconMD)
+			} else { // color once it waits for the user
+				ui.Icon(c, iconSpark).Size(iconMD, iconMD).TextColor(onOff(s.ask != nil, pal.accent, pal.muted))
+			}
+			text := "问问 AI…"
+			switch {
+			case s.ask != nil:
+				text = "AI 在等你确认"
+			case s.busy:
+				text = "正在回答…"
+			}
+			ui.Text(c, tl(text)).FontSize(13.5).FontWeight(500).TextColor(onOff(b.Hovered(), pal.strong, pal.text)).SingleLine()
+		})
+		if b.Clicked() {
+			a.toggleChat()
 		}
-		text := "问问 AI…"
-		switch {
-		case s.ask != nil:
-			text = "AI 在等你确认"
-		case s.busy:
-			text = "正在回答…"
-		}
-		ui.Text(c, tl(text)).FontSize(bijouTypeBody).TextColor(onOff(b.Hovered(), pal.text, pal.muted)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 	})
-	if b.Clicked() {
-		a.toggleChat()
-	}
 }
 
+// chatOnPicture reports whether the chat floats over a player, whose picture
+// glass shows nothing of.
+func (a *app) chatOnPicture() bool { return a.chatFloats() && a.showsPlayer() && !a.bijouHomeOpen }
+
+// chatBox is the chat where it floats: its field, and over that a sheet with
+// the messages once there are any.
 func (a *app) chatBox(c *ui.Context, w, h float32) {
 	s := &a.chat
-	box := ui.Column(c.Key("chat-box")).Width(w).Radius(bijouSheetRadius).Clip().
-		Background(pal.popover).Border(1, pal.popoverBd).Shadow(0, 18, 44, -10, pal.cardShadow).
-		AlignItems(ui.Stretch).Label(tl("AI 对话"))
-	if len(s.messages) > 0 {
-		box.Height(h)
-	} else {
-		box.MaxHeight(h)
-	}
-	box.Children(func() { a.chatBody(c, false) })
+	box := ui.Column(c.Key("chat-box")).Width(w).MaxHeight(h).Gap(10).AlignItems(ui.Stretch).PassThrough().Label(tl("AI 对话")).
+		Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Y: 14, Scale: 0.97}})
+	_, ok := s.runtime()
+	box.Children(func() {
+		switch {
+		case len(s.messages) == 0 && ok:
+			ui.Row(c.Key("chat-ideas")).Wrap().Gap(8).Justify(ui.Center).Children(func() { a.chatIdeas(c) })
+		default:
+			sheet := ui.Column(c.Key("chat-sheet")).MinHeight(0).Radius(panelRadius).Clip().AlignItems(ui.Stretch)
+			if len(s.messages) > 0 {
+				box.Height(h)
+				sheet.Grow(1)
+			}
+			floating(c, sheet, true).Children(func() {
+				a.chatBody(c, panelInsets{top: 18, bottom: 18})
+				if s.looked && !ok { // no field, whose button closes it
+					a.chatCloseButton(c).Absolute().Top(islandPad).Right(islandPad)
+				}
+			})
+		}
+		a.chatComposer(c, chatFloating, nil)
+	})
 }
 
-// chatBody is the chat, in the tab or in the box.
-func (a *app) chatBody(c *ui.Context, docked bool) {
+// chatBody is what was said, or what there is to say.
+func (a *app) chatBody(c *ui.Context, in panelInsets) {
 	s := &a.chat
-	rt, ok := s.runtime()
-	if !docked {
-		ui.Row(c.Key("chat-header")).Height(44).Padding(0, 8, 0, 16).Gap(2).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tl("AI 对话")).FontSize(14).FontWeight(650).TextColor(pal.strong).SingleLine()
-			ui.Spacer(c)
-			a.chatButtons(c)
-			if iconButton(c.Key("chat-close"), iconChevronDown, iconMD, pal.muted, "收起").Tooltip(tl("收起")).Clicked() {
-				a.toggleChat()
-			}
-		})
-		ui.Box(c).Height(1).Background(pal.hairline)
-	}
+	_, ok := s.runtime()
 	switch {
 	case !s.looked:
-		a.chatNote(c, "正在查找这台电脑上的 Agent…", "")
-		return
+		panelBlank(c, in, "正在查找这台电脑上的 Agent…", "", true)
 	case !ok:
-		a.chatNote(c, "没有找到 Agent", "装好 Codex、Claude Code 或 OpenCode 中的一个，就能在这里对话")
-		return
+		panelBlank(c, in, "没有找到 Agent", "装好 Codex、Claude Code 或 OpenCode 中的一个，就能在这里对话", false)
 	case len(s.messages) == 0:
-		a.chatEmpty(c)
-		if docked {
-			ui.Spacer(c)
-		}
-	default:
-		a.chatMessages(c)
-	}
-	if !a.agent.read {
-		a.chatCard(c, "chat-read", "AI 还看不到你在看什么", "打开「允许本机 Agent 读取」后，它能读到播放内容、字幕、历史和收藏", func() {
-			if ui.PrimaryButton(c.Key("chat-allow-read"), tl("允许读取")).Clicked() {
-				a.agent.read = true
-			}
+		ui.Column(c.Key("chat-empty")).Grow(1).MinHeight(0).Padding(in.top, 16, in.bottom, 16).Gap(8).Center().Children(func() {
+			ui.Icon(c, iconSpark).Size(iconDock, iconDock).TextColor(pal.muted)
+			ui.Text(c, tl("想知道什么？")).FontSize(17).FontWeight(650).TextColor(pal.strong).Margin(4, 0, 10, 0)
+			a.chatIdeas(c)
 		})
-	}
-	if s.login {
-		a.chatLoginCard(c, rt)
-	}
-	if s.ask != nil {
-		a.chatAskCard(c, s.ask)
-	}
-	a.chatComposer(c)
-}
-
-// chatButtons end the row over the chat: the panel's tabs or the box's title.
-func (a *app) chatButtons(c *ui.Context) {
-	s := &a.chat
-	if len(s.messages) > 0 && iconButton(c.Key("chat-new"), iconCompose, iconMD, pal.muted, "新对话").Tooltip(tl("新对话")).Clicked() {
-		a.chatNew()
-		s.focus = true
-	}
-	if iconButton(c.Key("chat-settings"), iconSettings, iconMD, pal.muted, "AI 对话设置").Tooltip(tl("AI 对话设置")).Clicked() {
-		a.openSettings(settingsChat)
+	default:
+		a.chatMessages(c, in)
 	}
 }
 
@@ -804,11 +782,7 @@ func (a *app) chatSettingsRows(c *ui.Context, row func(string, string, func())) 
 	rt, _ = s.runtime()
 	switch {
 	case s.login:
-		detail := rt.LoginHint()
-		if detail == "" {
-			detail = "登录只给 Bijou 用，不影响你自己的设置"
-		}
-		row(rt.Name+" 没有登录", detail, func() { a.chatLoginButton(c, rt) })
+		row(rt.Name+" 没有登录", chatLoginDetail(rt), func() { a.chatLoginButton(c, rt) })
 	case s.failed != "":
 		row("没能启动 "+rt.Name, s.failed, func() {
 			if ui.Button(c.Key("chat-retry"), tl("重试")).Clicked() {
@@ -852,61 +826,55 @@ func (a *app) chatOption(c *ui.Context, o agentchat.Option) {
 	}
 }
 
-func (a *app) chatNote(c *ui.Context, title, hint string) {
-	ui.Column(c.Key("chat-note")).Padding(32, 24).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, tl(title)).FontSize(14).FontWeight(600).TextColor(pal.strong)
-		if hint != "" {
-			ui.Text(c, tl(hint)).FontSize(12.5).TextColor(pal.muted).TextAlign(ui.Center)
-		}
-	})
-}
-
-// chatEmpty offers a few questions to begin with.
-func (a *app) chatEmpty(c *ui.Context) {
-	s := &a.chat
+// chatIdeas are a few questions to begin with.
+func (a *app) chatIdeas(c *ui.Context) {
 	ideas := []string{"我最近在看什么？", "从我的收藏里挑一个现在看"}
-	if a.showsPlayer() {
+	if a.showsPlayer() && !a.bijouHomeOpen {
 		ideas = []string{"刚才说的是什么意思？", "看看现在的画面"}
 		if !a.biliLivePlaying() {
 			ideas = append([]string{"总结这个视频"}, ideas...)
 		}
 	}
-	ui.Row(c.Key("chat-ideas")).Wrap().Gap(8).Padding(14, 14, 4, 14).Children(func() {
-		for _, idea := range ideas {
-			b := ui.ButtonBase(c.Key(idea)).Height(30).PaddingX(12).Radius(15).AlignItems(ui.Center).FocusRing(false).Label(tl(idea))
-			b.Background(onOff(b.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder).Children(func() {
-				ui.Text(c, tl(idea)).FontSize(12.5).TextColor(pal.text).SingleLine()
-			})
-			if b.Clicked() {
-				s.focus = true
-				a.chatSend(tl(idea))
-			}
+	for _, idea := range ideas {
+		b := panelPill(c.Key(idea), idea, true)
+		if a.chatOnPicture() {
+			b.Background(pal.popover)
 		}
-	})
+		if b.Clicked() {
+			a.chat.focus = true
+			a.chatSend(tl(idea))
+		}
+	}
 }
 
-func (a *app) chatMessages(c *ui.Context) {
+func (a *app) chatMessages(c *ui.Context, in panelInsets) {
 	s := &a.chat
-	s.list.Key = func(i int) any { return s.messages[i].id }
+	s.list.Key = func(i int) any {
+		if i == len(s.messages) {
+			return 0
+		}
+		return s.messages[i].id
+	}
 	s.list.FollowEnd = true
 	s.list.FollowAnimation = &ui.Smooth
 	s.md.Theme = &markdown.Theme{
 		FontSize: 13.5, Text: pal.text, Muted: pal.muted, Strong: pal.strong, Link: pal.accent,
-		CodeBackground: pal.pillBg, CodeBlockBackground: pal.raised, CodeBlockBorder: pal.hairline,
+		CodeBackground: pal.pillBg, CodeBlockBackground: pal.pillBg, CodeBlockBorder: pal.hover,
 		Rule: pal.hairline, TableBorder: pal.hairline, QuoteBar: pal.accent.Alpha(0.5), QuoteText: pal.muted,
 	}
 	s.md.OnLink = a.chatLink
 	count := len(s.messages)
 	waiting := s.busy && s.ask == nil && (s.last().kind != chatAnswer || s.last().done)
-	ui.List(c.Key("chat-list"), &s.list, count, func(i int) {
+	in.list(ui.List(c.Key("chat-list"), &s.list, count+onOff(waiting, 1, 0), func(i int) {
+		if i == count {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Spinner(c).Size(iconSM, iconSM)
+				ui.Text(c, tl(onOff(s.progress != "", s.progress, "正在回答…"))).Role(ui.RoleStatus).FontSize(13).TextColor(pal.muted).SingleLine()
+			})
+			return
+		}
 		a.chatMessageView(c, s.messages[i])
-	}).Grow(1).MinHeight(0).Padding(14, 16).Gap(12).Justify(ui.End)
-	if waiting {
-		ui.Row(c.Key("chat-waiting")).Padding(0, 16, 10, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c).Size(iconSM, iconSM)
-			ui.Text(c, tl(onOff(s.progress != "", s.progress, "正在回答…"))).FontSize(12).TextColor(pal.muted).SingleLine()
-		})
-	}
+	}), 18).Gap(12).Justify(ui.End)
 }
 
 // chatLink opens a link of an answer's: a video's in Bijou.
@@ -926,8 +894,8 @@ func (a *app) chatMessageView(c *ui.Context, m *chatMessage) {
 	case chatMine:
 		ui.Row(c).Children(func() {
 			ui.Spacer(c)
-			rawText(c, m.text).Selectable().FontSize(13.5).TextColor(white).Padding(8, 12).Radius(14).
-				Background(bijouAccentLight).MaxWidth(400)
+			rawText(c, m.text).Selectable().FontSize(13.5).TextColor(pal.strong).Padding(8, 14).Radius(18).
+				Background(pal.press).MaxWidth(400)
 		})
 	case chatAnswer:
 		ui.Column(c).Children(func() {
@@ -948,37 +916,15 @@ func (a *app) chatMessageView(c *ui.Context, m *chatMessage) {
 			rawText(c, m.text).FontSize(12).TextColor(pal.muted).SingleLine().Shrink(1).MinWidth(0).Tooltip(rawStr(m.text))
 		})
 	case chatError:
-		ui.Text(c, tl(m.text)).Selectable().FontSize(12.5).TextColor(pal.text).Padding(8, 12).Radius(10).
-			Background(pal.pillBg).Border(1, pal.pillBorder)
+		ui.Text(c, tl(m.text)).Selectable().FontSize(12.5).TextColor(pal.text).Padding(8, 14).Radius(14).Background(pal.pillBg)
 	}
-}
-
-func (a *app) chatCard(c *ui.Context, key, title, detail string, buttons func()) {
-	ui.Column(c.Key(key)).Margin(10, 12, 0, 12).Padding(10, 12).Gap(8).Radius(12).
-		Background(pal.pillBg).Border(1, pal.pillBorder).AlignItems(ui.Stretch).Children(func() {
-		ui.Text(c, tl(title)).FontSize(13).FontWeight(600).TextColor(pal.strong)
-		if detail != "" {
-			ui.Text(c, tl(detail)).FontSize(12).TextColor(pal.muted).MaxLines(6)
-		}
-		ui.Row(c).Gap(8).Justify(ui.End).AlignItems(ui.Center).Children(buttons)
-	})
-}
-
-func (a *app) chatLoginCard(c *ui.Context, rt agentchat.Runtime) {
-	detail := rt.LoginHint()
-	if detail == "" {
-		detail = "登录只给 Bijou 用，不影响你自己的设置"
-	}
-	a.chatCard(c, "chat-login", rt.Name+" 没有登录", detail, func() {
-		a.chatLoginButton(c, rt)
-	})
 }
 
 func (a *app) chatLoginButton(c *ui.Context, rt agentchat.Runtime) {
 	if rt.LoginHint() != "" {
 		return
 	}
-	if ui.PrimaryButton(c.Key("chat-login-button"), tl(onOff(a.chat.signing, "在浏览器里登录…", "登录"))).Disabled(a.chat.signing).Clicked() {
+	if chatAnswerButton(c.Key("chat-login-button"), tl(onOff(a.chat.signing, "在浏览器里登录…", "登录")), true).Disabled(a.chat.signing).Clicked() {
 		a.chatLogin(rt)
 	}
 }
@@ -1011,71 +957,139 @@ func (a *app) chatAskCard(c *ui.Context, q *chatQuestion) {
 			others = append(others, *an)
 		}
 	}
-	ui.Column(c.Key("chat-ask")).Margin(10, 12, 0, 12).Padding(10, 12).Gap(8).Radius(12).Shrink(0).
-		Background(pal.pillBg).Border(1, pal.pillBorder).AlignItems(ui.Stretch).Children(func() {
-		ui.Text(c, tl("允许这个操作吗？")).FontSize(13).FontWeight(600).TextColor(pal.strong)
+	ui.Column(c.Key("chat-ask")).Padding(8, 8, 2, 10).Gap(8).Shrink(0).AlignItems(ui.Stretch).Children(func() {
+		ui.Text(c, tl("允许这个操作吗？")).FontSize(14).FontWeight(650).TextColor(pal.strong)
 		if q.Title != "" && q.Title != q.Detail {
-			rawText(c, q.Title).FontSize(12).TextColor(pal.text).MaxLines(3).Tooltip(rawStr(q.Title))
+			rawText(c, q.Title).FontSize(12.5).TextColor(pal.text).MaxLines(3).Tooltip(rawStr(q.Title))
 		}
 		if q.Detail != "" {
 			// All of it, as what is out of sight would be allowed too.
-			ui.Scroll(c.Key("chat-ask-detail")).MaxHeight(132).Padding(6, 8).Radius(8).Background(pal.raised).Label(tl("操作内容")).Children(func() {
+			ui.Scroll(c.Key("chat-ask-detail")).MaxHeight(132).Padding(8, 10).Radius(12).Background(pal.pillBg).Label(tl("操作内容")).Children(func() {
 				rawText(c, q.Detail).FontSize(12).TextColor(pal.text).Selectable()
 			})
 		}
 		for _, an := range others {
-			b := ui.ButtonBase(c.Key("answer:"+an.ID)).Row().MinHeight(30).Padding(6, 10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).Label(rawStr(an.Name))
-			b.Background(onOff(b.Hovered(), pal.pillHoverBg, pal.raised)).Border(1, pal.pillBorder).Children(func() {
-				rawText(c, an.Name).FontSize(12.5).TextColor(pal.text).Shrink(1).MinWidth(0)
-			})
-			if b.Clicked() {
+			if chatAnswerButton(c.Key("answer:"+an.ID), rawStr(an.Name), false).Clicked() {
 				answer(an.ID)
 			}
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c.Key("拒绝"), tl("拒绝")).Clicked() {
+		ui.Row(c).Gap(8).Children(func() {
+			if chatAnswerButton(c.Key("拒绝"), tl("拒绝"), false).Grow(1).Basis(0).Clicked() {
 				if no != nil {
 					answer(no.ID)
 				} else {
 					answer("")
 				}
 			}
-			if yes != nil && ui.PrimaryButton(c.Key("允许"), tl("允许")).Clicked() {
+			if yes != nil && chatAnswerButton(c.Key("允许"), tl("允许"), true).Grow(1).Basis(0).Clicked() {
 				answer(yes.ID)
 			}
 		})
 	})
 }
 
-func (a *app) chatComposer(c *ui.Context) {
+func chatAnswerButton(c *ui.Context, label string, primary bool) ui.Element {
+	b := ui.ButtonBase(c).MinHeight(34).Padding(7, 14).Radius(17).Center().FocusRing(true).Label(rawStr(label))
+	bg := onOff(primary, pal.ink(b.Hovered()), onOff(b.Hovered(), pal.pillHoverBg, pal.pillBg))
+	return b.Background(bijouHoverColor(b, bg)).Children(func() {
+		rawText(c, label).FontSize(13).FontWeight(500).TextColor(onOff(primary, pal.bg, pal.text)).TextAlign(ui.Center).Shrink(1).MinWidth(0)
+	})
+}
+
+// chatPlace is where the chat's field shows.
+type chatPlace uint8
+
+const (
+	chatDocked   chatPlace = iota // in its tab
+	chatAside                     // in the panel's other tabs
+	chatFloating                  // on other pages
+)
+
+// chatComposer is the chat's island: the field, or in its place what the agent
+// waits for. From another tab, a message leads to the chat's, selected.
+func (a *app) chatComposer(c *ui.Context, at chatPlace, selected *int) {
 	s := &a.chat
-	ui.Row(c.Key("chat-composer")).Margin(10, 12, 12, 12).Padding(6, 6, 6, 12).Gap(6).Radius(14).AlignItems(ui.End).
-		Background(pal.searchTint).Border(1, onOff(c.Focused(s.field), pal.focusBorder, pal.searchBorder)).Children(func() {
-		field := ui.TextAreaBase(c.Key("chat-input"), &s.input).Bind(&s.field).Lines(1, 6).Grow(1).Shrink(1).MinWidth(0).Padding(6, 0).
-			FontSize(13.5).TextColor(pal.text).Placeholder(tl("问点什么，Enter 发送")).Label(tl("AI 对话输入框")).
-			OnTextKey(func(k ui.TextKey) bool {
-				if k.Key == ui.KeyEnter && k.Mods == 0 {
-					if !s.busy {
-						a.chatSend(k.Text())
-						k.SetText(s.input)
-					}
-					return true
-				}
-				return false
-			})
-		if s.focus {
-			s.focus = false
-			field.Focus()
+	rt, ok := s.runtime()
+	if at != chatAside && s.looked && !ok {
+		return
+	}
+	if at != chatAside && s.ask != nil {
+		island(c, "chat-composer", a.chatOnPicture(), false, func() { a.chatAskCard(c, s.ask) })
+		return
+	}
+	v := composer{
+		key: "chat-composer", hint: "问点什么…", label: "AI 对话输入框", send: "发送",
+		draft: &s.input, field: &s.field, focus: &s.focus, solid: a.chatOnPicture(),
+		submit: func() { a.chatSend(s.input) },
+	}
+	if at == chatAside {
+		if c.Focused(s.field) {
+			a.chatLook() // by the time there is a question
 		}
-		if s.busy {
-			if iconButton(c.Key("chat-stop"), iconStop, iconMD, pal.strong, "停止").Tooltip(tl("停止")).Clicked() {
-				a.chatStop()
-			}
-			return
-		}
-		can := strings.TrimSpace(s.input) != ""
-		if iconButton(c.Key("chat-send"), iconSend, iconMD, onOff(can, pal.accent, pal.faint), "发送").Disabled(!can).Clicked() {
+		v.hint = onOff(s.ask != nil, "AI 在等你确认", "问问 AI…")
+		v.submit = func() {
+			*selected, s.focus = chatTabID, true
 			a.chatSend(s.input)
 		}
-	})
+	} else {
+		v.over = func() { a.chatNeeds(c, rt) }
+		v.tools = func() { a.chatTools(c, rt, at) }
+	}
+	if s.busy {
+		v.stop = a.chatStop
+	}
+	v.draw(c)
+}
+
+// chatNeeds is what the agent lacks to answer: a login, or leave to read.
+func (a *app) chatNeeds(c *ui.Context, rt agentchat.Runtime) {
+	need := func(key, title, detail string, button func()) {
+		ui.Row(c.Key(key)).Padding(6, 4, 6, 10).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+				ui.Text(c, tl(title)).FontSize(13).FontWeight(600).TextColor(pal.strong)
+				ui.Text(c, tl(detail)).FontSize(12).TextColor(pal.muted).MaxLines(4)
+			})
+			button()
+		})
+	}
+	switch {
+	case a.chat.login:
+		need("chat-login", rt.Name+" 没有登录", chatLoginDetail(rt), func() { a.chatLoginButton(c, rt) })
+	case !a.agent.read:
+		need("chat-read", "AI 还看不到你在看什么", "可读取播放内容、字幕、历史和收藏", func() {
+			if chatAnswerButton(c.Key("chat-allow-read"), tl("允许读取"), true).Clicked() {
+				a.agent.read = true
+			}
+		})
+	}
+}
+
+func chatLoginDetail(rt agentchat.Runtime) string {
+	return cmp.Or(rt.LoginHint(), "登录只给 Bijou 用，不影响你自己的设置")
+}
+
+// chatTools are under the field: who answers, which opens the settings, and
+// another chat.
+func (a *app) chatTools(c *ui.Context, rt agentchat.Runtime, at chatPlace) {
+	s := &a.chat
+	who := rt.Name
+	for _, o := range s.options {
+		if i := slices.IndexFunc(o.Choices, func(ch agentchat.Choice) bool { return ch.Value == o.Value }); i >= 0 && chatOptionName(o) == "模型" {
+			who = o.Choices[i].Name
+		}
+	}
+	if quietButton(c.Key("chat-settings"), iconSettings, "AI 对话设置", who, pal.muted).Height(roundSize).Shrink(1).MinWidth(0).Tooltip(tl("AI 对话设置")).Clicked() {
+		a.openSettings(settingsChat)
+	}
+	if len(s.messages) > 0 && quietButton(c.Key("chat-new"), iconCompose, "新对话", "", pal.muted).Height(roundSize).Tooltip(tl("新对话")).Clicked() {
+		a.chatNew()
+		s.focus = true
+	}
+	if at == chatFloating {
+		a.chatCloseButton(c)
+	}
+}
+
+func (a *app) chatCloseButton(c *ui.Context) ui.Element {
+	return quietButton(c.Key("chat-close"), iconChevronDown, "收起", "", pal.muted).Height(roundSize).Tooltip(tl("收起")).OnClick(a.toggleChat)
 }

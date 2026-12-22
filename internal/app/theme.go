@@ -37,6 +37,7 @@ type palette struct {
 	tabActiveBg, tabActiveBd, tabHoverBg                                          ui.Color
 	cardBorder, cardHoverBd, cardShadow                                           ui.Color
 	popoverBd, popoverHover                                                       ui.Color
+	floatTint, floatShadow, floatEdge, floatFocus                                 ui.Color // what floats as glass
 }
 
 var (
@@ -96,6 +97,10 @@ var (
 		cardShadow:   ui.RGBA(15, 23, 42, 0.18),
 		popoverBd:    ui.RGBA(0, 0, 0, 0.10),
 		popoverHover: ui.RGBA(0, 0, 0, 0.05),
+		floatTint:    ui.RGBA(255, 255, 255, 0.78),
+		floatShadow:  ui.RGBA(15, 23, 42, 0.20),
+		floatEdge:    ui.RGBA(15, 23, 42, 0.10),
+		floatFocus:   ui.RGBA(0, 0, 0, 0.24),
 	}
 
 	darkPal = palette{
@@ -153,6 +158,10 @@ var (
 		cardShadow:   ui.RGBA(0, 0, 0, 0.62),
 		popoverBd:    ui.RGBA(255, 255, 255, 0.12),
 		popoverHover: ui.RGBA(255, 255, 255, 0.08),
+		floatTint:    ui.RGBA(46, 46, 50, 0.78),
+		floatShadow:  ui.RGBA(0, 0, 0, 0.62),
+		floatEdge:    ui.RGBA(0, 0, 0, 0.34),
+		floatFocus:   ui.RGBA(255, 255, 255, 0.28),
 	}
 )
 
@@ -162,6 +171,10 @@ var (
 	biliAccent    = ui.Hex("#fb7299")
 	youtubeAccent = ui.Hex("#ff0033")
 )
+
+// ink is the fill of a primary button in a panel, whose text is bg: color is
+// for what asks for attention, not for what is always there.
+func (p *palette) ink(hot bool) ui.Color { return onOff(hot, p.strong.Mix(p.bg, 0.18), p.strong) }
 
 // bijouAccent returns the unified brand accent color for the current appearance.
 func bijouAccent(dark bool) ui.Color {

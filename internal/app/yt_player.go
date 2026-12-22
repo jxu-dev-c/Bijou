@@ -1971,49 +1971,41 @@ func (a *app) ytActionPill(c *ui.Context, key, label string, active bool) bool {
 }
 
 func (a *app) ytDrawer(c *ui.Context, y *ytApp, yp *ytPlayer, width float32) {
-	count := ""
+	comments := watchTab{id: ytDrawerTabComments, label: "评论", body: func(in panelInsets) { a.ytDrawerComments(c, y, yp, in) }}
 	if yp.comments != nil {
-		count = yp.comments.total
-	}
-	tabs := []watchTab{watchCommentsTab(ytDrawerTabComments, count)}
-	if len(yp.detail.Chapters) > 0 {
-		tabs = append(tabs, watchTab{ytDrawerTabChapters, "章节"})
-	}
-	tabs = append(tabs, watchTab{ytDrawerTabRelated, "相关推荐"})
-	a.watchPanel(c, width, &yp.drawerOpen, &yp.drawerTab, tabs, func() {
-		switch yp.drawerTab {
-		case ytDrawerTabChapters:
-			a.ytDrawerChapters(c, yp, width)
-		case ytDrawerTabRelated:
-			a.ytDrawerRelated(c, y, yp, width)
-		default:
-			a.ytDrawerComments(c, y, yp)
+		comments.count = watchCount(yp.comments.total)
+		if yp.comments.token != "" {
+			comments.foot = func() { yp.drawComposer(c, "yt-cm", func() { a.ytPostComment(yp) }) }
 		}
-	})
+	}
+	tabs := []watchTab{comments}
+	if len(yp.detail.Chapters) > 0 {
+		tabs = append(tabs, watchTab{id: ytDrawerTabChapters, label: "章节", body: func(in panelInsets) { a.ytDrawerChapters(c, yp, width, in) }})
+	}
+	tabs = append(tabs, watchTab{id: ytDrawerTabRelated, label: "相关推荐", body: func(in panelInsets) { a.ytDrawerRelated(c, y, yp, width, in) }})
+	a.watchPanel(c, width, &yp.drawerOpen, &yp.drawerTab, tabs)
 }
 
 // ytDrawerRelated is 相关推荐 in rows as B 站's (sideRow).
-func (a *app) ytDrawerRelated(c *ui.Context, y *ytApp, yp *ytPlayer, width float32) {
+func (a *app) ytDrawerRelated(c *ui.Context, y *ytApp, yp *ytPlayer, width float32, in panelInsets) {
 	items := yp.detail.Related
 	if len(items) == 0 {
-		ui.Column(c.Key("yt-rel-empty")).Grow(1).Center().Padding(20).Children(func() {
-			ui.Text(c, tl("暂无相关推荐")).FontSize(12.5).TextColor(pal.faint)
-		})
+		panelBlank(c, in, "暂无相关推荐", "", false)
 		return
 	}
 	yp.relatedList.KeepOffset = true
-	ui.List(c.Key("yt-rel-list"), &yp.relatedList, len(items), func(i int) {
+	in.list(ui.List(c.Key("yt-rel-list"), &yp.relatedList, len(items), func(i int) {
 		v := items[i]
 		var cover *ui.Bitmap
 		if y.img != nil && v.Cover != "" {
 			cover = y.img.getSized(v.Cover, thumbEdge)
 		}
 		row := sideRow(c, "ytrel:"+v.ID, v.Title, true, cover, v.DurationText, width, false, func() {
-			ui.Text(c, tl(v.Author)).FontSize(12).TextColor(pal.faint).SingleLine()
+			ui.Text(c, tl(v.Author)).FontSize(12).TextColor(pal.muted).SingleLine()
 			if v.ViewText != "" {
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconPlay).Size(iconXS, iconXS).TextColor(pal.faint)
-					ui.Text(c, tl(v.ViewText)).FontSize(12).TextColor(pal.faint).SingleLine()
+					ui.Icon(c, iconPlay).Size(iconXS, iconXS).TextColor(pal.muted)
+					ui.Text(c, tl(v.ViewText)).FontSize(12).TextColor(pal.muted).SingleLine()
 				})
 			}
 		})
@@ -2023,16 +2015,16 @@ func (a *app) ytDrawerRelated(c *ui.Context, y *ytApp, yp *ytPlayer, width float
 		if row.Clicked() {
 			a.ytOpenVideo(v)
 		}
-	}).Grow(1).Padding(4, 8, 12, 8)
+	}), panelPad)
 }
 
 // ytDrawerChapters are the chapters as B 站's 选集 without covers: the title,
-// and where it starts under it; the one playing tinted.
-func (a *app) ytDrawerChapters(c *ui.Context, yp *ytPlayer, width float32) {
+// and where it starts under it; the one playing filled.
+func (a *app) ytDrawerChapters(c *ui.Context, yp *ytPlayer, width float32, in panelInsets) {
 	chaps := yp.detail.Chapters
 	curSec := int(yp.at().Seconds())
 	yp.chapList.KeepOffset = true
-	ui.List(c.Key("yt-chap-list"), &yp.chapList, len(chaps), func(i int) {
+	in.list(ui.List(c.Key("yt-chap-list"), &yp.chapList, len(chaps), func(i int) {
 		ch := chaps[i]
 		nextStart := math.MaxInt
 		if i+1 < len(chaps) {
@@ -2041,44 +2033,39 @@ func (a *app) ytDrawerChapters(c *ui.Context, yp *ytPlayer, width float32) {
 		active := curSec >= ch.StartSec && curSec < nextStart
 		if sideRow(c, fmt.Sprintf("ytch:%d", i), ch.Title, false, nil, "", width, active, func() {
 			ui.Text(c, tl(formatClock(time.Duration(ch.StartSec)*time.Second))).FontSize(12).
-				TextColor(onOff(active, pal.accent, pal.faint)).SingleLine()
+				TextColor(pal.muted).SingleLine()
 		}).Clicked() {
 			a.ytSeekTo(yp, time.Duration(ch.StartSec)*time.Second)
 		}
-	}).Grow(1).Padding(4, 8, 12, 8)
+	}), panelPad)
 }
 
-func (a *app) ytDrawerComments(c *ui.Context, y *ytApp, yp *ytPlayer) {
+func (a *app) ytDrawerComments(c *ui.Context, y *ytApp, yp *ytPlayer, in panelInsets) {
 	cf := yp.comments
 	if cf == nil {
 		return
 	}
 	n := len(cf.items)
 	cf.list.KeepOffset = true
-	ui.List(c.Key("yt-cm-list"), &cf.list, n+1, func(i int) {
+	in.list(ui.List(c.Key("yt-cm-list"), &cf.list, n+1, func(i int) {
 		if i >= n-2 && cf.hasMore && !cf.loading && cf.err == "" && cf.cont != "" {
 			a.ytLoadComments(yp, false)
 		}
 		if i == n {
-			ui.Column(c.Key("yt-cm-foot")).Padding(12, 14, 20, 14).AlignItems(ui.Center).Gap(6).Children(func() {
-				switch {
-				case cf.err != "":
-					ui.Text(c, tl(cf.err)).FontSize(12).TextColor(pal.faint).TextAlign(ui.Center)
-				case cf.loading:
-					ui.Text(c, tl("正在加载评论…")).FontSize(12).TextColor(pal.faint)
-				case n == 0:
-					ui.Text(c, tl("暂无评论")).FontSize(12).TextColor(pal.faint)
-				case !cf.hasMore:
-					ui.Text(c, tl("没有更多评论了")).FontSize(11.5).TextColor(pal.faint)
-				}
-			})
+			switch {
+			case cf.err != "":
+				panelNote(c, cf.err, "", false)
+			case cf.loading:
+				panelNote(c, "正在加载评论…", "", true)
+			case n == 0:
+				panelNote(c, "暂无评论", "", false)
+			case !cf.hasMore:
+				panelNote(c, "没有更多评论了", "", false)
+			}
 			return
 		}
 		a.ytCommentItem(c, y, yp, cf.items[i])
-	}).Grow(1)
-	if cf.token != "" {
-		yp.drawComposer(c, "yt-cm", func() { a.ytPostComment(yp) })
-	}
+	}), 0)
 }
 
 // ytCommentItem is a comment as B 站's (biliCommentItem), in the scale every
@@ -2120,14 +2107,14 @@ func (a *app) ytCommentText(c *ui.Context, text string, size float32) {
 // ytCommentMeta is when cm was written and its likes, as B 站's meta line.
 func ytCommentMeta(c *ui.Context, yp *ytPlayer, cm yt.Comment, root string) {
 	ui.Row(c).Height(26).Gap(4).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, tl(cm.TimeText)).FontSize(cmSmall).TextColor(pal.faint).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+		ui.Text(c, tl(cm.TimeText)).FontSize(cmSmall).TextColor(pal.muted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 		if root != "" && yp.comments.token != "" {
 			yp.replyButton(c, "ytcm-reply:"+cm.ID, root, cm.ID, cm.Author)
 		}
 		if cm.Likes != "" && cm.Likes != "0" {
 			ui.Row(c).Gap(4).PaddingX(6).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconThumb).Size(iconSM, iconSM).TextColor(pal.faint)
-				ui.Text(c, tl(cm.Likes)).FontSize(cmSmall).TextColor(pal.faint)
+				ui.Icon(c, iconThumb).Size(iconSM, iconSM).TextColor(pal.muted)
+				ui.Text(c, tl(cm.Likes)).FontSize(cmSmall).TextColor(pal.muted)
 			})
 		}
 	})
@@ -2146,16 +2133,14 @@ func (a *app) ytCommentReplies(c *ui.Context, y *ytApp, yp *ytPlayer, cm yt.Comm
 		}
 		return
 	}
-	ui.Column(c.Key("ytth:"+cm.ID)).Margin(4, 0, 0, 0).Padding(12, 12, 8, 12).Gap(14).Radius(8).
-		Background(pal.hover).Children(func() {
+	watchThread(c, "ytth:"+cm.ID, func() {
 		for _, rep := range th.items {
-			ui.Row(c.Key("ytri:" + rep.ID)).Gap(10).AlignItems(ui.Start).Children(func() {
+			watchReply(c, "ytri:"+rep.ID, func() {
 				a.ytAvatar(c, y, rep.Avatar, rep.Author, cmReplyAvatar)
-				ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-					ytCommenterLine(c, yp, rep, cmReplyText-2)
-					a.ytCommentText(c, rep.Text, cmReplyText)
-					ytCommentMeta(c, yp, rep, cm.ID)
-				})
+			}, func() {
+				ytCommenterLine(c, yp, rep, cmReplyText-2)
+				a.ytCommentText(c, rep.Text, cmReplyText)
+				ytCommentMeta(c, yp, rep, cm.ID)
 			})
 		}
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
