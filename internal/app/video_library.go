@@ -27,7 +27,7 @@ func longVideoMode(m appMode) bool {
 // Keep the library in navigation history, but show the channel's own
 // home when sources are separate, including after Back or a restart.
 func (a *app) inVideoLibrary() bool {
-	return a.videos.active && !a.splitSources && !a.split.on
+	return a.videos.active && !a.splitSources
 }
 
 func (a *app) videoRoot() bool {
@@ -44,14 +44,14 @@ func (a *app) videoRoot() bool {
 }
 
 // openChannel is a user navigation action. Keep switchMode available to
-// specific playback, account and split-view flows that own their own stack.
+// specific playback and account flows that own their own stack.
 func (a *app) openChannel(m appMode) {
 	a.leaveLibraryPage()
 	a.switchMode(m)
 }
 
 func (a *app) openVideos(m appMode) {
-	if !a.split.on && (a.bijouHomeOpen || !a.videos.active && !a.showsPlayer()) {
+	if a.bijouHomeOpen || !a.videos.active && !a.showsPlayer() {
 		a.videos.parent = a.videoOrigin()
 	}
 	a.leaveLibraryPage()
@@ -232,7 +232,7 @@ func (a *app) videoSearchProviders() []hub.Provider {
 }
 
 func (a *app) videoLibraryView(c *ui.Context) {
-	w, h := a.roomSize(c)
+	w, h := c.Size()
 	a.mainVideo.background(c, pal.bg)
 	a.renderSideNav(c, "video-nav", h, 2, 0, func(look dockLook) {
 		if dockRow(c, "video-history", iconHistory, "历史", false, pal.accent, look, "") {
@@ -433,7 +433,7 @@ type videoCreator struct {
 }
 
 func (a *app) videoCreatorView(c *ui.Context, v videoCreator) {
-	w, _ := a.roomSize(c)
+	w, _ := c.Size()
 	ui.Column(c.Key("video-creator")).Fill().Children(func() {
 		title := joinMeta(tl(onOff(a.mode == modeYouTube, "频道主页", "作者主页")), v.name)
 		if a.watchToolbar(c, title) {

@@ -57,8 +57,6 @@ func (a *app) setClear(on bool) {
 type app struct {
 	win                 *mygo.Window
 	mainVideo, pipVideo nativeSurface
-	splitVideo          nativeSurface // 分屏's side pane, in the main window (split.go)
-	split               splitState
 	videoRotation       videoRotation
 	captureMu           sync.Mutex
 	cacheDir            string // persistent cache root (empty in tests unless explicitly configured)
@@ -193,10 +191,9 @@ type app struct {
 
 	mode            appMode
 	brandMenuOpen   bool
-	modes           modeLayout    // their order and the ones hidden from the lists (#197)
-	edge            modeDock      // the mode switcher out of the window's left edge
-	dockOff         bool          // 边缘浮窗 off: the left edge brings no dock out
-	dragTrack       modeDragTrack // a mode dragged out of the menu or the dock, to go beside (split_drag.go)
+	modes           modeLayout // their order and the ones hidden from the lists (#197)
+	edge            modeDock   // the mode switcher out of the window's left edge
+	dockOff         bool       // 边缘浮窗 off: the left edge brings no dock out
 	bili            *biliApp
 	yt              *ytApp
 	ytWeb           ytWeb
@@ -249,8 +246,8 @@ func (a *app) setVolume(v float64, muted bool) {
 	a.volume, a.muted = max(0, min(1, v)), muted
 	g := a.loudness()
 	volumeNow.Store(g)
-	a.biliApplyVolume(a.sound(modeBili))
-	a.ytApplyVolume(a.sound(modeYouTube))
+	a.biliApplyVolume(g, a.muted)
+	a.ytApplyVolume(g, a.muted)
 }
 
 // setLoudnessNorm turns 音量均衡 on or off for every stream, open or not.
@@ -551,17 +548,6 @@ func (a *app) escape() {
 		a.bijouHomeOpen = false
 		return
 	}
-	if a.split.on && a.split.menu != sideMenuNone { // the side bar's menu, before the side's full screen
-		a.split.menu = sideMenuNone
-		return
-	}
-	if a.split.on && a.splitPickerBack() {
-		return
-	}
-	if a.split.zoomed {
-		a.split.zoomed = false
-		return
-	}
 	a.videoBack(true)
 }
 
@@ -604,9 +590,6 @@ func (a *app) syncAwake() {
 	case a.ytPlaying() && a.yt.player != nil:
 		vp := a.yt.player.pl.vp
 		on, display = vp != nil && vp.Playing(), true
-	}
-	if sp, ok := a.sidePlayback(); !on && ok && sp.vp != nil && sp.vp.Playing() { // 分屏's side plays on
-		on, display = true, true
 	}
 	if on == (a.awake != nil) && (!on || display == a.awakeDisplay) {
 		return

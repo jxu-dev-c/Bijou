@@ -1004,7 +1004,7 @@ func (a *app) biliLoadStream(bp *biliPlayer, cid int64, resume time.Duration) {
 			if bp.paused {
 				bp.pauseMedia()
 			} else {
-				bp.playMedia(a.sound(modeBili))
+				bp.playMedia(a.loudness(), a.muted)
 			}
 		})
 	}()
@@ -1059,7 +1059,7 @@ func (a *app) biliHidePlayer() {
 		a.biliReportProgress(bp, bp.resume, true)
 	}
 	bp.releasePlayer()
-	a.dropPicture(modeBili)
+	a.dropPicture()
 	a.setPip(false) // nothing plays for 小窗 meanwhile (#297)
 	if a.theater {
 		a.setFullScreen(false)
@@ -1098,7 +1098,7 @@ func (a *app) biliReleasePlayer() {
 		a.bili.player = nil
 	}
 	a.clearDanmakuCanvases()
-	a.dropPicture(modeBili)
+	a.dropPicture()
 }
 
 // biliStopPlayer leaves the player: 小窗 closes with it, which
@@ -1123,7 +1123,7 @@ func (a *app) biliTogglePlay() {
 		bp.finished = false
 		a.biliSeek(bp, 0)
 		bp.paused = false
-		bp.playMedia(a.sound(modeBili))
+		bp.playMedia(a.loudness(), a.muted)
 		return
 	}
 	bp.paused = !bp.paused
@@ -1132,7 +1132,7 @@ func (a *app) biliTogglePlay() {
 		bp.pauseMedia()
 	} else {
 		volumeNow.Store(a.loudness())
-		bp.playMedia(a.sound(modeBili))
+		bp.playMedia(a.loudness(), a.muted)
 	}
 }
 
@@ -1481,7 +1481,7 @@ func (a *app) biliTryFallbackDASH(bp *biliPlayer) {
 			if bp.paused {
 				bp.pauseMedia()
 			} else {
-				bp.playMedia(a.sound(modeBili))
+				bp.playMedia(a.loudness(), a.muted)
 			}
 		})
 	}()
@@ -1944,14 +1944,6 @@ func (a *app) biliFly(bp *biliPlayer, w, h float32, late time.Duration, pt dmPoi
 		next = time.Duration(float64(next) / a.speedOf(modeBili))
 	}
 	return flying, next
-}
-
-// biliEnsureDanmaku loads bp's bullet comments once they are on and not
-// loaded yet.
-func (a *app) biliEnsureDanmaku(bp *biliPlayer) {
-	if !a.dmOff && !bp.dmLoaded && !bp.dmLoading {
-		a.biliLoadDanmaku(bp, bp.currentCID(), bp.duration())
-	}
 }
 
 // qualityLabel is the definition bp plays in, as its bar's chip says it.

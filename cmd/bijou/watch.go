@@ -12,7 +12,7 @@ import (
 // or the app ends it.
 func watch(fs *flag.FlagSet) func(r *request) error {
 	types := fs.String("types", "", "只要这些事件，逗号分隔")
-	slot := fs.String("slot", "", "只要 main 或 side 的")
+	slot := fs.String("slot", "", "只要 main 的")
 	return func(r *request) error {
 		q, err := agentapi.ParseEventsQuery(map[string][]string{"types": {*types}, "slot": {*slot}})
 		if err != nil {

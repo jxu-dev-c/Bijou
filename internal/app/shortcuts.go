@@ -46,7 +46,6 @@ const (
 	actRotateVideo
 	actResetRotation
 	actCycleMode
-	actSplit
 	actCount
 	actNone keyActionID = -1
 )
@@ -81,7 +80,6 @@ var keyActions = [actCount]keyAction{
 	actResetRotation: {"resetRotation", scopePlayer, "画面回正", []keyCombo{{ui.Shift, ui.KeyR}}, func(a *app) { a.videoRotation.rotate(true) }},
 
 	actCycleMode: {"cycleMode", scopeWindow, "循环切换模式", key1(ui.KeyM), nil},
-	actSplit:     {"split", scopeWindow, "分屏：打开；主栏在播长视频时固定到分屏，否则退出分屏", key1(ui.KeyT), nil},
 
 	// None by default: a key taken system wide is taken from every app.
 	actBoss: {"boss", scopeGlobal, "老板键", nil, nil},
@@ -168,7 +166,7 @@ var keyGroups = []struct {
 		{chatKeyName, "打开 / 收起 AI 对话"},
 		{seeThroughKeyName, "置顶窗口和小窗更不透明 / 更透明（会先置顶）"},
 		{zoomKeyName, "放大 / 缩小 / 还原界面"},
-	}, []keyActionID{actCycleMode, actSplit, actBoss}},
+	}, []keyActionID{actCycleMode, actBoss}},
 }
 
 // globalKeyOK reports whether k can be taken system wide: with Ctrl, Alt
@@ -338,7 +336,7 @@ func resolveKeys(overrides map[string]string) (b keyBindings) {
 		b[id] = bind(combos)
 	}
 	// Existing custom bindings take precedence over defaults added later.
-	for _, id := range []keyActionID{actRotateVideo, actResetRotation, actCycleMode, actSplit} {
+	for _, id := range []keyActionID{actRotateVideo, actResetRotation, actCycleMode} {
 		act := keyActions[id]
 		if _, configured := overrides[act.id]; !configured && len(keyOwners(&b, id, actNone, act.keys[0])) > 0 {
 			b[id] = bind([]keyCombo{})

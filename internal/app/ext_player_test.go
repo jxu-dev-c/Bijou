@@ -489,7 +489,7 @@ func enableExtAndCheckFit(t *testing.T, a *app, tt *ui.Tester, timed bool) {
 		if overlap(ext.Bounds, c) || ext.Bounds.X+ext.Bounds.W > float32(w) {
 			t.Fatalf("at %d wide 外部播放 %+v runs into the time %+v or past the window", w, ext.Bounds, c)
 		}
-		for _, name := range []string{"音量", "分屏", "全屏"} {
+		for _, name := range []string{"音量", "全屏"} {
 			if other, ok := tt.Access(name); ok && overlap(ext.Bounds, other.Bounds) {
 				t.Fatalf("at %d wide 外部播放 %+v runs into %s %+v", w, ext.Bounds, name, other.Bounds)
 			}

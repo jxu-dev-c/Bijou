@@ -156,14 +156,21 @@
     "action": "pause",
     "player": {
       "slot": "main",
-      "source": "youtube",
+      "source": "bili",
       "target": {
-        "source": "youtube",
-        "id": "dQw4w9WgXcQ"
+        "source": "bili",
+        "id": "ep777"
       },
+      "title": "番剧",
+      "url": "https://www.bilibili.com/bangumi/play/ep777",
+      "cid": 3001,
+      "page": 3,
+      "partTitle": "第三话",
+      "seasonId": 33,
+      "epId": 777,
       "isLive": false,
-      "positionSec": 754.2,
-      "durationSec": 1832,
+      "positionSec": 0,
+      "durationSec": 1400,
       "paused": true,
       "rate": 1,
       "buffering": false,
@@ -272,7 +279,7 @@
       "schema": "bijou.event/v1",
       "type": "video.closed",
       "at": "2026-12-13T20:15:03.12Z",
-      "slot": "side",
+      "slot": "main",
       "payload": {
         "target": {
           "source": "bili",
@@ -602,7 +609,7 @@
     "appForeground": true,
     "observedAt": "2026-12-13T20:15:03.12Z",
     "focused": "main",
-    "focusReason": "last_input",
+    "focusReason": "only_player",
     "players": [
       {
         "slot": "main",
@@ -643,30 +650,6 @@
         "observedAt": "2026-12-13T20:15:03.12Z",
         "lastInputAt": "2026-12-13T20:14:58.12Z",
         "lastPlayingAt": "2026-12-13T20:15:03.12Z"
-      },
-      {
-        "slot": "side",
-        "source": "bili",
-        "target": {
-          "source": "bili",
-          "id": "ep777"
-        },
-        "title": "番剧",
-        "url": "https://www.bilibili.com/bangumi/play/ep777",
-        "cid": 3001,
-        "page": 3,
-        "partTitle": "第三话",
-        "seasonId": 33,
-        "epId": 777,
-        "isLive": false,
-        "positionSec": 0,
-        "durationSec": 1400,
-        "paused": true,
-        "rate": 1,
-        "buffering": false,
-        "seeking": false,
-        "windowMode": "normal",
-        "observedAt": "2026-12-13T20:15:03.12Z"
       }
     ],
     "lastFocused": null

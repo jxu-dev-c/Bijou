@@ -8,41 +8,22 @@ import (
 )
 
 func TestFocus(t *testing.T) {
-	t0 := time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC)
-	at := func(sec int) *time.Time { u := t0.Add(time.Duration(sec) * time.Second); return &u }
-	player := func(slot string, input *time.Time) PlayerSnapshot {
-		return PlayerSnapshot{Slot: slot, LastInputAt: input}
+	if slot, reason := Focus(nil); slot != "" || reason != "" {
+		t.Errorf("nothing plays: %q, %q", slot, reason)
 	}
-	for _, tc := range []struct {
-		name         string
-		players      []PlayerSnapshot
-		slot, reason string
-	}{
-		{"nothing plays", nil, "", ""},
-		{"only main", []PlayerSnapshot{player(SlotMain, nil)}, SlotMain, FocusOnlyPlayer},
-		{"only the side, though never touched", []PlayerSnapshot{player(SlotSide, nil)}, SlotSide, FocusOnlyPlayer},
-		{"the side touched last", []PlayerSnapshot{player(SlotMain, at(1)), player(SlotSide, at(2))}, SlotSide, FocusLastInput},
-		{"main touched last", []PlayerSnapshot{player(SlotMain, at(3)), player(SlotSide, at(2))}, SlotMain, FocusLastInput},
-		{"only the side touched", []PlayerSnapshot{player(SlotMain, nil), player(SlotSide, at(2))}, SlotSide, FocusLastInput},
-		{"touched at once", []PlayerSnapshot{player(SlotSide, at(2)), player(SlotMain, at(2))}, SlotMain, FocusLastInput},
-		{"neither touched", []PlayerSnapshot{player(SlotSide, nil), player(SlotMain, nil)}, SlotMain, FocusDefaultMain},
-		{"a zero time is no touch", []PlayerSnapshot{player(SlotMain, nil), player(SlotSide, &time.Time{})}, SlotMain, FocusDefaultMain},
-	} {
-		if slot, reason := Focus(tc.players); slot != tc.slot || reason != tc.reason {
-			t.Errorf("%s: %q, %q; want %q, %q", tc.name, slot, reason, tc.slot, tc.reason)
-		}
+	if slot, reason := Focus([]PlayerSnapshot{{Slot: SlotMain}}); slot != SlotMain || reason != FocusOnlyPlayer {
+		t.Errorf("only main: %q, %q", slot, reason)
 	}
 }
 
 func TestResolveFocus(t *testing.T) {
-	side := SlotSide
-	n := NowPlaying{Focused: &side, Players: []PlayerSnapshot{
+	main := SlotMain
+	n := NowPlaying{Focused: &main, Players: []PlayerSnapshot{
 		{Slot: SlotMain, Source: hub.Bili, Target: Target{Source: hub.Bili, ID: "ep7"}, SeasonID: 3, WindowMode: WindowPIP},
-		{Slot: SlotSide, Source: hub.YouTube, Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}},
 	}}
 	for in, want := range map[string]string{
-		"": SlotSide, "main": SlotMain, "side": SlotSide, "pip": SlotMain,
-		"youtube:dQw4w9WgXcQ": SlotSide, "bili:ep7": SlotMain, "bili:ss3": SlotMain, "bili:BV1xx411c7mD": "", "youtube:dqw4w9wgxcq": "",
+		"": SlotMain, "main": SlotMain, "pip": SlotMain,
+		"bili:ep7": SlotMain, "bili:ss3": SlotMain, "bili:BV1xx411c7mD": "", "youtube:dQw4w9WgXcQ": "",
 	} {
 		target, err := ParseTarget(in)
 		if err != nil {
@@ -53,7 +34,13 @@ func TestResolveFocus(t *testing.T) {
 			t.Errorf("%q = %+v, %v; want %q", in, p, err, want)
 		}
 	}
-	n.Players = n.Players[1:]
+	// A YouTube id is told apart by its case.
+	n.Players[0] = PlayerSnapshot{Slot: SlotMain, Source: hub.YouTube, Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}}
+	for id, plays := range map[string]bool{"dQw4w9WgXcQ": true, "dqw4w9wgxcq": false} {
+		if p, _ := n.ResolveFocus(Target{Source: hub.YouTube, ID: id}); (p != nil) != plays {
+			t.Errorf("%s plays: %v", id, p != nil)
+		}
+	}
 	n.Players[0].Target = Target{Source: hub.Bili, ID: "BV1xx411c7mD", Part: 2}
 	for part, plays := range map[int]bool{0: false, 1: false, 2: true} {
 		if p, _ := n.ResolveFocus(Target{Source: hub.Bili, ID: "BV1xx411c7mD", Part: part}); (p != nil) != plays {
@@ -61,7 +48,7 @@ func TestResolveFocus(t *testing.T) {
 		}
 	}
 	n = NowPlaying{LastFocused: &LastFocused{Title: "刚才的"}}
-	for _, slot := range []string{SlotFocus, SlotMain, SlotSide, SlotPIP} {
+	for _, slot := range []string{SlotFocus, SlotMain, SlotPIP} {
 		_, err := n.ResolveFocus(Target{Slot: slot})
 		if e, ok := err.(*Error); !ok || e.Code != CodeNotFound || e.LastFocused != n.LastFocused {
 			t.Errorf("%s with nothing playing: %+v", slot, err)
@@ -92,7 +79,7 @@ func TestTargetsRoundTrip(t *testing.T) {
 			}
 		}
 	}
-	for _, in := range []Target{{Slot: SlotSide}, {Source: hub.Bili, ID: "BV1xx411c7mD", Part: 2}, {Source: hub.Bili, ID: "live:7"}, {Source: hub.Bili, URL: "https://b23.tv/abc"}} {
+	for _, in := range []Target{{Slot: SlotMain}, {Source: hub.Bili, ID: "BV1xx411c7mD", Part: 2}, {Source: hub.Bili, ID: "live:7"}, {Source: hub.Bili, URL: "https://b23.tv/abc"}} {
 		if got, err := ParseTarget(in.String()); err != nil || got != in {
 			t.Errorf("ParseTarget(%q) = %+v, %v; want %+v", in, got, err, in)
 		}

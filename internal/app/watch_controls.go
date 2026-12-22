@@ -235,7 +235,7 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 				}
 				if a.theater && !a.fullScreen() {
 					if h.width >= 710 {
-						w, _ := a.roomSize(c)
+						w, _ := c.Size()
 						if fit := a.fitFor(c, h.vp, h.width, 600, a.drawerPanel(h.panel, sideW(w))); fit != nil &&
 							watchIcon(c.Key("watch-fit"), iconFitVideo, "去黑边：窗口贴合视频比例", false).Clicked() {
 							a.fitWindow(c.Zoom(), fit)

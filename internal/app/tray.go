@@ -111,9 +111,6 @@ func (a *app) pauseOnScreenLock() {
 	a.screenLocked = true
 	a.screenLocks++
 	a.pausePlayback()
-	if sp, ok := a.sidePlayback(); ok && !sp.paused && sp.vp != nil && sp.vp.Playing() {
-		sp.toggle()
-	}
 	a.syncAwake()
 	a.redraw()
 }

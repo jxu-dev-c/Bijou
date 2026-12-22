@@ -141,12 +141,31 @@ func (a *app) secondaryView(c *ui.Context, p secondaryPage) {
 }
 
 // The hidden players still advance their progress clocks and handle retries.
-func (a *app) tickBehindPage(c *ui.Context, m appMode) {
-	if sp, ok := a.playback(m); ok && sp.tick != nil {
-		sp.tick()
-		if !sp.paused {
-			c.After(minimizedTick)
+func (a *app) tickBehindPage(c *ui.Context) {
+	follow := func(vp videoPlayer) {
+		if s, ok := vp.(*streamPlayer); ok {
+			s.update()
 		}
+	}
+	paused := true
+	switch {
+	case a.mode == modeBili && a.bili != nil:
+		if top := a.bili.top(); top != nil && top.kind == biliPageLive && a.bili.live != nil {
+			follow(a.bili.live.pl.vp)
+			paused = a.bili.live.paused
+		} else if bp := a.bili.player; bp != nil {
+			follow(bp.pl.vp)
+			a.biliTick(bp, bp.at(), bp.duration())
+			paused = bp.paused
+		}
+	case a.mode == modeYouTube && a.yt != nil && a.yt.player != nil:
+		yp := a.yt.player
+		follow(yp.pl.vp)
+		a.ytUpdatePlayback(yp, yp.at(), yp.duration())
+		paused = yp.paused
+	}
+	if !paused {
+		c.After(minimizedTick)
 	}
 }
 

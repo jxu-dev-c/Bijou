@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"image/png"
 	"math"
 	"os"
 	"path/filepath"
@@ -511,6 +512,31 @@ func waitUntil(t *testing.T, a *app, tt *ui.Tester, desc string, cond func() boo
 }
 
 // testApp keeps UI fixtures offline even when navigation initializes the other channel.
+func click(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	if err := tt.Click(label); err != nil {
+		t.Fatalf("%s: %v; texts %q", label, err, tt.Texts())
+	}
+	tt.Frame()
+}
+
+// shot writes the window to $BIJOU_UI_SHOT, if set.
+func shot(t *testing.T, tt *ui.Tester, name string) {
+	dir := os.Getenv("BIJOU_UI_SHOT")
+	if dir == "" {
+		return
+	}
+	img := tt.Image()
+	f, err := os.Create(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, img); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func testApp(a *app) *app {
 	if a.posted == nil {
 		a.posted = make(chan func(), 256)

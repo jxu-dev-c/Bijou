@@ -283,7 +283,7 @@ func (a *app) biliDynamicView(c *ui.Context, b *biliApp) {
 		d = &biliDynamicState{seen: map[string]bool{}, hasMore: true}
 		b.dynamic = d
 	}
-	winW, _ := a.roomSize(c)
+	winW, _ := c.Size()
 	inset := pageGridInset(a.gridWidth(c))
 	ui.Row(c.Key("bili-dyn-bar")).Height(48).Padding(4, inset+barGutter, 4, inset).Gap(20).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, tl("关注动态")).FontSize(17).FontWeight(700).TextColor(pal.strong)

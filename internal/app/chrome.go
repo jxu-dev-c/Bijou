@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"strings"
 	"time"
 
@@ -60,39 +61,22 @@ func (a *app) pinButton(c *ui.Context) ui.Element {
 	return b.Children(func() { pressedIcon(c, b, icon, 16) }).Tooltip(tl(label + " (" + pinKeyName + ")，右键调透明度"))
 }
 
-func (a *app) windowTopControls(c *ui.Context, compact bool) {
-	if !compact {
-		a.updatePill(c)
+// windowTitleBarRight returns the width of OS caption buttons at the window's
+// top-right corner (Windows/Linux minimize/maximize/close; 0 on macOS).
+func windowTitleBarRight(c *ui.Context) float32 {
+	if bar := c.TitleBar(); bar.Right > 0 {
+		return bar.Right
 	}
-	themeIcon := onOff(pal.dark, iconSun, iconMoon)
-	themeLabel := onOff(pal.dark, "切换浅色主题", "切换深色主题")
-	if iconButton(c.Key("theme"), themeIcon, iconMD, pal.muted, themeLabel).Clicked() {
-		a.toggleOrbitTheme()
+	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
+		return 138 // three native caption buttons, 46 DIPs each
 	}
-	if a.pinButton(c).Clicked() {
-		a.toggleAlwaysOnTop()
-	}
-	ui.Box(c.Key("settings-wrap")).Children(func() {
-		if iconButton(c.Key("settings"), iconSettings, iconMD, pal.muted, "设置").Clicked() {
-			a.pushPage(pageSettings)
-		}
-		if a.upd.found != nil && (a.upd.dismissed || compact) && !a.upd.busy {
-			ui.Box(c).Absolute().Top(5).Right(5).Size(7, 7).Radius(4).Background(pal.accent).
-				HitTest(func(float32, float32, ui.Rect) bool { return false })
-		}
-	})
+	return 0
 }
 
 func (a *app) topRight(c *ui.Context) {
-	horizSplit := a.splitHorizontal()
-	right := float32(18)
-	if !horizSplit {
-		right += windowTitleBarRight(c)
-	} else {
-		right = 14
-	}
+	right := 18 + windowTitleBarRight(c)
 	row := ui.Row(c.Key("top-right")).Absolute().Top(11).Right(right).Gap(6).AlignItems(ui.Center).ZIndex(30)
-	w, _ := a.roomSize(c)
+	w, _ := c.Size()
 	if b := row.Bounds(); b.W > 0 {
 		measured(c, &a.topRightX, b.X)
 	} else {
@@ -101,17 +85,15 @@ func (a *app) topRight(c *ui.Context) {
 	nameW := onOff(w < 1100, float32(56), 100) // the search field's, in a narrow window
 	row.Children(func() {
 		sbExpanded := a.sidebarExpanded()
-		if !horizSplit {
-			a.updatePill(c)
-			if !sbExpanded {
-				themeIcon := onOff(pal.dark, iconSun, iconMoon)
-				themeLabel := onOff(pal.dark, "切换浅色主题", "切换深色主题")
-				if iconButton(c.Key("theme"), themeIcon, iconMD, pal.muted, themeLabel).Clicked() {
-					a.toggleOrbitTheme()
-				}
-				if a.pinButton(c).Clicked() {
-					a.toggleAlwaysOnTop()
-				}
+		a.updatePill(c)
+		if !sbExpanded {
+			themeIcon := onOff(pal.dark, iconSun, iconMoon)
+			themeLabel := onOff(pal.dark, "切换浅色主题", "切换深色主题")
+			if iconButton(c.Key("theme"), themeIcon, iconMD, pal.muted, themeLabel).Clicked() {
+				a.toggleOrbitTheme()
+			}
+			if a.pinButton(c).Clicked() {
+				a.toggleAlwaysOnTop()
 			}
 		}
 		if !a.bijouHomeOpen {
@@ -165,7 +147,7 @@ func (a *app) topRight(c *ui.Context) {
 				}
 			}
 		}
-		if !horizSplit && !sbExpanded {
+		if !sbExpanded {
 			ui.Box(c.Key("settings-wrap")).Children(func() {
 				if iconButton(c.Key("settings"), iconSettings, iconMD, pal.muted, "设置").Clicked() {
 					a.pushPage(pageSettings)

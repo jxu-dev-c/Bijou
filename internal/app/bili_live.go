@@ -171,7 +171,7 @@ func (a *app) biliReleaseLive() {
 		a.bili.live = nil
 	}
 	a.clearDanmakuCanvases()
-	a.dropPicture(modeBili)
+	a.dropPicture()
 }
 
 func (a *app) biliStopLive() {
@@ -430,7 +430,7 @@ func (a *app) biliLoadLiveStream(lp *biliLivePlayer) {
 			}
 			volumeNow.Store(a.loudness())
 			lp.pl.vp.Play()
-			lp.applyVolume(a.sound(modeBili))
+			lp.applyVolume(a.loudness(), a.muted)
 			if lp.pl.live != nil {
 				lp.pl.live.Play()
 			}
@@ -583,7 +583,7 @@ func (a *app) biliToggleLivePlay() {
 	} else {
 		volumeNow.Store(a.loudness())
 		lp.pl.vp.Play()
-		lp.applyVolume(a.sound(modeBili))
+		lp.applyVolume(a.loudness(), a.muted)
 		if lp.pl.live != nil {
 			lp.pl.live.Play()
 		}
@@ -707,7 +707,7 @@ func (a *app) biliLivePlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 		b.live = lp
 	}
 	a.pictureInset = 0
-	winW, _ := a.roomSize(c)
+	winW, _ := c.Size()
 	if !lp.drawerInit {
 		lp.drawerOpen = lp.drawerFull.start(a.theater, winW >= biliDrawerDefaultMinW)
 		lp.drawerInit = true
@@ -990,7 +990,7 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 			// 收起栏 / 展开栏 only in 网页全屏 and 全屏, as the video's (#296): elsewhere the
 			// chat's × closes it and 展开互动 over the video opens it again.
 			show := fitBar(bounds.W-fit.width(), biliLiveBarBase, []float32{
-				biliLiveBarDrawer: onOff(a.theater, float32(63), 0), biliLiveBarSplit: 38, biliLiveBarPip: 38,
+				biliLiveBarDrawer: onOff(a.theater, float32(63), 0), biliLiveBarPip: 38,
 				biliLiveBarExt: onOff(a.ext.showInVideos, float32(38), 0), biliLiveBarDanmaku: 38, biliLiveBarQuality: 82,
 				biliLiveBarSubtitle: 49, biliLiveBarReload: 37, biliLiveBarDanmakuSet: 36, biliLiveBarClear: 75,
 			})
@@ -1042,9 +1042,6 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 				}
 				if a.ext.showInVideos && show[biliLiveBarExt] {
 					a.extPlayerButton(c, "blive-ext", a.biliLiveHandoff)
-				}
-				if show[biliLiveBarSplit] {
-					a.splitButton(c)
 				}
 				if iconButton(c.Key("blive-theater"), onOff(a.theater && !a.fullScreen(), iconTheaterExit, iconTheater), iconLG, white, "网页全屏").Clicked() {
 					a.toggleTheater()
@@ -1119,7 +1116,6 @@ func (a *app) biliLiveSubtitleMenu(c *ui.Context, lp *biliLivePlayer) {
 // 网页全屏 and 全屏 always show.
 const (
 	biliLiveBarDrawer = iota
-	biliLiveBarSplit  // 分屏 (#166)
 	biliLiveBarPip    // 小窗 (#297)
 	biliLiveBarExt    // 外部播放 (#201)
 	biliLiveBarDanmaku
@@ -1157,7 +1153,7 @@ func (a *app) biliLiveVolumeButton(c *ui.Context, lp *biliLivePlayer) {
 			AlignSelf(ui.Center).FocusRing(false).Label(tl("音量大小"))
 		if sl.Changed() {
 			a.setVolume(v, false)
-			lp.applyVolume(a.sound(modeBili))
+			lp.applyVolume(a.loudness(), a.muted)
 		}
 		accent := pal.accent
 		sl.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -1176,7 +1172,7 @@ func (a *app) biliLiveVolumeButton(c *ui.Context, lp *biliLivePlayer) {
 }
 
 func (a *app) biliLiveDrawer(c *ui.Context, b *biliApp, lp *biliLivePlayer, showAnchor bool) {
-	winW, _ := a.roomSize(c)
+	winW, _ := c.Size()
 	a.floatPanel(c, floatPanel{
 		key: "bili-live-drawer", width: biliLivePanelW,
 		over:       a.theater && !a.commentsBelow && !panelBeside(winW, biliLivePanelW),

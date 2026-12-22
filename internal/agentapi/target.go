@@ -13,11 +13,10 @@ import (
 )
 
 // Slots a target may name instead of a video: the one in focus, the main
-// stage, the split screen's side and the floating window.
+// stage and the floating window.
 const (
 	SlotFocus = "focus"
 	SlotMain  = "main"
-	SlotSide  = "side"
 	SlotPIP   = "pip"
 )
 
@@ -42,7 +41,7 @@ var (
 	reClock = regexp.MustCompile(`^(\d+:){0,2}\d+(\.\d+)?$`)
 )
 
-// ParseTarget reads --target: "" or focus, main, side, pip; bili:BV…
+// ParseTarget reads --target: "" or focus, main, pip; bili:BV…
 // (or bili:av…) with an optional ?p=2; bili:ss<season>, bili:ep<episode> or
 // bili:live:<room>; youtube:<videoId>; or a link or share text sharelink
 // reads, a Bilibili link's p= its part.
@@ -51,7 +50,7 @@ func ParseTarget(s string) (Target, error) {
 	switch strings.ToLower(s) {
 	case "", SlotFocus:
 		return Target{Slot: SlotFocus}, nil
-	case SlotMain, SlotSide, SlotPIP:
+	case SlotMain, SlotPIP:
 		return Target{Slot: strings.ToLower(s)}, nil
 	}
 	if src, rest, ok := strings.Cut(s, ":"); ok && !strings.HasPrefix(rest, "//") {
