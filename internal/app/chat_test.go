@@ -105,7 +105,17 @@ func TestChatAnswers(t *testing.T) {
 	chatShoot(t, tt, "pill")
 	openChat(t, a, tt)
 	chatShoot(t, tt, "empty")
-	if err := tt.Click("总结这个视频"); err != nil {
+	field, ok := tt.Access("AI 对话输入框")
+	if !ok || field.Placeholder != "总结这个视频" {
+		t.Fatalf("first suggestion missing from field: %q", field.Placeholder)
+	}
+	if _, ok := tt.Access("总结这个视频"); ok {
+		t.Error("the first suggestion is also a button")
+	}
+	if send, ok := tt.Access("发送"); !ok || send.Bounds.Y >= field.Bounds.Y+field.Bounds.H {
+		t.Errorf("send %v is not beside the field %v", send.Bounds, field.Bounds)
+	}
+	if err := tt.Click("发送"); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, a, tt, "the answer", chatIdle(a))
@@ -123,6 +133,9 @@ func TestChatAnswers(t *testing.T) {
 	if len(kinds) != 3 || kinds[0] != chatMine || kinds[1] != chatTool || kinds[2] != chatAnswer {
 		t.Fatalf("messages %v", kinds)
 	}
+	if got := a.chat.messages[0].text; got != "总结这个视频" {
+		t.Errorf("sent %q", got)
+	}
 	if got := a.chat.messages[2].text; got != chatSample {
 		t.Errorf("answer %q", got)
 	}
@@ -137,7 +150,15 @@ func TestChatAnswers(t *testing.T) {
 	// What was chosen is there in the next chat too, and that is another agent.
 	a.chatSetOption("model", "small")
 	waitUntil(t, a, tt, "the model", func() bool { return len((*started)[0].options()) == 1 })
-	a.chatNew()
+	tt.Frame()
+	heading, ok := tt.Access("想知道什么？")
+	newChat, found := tt.Access("新对话")
+	if !ok || !found || newChat.Bounds.Y > heading.Bounds.Y+heading.Bounds.H || newChat.Bounds.Y+newChat.Bounds.H < heading.Bounds.Y {
+		t.Errorf("new chat %v is not beside the heading %v", newChat.Bounds, heading.Bounds)
+	}
+	if err := tt.Click("新对话"); err != nil {
+		t.Fatal(err)
+	}
 	<-(*started)[0].closed
 	if len(a.chat.messages) != 0 {
 		t.Error("a new chat keeps the messages")
@@ -226,6 +247,7 @@ func TestChatWithoutAnswer(t *testing.T) {
 	fail := agentchat.ErrLogin
 	withAgents(a, func(context.Context, *fakeAgent, string) error { return fail }, "claude")
 	openChat(t, a, tt)
+	chatShoot(t, tt, "permission")
 	if !tt.HasText("AI 还看不到你在看什么") {
 		t.Error("nothing says that the agent may not read")
 	}
@@ -274,12 +296,12 @@ func TestChatFloatsOverLive(t *testing.T) {
 	waitUntil(t, a, tt, "the answer", chatIdle(a))
 	tt.Frame()
 	chatShoot(t, tt, "live-open")
-	button, ok := tt.Access("新对话")
+	field, ok := tt.Access("AI 对话输入框")
 	if !ok {
 		t.Fatal("no box")
 	}
-	a.bili.live.paused = true                        // opening the stream may have cleared it
-	tt.ClickAt(button.Bounds.X, button.Bounds.Y-200) // among the messages
+	a.bili.live.paused = true                      // opening the stream may have cleared it
+	tt.ClickAt(field.Bounds.X, field.Bounds.Y-200) // among the messages
 	tt.Frame()
 	if !a.bili.live.paused {
 		t.Error("the click reached the video")
@@ -424,8 +446,8 @@ func chatShoot(t *testing.T, tt *ui.Tester, name string) {
 	}
 }
 
-// The gear opens the settings, where who answers is chosen: the agent runs
-// there to tell its models, and the next message is to the same one.
+// The agent is chosen in settings. It runs there to tell its models, and
+// the next message goes to the same one.
 func TestChatSettings(t *testing.T) {
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})
 	tt.SetSize(1280, 800)
@@ -437,7 +459,12 @@ func TestChatSettings(t *testing.T) {
 	if _, ok := tt.Access("选择 Agent"); ok {
 		t.Error("the agent is chosen in the chat")
 	}
-	if err := tt.Click("AI 对话设置"); err != nil {
+	if _, ok := tt.Access("AI 对话设置"); ok || tt.HasText("Codex") {
+		t.Error("agent settings in the composer")
+	}
+	a.pushPage(pageSettings)
+	tt.Frame()
+	if err := tt.Click("AI 对话"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -630,6 +657,10 @@ func TestChatFloatsOnOneLine(t *testing.T) {
 	tt.SetSize(1280, 800)
 	withAgents(a, func(_ context.Context, f *fakeAgent, _ string) error { f.h.Text("好"); return nil }, "codex")
 	a.openBijouHome()
+	tt.Frame()
+	if !tt.HasText("我最近在看什么？") {
+		t.Error("the pill does not show the first suggestion")
+	}
 	openChat(t, a, tt)
 	line := func(names ...string) {
 		t.Helper()

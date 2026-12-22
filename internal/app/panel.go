@@ -175,13 +175,9 @@ func panelTabs(c *ui.Context, tabs []watchTab, selected *int) {
 
 // island is what floats at the bottom of a panel: a field, or what has taken
 // its place, as a question of the agent's.
-func island(c *ui.Context, key string, solid, focused bool, content func()) {
+func island(c *ui.Context, key string, solid bool) ui.Element {
 	box := ui.Column(c.Key(key)).FillWidth().MaxWidth(panelMaxW).Radius(panelRadius).Padding(islandPad).AlignItems(ui.Stretch)
-	floating(c, box, solid)
-	if focused {
-		box.Shadow(0, 0, 0, 1, pal.floatFocus).Shadow(0, 0, 0, 4, pal.hover)
-	}
-	box.Children(content)
+	return floating(c, box, solid)
 }
 
 // composer is a field to write in and its send button: a comment's, 直播's or
@@ -192,23 +188,34 @@ type composer struct {
 	field                  *ui.Handle
 	focus                  *bool // set, the field takes the focus
 	sending, solid         bool
+	subtleFocus            bool
 	over                   func() // above the field
 	lead                   func() // before it, on one line
-	tools                  func() // in a row under it, before the button
-	inline                 func() // or beside it
+	inline                 func() // after the field, before send
 	idea                   string // shown in the empty field, which sends it
 	submit                 func()
 	stop                   func() // while there is an answer to stop, in the button's place
 }
 
 func (v composer) draw(c *ui.Context) {
-	island(c, v.key, v.solid, c.Focused(*v.field), func() {
+	box := island(c, v.key, v.solid)
+	if c.Focused(*v.field) {
+		if v.subtleFocus && !c.Preferences().HighContrast {
+			box.Shadow(0, 0, 0, 1, pal.floatFocus.Alpha(0.4))
+		} else {
+			box.Shadow(0, 0, 0, 1, pal.floatFocus).Shadow(0, 0, 0, 4, pal.hover)
+		}
+	}
+	box.Children(func() {
 		if v.over != nil {
 			v.over()
 		}
 		ready := func() bool { return strings.TrimSpace(*v.draft) != "" || *v.draft == "" && v.idea != "" }
 		can := !v.sending && v.stop == nil && ready()
-		field := func() {
+		ui.Row(c.Key("line")).Gap(4).AlignItems(ui.End).Children(func() {
+			if v.lead != nil {
+				ui.Row(c.Key("lead")).AlignSelf(ui.Start).Height(roundSize).Padding(0, 0, 0, 10).AlignItems(ui.Center).Children(v.lead)
+			}
 			in := ui.TextAreaBase(c.Key("field"), v.draft).Bind(v.field).Lines(1, 6).Grow(1).Shrink(1).MinWidth(0).Padding(5, 4, 7, 10).
 				FontSize(14).TextColor(pal.text).Placeholder(tl(cmp.Or(v.idea, v.hint))).Label(tl(v.label)).Disabled(v.sending).
 				OnTextKey(func(k ui.TextKey) bool {
@@ -226,8 +233,9 @@ func (v composer) draw(c *ui.Context) {
 				*v.focus = false
 				in.Focus()
 			}
-		}
-		button := func() {
+			if v.inline != nil {
+				ui.Row(c.Key("inline")).Height(roundSize).Gap(4).AlignItems(ui.Center).Children(v.inline)
+			}
 			if v.stop != nil {
 				if roundButton(c.Key("stop"), iconStop, "停止", true, true).Clicked() {
 					v.stop()
@@ -235,25 +243,6 @@ func (v composer) draw(c *ui.Context) {
 			} else if roundButton(c.Key("send"), iconSend, v.send, can && *v.draft != "", can).Clicked() {
 				v.submit()
 			}
-		}
-		if v.tools == nil {
-			ui.Row(c.Key("line")).Gap(4).AlignItems(ui.End).Children(func() {
-				if v.lead != nil {
-					ui.Row(c.Key("lead")).AlignSelf(ui.Start).Height(roundSize).Padding(0, 0, 0, 10).AlignItems(ui.Center).Children(v.lead)
-				}
-				field()
-				if v.inline != nil {
-					ui.Row(c.Key("inline")).Height(roundSize).Gap(4).AlignItems(ui.Center).Children(v.inline)
-				}
-				button()
-			})
-			return
-		}
-		ui.Row(c.Key("line")).Children(field)
-		ui.Row(c.Key("tools")).Gap(2).AlignItems(ui.Center).Children(func() {
-			v.tools()
-			ui.Spacer(c)
-			button()
 		})
 	})
 }
