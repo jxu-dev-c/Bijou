@@ -1696,7 +1696,7 @@ func TestYTDefaultTheaterOpensWithoutSidePanel(t *testing.T) {
 	if a.theater || !a.ytTheater {
 		t.Fatalf("Escape leaves 剧场 but keeps the default: theater %v, default %v", a.theater, a.ytTheater)
 	}
-	if _, ok := tt.Find("收起侧栏"); !ok {
+	if !a.yt.player.drawerOpen {
 		t.Fatal("out of 剧场 the side panel comes back for a wide window")
 	}
 

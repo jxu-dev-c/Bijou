@@ -1809,9 +1809,8 @@ func TestBiliWatchPageActionsBeforeDescription(t *testing.T) {
 	bp.video.Desc = "这一期讲评论区"
 	tt.Frame()
 	tt.Frame()
-	// Once in the bar and once under the video, never again below.
-	if countText(tt, "评论区测试片") != 2 {
-		t.Fatalf("expected the title in the bar and under the video: %q", tt.Texts())
+	if countText(tt, "评论区测试片") != 1 {
+		t.Fatalf("expected the title once, under the video: %q", tt.Texts())
 	}
 	desc, ok := tt.Access("简介")
 	favorite, ok2 := tt.Access("收藏")
@@ -1858,19 +1857,8 @@ func TestBiliTheaterClearsWindowButtons(t *testing.T) {
 	bp.drawerOpen = true
 	tt.Frame()
 	tt.Frame()
-	closeBtn, ok := tt.Access("收起侧栏")
-	if !ok {
-		t.Fatalf("side panel not shown: %q", tt.Texts())
-	}
-	if closeBtn.Bounds.Y < bar.Bottom && closeBtn.Bounds.X+closeBtn.Bounds.W > 1275-bar.Right {
-		t.Fatalf("side panel's close button at %+v, under the window buttons (%+v)", closeBtn.Bounds, bar)
-	}
-	if err := tt.Click("收起侧栏"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if bp.drawerOpen {
-		t.Fatal("close button did not close the side panel")
+	if tab, ok := tt.Access("评论"); !ok || tab.Bounds.Y < bar.Bottom {
+		t.Fatalf("the side panel's tabs at %+v, under the window buttons (%+v)", tab.Bounds, bar)
 	}
 }
 
@@ -2146,7 +2134,7 @@ func TestBiliLongDescScrollsUnderStage(t *testing.T) {
 	if bp.footScroll.MaxY <= 0 {
 		t.Fatal("the unfolded 简介 grew the page instead of scrolling under the stage")
 	}
-	if r, ok := tt.Find("简介"); !ok || r.Y < 360 || r.Y > 760 {
+	if r, ok := tt.Find("简介"); !ok || r.Y < 300 || r.Y > 760 {
 		t.Fatalf("the 简介 at %+v: the stage above it was crushed, or it left the window", r)
 	}
 	bp.footScroll.Y = bp.footScroll.MaxY

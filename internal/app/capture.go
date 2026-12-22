@@ -68,6 +68,7 @@ func (a *app) capture(w *mygo.Window) ([]byte, error) {
 	type place struct {
 		frame, clip, root ui.Rect
 		cover             bool
+		ambient           *ambient // of what the system draws around it
 	}
 	places := make([]place, len(shots))
 	changed := false
@@ -75,7 +76,10 @@ func (a *app) capture(w *mygo.Window) ([]byte, error) {
 		for i, shot := range shots {
 			s := shot.surface
 			changed = changed || s.player != shot.player || shot.player.layer == nil
-			places[i] = place{s.frame, s.clip, s.root, s.cover}
+			places[i] = place{frame: s.frame, clip: s.clip, root: s.root, cover: s.cover}
+			if !s.ambient.system.since.IsZero() {
+				places[i].ambient = &ambient{text: s.ambient.text}
+			}
 		}
 	})
 	if changed {
@@ -89,6 +93,9 @@ func (a *app) capture(w *mygo.Window) ([]byte, error) {
 	for i, p := range places {
 		if p.root.W <= 0 || p.root.H <= 0 {
 			return nil, errors.New("video window has no layout")
+		}
+		if p.ambient != nil {
+			p.ambient.drawOn(canvas, shots[i].picture, p.root, p.frame, 0)
 		}
 		drawVideo(canvas, shots[i].picture, p.frame, p.clip, p.root, p.cover)
 	}

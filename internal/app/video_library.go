@@ -436,7 +436,7 @@ func (a *app) videoCreatorView(c *ui.Context, v videoCreator) {
 	w, _ := a.roomSize(c)
 	ui.Column(c.Key("video-creator")).Fill().Children(func() {
 		title := joinMeta(tl(onOff(a.mode == modeYouTube, "频道主页", "作者主页")), v.name)
-		if a.watchToolbar(c, title, nil) {
+		if a.watchToolbar(c, title) {
 			return
 		}
 		inset := pageGridInset(w)

@@ -10,6 +10,7 @@ import (
 // cards, pills, and the unified Bijou Iris brand accent.
 type palette struct {
 	dark                bool
+	flat                bool   // glass would show nothing of what is under it, which the system draws
 	bgHex               string // native window fill while resizing
 	bg, raised, popover ui.Color
 	well                ui.Color // media poster/thumbnail placeholder fill

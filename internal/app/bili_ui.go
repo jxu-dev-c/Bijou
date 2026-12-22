@@ -102,7 +102,7 @@ func (a *app) biliView(c *ui.Context) {
 
 	_, winH := a.roomSize(c)
 	ui.Box(c.Key("bili-root")).Fill().Children(func() {
-		a.mainVideo.background(c, pal.bg)
+		a.mainVideo.background(c, onOff(a.immersed() && a.fullScreen(), ui.RGB(0, 0, 0), pal.bg))
 		if a.biliPlaying() {
 			a.biliPlayerView(c, b, b.top())
 			return

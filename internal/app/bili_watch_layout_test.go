@@ -26,8 +26,7 @@ func TestBiliLegacyLayoutUsesSharedWatchPage(t *testing.T) {
 			t.Fatalf("unexpected legacy control %s", label)
 		}
 	}
-	// The title shows in the bar and under the video.
-	if a.bili.player.drawerTab != biliDrawerTabComments || countText(tt, "评论区测试片") != 2 {
+	if a.bili.player.drawerTab != biliDrawerTabComments || countText(tt, "评论区测试片") != 1 {
 		t.Fatalf("watch page: %q", tt.Texts())
 	}
 	if err := tt.Click("收藏"); err != nil {
@@ -69,32 +68,55 @@ func TestBiliWatchTabsFitThePanel(t *testing.T) {
 	waitUntil(t, a, tt, "parts loaded", func() bool { return len(a.bili.player.detail.Pages) == 2 })
 	a.bili.player.comments.total = 12345
 	a.biliWatchLayout = "immersive"
-	tt.SetSize(1100, 760) // sideW's narrowest panel, 340
+	tt.SetSize(1100, 760)
 	tt.Frame()
 	tt.Frame()
-	const winW = 1100
-	left, right := float32(winW-14-sideW(winW)), float32(winW-14) // the row's right padding
-	close, ok := tt.Access("收起侧栏")
-	if !ok {
-		t.Fatalf("no × on the watch tabs: %q", tt.Texts())
-	}
-	lineY := close.Bounds.Y + close.Bounds.H/2
-	for _, name := range []string{"选集", "评论 1.2万", "相关推荐", "收起侧栏"} {
-		ai, ok := tt.Access(name)
+	bp := a.bili.player
+	line, bottom := float32(1100-watchRailGap), float32(0)
+	for _, name := range []string{"相关推荐", "评论 1.2万", "选集", "AI"} { // the rail, from the top
+		tab, ok := tt.Access(name)
 		if !ok {
 			t.Fatalf("%s missing from the watch tabs: %q", name, tt.Texts())
 		}
-		b := ai.Bounds
-		if b.X < left || b.X+b.W > right+0.5 || b.Y > lineY || b.Y+b.H < lineY {
-			t.Fatalf("%s at %+v, off the panel's tab line (x %v..%v, y %v)", name, b, left, right, lineY)
+		b := tab.Bounds
+		if b.X+b.W != line || b.W != watchRailW || b.H != watchRailW || b.Y < bottom || b.Y+b.H > 760 {
+			t.Fatalf("%s at %+v, after y=%v", name, b, bottom)
 		}
+		bottom = b.Y + b.H
 	}
-	if err := tt.Click("收起侧栏"); err != nil {
+	if err := tt.Click("选集"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.bili.player.drawerOpen {
-		t.Fatal("× left the panel open")
+	if !bp.drawerOpen || bp.drawerTab != biliDrawerTabParts {
+		t.Fatalf("选集 did not show: open %v, tab %d", bp.drawerOpen, bp.drawerTab)
+	}
+	if err := tt.Click("选集"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if bp.drawerOpen {
+		t.Fatal("the tab that shows did not close the panel")
+	}
+	if err := tt.Click("相关推荐"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !bp.drawerOpen || bp.drawerTab != biliDrawerTabRelated {
+		t.Fatal("another did not open it")
+	}
+
+	// 全屏 has the picture alone, and the chat at its top right.
+	a.theater, a.winFS = true, true
+	tt.Frame()
+	tt.Frame()
+	for _, name := range []string{"相关推荐", "评论 1.2万", "选集", "AI", "切换侧栏"} {
+		if _, ok := tt.Access(name); ok {
+			t.Errorf("%s shows in 全屏", name)
+		}
+	}
+	if gem, ok := tt.Access("AI 对话"); !ok || gem.Bounds.X < 1100-90 || gem.Bounds.Y > 20 {
+		t.Errorf("the chat in 全屏: %+v, %v", gem.Bounds, ok)
 	}
 }
 
@@ -104,17 +126,14 @@ func TestWatchPanelToggleInWindowAndTheater(t *testing.T) {
 	bp := a.bili.player
 	bp.paused = true
 	tt.Frame()
-	if _, ok := tt.Access("切换侧栏"); ok {
-		t.Fatal("duplicate toggle in playback controls")
-	}
-	if err := tt.Click("收起侧栏"); err != nil {
+	if err := tt.Click("评论"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if bp.drawerOpen {
 		t.Fatal("panel stayed open")
 	}
-	if err := tt.Click("展开侧栏"); err != nil {
+	if err := tt.Click("评论"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

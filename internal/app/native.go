@@ -12,6 +12,7 @@ import (
 type nativeSurface struct {
 	window            *mygo.Window
 	player            *streamPlayer
+	turns             int // of the picture, clockwise
 	prevWindow        *mygo.Window
 	prevPlayer        *streamPlayer
 	element, viewport ui.Element
@@ -26,6 +27,7 @@ type nativeSurface struct {
 	radius            float32
 	sidebarW          float32 // left strip left transparent for macOS VibrancySidebar
 	root, frame, clip ui.Rect // last painted geometry, valid outside the build pass
+	ambient           ambient // around the picture
 }
 
 func (s *nativeSurface) hide() {
@@ -39,6 +41,7 @@ func (s *nativeSurface) hide() {
 }
 
 func (s *nativeSurface) begin(w *mygo.Window) {
+	s.ambient.begin()
 	if s.player != nil {
 		s.prevWindow, s.prevPlayer = s.window, s.player
 	}
@@ -49,6 +52,7 @@ func (s *nativeSurface) begin(w *mygo.Window) {
 // keep presenting the same player in the same window, avoiding per-frame
 // hide/unhide churn on AVPlayerLayer.
 func (s *nativeSurface) end() {
+	s.ambient.end()
 	if s.prevWindow != nil && s.prevPlayer != nil && s.prevPlayer.layer != nil {
 		if s.player != s.prevPlayer || s.window != s.prevWindow || s.off {
 			s.prevPlayer.layer.Hide(s.prevWindow.NativeHandle())
@@ -80,6 +84,7 @@ func (s *nativeSurface) video(c *ui.Context, p videoPlayer, cover bool, viewport
 	if s.rotation != nil {
 		turns = s.rotation.angle(p)
 	}
+	s.turns = turns
 	fit := onOff(cover, ui.Cover, ui.Contain)
 	stream, ok := p.(*streamPlayer)
 	if !ok || !stream.native || s.window == nil {
@@ -158,6 +163,7 @@ func (s *nativeSurface) background(c *ui.Context, color ui.Color) {
 			return ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputPointerUp || ev.Kind == ui.InputScroll
 		})
 	}
+	zoom := c.Zoom()
 	bg.Draw(func(p *ui.Painter, r ui.Rect) {
 		s.root = r
 		// Leave the left sidebar column transparent when macOS VibrancySidebar
@@ -166,6 +172,18 @@ func (s *nativeSurface) background(c *ui.Context, color ui.Color) {
 		if s.sidebarW > 0 && s.sidebarW < fill.W {
 			fill.X += s.sidebarW
 			fill.W -= s.sidebarW
+		}
+		if s.ambient.on {
+			shown := s.ambient.inSystem(p, s, fill, zoom)
+			if shown > 0 {
+				s.ambient.watch(p, s.turns)
+				s.frame, s.clip = s.bounds()
+				if shown < 1 {
+					s.ambient.paint(p, fill, s.turns, 1-shown)
+				}
+				return
+			}
+			defer s.ambient.paint(p, fill, s.turns, 1)
 		}
 		if s.player == nil || s.player.layer == nil {
 			p.Fill(fill, color, 0)

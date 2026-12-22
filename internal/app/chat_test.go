@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -335,15 +334,15 @@ func TestChatTab(t *testing.T) {
 
 	tt.Key(ui.Cmd, ui.KeyJ)
 	tt.Frame()
-	if bp.drawerOpen || a.chat.open || !a.chatFloats() {
-		t.Error("the shortcut closes the panel, and leaves the pill")
+	if bp.drawerOpen || a.chat.open || a.chatFloats() {
+		t.Error("the shortcut closes the panel, and leaves no pill beside its tab")
 	}
-	if err := tt.Click("AI 对话"); err != nil {
+	if err := tt.Click("AI"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if !bp.drawerOpen || bp.drawerTab != chatTabID {
-		t.Error("the pill opens the panel at the chat")
+		t.Error("the tab opens the panel at the chat")
 	}
 	a.openBijouHome()
 	tt.Frame()
@@ -368,19 +367,7 @@ func TestChatPillKeepsOffControls(t *testing.T) {
 			}
 		}
 	}
-	a, tt := newBiliPlayingApp(t, &stubBiliService{})
-	for _, size := range [][2]int{{1280, 800}, {1280, 620}, {1600, 760}} {
-		tt.SetSize(size[0], size[1])
-		a.bili.player.paused = true // the controls stay
-		for range 4 {
-			a.bili.player.drawerOpen = false
-			tt.Frame()
-		}
-		chatShoot(t, tt, "pill-"+strconv.Itoa(size[0])+"x"+strconv.Itoa(size[1]))
-		check(tt, "进度", "全屏", "音量", "点赞")
-	}
-
-	_, tt = newLiveApp(t)
+	_, tt := newLiveApp(t)
 	tt.Advance(time.Second)
 	chatShoot(t, tt, "live")
 	check(tt, "全屏", "音量", "刷新直播流")
@@ -423,8 +410,8 @@ func TestChatPlace(t *testing.T) {
 		t.Error("the pill is over a video that fills the window")
 	}
 	a.chatKey()
-	if !a.bili.player.drawerOpen || a.bili.player.drawerTab != chatTabID {
-		t.Error("the shortcut opens it there")
+	if a.bili.player.drawerOpen || !a.chat.open {
+		t.Error("the shortcut opens it over the video")
 	}
 }
 
@@ -563,35 +550,76 @@ func TestChatPicksModelFirst(t *testing.T) {
 	}
 }
 
-// The panel's other tabs have the chat's field, and what is asked there is
-// answered in the chat's tab.
-func TestChatAskedFromAnotherTab(t *testing.T) {
+// Over a video that fills the window the chat is its gem, at the top right: it
+// opens into the field, then the answer, which folds away and comes back under
+// the pointer.
+func TestChatCapsule(t *testing.T) {
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})
 	tt.SetSize(1280, 800)
-	started := withAgents(a, func(_ context.Context, f *fakeAgent, _ string) error { f.h.Text("好"); return nil }, "codex")
+	hold := make(chan struct{})
+	started := withAgents(a, func(_ context.Context, f *fakeAgent, _ string) error { <-hold; f.h.Text("一片高山湖"); return nil }, "codex")
 	bp := a.bili.player
-	bp.drawerTab = biliDrawerTabRelated
-	tt.Frame()
-	if a.chat.looking || a.chat.looked {
-		t.Error("agents are looked for before anyone asks")
+	bp.drawerOpen = false
+	a.theater, a.winFS, a.agent.read = true, true, true
+	settle := func() {
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
 	}
-	if err := tt.Click("AI 对话输入框"); err != nil {
+	settle()
+	tt.Move(640, 400)
+	settle()
+	if err := tt.Click("AI 对话"); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, a, tt, "agents looked for", func() bool { return a.chat.looked })
-	tt.Type("讲讲")
+	settle()
+	field, ok := tt.Access("AI 对话输入框")
+	if !ok || bp.drawerOpen || field.Bounds.Y > 60 || field.Bounds.X < 640 {
+		t.Fatalf("the field at %+v, %v", field.Bounds, ok)
+	}
+	tt.Key(0, ui.KeyEscape)
+	settle()
+	if a.chat.open || !a.theater {
+		t.Fatalf("Esc closes the field alone: open %v, theater %v", a.chat.open, a.theater)
+	}
+	tt.Key(ui.Cmd, ui.KeyJ)
+	settle()
+	tt.Type("这是哪里？")
 	tt.Key(0, ui.KeyEnter)
-	waitUntil(t, a, tt, "the answer", func() bool { return !a.chat.busy && len(a.chat.messages) == 2 })
-	tt.Frame()
-	if bp.drawerTab != chatTabID || !a.chat.open || len(*started) != 1 || a.chat.input != "" {
-		t.Errorf("tab %d, open %v, %d agents, %q left", bp.drawerTab, a.chat.open, len(*started), a.chat.input)
+	waitUntil(t, a, tt, "the agent", func() bool { return a.chat.progress == "" })
+	settle()
+	if !a.chat.busy || a.chat.open || !tt.HasText("正在看…") {
+		t.Fatalf("busy %v, open %v: %q", a.chat.busy, a.chat.open, tt.Texts())
 	}
-	if err := tt.Click("评论"); err != nil {
-		t.Fatal(err)
+	close(hold)
+	waitUntil(t, a, tt, "the answer", chatIdle(a))
+	settle()
+	if !tt.HasText("一片高山湖") || len(*started) != 1 {
+		t.Fatalf("no answer: %q", tt.Texts())
 	}
-	tt.Frame()
-	if _, ok := tt.Access("AI 对话输入框"); ok {
-		t.Error("the comments' tab has two fields")
+	tt.Move(640, 400) // off it
+	settle()
+	tt.Advance(chatCapsuleStay + time.Second)
+	settle()
+	if tt.HasText("一片高山湖") {
+		t.Error("the answer stays over the video")
+	}
+	tt.Move(640, 420) // the controls, and the gem with them
+	settle()
+	gem, ok := tt.Access("AI 对话")
+	if !ok {
+		t.Fatal("no gem")
+	}
+	tt.Move(gem.Bounds.X+22, gem.Bounds.Y+22)
+	settle()
+	if !tt.HasText("一片高山湖") {
+		t.Error("the pointer does not bring the answer back")
+	}
+	a.winFS, a.theater = false, false
+	settle()
+	if _, ok := tt.Access("AI"); !ok {
+		t.Error("back in the window the chat is a tab again")
 	}
 }
 

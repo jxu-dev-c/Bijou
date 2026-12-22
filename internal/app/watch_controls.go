@@ -2,7 +2,9 @@ package app
 
 import (
 	"fmt"
+	"image"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -21,16 +23,10 @@ const (
 // watchStage keeps the native video cutout and the clipped overlays on the
 // same radius.
 func (a *app) watchStage(c *ui.Context, key string, vp videoPlayer, open bool) (ui.Element, float32) {
-	radius := onOff(a.theater && !open, float32(0), 18)
+	radius := onOff(a.theater && open && !a.fullScreen(), float32(18), 0)
 	box := ui.Box(c.Key(key)).Grow(1).MinHeight(0).Radius(radius).Clip().Background(ui.RGB(0, 0, 0))
-	if nativePlayer(vp) {
+	if nativePlayer(vp) || a.pictureInset > 0 {
 		box.Background(ui.Color{})
-	}
-	if !a.theater {
-		box.MinHeight(200)
-		if w := box.Bounds().W; w > 0 {
-			box.MaxHeight(max(200, w*9/16))
-		}
 	}
 	return box, radius
 }
@@ -48,6 +44,9 @@ func (a *app) watchTheaterTop(c *ui.Context, title string, alpha float32, active
 		return false
 	}
 	left, right := a.windowButtonsInset(c, 16)
+	if !a.chat.hidden {
+		right += chatCapsuleH + 16
+	}
 	row := ui.Row(c.Key("watch-top")).Absolute().Top(0).Left(0).Right(0).Padding(12, right, 24, left).Gap(10).ZIndex(16).
 		AlignItems(ui.Center).Opacity(alpha).LinearGradient(mediaTopFade)
 	if !active {
@@ -78,15 +77,17 @@ func (a *app) watchMiniProgress(c *ui.Context, vp videoPlayer, at func() time.Du
 	if a.theater || a.clear || a.pipOn || vp == nil || dur <= 0 || alpha >= 0.99 {
 		return
 	}
-	ui.Box(c.Key("watch-mini-progress")).Absolute().Left(0).Right(0).Bottom(0).Height(2).
+	ui.Box(c.Key("watch-mini-progress")).Absolute().Left(a.pictureInset).Right(a.pictureInset).Bottom(0).Height(2).
 		Opacity(1 - alpha).PassThrough().Label(tl("迷你进度条")).Draw(func(p *ui.Painter, r ui.Rect) {
 		pos := at()
 		f := max(0, min(1, float32(pos)/float32(dur)))
 		if !paused {
 			p.AnimationFrameRate(progressFPS)
 		}
-		p.Fill(r, mediaTrack, 0)
-		drawPlaybackBuffer(p, r, playbackBuffer(vp), pos, dur, paused)
+		// Faint but for what has played: it is on the picture's edge, which a
+		// line all along it would draw (ambient).
+		p.Fill(r, mediaTrack.Alpha(0.3), 0)
+		drawPlaybackBuffer(p, r, playbackBuffer(vp), pos, dur, paused, white.Alpha(0.35))
 		p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * f, H: r.H}, white, 0)
 	})
 }
@@ -112,6 +113,44 @@ func watchControlBackground(c *ui.Context) ui.Color {
 	return ui.RGBA(22, 22, 26, 0.78)
 }
 
+// watchScrim darkens the picture under the controls at its bottom. In the
+// window the picture goes on past its edges (ambient), so there it ends before
+// them: a line of it would be a frame again. The buttons and the track have
+// their own dark backing, so little does.
+func (a *app) watchScrim(bar ui.Element) {
+	if a.theater || a.fullScreen() {
+		bar.LinearGradient(mediaBottomFade)
+		return
+	}
+	bar.Draw(func(p *ui.Painter, r ui.Rect) {
+		const side = watchScrimPixels / 2
+		img, w, h := watchScrimImage(), min(watchScrimEdge, r.W/2), float32(watchScrimPixels-1)
+		p.ImageRegion(img, ui.Rect{X: 0.5, Y: 0.5, W: side, H: h}, ui.Rect{X: r.X, Y: r.Y, W: w, H: r.H}, ui.ImageOptions{})
+		p.ImageRegion(img, ui.Rect{X: side, Y: 0.5, W: 1, H: h}, ui.Rect{X: r.X + w, Y: r.Y, W: r.W - 2*w, H: r.H}, ui.ImageOptions{})
+		p.ImageRegion(img, ui.Rect{X: side + 0.5, Y: 0.5, W: side, H: h}, ui.Rect{X: r.X + r.W - w, Y: r.Y, W: w, H: r.H}, ui.ImageOptions{})
+	})
+}
+
+const (
+	watchScrimPixels         = 65
+	watchScrimEdge   float32 = 72 // how long it takes to end at the sides
+)
+
+// watchScrimImage is dark in its middle and clear at its edges.
+var watchScrimImage = sync.OnceValue(func() *ui.Bitmap {
+	const n = watchScrimPixels
+	img := image.NewRGBA(image.Rect(0, 0, n, n))
+	for y := range n {
+		v := float32(y) / (n - 1)
+		dark := 0.4 * smoothstep(min(1, v/0.32)) * smoothstep(min(1, (1-v)/0.4))
+		for x := range n {
+			u := 1 - abs32(float32(x)/(n-1)*2-1)
+			img.Pix[img.PixOffset(x, y)+3] = uint8(dark*smoothstep(min(1, u))*255 + 0.5)
+		}
+	}
+	return ui.NewBitmap(img)
+})
+
 func watchGlass(c *ui.Context) ui.Element {
 	return ui.Row(c).Height(watchGlassHeight).Padding(watchGlassPad).Radius(watchGlassHeight/2).Gap(2).AlignItems(ui.Center).
 		Background(watchControlBackground(c)).Border(watchGlassBorder, ui.RGBA(255, 255, 255, 0.14))
@@ -127,7 +166,8 @@ func watchIcon(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Elemen
 
 func (a *app) watchControls(c *ui.Context, h watchHUD) {
 	col := ui.Column(c.Key("watch-controls")).Absolute().Left(0).Right(0).Bottom(0).Padding(22, 0, 12, 0).
-		Opacity(h.alpha).LinearGradient(mediaBottomFade).ZIndex(16)
+		Opacity(h.alpha).ZIndex(16)
+	a.watchScrim(col)
 	if !h.active {
 		col.PassThrough()
 	}
@@ -180,7 +220,7 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 				if h.source == modeBili && h.width >= 595 && watchIcon(c.Key("watch-pip"), iconPip, onOff(a.pipOn, "关闭小窗", "小窗"), a.pipOn).Clicked() {
 					a.setPip(!a.pipOn)
 				}
-				if a.theater {
+				if a.theater && !a.fullScreen() {
 					if h.width >= 710 {
 						w, _ := a.roomSize(c)
 						if fit := a.fitFor(c, h.vp, h.width, 600, a.drawerPanel(h.panel, sideW(w))); fit != nil &&
@@ -332,7 +372,7 @@ func drawMediaTrack(p *ui.Painter, x, y, width, height float32) {
 	p.Fill(ui.Rect{X: x, Y: y, W: width, H: height}, mediaTrack, height/2)
 }
 
-func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, at, dur time.Duration, paused bool) {
+func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, at, dur time.Duration, paused bool, color ui.Color) {
 	if buffer == nil || dur <= 0 {
 		return
 	}
@@ -342,7 +382,7 @@ func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, a
 	}
 	if end > at {
 		track.W *= float32(end) / float32(dur)
-		p.Fill(track, mediaBuffered, track.H/2)
+		p.Fill(track, color, track.H/2)
 	}
 }
 
@@ -386,7 +426,7 @@ func (t watchTimeline) draw(c *ui.Context) {
 		height := onOff[float32](hot, 6, 4)
 		y := r.Y + (r.H-height)/2
 		drawMediaTrack(p, r.X, y, r.W, height)
-		drawPlaybackBuffer(p, ui.Rect{X: r.X, Y: y, W: r.W, H: height}, t.buffer, pos, t.duration, !t.playing)
+		drawPlaybackBuffer(p, ui.Rect{X: r.X, Y: y, W: r.W, H: height}, t.buffer, pos, t.duration, !t.playing, mediaBuffered)
 		if hot && pointer > f {
 			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * pointer, H: height}, ui.RGBA(255, 255, 255, 0.36), height/2)
 		}

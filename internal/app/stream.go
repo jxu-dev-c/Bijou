@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"log"
 	"time"
@@ -29,6 +30,8 @@ type streamPlayer struct {
 	live                 *media.Live
 	engine               *ui.VideoPlayer
 	bitmap               *ui.Bitmap
+	small                *image.RGBA // a shrunk picture of bitmap's, taken once wantSmall
+	wantSmall            bool
 	layer                *media.Layer
 	native               bool
 	playOnPicture        bool // start the paused Live once both picture and buffer are ready
@@ -310,6 +313,9 @@ func (p *streamPlayer) update() {
 			p.bitmap = ui.NewBitmap(f.Image)
 		} else {
 			p.bitmap.Update(f.Image)
+		}
+		if p.wantSmall {
+			p.small, p.wantSmall = shrunk(f.Image, 320), false
 		}
 		p.waitFrom = now
 		if errors.Is(p.err, errNoPicture) {

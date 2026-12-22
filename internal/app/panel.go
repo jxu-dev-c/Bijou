@@ -35,9 +35,12 @@ func floatGlass(c *ui.Context, el ui.Element) ui.Element {
 // of which glass shows nothing.
 func floating(c *ui.Context, el ui.Element, solid bool) ui.Element {
 	solid = solid || c.Preferences().ReduceTransparency
-	if solid {
+	switch {
+	case solid:
 		el.Background(pal.popover)
-	} else {
+	case pal.flat:
+		watchFlat(el)
+	default:
 		el.Material(glass.Glass{Tint: pal.floatTint})
 	}
 	switch {
@@ -51,13 +54,14 @@ func floating(c *ui.Context, el ui.Element, solid bool) ui.Element {
 
 // panelInsets is how much of a list's top and bottom the floating parts take,
 // and what a wide panel leaves at its sides. head is the end of top that a line
-// without glass has, which nothing shows under.
-type panelInsets struct{ top, bottom, side, head float32 }
+// without glass has, which nothing shows under, and right what the rail of tabs
+// takes of its right.
+type panelInsets struct{ top, bottom, side, head, right float32 }
 
 // list has l, a list or a scroll, run under what floats over it: its content
 // starts and ends clear of that, and fades as it goes under.
 func (in panelInsets) list(l ui.Element, x float32) ui.Element {
-	l.Grow(1).MinHeight(0).Padding(in.top, in.side+x, in.bottom, in.side+x).ScrollbarInsets(in.top, 0, in.bottom, 0)
+	l.Grow(1).MinHeight(0).Padding(in.top, in.side+in.right+x, in.bottom, in.side+x).ScrollbarInsets(in.top, 0, in.bottom, 0)
 	h := l.Bounds().H
 	if h <= in.top+in.bottom {
 		return l
@@ -297,7 +301,7 @@ func panelNote(c *ui.Context, title, hint string, busy bool) {
 
 // panelBlank is panelNote in the middle of an empty panel.
 func panelBlank(c *ui.Context, in panelInsets, title, hint string, busy bool) {
-	ui.Column(c.Key("panel-blank")).Grow(1).MinHeight(0).Padding(in.top, 0, in.bottom, 0).Center().Children(func() {
+	ui.Column(c.Key("panel-blank")).Grow(1).MinHeight(0).Padding(in.top, in.right, in.bottom, 0).Center().Children(func() {
 		panelNote(c, title, hint, busy)
 	})
 }

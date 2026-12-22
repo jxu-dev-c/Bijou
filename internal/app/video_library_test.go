@@ -240,7 +240,7 @@ func TestVideoCreatorAndBack(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
-	if y.player == nil || y.player.video.ID != v.ID || y.player.resume != time.Minute || countText(tt, "Feature") != 2 {
+	if y.player == nil || y.player.video.ID != v.ID || y.player.resume != time.Minute || countText(tt, "Feature") != 1 {
 		t.Fatalf("back did not restore video and position: %q", tt.Texts())
 	}
 }
@@ -322,19 +322,17 @@ func TestSharedWatchGeometry(t *testing.T) {
 				}
 				back, hasBack := tt.Find("返回")
 				home, hasHome := tt.Find("首页")
-				heading, hasHeading := tt.Find(title) // the bar's, drawn first
 				goBtn, hasGo := tt.Find("搜索按钮")
 				search, hasSearch := tt.Find("搜索长视频")
 				source, hasSource := tt.Find("搜索来源")
 				history, hasHistory := tt.Find("历史")
-				// #15: the bar names the video with no 正在播放 before it, and
-				// the search docks against the buttons on the right, leaving
-				// the title the rest of the bar.
-				if !hasBack || !hasHome || !hasHeading || !hasGo || !hasSearch || !hasSource || !hasHistory || tt.HasText(brandName) || tt.HasText("正在播放") ||
-					home.X < back.X+back.W || heading.X < home.X+home.W || heading.X+heading.W > goBtn.X || heading.Y > 56 ||
+				// #15: the search docks against the buttons on the right, with
+				// no 正在播放. The title is under the video.
+				if !hasBack || !hasHome || !hasGo || !hasSearch || !hasSource || !hasHistory || tt.HasText(brandName) || tt.HasText("正在播放") ||
+					home.X < back.X+back.W || home.X+home.W > goBtn.X ||
 					goBtn.X+goBtn.W > search.X || search.W <= 0 || search.X+search.W > source.X ||
 					history.X < source.X+source.W || history.X-(source.X+source.W) > 30 {
-					t.Fatalf("%v: back %+v, Home %+v, heading %+v, button %+v, search %+v, source %+v, history %+v", size, back, home, heading, goBtn, search, source, history)
+					t.Fatalf("%v: back %+v, Home %+v, button %+v, search %+v, source %+v, history %+v", size, back, home, goBtn, search, source, history)
 				}
 				bar, ok := tt.Find("进度")
 				var text ui.Rect // the title under the video
@@ -345,11 +343,8 @@ func TestSharedWatchGeometry(t *testing.T) {
 					}
 				}
 				panel, hasPanel := tt.Access(tab)
-				if !ok || !hasTitle || countText(tt, title) != 2 || !hasPanel || tt.HasText(label) || text.Y < bar.Y+bar.H || panel.Bounds.X < bar.X+bar.W || text.Y+text.H > float32(size[1]) {
+				if !ok || !hasTitle || countText(tt, title) != 1 || !hasPanel || tt.HasText(label) || text.Y < bar.Y+bar.H || panel.Bounds.X < bar.X+bar.W || text.Y+text.H > float32(size[1]) {
 					t.Fatalf("%v: stage %+v, title %+v, side tab %+v, texts %v", size, bar, text, panel.Bounds, tt.Texts())
-				}
-				if _, ok := tt.Access("收起侧栏"); !ok {
-					t.Error("missing panel toggle")
 				}
 				controls := []string{"播放", "音量"}
 				if m == modeBili {

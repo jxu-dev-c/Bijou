@@ -54,6 +54,10 @@ var (
 func (a *app) view(c *ui.Context) {
 	defer a.publishNow()
 	pal = paletteFor(a.orbitIsDark(), a.mode)
+	if a.immersed() {
+		pal = immersedPalette(a.mode)
+		pal.flat = runtime.GOOS == "darwin" && !a.theater && !a.fullScreen()
+	}
 	t := onOff(pal.dark, baseDark, baseLight)
 	t.Background, t.Text, t.TextMuted = ui.Color{}, pal.text, pal.muted
 	if a.win != nil && a.winBg != pal.bgHex { // what shows as the window resizes, before a frame
@@ -581,6 +585,14 @@ func (a *app) syncMinSize(c *ui.Context) {
 	player := a.showsPlayer()
 	w, h := c.Size()
 	small := w < minWinW || h < minWinH
+	full := a.fullScreen()
+	switch {
+	case full && !a.wasFull && player && a.wasPlayer && !a.theater && !a.split.on: // by the window's own button
+		a.theater, a.theaterPrev, a.fullTheater = true, false, true
+	case !full && a.fullTheater:
+		a.theater, a.fullTheater = false, false
+	}
+	a.wasFull, a.wasPlayer = full, player
 	switch {
 	case a.autoTheater && !a.theater: // left by hand
 		a.autoTheater = false
@@ -693,6 +705,20 @@ func (a *app) showsPlayer() bool {
 		return a.ytPlaying()
 	}
 	return false
+}
+
+// immersed reports whether the window, or its main pane, is a player's page,
+// which is dark in either theme: what is around the picture is made of it
+// (ambient).
+func (a *app) immersed() bool {
+	return a.showsPlayer() && !a.bijouHomeOpen && a.contentPage() == 0
+}
+
+// immersedPalette is dark, with text for colors under it rather than black.
+func immersedPalette(mode appMode) palette {
+	p := paletteFor(true, mode)
+	p.muted, p.faint = white.Alpha(0.78), white.Alpha(0.56)
+	return p
 }
 
 // canFit tells whether 贴合视频 shows: in 网页全屏, where the window is the

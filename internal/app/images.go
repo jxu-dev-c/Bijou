@@ -32,6 +32,7 @@ type images struct {
 
 type picture struct {
 	bmp      *ui.Bitmap
+	small    *image.RGBA // getSmall's, which has no bmp
 	loading  bool
 	failed   bool // kept, so a broken address is not asked for every frame
 	used     int  // the frame that last showed it
@@ -100,6 +101,43 @@ func (im *images) getMotion(key, url string, maxEdge int) (*ui.Bitmap, *ui.Video
 		return p.bmp, p.player
 	}
 	return nil, nil
+}
+
+// getSmall is the picture at url as a few pixels to work with, for ambient.
+func (im *images) getSmall(url string) *image.RGBA {
+	if im == nil || url == "" {
+		return nil
+	}
+	key := "@small:" + url
+	if p := im.m[key]; p != nil {
+		p.used = im.frame
+		return p.small
+	}
+	select {
+	case im.slots <- struct{}{}:
+	default:
+		return nil
+	}
+	p := &picture{loading: true, used: im.frame}
+	im.m[key] = p
+	go func() {
+		var small *image.RGBA
+		raw, err := im.fetch(url)
+		if err == nil {
+			im.decoding <- struct{}{}
+			var cfg image.Config
+			if cfg, _, err = image.DecodeConfig(bytes.NewReader(raw)); err == nil && int64(cfg.Width)*int64(cfg.Height) <= 16<<20 {
+				var img image.Image
+				if img, _, err = image.Decode(bytes.NewReader(raw)); err == nil {
+					small = shrunk(img, thumbEdge)
+				}
+			}
+			<-im.decoding
+		}
+		<-im.slots
+		im.post(func() { p.loading, p.small, p.failed = false, small, small == nil })
+	}()
+	return nil
 }
 
 // picture is the picture kept by key, nil until it has loaded or failed;

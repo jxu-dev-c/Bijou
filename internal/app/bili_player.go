@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"log"
 	"net/url"
@@ -1513,8 +1514,12 @@ func (a *app) biliPlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 	v := watchPage{
 		key: bp.stageKey(), title: biliFirstNonEmpty(bp.video.Title, bp.video.BVID), description: bp.video.Desc,
 		open: &bp.drawerOpen, initialized: &bp.drawerInit, full: &bp.drawerFull, expanded: &bp.descOpen, scroll: &bp.footScroll,
+		player: bp.pl.vp, playing: !bp.paused,
 		stage: func() { a.biliStage(c, b, bp) },
 		panel: func(width float32) { a.biliDrawer(c, b, bp, width) },
+	}
+	if bp.video.Cover != "" {
+		v.cover = func() *image.RGBA { return b.img.getSmall(bili.ResizeImageURL(bp.video.Cover, 384, 216)) }
 	}
 	if bp.pgc != nil {
 		ep, _ := bp.currentPGCEpisode()
@@ -1634,7 +1639,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 			c.After(hideIn)
 		}
 		alpha := box.AnimateTo("bili-controls-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
-		a.chat.stage = chatStage{bounds, watchBarInset, alpha}
+		a.chat.stage = chatStage{bounds, watchBarInset, pictureTop(bp.pl.vp, bounds), alpha}
 		if !wantControls {
 			box.Cursor(ui.CursorNone)
 			picture.Cursor(ui.CursorNone)
@@ -1649,16 +1654,19 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 				a.inPip(c, cover)
 				return
 			}
-			if bp.pl.vp != nil {
-				a.mainVideo.video(c, bp.pl.vp, false, ui.Element{}, radius).Fill().Fit(ui.Contain)
-			}
-			if !videoPictureReady(bp.pl.vp) && b != nil && b.img != nil && bp.video.Cover != "" {
-				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGB(0, 0, 0)).PassThrough().Children(func() {
-					if bmp := b.img.get(bili.ResizeImageURL(bp.video.Cover, 960, 540)); bmp != nil {
-						ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
-					}
-				})
-			}
+			a.watchPicture(c, bp.pl.vp).Children(func() {
+				if bp.pl.vp != nil {
+					cover := a.watchCovers(bp.pl.vp)
+					a.mainVideo.video(c, bp.pl.vp, cover, ui.Element{}, radius).Fill().Fit(onOff(cover, ui.Cover, ui.Contain))
+				}
+				if !videoPictureReady(bp.pl.vp) && b != nil && b.img != nil && bp.video.Cover != "" {
+					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGB(0, 0, 0)).PassThrough().Children(func() {
+						if bmp := b.img.get(bili.ResizeImageURL(bp.video.Cover, 960, 540)); bmp != nil {
+							ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
+						}
+					})
+				}
+			})
 		})
 
 		at := bp.at()
@@ -1718,6 +1726,12 @@ func biliPictureBand(vp videoPlayer, stage ui.Rect) (top, height float32) {
 		return 0, stage.H
 	}
 	return (stage.H - h) / 2, h
+}
+
+// pictureTop is how much of a stage is black over its picture.
+func pictureTop(vp videoPlayer, stage ui.Rect) float32 {
+	top, _ := biliPictureBand(vp, stage)
+	return top
 }
 
 // biliPipTitle is what 小窗's bar names bp by (#297): its title, and the
@@ -1987,25 +2001,26 @@ func (a *app) biliQualityOptions(c *ui.Context, bp *biliPlayer) {
 }
 
 func (a *app) biliDrawer(c *ui.Context, b *biliApp, bp *biliPlayer, width float32) {
-	bp.drawerW = width
-	comments := watchTab{id: biliDrawerTabComments, label: "评论", body: func(in panelInsets) { a.biliCommentsDrawerBody(c, b, bp, in) }}
+	bp.drawerW = a.watchListW(width)
+	comments := watchTab{id: biliDrawerTabComments, icon: iconWatchComments, label: "评论", body: func(in panelInsets) { a.biliCommentsDrawerBody(c, b, bp, in) }}
 	if bp.comments != nil {
 		if bp.comments.total > 0 {
 			comments.count = biliCount(bp.comments.total)
 		}
 		comments.foot = func() { bp.drawComposer(c, "bili-cm", func() { a.biliPostComment(bp) }) }
 	}
-	tabs := []watchTab{comments}
-	if bp.hasCollection() {
-		tabs = append(tabs, watchTab{id: biliDrawerTabParts, label: "选集", body: func(in panelInsets) { a.biliPartsDrawerBody(c, b, bp, in) }})
-	}
+	var tabs []watchTab
 	if bp.pgc == nil || strings.HasPrefix(bp.video.BVID, "BV") {
-		tabs = append(tabs, watchTab{id: biliDrawerTabRelated, label: "相关推荐", body: func(in panelInsets) {
+		tabs = append(tabs, watchTab{id: biliDrawerTabRelated, icon: iconWatchRelated, label: "相关推荐", body: func(in panelInsets) {
 			if !bp.relatedLoaded && !bp.relatedLoading {
 				a.biliLoadRelated(bp)
 			}
 			a.biliRelatedDrawerBody(c, b, bp, in)
 		}})
+	}
+	tabs = append(tabs, comments)
+	if bp.hasCollection() {
+		tabs = append(tabs, watchTab{id: biliDrawerTabParts, icon: iconWatchParts, label: "选集", body: func(in panelInsets) { a.biliPartsDrawerBody(c, b, bp, in) }})
 	}
 	a.watchPanel(c, width, &bp.drawerOpen, &bp.drawerTab, tabs)
 }
@@ -2042,7 +2057,7 @@ func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in 
 			bp.epGridInit = true
 		}
 		in.top, in.head = in.top+panelPartsHead, panelPartsHead
-		ui.Row(c.Key("bili-pgc-parts-head")).Absolute().Top(in.top-panelPartsHead).Left(in.side).Right(in.side).ZIndex(1).Height(panelPartsHead).Padding(0, panelPad+2, 0, cmPadX).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("bili-pgc-parts-head")).Absolute().Top(in.top-panelPartsHead).Left(in.side).Right(in.side+in.right).ZIndex(1).Height(panelPartsHead).Padding(0, panelPad+2, 0, cmPadX).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tl(fmt.Sprintf("正片选集（%d/%d）", bp.pgcEpIdx+1, len(eps)))).FontSize(12).FontWeight(600).TextColor(pal.muted).Grow(1)
 			if bp.pgcEpIdx > 0 && panelPill(c.Key("bili-pgc-locate"), "定位", false).Label(tl("定位当前集")).Clicked() {
 				row := bp.pgcEpIdx
@@ -2187,7 +2202,7 @@ func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, 
 		return
 	}
 	if f.err != "" && len(f.items) == 0 {
-		ui.Column(c.Key("bili-cm-err")).Grow(1).Padding(in.top, 14, in.bottom, 14).Children(func() {
+		ui.Column(c.Key("bili-cm-err")).Grow(1).Padding(in.top, in.right+14, in.bottom, 14).Children(func() {
 			a.biliErrorBanner(c, "comments", f.err, func() {
 				a.biliLoadComments(f, true)
 			})

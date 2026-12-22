@@ -89,6 +89,7 @@ type app struct {
 	agent               agentBridge   // 本机 Agent: the bijou CLI's socket (agent_bridge.go)
 	links               appLinks      // bijou:// (deeplink.go)
 	chat                chatState     // AI 对话 (chat.go)
+	railAway            time.Time     // until when a video's rail of tabs is away
 	cliInstall          cliInstall
 	agentSeen           agentWatch   // what the agent was last told plays (agent_now.go)
 	dmOff               bool         // bullet comments hidden
@@ -107,6 +108,9 @@ type app struct {
 	clear               bool    // 清屏: the video alone, without its text, rail or bullet comments
 	dockLabels          bool    // 侧栏显示文字: the dock's names stay under its icons (#151)
 	theater             bool    // 网页全屏: the video fills the window, the dock and bars away
+	pictureInset        float32 // from a stage's sides to the picture in it (watchPicture)
+	wasFull, wasPlayer  bool    // full screen, and a player's page, in the last frame
+	fullTheater         bool    // full screen brought theater
 	theaterPrev         bool    // theater as it was when full screen came on, which leaving it by toggle restores (#24)
 	winFS               bool    // window full-screen state when win is nil (tests)
 	winW                float32 // current logical room width, updated each frame for responsive sidebar layout
