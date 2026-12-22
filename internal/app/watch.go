@@ -210,15 +210,17 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h float32, below bool) {
 		if *v.open {
 			a.watchInfo(c, v, at, h-at.info, info, brief)
 		}
+		a.followRail(c, root, v.key, *v.open)
 		if !below {
 			v.panel(watchPanelW(w))
 		}
 	})
 }
 
-// watchStrip is what is over the picture, beside the window's own buttons. It
-// returns true when navigation dismissed the page, so its released media
-// never gets another stage or subtitle overlay in the same frame.
+// watchStrip is what is over the picture, beside the window's own buttons:
+// with the panel closed the way back and the title alone. It returns true when
+// navigation dismissed the page, so its released media never gets another stage
+// or subtitle overlay in the same frame.
 func (a *app) watchStrip(c *ui.Context, v watchPage, at watchPlace, w, title float32, beside bool) bool {
 	leftPage := false
 	left, right := brandBarLeft(), w-at.left-at.w
@@ -241,6 +243,9 @@ func (a *app) watchStrip(c *ui.Context, v watchPage, at watchPlace, w, title flo
 		if title > 0.01 {
 			rawText(c, v.title).FontSize(16).FontWeight(600).TextColor(pal.strong).TextShadow(0, 1, 8, ui.RGBA(0, 0, 0, 0.45)).
 				SingleLine().Shrink(1).MinWidth(0).Margin(0, 0, 0, 6).Opacity(title).Tooltip(rawStr(v.title))
+		}
+		if !*v.open {
+			return // the picture alone: no search, no links
 		}
 		ui.Spacer(c)
 		if searchW > 0 {
@@ -558,13 +563,14 @@ const (
 
 // watchRail is the panel's tabs as round buttons at the window's right edge,
 // each unfolding to its name under the pointer. The chosen one closes the
-// panel, any other opens it.
+// panel, any other opens it. With the panel closed it comes and goes with the
+// controls (followRail).
 func (a *app) watchRail(c *ui.Context, h float32, tabs []watchTab, open *bool, selected *int) {
 	n := float32(len(tabs))
 	height := n*watchRailW + (n-1)*watchRailGapY
 	top := max(watchTop, min(h*0.43-height/2, h-height-120))
 	rail := ui.Column(c.Key("watch-rail")).Role(ui.RoleTabList).Absolute().Right(watchRailGap).Top(top).Gap(watchRailGapY).AlignItems(ui.End).ZIndex(35)
-	away := false
+	away := !*open && a.railIdle
 	if left := a.railAway.Sub(a.clockNow()); *open && left > 0 {
 		away = true
 		c.After(left)
@@ -577,9 +583,12 @@ func (a *app) watchRail(c *ui.Context, h float32, tabs []watchTab, open *bool, s
 	if away {
 		rail.PassThrough()
 	}
+	held := rail.Hovered()
 	rail.Children(func() {
 		for _, tab := range tabs {
-			if railButton(c.Key(tab.id), tab, *open && *selected == tab.id).Clicked() {
+			b := railButton(c.Key(tab.id), tab, *open && *selected == tab.id)
+			held = held || b.FocusVisible()
+			if b.Clicked() {
 				if *open && *selected == tab.id {
 					*open = false
 				} else {
@@ -592,6 +601,27 @@ func (a *app) watchRail(c *ui.Context, h float32, tabs []watchTab, open *bool, s
 			}
 		}
 	})
+	if a.railHUD.overlayHovered && !held {
+		c.After(controlsHideAfter)
+	}
+	a.railHUD.overlayHovered = held
+}
+
+// followRail hides the rail of a closed panel once the pointer has rested, by
+// the rule of the controls (stageHUD) but for all of the page: the rail is off
+// the picture, whose controls go as the pointer leaves it. It stays while they
+// do, as when paused, and under the pointer or the keyboard's focus.
+func (a *app) followRail(c *ui.Context, page ui.Element, key string, open bool) {
+	if open {
+		a.railHUD, a.railIdle = stageHUD{}, false
+		return
+	}
+	x, y, over := page.PointerPosition()
+	show, hideIn := a.railHUD.want(key, c.Now(), x, y, over, a.railHUD.overlayHovered || a.chat.stage.alpha > 0.99)
+	if hideIn > 0 {
+		c.After(hideIn)
+	}
+	a.railIdle = !show
 }
 
 func railButton(c *ui.Context, tab watchTab, on bool) ui.Element {

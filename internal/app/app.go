@@ -90,6 +90,8 @@ type app struct {
 	links               appLinks      // bijou:// (deeplink.go)
 	chat                chatState     // AI 对话 (chat.go)
 	railAway            time.Time     // until when a video's rail of tabs is away
+	railHUD             stageHUD      // of the rail while the panel is closed: it hides as the controls do
+	railIdle            bool          // the pointer has rested long enough for the rail to be hidden
 	cliInstall          cliInstall
 	agentSeen           agentWatch   // what the agent was last told plays (agent_now.go)
 	dmOff               bool         // bullet comments hidden

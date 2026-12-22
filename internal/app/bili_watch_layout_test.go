@@ -576,3 +576,84 @@ func TestWatchSpeedHover(t *testing.T) {
 		}
 	}
 }
+
+// With the panel closed the page has no search or links over the picture, and
+// its rail hides with the pointer at rest, wherever on the page that is.
+func TestWatchWideHidesToolsAndRail(t *testing.T) {
+	t.Parallel()
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	bp := a.bili.player
+	waitUntil(t, a, tt, "playing", func() bool { return bp.pl.vp != nil && !bp.loading })
+	tt.SetSize(1280, 800)
+	settle := func() {
+		t.Helper()
+		for range 4 {
+			tt.Frame()
+			tt.Advance(400 * time.Millisecond)
+		}
+		tt.Frame()
+	}
+	rest := func() {
+		t.Helper()
+		tt.Advance(controlsHideAfter)
+		settle()
+	}
+	tools := []string{"搜索来源", "观看历史", "历史", "设置"}
+	bp.paused, bp.drawerOpen = false, true
+	settle()
+	if _, ok := tt.Access("历史"); !ok {
+		t.Fatalf("no links beside an open panel: %q", tt.Texts())
+	}
+	rest()
+	if a.railIdle {
+		t.Fatal("the rail of an open panel hid")
+	}
+
+	bp.drawerOpen = false
+	tt.Move(40, 400) // off the picture
+	settle()
+	for _, name := range tools {
+		if _, ok := tt.Access(name); ok {
+			t.Errorf("%s shows with the panel closed", name)
+		}
+	}
+	for _, name := range []string{"返回", "首页"} {
+		if _, ok := tt.Access(name); !ok {
+			t.Errorf("no %s with the panel closed", name)
+		}
+	}
+	if a.railIdle {
+		t.Fatal("the rail hid as the pointer moved")
+	}
+	rest()
+	if !a.railIdle {
+		t.Fatal("the rail stays with the pointer at rest")
+	}
+	tt.Move(60, 420)
+	tt.Frame()
+	if a.railIdle {
+		t.Fatal("the rail did not come back as the pointer moved")
+	}
+
+	tab, ok := tt.Access("评论")
+	if !ok {
+		t.Fatalf("no rail: %q", tt.Texts())
+	}
+	tt.Move(tab.Bounds.X+tab.Bounds.W/2, tab.Bounds.Y+tab.Bounds.H/2)
+	settle()
+	rest()
+	if a.railIdle {
+		t.Fatal("the rail hid under the pointer")
+	}
+	tt.Move(60, 420)
+	settle()
+	rest()
+	if !a.railIdle {
+		t.Fatal("the rail stays after the pointer left it")
+	}
+	bp.paused = true
+	settle()
+	if a.railIdle {
+		t.Fatal("the rail is hidden while paused, when the controls show")
+	}
+}
