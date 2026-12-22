@@ -581,7 +581,6 @@ func TestWatchSpeedHover(t *testing.T) {
 // With the panel closed the page has no search or links over the picture, and
 // its rail hides with the pointer at rest, wherever on the page that is.
 func TestWatchWideHidesToolsAndRail(t *testing.T) {
-	t.Parallel()
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})
 	bp := a.bili.player
 	waitUntil(t, a, tt, "playing", func() bool { return bp.pl.vp != nil && !bp.loading })
@@ -662,7 +661,6 @@ func TestWatchWideHidesToolsAndRail(t *testing.T) {
 // A button of the rail is out to its name at once: the width it unfolds to is
 // the whole name's, not that of the part there is room for so far.
 func TestWatchRailUnfoldsAtOnce(t *testing.T) {
-	t.Parallel()
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})
 	a.bili.player.paused = true
 	tt.SetSize(1280, 800)
@@ -692,10 +690,10 @@ func TestWatchRailUnfoldsAtOnce(t *testing.T) {
 	}
 }
 
-// The rail lies over what the panel lists: it is gone while that scrolls, as it
-// does from on the rail too, and is back once it rests.
+// The rail lies over what the panel lists: it goes once that has been scrolled
+// for a while, at once from on the rail, and is back as the scrolling ends or
+// the pointer moves to press it.
 func TestWatchRailGoesWhileThePanelScrolls(t *testing.T) {
-	t.Parallel()
 	svc := &stubBiliService{}
 	svc.commentsFn = func(context.Context, int64, string, int) (bili.CommentPage, error) {
 		var all []bili.Comment
@@ -725,24 +723,45 @@ func TestWatchRailGoesWhileThePanelScrolls(t *testing.T) {
 	if first.X+first.W > 1280 || rail.Bounds.X < 1280-watchPanelW(1280) {
 		t.Fatalf("the rail at %+v is not over the panel", rail.Bounds)
 	}
-	for _, at := range []struct {
-		name string
-		x, y float32
-	}{{"the list", first.X, 400}, {"the rail", rail.Bounds.X + 20, rail.Bounds.Y + 20}} {
-		before, _ := tt.Find("第 4 条")
-		for range 5 {
-			tt.Scroll(at.x, at.y, 0, 12)
+	scroll := func(x, y float32, n int) {
+		for range n {
+			tt.Scroll(x, y, 0, 6)
 			run(50 * time.Millisecond)
 		}
-		if after, _ := tt.Find("第 4 条"); after.Y == before.Y {
-			t.Errorf("scrolling on %s moved nothing", at.name)
-		}
-		if a.railShown > 0.5 {
-			t.Errorf("scrolling on %s: the rail shows %v", at.name, a.railShown)
-		}
-		run(time.Second)
-		if a.railShown != 1 {
-			t.Errorf("after scrolling on %s: the rail shows %v", at.name, a.railShown)
-		}
+	}
+	row := func() float32 { r, _ := tt.Find("第 6 条"); return r.Y }
+
+	from := row()
+	scroll(first.X, 400, 6)
+	if row() == from {
+		t.Error("the list did not scroll")
+	}
+	if a.railShown != 1 {
+		t.Errorf("a short scroll: the rail shows %v", a.railShown)
+	}
+	scroll(first.X, 400, 9)
+	if a.railShown > 0.1 {
+		t.Errorf("a longer one: the rail shows %v", a.railShown)
+	}
+	// The pointer goes for a button while the list goes on.
+	tt.Move(first.X+40, 380)
+	scroll(first.X+40, 380, 5)
+	if a.railShown != 1 {
+		t.Errorf("the pointer moved: the rail shows %v", a.railShown)
+	}
+	scroll(first.X+40, 380, 12)
+	run(time.Second)
+	if a.railShown != 1 {
+		t.Errorf("after scrolling: the rail shows %v", a.railShown)
+	}
+
+	from = row()
+	scroll(rail.Bounds.X+20, rail.Bounds.Y+20, 6)
+	if row() == from || a.railShown > 0.1 {
+		t.Errorf("scrolling from on the rail: the list from %v to %v, the rail shows %v", from, row(), a.railShown)
+	}
+	run(time.Second)
+	if a.railShown != 1 {
+		t.Errorf("after that: the rail shows %v", a.railShown)
 	}
 }

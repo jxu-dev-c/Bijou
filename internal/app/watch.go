@@ -521,7 +521,7 @@ func (a *app) watchPanel(c *ui.Context, width float32, open *bool, selected *int
 	if *open {
 		panel := ui.Column(c.Key("watch-panel")).Absolute().Top(0).Right(0).Bottom(0).Width(width).MinHeight(0).AlignItems(ui.Stretch).
 			Transition(ui.ElementTransition{Duration: 160 * time.Millisecond, Enter: &ui.Motion{Opacity: 0, X: 24}, Exit: &ui.Motion{Opacity: 0, X: 24}}).
-			HandleInput(func(ev ui.InputEvent) bool { a.railYields(ev); return false })
+			HandleInput(func(ev ui.InputEvent) bool { a.railScroll.under(ev, a.clockNow()); return false })
 		footH := ui.Local(panel, "foot", func() float32 { return 60 })
 		panel.Children(func() {
 			in := panelInsets{top: 14, bottom: 16}
@@ -548,6 +548,10 @@ const (
 	// watchRailBack is how long after the panel was last scrolled its rail
 	// comes back.
 	watchRailBack = 450 * time.Millisecond
+	// watchRailStays is how long it is scrolled before the rail goes, and
+	// watchRailCalls how far the pointer moves to have it back meanwhile.
+	watchRailStays = 500 * time.Millisecond
+	watchRailCalls = 12
 
 	watchRailGapY float32 = 10
 	watchLabelMax float32 = 400 // more than a tab's name takes
@@ -564,7 +568,7 @@ func (a *app) watchRail(c *ui.Context, h float32, tabs []watchTab, open *bool, s
 	top := max(watchTop, min(h*0.43-height/2, h-height-120))
 	rail := ui.Column(c.Key("watch-rail")).Role(ui.RoleTabList).Absolute().Right(watchRailGap).Top(top).Gap(watchRailGapY).AlignItems(ui.End).ZIndex(35)
 	away := !*open && a.railIdle
-	if left := a.railAway.Sub(a.clockNow()); *open && left > 0 {
+	if left := a.railScroll.away.Sub(a.clockNow()); *open && left > 0 {
 		away = true
 		c.After(left)
 	}
@@ -576,7 +580,7 @@ func (a *app) watchRail(c *ui.Context, h float32, tabs []watchTab, open *bool, s
 	if away {
 		rail.PassThrough() // and its buttons: what is scrolled is under them
 	} else if *open {
-		rail.HandleInput(a.railYields)
+		rail.HandleInput(func(ev ui.InputEvent) bool { return a.railScroll.on(ev, a.clockNow()) })
 	}
 	a.railShown, a.railGlass = shown, a.railGlass[:0]
 	held := rail.Hovered()
@@ -607,14 +611,55 @@ func (a *app) watchRail(c *ui.Context, h float32, tabs []watchTab, open *bool, s
 	a.railHUD.overlayHovered = held
 }
 
-// railYields has the rail make way for what is scrolled under it, and tells
-// whether ev does.
-func (a *app) railYields(ev ui.InputEvent) bool {
+// railScroll has the rail make way for what is scrolled under it: not at once,
+// as who scrolls a little may be about to press a button, and no longer once
+// the pointer goes for one, though what was scrolled may still glide.
+type railScroll struct {
+	since, last time.Time // of the scrolling: when it began and went on
+	away        time.Time // until when the rail is
+	x, y        float32   // where the pointer was as it began
+	placed      bool      // it is known
+}
+
+// under is told of the input to what is under the rail.
+func (s *railScroll) under(ev ui.InputEvent, now time.Time) {
+	if ev.Kind != ui.InputScroll || ev.DY == 0 {
+		return
+	}
+	if now.Sub(s.last) > watchRailBack {
+		s.since, s.placed = now, false
+	}
+	s.last = now
+	if now.Sub(s.since) >= watchRailStays {
+		s.away = now.Add(watchRailBack)
+	}
+}
+
+// on is told of the input to the rail, and whether it is to have it: scrolled
+// from there, what is under it is meant, which has the rest once the rail is
+// away, but for the glide of what was scrolled before the pointer came.
+func (s *railScroll) on(ev ui.InputEvent, now time.Time) bool {
 	if ev.Kind != ui.InputScroll || ev.DY == 0 {
 		return false
 	}
-	a.railAway = a.clockNow().Add(watchRailBack)
+	if !ev.Momentum {
+		*s = railScroll{since: now.Add(-watchRailStays), last: now, away: now.Add(watchRailBack)}
+	}
 	return true
+}
+
+// follow has the rail back as the pointer moves, while there is scrolling.
+func (s *railScroll) follow(page ui.Element, now time.Time) {
+	if s.last.IsZero() || now.Sub(s.last) > watchRailBack {
+		return
+	}
+	x, y, _ := page.PointerPosition()
+	if !s.placed {
+		s.x, s.y, s.placed = x, y, true
+	}
+	if math.Hypot(float64(x-s.x), float64(y-s.y)) >= watchRailCalls {
+		s.x, s.y, s.since, s.away = x, y, now, time.Time{}
+	}
 }
 
 // followRail hides the rail of a closed panel once the pointer has rested, by
@@ -624,6 +669,7 @@ func (a *app) railYields(ev ui.InputEvent) bool {
 func (a *app) followRail(c *ui.Context, page ui.Element, key string, open bool) {
 	if open {
 		a.railHUD, a.railIdle = stageHUD{}, false
+		a.railScroll.follow(page, a.clockNow())
 		return
 	}
 	x, y, over := page.PointerPosition()

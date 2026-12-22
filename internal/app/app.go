@@ -89,7 +89,7 @@ type app struct {
 	agent               agentBridge   // 本机 Agent: the bijou CLI's socket (agent_bridge.go)
 	links               appLinks      // bijou:// (deeplink.go)
 	chat                chatState     // AI 对话 (chat.go)
-	railAway            time.Time     // until when a video's rail of tabs is away
+	railScroll          railScroll    // of what is under a video's rail of tabs, which makes way for it
 	railHUD             stageHUD      // of the rail while the panel is closed: it hides as the controls do
 	railIdle            bool          // the pointer has rested long enough for the rail to be hidden
 	railGlass           []ui.Element  // the rail's buttons of glass, as built last
