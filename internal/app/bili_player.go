@@ -150,6 +150,7 @@ type biliPlayer struct {
 	pgcWantEPID int64
 	pgcEpIdx    int
 	partsList   ui.ListState
+	partsWidth  watchIndexWidth[bili.Page]
 	// A season opened by itself, from a card or a search (#302), picks up
 	// where it was left, once its detail and B站's word on it (pgcStatus,
 	// when signed in) are both in.
@@ -2016,9 +2017,21 @@ func (a *app) biliDrawer(c *ui.Context, b *biliApp, bp *biliPlayer, width float3
 		tabs = append(tabs, comments)
 	}
 	if bp.hasCollection() {
-		tabs = append(tabs, watchTab{id: biliDrawerTabParts, icon: iconWatchParts, label: "选集", body: func(in panelInsets) { a.biliPartsDrawerBody(c, b, bp, in) }})
+		parts := watchTab{id: biliDrawerTabParts, icon: iconWatchParts, label: "选集", body: func(in panelInsets) { a.biliPartsDrawerBody(c, b, bp, in) }}
+		if bp.pgc == nil && len(bp.detail.Pages) > 1 && (bp.detail.Season == nil || len(bp.detail.Season.Episodes) <= 1) {
+			parts.fit = func() float32 {
+				return bp.partsWidth.measure(c, bp.detail.Pages, func(pg bili.Page) (string, string) {
+					return biliPartTitle(pg), biliClock(pg.Duration)
+				})
+			}
+		}
+		tabs = append(tabs, parts)
 	}
 	return tabs
+}
+
+func biliPartTitle(pg bili.Page) string {
+	return fmt.Sprintf("P%d  %s", pg.Index, biliFirstNonEmpty(pg.Part, fmt.Sprintf("第%d部分", pg.Index)))
 }
 
 // biliEpisodeRow is one row of 选集, read as 相关推荐's are: the cover with
@@ -2185,7 +2198,7 @@ func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in 
 		}
 		pg := bp.detail.Pages[r.pageIdx]
 		active := r.pageIdx == bp.partIdx
-		title := fmt.Sprintf("P%d  %s", pg.Index, biliFirstNonEmpty(pg.Part, fmt.Sprintf("第%d部分", pg.Index)))
+		title := biliPartTitle(pg)
 		if a.biliEpisodeRow(c, b, bp, fmt.Sprintf("bpart:%d:%d", r.pageIdx, pg.CID), title, "", pg.Duration, active) {
 			a.biliPlayPart(r.pageIdx)
 		}

@@ -348,6 +348,7 @@ type ytPlayer struct {
 	comments    *ytCommentFeed
 	relatedList ui.ListState
 	chapList    ui.ListState
+	chapWidth   watchIndexWidth[yt.Chapter]
 
 	// Local hub timeline reporting (throttled on per-frame ticks)
 	lastHubWall time.Time
@@ -1990,7 +1991,10 @@ func (a *app) ytDrawer(c *ui.Context, y *ytApp, yp *ytPlayer, width float32) []w
 		tabs = append(tabs, comments)
 	}
 	if len(yp.detail.Chapters) > 0 {
-		tabs = append(tabs, watchTab{id: ytDrawerTabChapters, icon: iconWatchChapters, label: "章节", body: func(in panelInsets) { a.ytDrawerChapters(c, yp, width, in) }})
+		tabs = append(tabs, watchTab{id: ytDrawerTabChapters, icon: iconWatchChapters, label: "章节",
+			fit:  func() float32 { return yp.chapWidth.measure(c, yp.detail.Chapters, ytChapterLabels) },
+			body: func(in panelInsets) { a.ytDrawerChapters(c, yp, width, in) },
+		})
 	}
 	return tabs
 }
@@ -2023,6 +2027,10 @@ func (a *app) ytDrawerRelated(c *ui.Context, y *ytApp, yp *ytPlayer, width float
 	}), panelPad)
 }
 
+func ytChapterLabels(ch yt.Chapter) (string, string) {
+	return ch.Title, formatClock(time.Duration(ch.StartSec) * time.Second)
+}
+
 // ytDrawerChapters are the chapters as B 站's 选集 without covers: the title,
 // and where it starts under it; the one playing filled.
 func (a *app) ytDrawerChapters(c *ui.Context, yp *ytPlayer, width float32, in panelInsets) {
@@ -2036,8 +2044,9 @@ func (a *app) ytDrawerChapters(c *ui.Context, yp *ytPlayer, width float32, in pa
 			nextStart = chaps[i+1].StartSec
 		}
 		active := curSec >= ch.StartSec && curSec < nextStart
-		if sideRow(c, fmt.Sprintf("ytch:%d", i), ch.Title, false, nil, "", width, active, func() {
-			ui.Text(c, tl(formatClock(time.Duration(ch.StartSec)*time.Second))).FontSize(12).
+		title, stamp := ytChapterLabels(ch)
+		if sideRow(c, fmt.Sprintf("ytch:%d", i), title, false, nil, "", width, active, func() {
+			ui.Text(c, tl(stamp)).FontSize(12).
 				TextColor(pal.muted).SingleLine()
 		}).Clicked() {
 			a.ytSeekTo(yp, time.Duration(ch.StartSec)*time.Second)

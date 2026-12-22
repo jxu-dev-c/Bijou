@@ -72,6 +72,9 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 		// actions available and allow the list to return with its data.
 		*v.open, *v.initialized = false, !wide
 	}
+	if !a.theater && !a.commentsBelow && at >= 0 && tabs[at].fit != nil {
+		width = min(width, tabs[at].fit())
+	}
 	var panel func()
 	if len(tabs) > 0 {
 		panel = func() { a.watchPanel(c, width, v, tabs, at) }
@@ -105,13 +108,13 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 	}
 	if below {
 		ui.Column(c.Key("watch")).Fill().Children(func() {
-			a.belowSplit(c, "watch-below", 340, func() { a.watchRoom(c, v, w, h-a.commentsH-12, true, panel) }, func() {
+			a.belowSplit(c, "watch-below", 340, func() { a.watchRoom(c, v, w, h-a.commentsH-12, watchPanelW(w), true, panel) }, func() {
 				ui.Row(c).Fill().Padding(0, 14, 14, 14).AlignItems(ui.Stretch).Children(panel)
 			})
 		})
 		return
 	}
-	a.watchRoom(c, v, w, h, false, panel)
+	a.watchRoom(c, v, w, h, width, false, panel)
 }
 
 const (
@@ -124,6 +127,9 @@ const (
 	watchInfoH   float32 = 118 // the title, who made it and a line about it
 	watchBriefH  float32 = 52  // only who made it
 
+	watchMinPanelW float32 = 136 // room for the rail and a short heading
+	watchMaxPanelW float32 = 408
+
 	// watchTitleShade is how much of the shade there is for text that the title
 	// over the picture has, which has a shadow too: all of it is a dark band.
 	watchTitleShade float32 = 0.35
@@ -133,16 +139,51 @@ const (
 	watchBroad  float32 = 4
 )
 
-// watchPanelW is how much of a window w wide the panel beside the video takes.
-// The rail is over it and takes nothing of its own.
+// watchPanelW is the maximum width of the panel beside a video.
+// Text-only lists can fit into less space.
 func watchPanelW(w float32) float32 {
 	switch {
 	case w >= 1500:
-		return 408
+		return watchMaxPanelW
 	case w >= 1200:
 		return 356
 	}
 	return 320
+}
+
+// Chapter and part lists are replaced with their video metadata. Measure
+// each list once, including offscreen titles, in the heaviest (current) style
+// so playback and scrolling never change the space left for the picture.
+type watchIndexWidth[T any] struct {
+	first   *T
+	count   int
+	english bool
+	width   float32
+}
+
+func (m *watchIndexWidth[T]) measure(c *ui.Context, items []T, labels func(T) (string, string)) float32 {
+	english := uiEnglish.Load()
+	if len(items) == 0 {
+		return 0
+	}
+	if m.first == &items[0] && m.count == len(items) && m.english == english {
+		return m.width
+	}
+	// The list and each row have their own padding. Keep text clear of the rail.
+	const padding = 2*(panelPad+8) + watchRailW + watchRailGap
+	width := watchMinPanelW
+	for _, item := range items {
+		title, stamp := labels(item)
+		titleW, _ := c.MeasureText(0, ui.Span{Text: tl(title), Size: 14, Weight: 600})
+		timeW, _ := c.MeasureText(0, ui.Span{Text: stamp, Size: 12})
+		width = max(width, padding+max(titleW, timeW))
+		if width >= watchMaxPanelW {
+			break
+		}
+	}
+	m.width = float32(math.Ceil(float64(width)))
+	m.first, m.count, m.english = &items[0], len(items), english
+	return m.width
 }
 
 // watchPlace is where the parts of the page are.
@@ -157,10 +198,10 @@ type watchPlace struct {
 // shape, as large as its column and what is under it leave room for, infoH of
 // that what is told about the video. open is how far the panel beside it is
 // out, info how far that shows and more how far it is unfolded, from 0 to 1.
-func placeWatch(w, h, shape, infoH, open, info, more float32, rail bool) watchPlace {
+func placeWatch(w, h, shape, infoH, panelW, open, info, more float32, rail bool) watchPlace {
 	mix := func(from, to, t float32) float32 { return from + (to-from)*t }
 	edge := onOff(rail, watchWide, watchEdge)
-	right := mix(edge, watchPanelW(w)+4, open)
+	right := mix(edge, panelW+4, open)
 	p := watchPlace{left: float32(math.Round(float64(mix(edge, watchEdge, max(open, info)))))}
 	p.w = float32(math.Round(float64(w - p.left - right)))
 	under := mix(24, watchInfoGap+mix(infoH, max(infoH, h*0.42), more), info)
@@ -212,7 +253,7 @@ func (a *app) watchCovers(vp videoPlayer) bool {
 // watchRoom is the page in a room w×h: the picture without a frame, what is
 // around it made of it (ambient), and all else over that. The panel is beside
 // it, unless below has it under the room.
-func (a *app) watchRoom(c *ui.Context, v watchPage, w, h float32, below bool, panel func()) {
+func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below bool, panel func()) {
 	root := ui.Box(c.Key("watch")).Fill().Clip()
 	beside := *v.open && !below
 	still := c.Preferences().ReduceMotion
@@ -235,7 +276,7 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h float32, below bool, pa
 	more := move("more", onOff[float32](details && *v.expanded && !below, 1, 0))
 	// Over a panel there may be room for no more than a line of it.
 	brief := below && h < 620
-	at := placeWatch(w, h, move("shape", a.watchShape(v.player)), onOff(brief, watchBriefH, watchInfoH), open, info, more, panel != nil)
+	at := placeWatch(w, h, move("shape", a.watchShape(v.player)), onOff(brief, watchBriefH, watchInfoH), panelW, open, info, more, panel != nil)
 	root.Children(func() {
 		if a.watchStrip(c, v, at, w, onOff(brief, 1, 1-info), beside, details) {
 			return
@@ -510,7 +551,8 @@ type watchTab struct {
 	id           int
 	icon         *ui.SVG // on the rail; the AI's is its gem
 	label, count string
-	gem, busy    bool // the AI's, and at work
+	gem, busy    bool           // the AI's, and at work
+	fit          func() float32 // preferred width of a text-only side panel
 	body         func(in panelInsets)
 	foot         func()
 }
