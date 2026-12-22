@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/acp-go-sdk"
@@ -71,16 +72,19 @@ type Session struct {
 	once  sync.Once
 }
 
-// Open starts rt and a conversation with it. progress hears what takes long.
-func (h Home) Open(ctx context.Context, rt Runtime, handler Handler, progress func(string)) (*Session, error) {
+// ID identifies this conversation in the agent that created it.
+func (s *Session) ID() string { return string(s.id) }
+
+// Open starts rt and opens id, or a new conversation if id is empty.
+func (h Home) Open(ctx context.Context, rt Runtime, id string, handler Handler, progress func(string)) (*Session, error) {
 	l, err := h.prepare(ctx, rt, progress)
 	if err != nil {
 		return nil, err
 	}
-	return h.open(ctx, l, handler)
+	return h.open(ctx, l, id, handler)
 }
 
-func (h Home) open(ctx context.Context, l launch, handler Handler) (*Session, error) {
+func (h Home) open(ctx context.Context, l launch, id string, handler Handler) (*Session, error) {
 	cmd := exec.Command(l.args[0], l.args[1:]...)
 	cmd.Dir, cmd.Env = h.workspace(), l.env
 	cmd.WaitDelay = time.Second
@@ -96,25 +100,28 @@ func (h Home) open(ctx context.Context, l launch, handler Handler) (*Session, er
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	s := &Session{cmd: cmd, stdin: stdin, done: make(chan struct{})}
+	s := &Session{id: acp.SessionId(id), cmd: cmd, stdin: stdin, done: make(chan struct{})}
 	go func() {
 		err := cmd.Wait()
 		w.CloseWithError(io.EOF)
 		log.Printf("agentchat: %s ended: %v %s", filepath.Base(l.args[len(l.args)-1]), err, cmd.Stderr)
 		close(s.done)
 	}()
-	s.conn = acp.NewClientSideConnection(&client{h: handler, tools: map[acp.ToolCallId]*Tool{}}, stdin, stdout)
+	c := &client{h: handler, tools: map[acp.ToolCallId]*Tool{}}
+	c.replaying.Store(id != "")
+	s.conn = acp.NewClientSideConnection(c, stdin, stdout)
 	s.conn.SetLogger(slog.New(slog.DiscardHandler))
 
 	if err := s.start(ctx, h, l, handler); err != nil {
 		s.Close()
 		return nil, asError(err)
 	}
+	c.replaying.Store(false)
 	return s, nil
 }
 
 func (s *Session) start(ctx context.Context, h Home, l launch, handler Handler) error {
-	_, err := s.conn.Initialize(ctx, acp.InitializeRequest{
+	init, err := s.conn.Initialize(ctx, acp.InitializeRequest{
 		ProtocolVersion: acp.ProtocolVersionNumber,
 		ClientInfo:      &acp.Implementation{Name: "bijou", Version: "1"},
 	})
@@ -129,11 +136,33 @@ func (s *Session) start(ctx context.Context, h Home, l launch, handler Handler) 
 		}
 		meta[k] = b
 	}
-	res, err := s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: h.workspace(), McpServers: []acp.McpServer{}, Meta: meta})
-	if err != nil {
-		return err
+	var config []acp.SessionConfigOption
+	caps := init.AgentCapabilities
+	switch {
+	case s.id == "":
+		res, err := s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: h.workspace(), McpServers: []acp.McpServer{}, Meta: meta})
+		if err != nil {
+			return err
+		}
+		s.id, config = res.SessionId, res.ConfigOptions
+	case caps.SessionCapabilities.Resume != nil:
+		var res acp.ResumeSessionResponse
+		res, err = s.conn.ResumeSession(ctx, acp.ResumeSessionRequest{SessionId: s.id, Cwd: h.workspace(), McpServers: []acp.McpServer{}, Meta: meta})
+		config = res.ConfigOptions
+	case caps.LoadSession:
+		var res acp.LoadSessionResponse
+		res, err = s.conn.LoadSession(ctx, acp.LoadSessionRequest{SessionId: s.id, Cwd: h.workspace(), McpServers: []acp.McpServer{}, Meta: meta})
+		config = res.ConfigOptions
+	default:
+		return UserError("这个 Agent 不支持恢复对话，请开始新对话")
 	}
-	s.id = res.SessionId
+	if err != nil {
+		if errors.Is(asError(err), ErrLogin) {
+			return ErrLogin
+		}
+		log.Printf("agentchat: resume: %v", err)
+		return UserError("无法恢复原来的对话，请重试或开始新对话")
+	}
 	if l.mode != "" {
 		// The adapters may start in the mode of the user's own settings.
 		if _, err := s.conn.SetSessionMode(ctx, acp.SetSessionModeRequest{SessionId: s.id, ModeId: acp.SessionModeId(l.mode)}); err != nil {
@@ -141,7 +170,7 @@ func (s *Session) start(ctx context.Context, h Home, l launch, handler Handler) 
 		}
 	}
 	if handler.Options != nil {
-		handler.Options(options(res.ConfigOptions))
+		handler.Options(options(config))
 	}
 	return nil
 }
@@ -246,11 +275,15 @@ func asError(err error) error {
 // client is Bijou as the agent sees it: it shows answers and asks for leave. The
 // agent has files and a terminal of its own, so it is lent none.
 type client struct {
-	h     Handler
-	tools map[acp.ToolCallId]*Tool // by SessionUpdate alone, which runs one at a time
+	replaying atomic.Bool // session/load replays messages already shown by Bijou
+	h         Handler
+	tools     map[acp.ToolCallId]*Tool // by SessionUpdate alone, which runs one at a time
 }
 
 func (c *client) SessionUpdate(_ context.Context, n acp.SessionNotification) error {
+	if c.replaying.Load() {
+		return nil
+	}
 	switch u := n.Update; {
 	case u.AgentMessageChunk != nil:
 		if t := u.AgentMessageChunk.Content.Text; t != nil && c.h.Text != nil {

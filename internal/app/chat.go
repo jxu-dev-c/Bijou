@@ -27,6 +27,7 @@ import (
 
 // chatAgent is an agentchat.Session.
 type chatAgent interface {
+	ID() string
 	Prompt(ctx context.Context, text string) error
 	Cancel()
 	SetOption(ctx context.Context, id, value string) ([]agentchat.Option, error)
@@ -44,14 +45,16 @@ const (
 	chatError
 )
 
+// Only the exported fields are kept in the local transcript.
 type chatMessage struct {
+	Kind  chatKind
+	Text  string
+	Bad   bool           `json:",omitempty"`
+	Steps []*chatMessage `json:",omitempty"` // chatTrace only
+
 	id       int
-	kind     chatKind
-	text     string
 	tool     string // its ID
 	done     bool
-	bad      bool
-	steps    []*chatMessage // chatTrace only
 	expanded bool
 }
 
@@ -84,11 +87,15 @@ type chatState struct {
 	// The tests' own, nil for agentchat's.
 	installed func() []agentchat.Runtime
 	signIn    func(context.Context, agentchat.Runtime) error
-	start     func(ctx context.Context, rt agentchat.Runtime, h agentchat.Handler, progress func(string)) (chatAgent, error)
+	start     func(ctx context.Context, rt agentchat.Runtime, id string, h agentchat.Handler, progress func(string)) (chatAgent, error)
 }
 
 // Callbacks keep the thread they started in, even when the user changes pages.
 type chatThread struct {
+	file       string
+	sessionID  string
+	savedDraft string
+
 	input    string
 	field    ui.Handle
 	list     ui.ListState
@@ -122,6 +129,7 @@ type chatVideo struct {
 // Keep just the current video's session alongside the browsing session.
 // A settings page opened from chat still configures that chat.
 func (a *app) selectChat() {
+	defer a.restoreChat()
 	s := &a.chat
 	if s.chatThread == nil {
 		s.chatThread = &s.home
@@ -152,7 +160,7 @@ func (a *app) selectChat() {
 		video.youtube = a.yt.player.video.ID
 	}
 	if s.video != video {
-		s.player.reset()
+		a.putAwayChat(&s.player)
 		s.video = video
 	}
 	s.chatThread = &s.player
@@ -233,7 +241,7 @@ func (a *app) chatLook() {
 
 func (s *chatThread) add(kind chatKind, text string) *chatMessage {
 	s.next++
-	m := &chatMessage{id: s.next, kind: kind, text: text, done: kind != chatAnswer}
+	m := &chatMessage{id: s.next, Kind: kind, Text: text, done: kind != chatAnswer}
 	s.messages = append(s.messages, m)
 	return m
 }
@@ -259,17 +267,17 @@ func (s *chatThread) foldReply() {
 	start, calls, failed := len(s.messages), 0, 0
 	var answer *chatMessage
 	for i, m := range slices.Backward(s.messages) {
-		if m.kind != chatTool && m.kind != chatAnswer {
+		if m.Kind != chatTool && m.Kind != chatAnswer {
 			break
 		}
 		start = i
 		m.done = true
-		if m.kind == chatTool {
+		if m.Kind == chatTool {
 			calls++
-			if m.bad {
+			if m.Bad {
 				failed++
 			}
-		} else if answer == nil && strings.TrimSpace(m.text) != "" {
+		} else if answer == nil && strings.TrimSpace(m.Text) != "" {
 			answer = m
 		}
 	}
@@ -283,7 +291,7 @@ func (s *chatThread) foldReply() {
 	steps := slices.Clone(s.messages[start:])
 	s.messages = s.messages[:start]
 	trace := s.add(chatTrace, label)
-	trace.steps = slices.DeleteFunc(steps, func(m *chatMessage) bool { return m == answer })
+	trace.Steps = slices.DeleteFunc(steps, func(m *chatMessage) bool { return m == answer })
 	if answer != nil {
 		s.messages = append(s.messages, answer)
 	}
@@ -378,17 +386,18 @@ func (s *chatThread) connect(a *app, then func(error)) {
 	start := a.chat.start
 	if start == nil {
 		home := a.chatHome()
-		start = func(ctx context.Context, rt agentchat.Runtime, h agentchat.Handler, progress func(string)) (chatAgent, error) {
-			session, err := home.Open(ctx, rt, h, progress)
+		start = func(ctx context.Context, rt agentchat.Runtime, id string, h agentchat.Handler, progress func(string)) (chatAgent, error) {
+			session, err := home.Open(ctx, rt, id, h, progress)
 			if err != nil {
 				return nil, err // and no nil session in an interface
 			}
 			return session, nil
 		}
 	}
+	id := s.sessionID
 	handler := s.chatHandler(ctx, on)
 	go func() {
-		session, err := start(ctx, rt, handler, func(what string) { on(func() { s.progress = what }) })
+		session, err := start(ctx, rt, id, handler, func(what string) { on(func() { s.progress = what }) })
 		var options []agentchat.Option
 		if err == nil {
 			options = chatPick(ctx, session, picks)
@@ -403,7 +412,7 @@ func (s *chatThread) connect(a *app, then func(error)) {
 			s.opening, s.progress = false, ""
 			switch {
 			case err == nil:
-				s.session = session
+				s.session, s.sessionID = session, session.ID()
 				if options != nil {
 					s.options = options
 				}
@@ -459,28 +468,28 @@ func (s *chatThread) chatHandler(session context.Context, on func(func())) agent
 		Text: func(text string) {
 			on(func() {
 				m := s.last()
-				if m == nil || m.kind != chatAnswer || m.done {
+				if m == nil || m.Kind != chatAnswer || m.done {
 					m = s.add(chatAnswer, "")
 				}
-				m.text += text
+				m.Text += text
 			})
 		},
 		Tool: func(t agentchat.Tool) {
 			on(func() {
 				for _, m := range slices.Backward(s.messages) {
-					if m.kind == chatMine {
+					if m.Kind == chatMine {
 						break
 					}
-					if m.kind == chatTool && m.tool == t.ID {
-						m.text, m.done, m.bad = t.Title, t.Done, t.Error
+					if m.Kind == chatTool && m.tool == t.ID {
+						m.Text, m.done, m.Bad = t.Title, t.Done, t.Error
 						return
 					}
 				}
-				if last := s.last(); last != nil && last.kind == chatAnswer {
+				if last := s.last(); last != nil && last.Kind == chatAnswer {
 					last.done = true
 				}
 				m := s.add(chatTool, t.Title)
-				m.tool, m.done, m.bad = t.ID, t.Done, t.Error
+				m.tool, m.done, m.Bad = t.ID, t.Done, t.Error
 			})
 		},
 		Options: func(o []agentchat.Option) { on(func() { s.options = o }) },
@@ -560,7 +569,15 @@ func (s *chatThread) reset() {
 }
 
 func (a *app) chatNew() {
+	file := a.chat.file
+	if file != "" {
+		if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+			a.toast = "无法清空对话记录"
+			return
+		}
+	}
 	a.chat.reset()
+	a.chat.file = file
 }
 
 // chatKey is ⌘J, which does nothing under a page or a dialog.
@@ -574,9 +591,11 @@ func (a *app) chatKey() {
 func (a *app) chatHide(hide bool) {
 	a.chat.hidden = hide
 	if hide {
-		a.chat.home.reset()
-		a.chat.player.reset()
+		a.putAwayChat(&a.chat.home)
+		a.putAwayChat(&a.chat.player)
 		a.chat.open = false
+	} else {
+		a.restoreChat()
 	}
 }
 
@@ -585,7 +604,7 @@ func (a *app) chatClose() {
 	for _, s := range []*chatThread{&a.chat.home, &a.chat.player} {
 		session := s.session
 		s.session = nil
-		s.reset()
+		a.putAwayChat(s)
 		if session != nil {
 			session.Close()
 		}
@@ -596,9 +615,10 @@ func (a *app) chatPickAgent(id string) {
 	if rt, ok := a.chat.runtime(); ok && rt.ID == id {
 		return
 	}
-	a.chat.home.reset()
-	a.chat.player.reset()
+	a.putAwayChat(&a.chat.home)
+	a.putAwayChat(&a.chat.player)
 	a.chat.agent = id
+	a.restoreChat()
 }
 
 // chatSetOption chooses value, one at a time, and keeps it for the chats to
@@ -667,9 +687,9 @@ func (a *app) chatLogin(rt agentchat.Runtime) {
 			}
 			s.login = false // the settings connect again
 			// Ask again what the login stopped.
-			if m := s.last(); m != nil && m.kind == chatMine && !s.busy {
+			if m := s.last(); m != nil && m.Kind == chatMine && !s.busy {
 				s.messages = s.messages[:len(s.messages)-1]
-				s.send(a, m.text)
+				s.send(a, m.Text)
 			}
 		})
 	}()
@@ -884,6 +904,23 @@ func (a *app) chatSettingsRows(c *ui.Context, row func(string, string, func())) 
 			a.chatHide(!on)
 		}
 	})
+	row("本机对话记录", "清空所有 Agent 在 Bijou 里的对话和草稿。Agent 自己保存的记录不受影响。", func() {
+		buttons := ui.Row(c.Key("chat-clear")).Gap(8)
+		confirm := ui.Local(buttons, "confirm", func() bool { return false })
+		buttons.Children(func() {
+			if !*confirm {
+				*confirm = ui.Button(c.Key("clear"), tl("清空记录")).Clicked()
+				return
+			}
+			if ui.Button(c.Key("cancel"), tl("取消")).Clicked() {
+				*confirm = false
+			}
+			if ui.Button(c.Key("confirm"), tl("确认清空")).Clicked() {
+				*confirm = false
+				a.clearChatHistory()
+			}
+		})
+	})
 	if s.hidden {
 		return
 	}
@@ -893,7 +930,7 @@ func (a *app) chatSettingsRows(c *ui.Context, row func(string, string, func())) 
 		row("Agent", onOff(s.looked, "装好 Codex、Claude Code 或 OpenCode 中的一个，就能在这里对话", "正在查找这台电脑上的 Agent…"), func() {})
 		return
 	}
-	row("Agent", "换 Agent 会开始新对话", func() {
+	row("Agent", "每个 Agent 的对话分开保存，切回来可以继续", func() {
 		names := make([]string, len(s.found))
 		for i, f := range s.found {
 			names[i] = f.Name
@@ -973,7 +1010,7 @@ func (a *app) chatMessages(c *ui.Context, in panelInsets) {
 	s.list.FollowAnimation = &ui.Smooth
 	a.chatMarkdown(13.5)
 	count := len(s.messages)
-	waiting := s.busy && s.ask == nil && (s.last().kind != chatAnswer || s.last().done)
+	waiting := s.busy && s.ask == nil && (s.last().Kind != chatAnswer || s.last().done)
 	in.list(ui.List(c.Key("chat-list"), &s.list, count+onOff(waiting, 1, 0), func(i int) {
 		if i == count {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -1010,28 +1047,28 @@ func (a *app) chatLink(url string) {
 }
 
 func (a *app) chatMessageView(c *ui.Context, m *chatMessage) {
-	switch m.kind {
+	switch m.Kind {
 	case chatMine:
 		ui.Row(c).Children(func() {
 			ui.Spacer(c)
-			rawText(c, m.text).Selectable().FontSize(13.5).TextColor(pal.strong).Padding(8, 14).Radius(18).
+			rawText(c, m.Text).Selectable().FontSize(13.5).TextColor(pal.strong).Padding(8, 14).Radius(18).
 				Background(pal.press).MaxWidth(400)
 		})
 	case chatAnswer:
 		ui.Column(c).Children(func() {
 			if m.done {
-				markdown.View(c, m.text, &a.chat.md)
+				markdown.View(c, m.Text, &a.chat.md)
 			} else {
-				markdown.Stream(c, m.text, &a.chat.md)
+				markdown.Stream(c, m.Text, &a.chat.md)
 			}
 		})
 	case chatTrace:
 		ui.Column(c).Children(func() {
 			fold := ui.CollapsibleBase(c, &m.expanded)
-			b := fold.Trigger.Label(tl(m.text)).MinHeight(24).Gap(5).AlignItems(ui.Center).FocusRing(true)
+			b := fold.Trigger.Label(tl(m.Text)).MinHeight(24).Gap(5).AlignItems(ui.Center).FocusRing(true)
 			color := onOff(b.Hovered(), pal.text, pal.muted)
 			b.Children(func() {
-				ui.Text(c, tl(m.text)).FontSize(12.5).TextColor(color)
+				ui.Text(c, tl(m.Text)).FontSize(12.5).TextColor(color)
 				ui.Icon(c, iconNext).Rotate(90*fold.Progress()).Size(iconXS, iconXS).TextColor(color)
 			})
 			if b.Changed() || m.expanded && fold.Progress() < 1 {
@@ -1039,24 +1076,24 @@ func (a *app) chatMessageView(c *ui.Context, m *chatMessage) {
 			}
 			fold.Panel(func() {
 				ui.Column(c).Padding(8, 0, 0, 12).Gap(8).Children(func() {
-					for _, step := range m.steps {
+					for _, step := range m.Steps {
 						a.chatMessageView(c.Key(step.id), step)
 					}
 				})
 			})
 		})
 	case chatTool:
-		icon := onOff(m.bad, iconClose, iconCheck)
+		icon := onOff(m.Bad, iconClose, iconCheck)
 		ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 			if m.done {
 				ui.Icon(c, icon).Size(iconXS, iconXS).TextColor(pal.faint)
 			} else {
 				ui.Spinner(c).Size(iconXS, iconXS)
 			}
-			rawText(c, m.text).FontSize(12).TextColor(pal.muted).SingleLine().Shrink(1).MinWidth(0).Tooltip(rawStr(m.text))
+			rawText(c, m.Text).FontSize(12).TextColor(pal.muted).SingleLine().Shrink(1).MinWidth(0).Tooltip(rawStr(m.Text))
 		})
 	case chatError:
-		ui.Text(c, tl(m.text)).Selectable().FontSize(12.5).TextColor(pal.text).Padding(8, 14).Radius(14).Background(pal.pillBg)
+		ui.Text(c, tl(m.Text)).Selectable().FontSize(12.5).TextColor(pal.text).Padding(8, 14).Radius(14).Background(pal.pillBg)
 	}
 }
 

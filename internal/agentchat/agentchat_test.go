@@ -33,11 +33,34 @@ type fakeAgent struct {
 }
 
 func (a *fakeAgent) Initialize(context.Context, acp.InitializeRequest) (acp.InitializeResponse, error) {
-	return acp.InitializeResponse{ProtocolVersion: acp.ProtocolVersionNumber}, nil
+	var caps acp.AgentCapabilities
+	switch os.Getenv("BIJOU_FAKE_AGENT") {
+	case "resume":
+		caps.SessionCapabilities.Resume = &acp.SessionResumeCapabilities{}
+	case "load":
+		caps.LoadSession = true
+	}
+	return acp.InitializeResponse{ProtocolVersion: acp.ProtocolVersionNumber, AgentCapabilities: caps}, nil
 }
 
 func (a *fakeAgent) NewSession(context.Context, acp.NewSessionRequest) (acp.NewSessionResponse, error) {
 	return acp.NewSessionResponse{SessionId: "s"}, nil
+}
+
+func (a *fakeAgent) ResumeSession(_ context.Context, r acp.ResumeSessionRequest) (acp.ResumeSessionResponse, error) {
+	if r.SessionId != "saved" {
+		return acp.ResumeSessionResponse{}, errors.New("missing")
+	}
+	a.mode = "resumed"
+	return acp.ResumeSessionResponse{}, nil
+}
+
+func (a *fakeAgent) LoadSession(ctx context.Context, r acp.LoadSessionRequest) (acp.LoadSessionResponse, error) {
+	if r.SessionId != "saved" {
+		return acp.LoadSessionResponse{}, errors.New("missing")
+	}
+	a.mode = "loaded"
+	return acp.LoadSessionResponse{}, a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: r.SessionId, Update: acp.UpdateAgentMessageText("old answer")})
 }
 
 func (a *fakeAgent) SetSessionMode(_ context.Context, r acp.SetSessionModeRequest) (acp.SetSessionModeResponse, error) {
@@ -107,7 +130,7 @@ func TestSession(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	s, err := h.open(ctx, launch{args: []string{exe}, env: environ(os.Environ()).with("BIJOU_FAKE_AGENT=1"), mode: "default"}, handler)
+	s, err := h.open(ctx, launch{args: []string{exe}, env: environ(os.Environ()).with("BIJOU_FAKE_AGENT=1"), mode: "default"}, "", handler)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,6 +170,45 @@ func TestSession(t *testing.T) {
 	case <-s.Done():
 	case <-ctx.Done():
 		t.Error("the end of the agent goes unseen")
+	}
+}
+
+func TestResume(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := Home{Dir: t.TempDir()}
+	if err := h.write("x", nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ method, id, want string }{
+		{"resume", "saved", "resumed: next"},
+		{"load", "saved", "loaded: next"},
+		{"resume", "expired", ""},
+		{"unsupported", "saved", ""},
+	} {
+		t.Run(tc.method+"-"+tc.id, func(t *testing.T) {
+			var said strings.Builder
+			l := launch{args: []string{exe}, env: environ(os.Environ()).with("BIJOU_FAKE_AGENT=" + tc.method)}
+			s, err := h.open(t.Context(), l, tc.id, Handler{Text: func(text string) { said.WriteString(text) }})
+			if _, ok := errors.AsType[UserError](err); tc.want == "" && ok {
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			if s.ID() != tc.id || tc.want == "" {
+				t.Fatalf("unexpected session %q", s.ID())
+			}
+			if err := s.Prompt(t.Context(), "next"); err != nil {
+				t.Fatal(err)
+			}
+			if said.String() != tc.want {
+				t.Errorf("got %q, want %q", said.String(), tc.want)
+			}
+		})
 	}
 }
 

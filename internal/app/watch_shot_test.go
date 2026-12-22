@@ -137,10 +137,10 @@ func watchShots(t *testing.T, dir string, img image.Image) {
 	a.chatKey()
 	snap("full-typing")
 	a.chat.open, a.chat.busy = false, true
-	a.chat.messages = []*chatMessage{{id: 1, kind: chatMine, text: "这是哪里？", done: true}}
+	a.chat.messages = []*chatMessage{{id: 1, Kind: chatMine, Text: "这是哪里？", done: true}}
 	snap("full-thinking")
 	a.chat.busy = false
-	a.chat.messages = append(a.chat.messages, &chatMessage{id: 2, kind: chatAnswer, done: true, text: "画面里是**内华达山脉东侧**的一片高山湖，远处带雪的是主脊。从光线看是清晨，水面没有风。"})
+	a.chat.messages = append(a.chat.messages, &chatMessage{id: 2, Kind: chatAnswer, done: true, Text: "画面里是**内华达山脉东侧**的一片高山湖，远处带雪的是主脊。从光线看是清晨，水面没有风。"})
 	tt.Move(640, 400)
 	tt.Frame()
 	tt.Frame()

@@ -61,9 +61,9 @@ func (a *app) chatInCapsule() bool {
 // wrong, nil before it has.
 func (s *chatState) lastAnswer() *chatMessage {
 	for _, m := range slices.Backward(s.messages) {
-		switch m.kind {
+		switch m.Kind {
 		case chatAnswer, chatError:
-			if strings.TrimSpace(m.text) != "" {
+			if strings.TrimSpace(m.Text) != "" {
 				return m
 			}
 		case chatMine:
@@ -151,8 +151,8 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 	width := map[capsulePhase]float32{capsuleTyping: 320, capsuleThinking: 128, capsuleAnswering: 446, capsuleAsking: 446}[phase]
 	status := onOff(s.progress != "", s.progress, "正在看…")
 	if phase == capsuleThinking {
-		if m := s.last(); m != nil && m.kind == chatTool && !m.done {
-			status = m.text
+		if m := s.last(); m != nil && m.Kind == chatTool && !m.done {
+			status = m.Text
 		}
 		width = min(320, 47+36+float32(len([]rune(tl(status))))*onOff[float32](uiEnglish.Load(), 8, 14.5))
 	}
@@ -266,15 +266,15 @@ func (a *app) chatCapsuleAnswer(c *ui.Context, m *chatMessage, w, winH float32) 
 		return
 	}
 	ui.Scroll(c.Key("answer")).Width(w).MaxHeight(max(120, winH*0.5)).Shrink(0).Padding(12, 6, 14, 20).AlignItems(ui.Stretch).Children(func() {
-		if m.kind == chatError {
-			ui.Text(c, tl(m.text)).FontSize(14.5).LineHeight(1.55).TextColor(vid.text).Selectable()
+		if m.Kind == chatError {
+			ui.Text(c, tl(m.Text)).FontSize(14.5).LineHeight(1.55).TextColor(vid.text).Selectable()
 			return
 		}
 		a.chatMarkdown(14.5)
 		if m.done {
-			markdown.View(c, m.text, &a.chat.md)
+			markdown.View(c, m.Text, &a.chat.md)
 		} else {
-			markdown.Stream(c, m.text, &a.chat.md)
+			markdown.Stream(c, m.Text, &a.chat.md)
 		}
 	})
 }
