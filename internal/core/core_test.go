@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -315,6 +316,24 @@ func TestIfconfListsWhatNetInterfacesDoes(t *testing.T) {
 	}
 	for line := range want {
 		t.Errorf("net.Interfaces %q missing from ifconf", line)
+	}
+}
+
+func TestEventsDuringWebSocketUpgrade(t *testing.T) {
+	c := &Core{env: &env{token: "test", events: &events{}}}
+	srv := httptest.NewUnstartedServer(c.routes())
+	srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		// The client can act on the handshake before Accept returns.
+		if state == http.StateHijacked {
+			c.env.events.Emit(EvToast, map[string]string{"message": "connected"})
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+	c.info = Info{APIBaseURL: srv.URL, Token: c.env.token}
+	conn := dialWS(t, c, "/api/v1/events")
+	if p := readEvent(t, conn, EvToast); p["message"] != "connected" {
+		t.Fatalf("first event = %v", p)
 	}
 }
 
