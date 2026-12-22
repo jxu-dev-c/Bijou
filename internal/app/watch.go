@@ -277,7 +277,7 @@ func (a *app) watchShare(c *ui.Context, link string) {
 type watchTab struct {
 	id           int
 	label, count string
-	icon         *ui.SVG
+	gem, busy    bool // the AI's, and at work
 	body         func(in panelInsets)
 	foot         func()
 }

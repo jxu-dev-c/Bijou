@@ -18,6 +18,8 @@ import "github.com/egoist/mygo/ui"
 //     app icons, shown as they are, rounded corners and all; see logo.go.
 //     brandBadge draws them, at one of the badge sizes, and nothing else
 //     crops or rounds them again.
+//   - The AI's mark is gem, in gem.go: drawn, as its facets light up, and at
+//     the sizes below.
 
 // Icon sizes, in points.
 const (

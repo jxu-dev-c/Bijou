@@ -149,8 +149,8 @@ func panelTabs(c *ui.Context, tabs []watchTab, selected *int) {
 				Height(panelBarH - 2*pad).PaddingX(onOff[float32](tight, 7, 10)).Gap(5).Radius(panelBarH/2 - pad).AlignItems(ui.Center).Shrink(1).MinWidth(0)
 			ink := b.AnimateColor("ink", onOff(on || b.Hovered(), pal.strong, pal.muted), ui.Animation{Duration: 160 * time.Millisecond})
 			b.Children(func() {
-				if tab.icon != nil && !tight {
-					ui.Icon(c, tab.icon).Size(iconSM, iconSM).TextColor(ink)
+				if tab.gem {
+					gem(c, onOff(tight, iconXS, iconSM), on || b.Hovered(), tab.busy && !on) // its tab has its own at work
 				}
 				ui.Text(c, tl(tab.label)).FontSize(13).FontWeight(600).TextColor(ink).SingleLine().Shrink(1).MinWidth(0)
 				if on && tab.count != "" && !tight {
@@ -190,6 +190,7 @@ type composer struct {
 	focus                  *bool // set, the field takes the focus
 	sending, solid         bool
 	over                   func() // above the field
+	lead                   func() // before it, on one line
 	tools                  func() // in a row under it, before the button
 	inline                 func() // or beside it
 	idea                   string // shown in the empty field, which sends it
@@ -234,6 +235,9 @@ func (v composer) draw(c *ui.Context) {
 		}
 		if v.tools == nil {
 			ui.Row(c.Key("line")).Gap(4).AlignItems(ui.End).Children(func() {
+				if v.lead != nil {
+					ui.Row(c.Key("lead")).AlignSelf(ui.Start).Height(roundSize).Padding(0, 0, 0, 10).AlignItems(ui.Center).Children(v.lead)
+				}
 				field()
 				if v.inline != nil {
 					ui.Row(c.Key("inline")).Height(roundSize).Gap(4).AlignItems(ui.Center).Children(v.inline)

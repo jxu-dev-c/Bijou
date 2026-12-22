@@ -628,7 +628,7 @@ func (a *app) chatTab(c *ui.Context, selected *int, tabs []watchTab) []watchTab 
 		}
 	}
 	return append(tabs, watchTab{
-		id: chatTabID, label: "AI", icon: iconSpark,
+		id: chatTabID, label: "AI", gem: true, busy: s.busy && s.ask == nil,
 		body: func(in panelInsets) { a.chatLook(); a.chatBody(c, in) },
 		foot: func() { a.chatComposer(c, chatDocked, selected) },
 	})
@@ -683,11 +683,7 @@ func (a *app) chatPill(c *ui.Context, alpha float32) {
 		floating(c, b, a.chatOnPicture())
 		s.over = b.Hovered()
 		b.Children(func() {
-			if s.busy && s.ask == nil {
-				ui.Spinner(c).Size(iconMD, iconMD)
-			} else { // color once it waits for the user
-				ui.Icon(c, iconSpark).Size(iconMD, iconMD).TextColor(onOff(s.ask != nil, pal.accent, pal.muted))
-			}
+			gem(c, iconMD, b.Hovered() || s.ask != nil, s.busy && s.ask == nil)
 			text := "问问 AI…"
 			switch {
 			case s.ask != nil:
@@ -748,7 +744,7 @@ func (a *app) chatBody(c *ui.Context, in panelInsets) {
 		panelBlank(c, in, "没有找到 Agent", "装好 Codex、Claude Code 或 OpenCode 中的一个，就能在这里对话", false)
 	case len(s.messages) == 0:
 		ui.Column(c.Key("chat-empty")).Grow(1).MinHeight(0).Padding(in.top, 16, in.bottom, 16).Gap(8).Center().Children(func() {
-			ui.Icon(c, iconSpark).Size(iconDock, iconDock).TextColor(pal.muted)
+			gem(c, iconDock, true, false)
 			ui.Text(c, tl("想知道什么？")).FontSize(17).FontWeight(650).TextColor(pal.strong).Margin(4, 0, 10, 0)
 			for _, idea := range a.chatIdeas() {
 				if panelPill(c.Key(idea), idea, true).Clicked() {
@@ -870,7 +866,7 @@ func (a *app) chatMessages(c *ui.Context, in panelInsets) {
 	in.list(ui.List(c.Key("chat-list"), &s.list, count+onOff(waiting, 1, 0), func(i int) {
 		if i == count {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c).Size(iconSM, iconSM)
+				gem(c, iconSM, false, true)
 				ui.Text(c, tl(onOff(s.progress != "", s.progress, "正在回答…"))).Role(ui.RoleStatus).FontSize(13).TextColor(pal.muted).SingleLine()
 			})
 			return
@@ -1083,6 +1079,7 @@ func (a *app) chatComposer(c *ui.Context, at chatPlace, selected *int) {
 			v.idea = a.chatIdeas()[0]
 			v.submit = func() { a.chatSend(cmp.Or(s.input, tl(v.idea))) }
 		}
+		v.lead = func() { gem(c, iconMD, c.Focused(s.field), false) }
 		v.inline = func() { a.chatInline(c) }
 	} else {
 		v.over = func() { a.chatNeeds(c, rt) }
