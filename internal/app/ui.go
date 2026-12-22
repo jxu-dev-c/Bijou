@@ -53,6 +53,7 @@ var (
 
 func (a *app) view(c *ui.Context) {
 	defer a.publishNow()
+	a.selectChat()
 	pal = paletteFor(a.orbitIsDark(), a.mode)
 	if a.immersed() {
 		pal = immersedPalette(a.mode)

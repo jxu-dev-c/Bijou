@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"maps"
 	"os"
@@ -39,16 +40,19 @@ const (
 	chatMine chatKind = iota
 	chatAnswer
 	chatTool
+	chatTrace
 	chatError
 )
 
 type chatMessage struct {
-	id   int
-	kind chatKind
-	text string
-	tool string // its ID
-	done bool
-	bad  bool
+	id       int
+	kind     chatKind
+	text     string
+	tool     string // its ID
+	done     bool
+	bad      bool
+	steps    []*chatMessage // chatTrace only
+	expanded bool
 }
 
 // chatQuestion is leave the agent waits for.
@@ -63,10 +67,7 @@ type chatState struct {
 	picks  map[string]map[string]string // by runtime and option, what the user chose
 
 	open    bool
-	focus   bool // the field takes the focus as the box opens
-	input   string
-	field   ui.Handle
-	list    ui.ListState
+	focus   bool        // the field takes the focus as the box opens
 	tabOf   *int        // the selected tab of the panel last built
 	stage   chatStage   // of the player on the page, set as it builds
 	over    bool        // the pointer is on the pill
@@ -76,6 +77,21 @@ type chatState struct {
 	looking, looked bool
 	found           []agentchat.Runtime
 
+	*chatThread  // selected at the start of the frame
+	home, player chatThread
+	video        chatVideo
+
+	// The tests' own, nil for agentchat's.
+	installed func() []agentchat.Runtime
+	signIn    func(context.Context, agentchat.Runtime) error
+	start     func(ctx context.Context, rt agentchat.Runtime, h agentchat.Handler, progress func(string)) (chatAgent, error)
+}
+
+// Callbacks keep the thread they started in, even when the user changes pages.
+type chatThread struct {
+	input    string
+	field    ui.Handle
+	list     ui.ListState
 	messages []*chatMessage
 	next     int
 	options  []agentchat.Option
@@ -95,11 +111,51 @@ type chatState struct {
 	turn     int             // of the messages sent
 	setting  bool            // an option is on its way to the agent
 	signStop context.CancelFunc
+}
 
-	// The tests' own, nil for agentchat's.
-	installed func() []agentchat.Runtime
-	signIn    func(context.Context, agentchat.Runtime) error
-	start     func(ctx context.Context, rt agentchat.Runtime, h agentchat.Handler, progress func(string)) (chatAgent, error)
+type chatVideo struct {
+	bvid, youtube         string
+	part                  int
+	room, episode, season int64
+}
+
+// Keep just the current video's session alongside the browsing session.
+// A settings page opened from chat still configures that chat.
+func (a *app) selectChat() {
+	s := &a.chat
+	if s.chatThread == nil {
+		s.chatThread = &s.home
+	}
+	if a.contentPage() != 0 && !a.libraryPage() {
+		return
+	}
+	if !a.immersed() {
+		s.chatThread = &s.home
+		return
+	}
+	var video chatVideo
+	switch {
+	case a.biliPlaying() && a.bili.player != nil:
+		bp := a.bili.player
+		if bp.pgcSeasonID > 0 || bp.pgcWantEPID > 0 || bp.pgc != nil {
+			// The temporary BVID changes as the episode loads.
+			video.episode, video.season = bp.pgcWantEPID, bp.pgcSeasonID
+			if ep, ok := bp.currentPGCEpisode(); ok && bp.pgcStarted {
+				video.episode = ep.EPID
+			}
+		} else {
+			video.bvid, video.part = bp.video.BVID, bp.partIdx
+		}
+	case a.biliLivePlaying() && a.bili.live != nil:
+		video.room = a.bili.live.room.RoomID
+	case a.ytPlaying() && a.yt.player != nil:
+		video.youtube = a.yt.player.video.ID
+	}
+	if s.video != video {
+		s.player.reset()
+		s.video = video
+	}
+	s.chatThread = &s.player
 }
 
 // chatStage is where a player's picture is, how much of its bottom the
@@ -175,14 +231,14 @@ func (a *app) chatLook() {
 	}()
 }
 
-func (s *chatState) add(kind chatKind, text string) *chatMessage {
+func (s *chatThread) add(kind chatKind, text string) *chatMessage {
 	s.next++
 	m := &chatMessage{id: s.next, kind: kind, text: text, done: kind != chatAnswer}
 	s.messages = append(s.messages, m)
 	return m
 }
 
-func (s *chatState) last() *chatMessage {
+func (s *chatThread) last() *chatMessage {
 	if len(s.messages) == 0 {
 		return nil
 	}
@@ -190,16 +246,51 @@ func (s *chatState) last() *chatMessage {
 }
 
 // settle ends the answer that was coming.
-func (s *chatState) settle() {
-	for _, m := range s.messages {
-		m.done = true
+func (s *chatThread) settle() {
+	if s.busy {
+		s.foldReply()
 	}
 	s.busy, s.progress = false, ""
 	s.dismiss()
 }
 
+// Keep the last nonempty answer visible even if the agent ended with a tool.
+func (s *chatThread) foldReply() {
+	start, calls, failed := len(s.messages), 0, 0
+	var answer *chatMessage
+	for i, m := range slices.Backward(s.messages) {
+		if m.kind != chatTool && m.kind != chatAnswer {
+			break
+		}
+		start = i
+		m.done = true
+		if m.kind == chatTool {
+			calls++
+			if m.bad {
+				failed++
+			}
+		} else if answer == nil && strings.TrimSpace(m.text) != "" {
+			answer = m
+		}
+	}
+	if calls == 0 {
+		return
+	}
+	label := fmt.Sprintf("%d 次工具调用", calls)
+	if failed > 0 {
+		label = fmt.Sprintf("%d 次工具调用，%d 次失败", calls, failed)
+	}
+	steps := slices.Clone(s.messages[start:])
+	s.messages = s.messages[:start]
+	trace := s.add(chatTrace, label)
+	trace.steps = slices.DeleteFunc(steps, func(m *chatMessage) bool { return m == answer })
+	if answer != nil {
+		s.messages = append(s.messages, answer)
+	}
+}
+
 // answer gives the agent the answer to what it asked, if it asked.
-func (s *chatState) answer(id string) {
+func (s *chatThread) answer(id string) {
 	if s.ask != nil {
 		s.ask.reply <- id
 		s.ask = nil
@@ -210,25 +301,28 @@ func (s *chatState) answer(id string) {
 }
 
 // dismiss answers all of them with no.
-func (s *chatState) dismiss() {
+func (s *chatThread) dismiss() {
 	for s.ask != nil {
 		s.answer("")
 	}
 }
 
 func (a *app) chatSend(text string) {
-	s := &a.chat
+	a.chat.send(a, text)
+}
+
+func (s *chatThread) send(a *app, text string) {
 	text = strings.TrimSpace(text)
-	if _, ok := s.runtime(); text == "" || s.busy || !ok {
+	if _, ok := a.chat.runtime(); text == "" || s.busy || !ok {
 		return
 	}
 	s.add(chatMine, text)
 	s.input, s.busy = "", true
 	s.turn++
 	s.list.ScrollToEnd()
-	a.chatConnect(func(err error) {
+	s.connect(a, func(err error) {
 		if err != nil {
-			a.chatAnswered(err)
+			s.answered(err)
 			return
 		}
 		run, session, ctx := s.run, s.session, s.ctx
@@ -236,20 +330,19 @@ func (a *app) chatSend(text string) {
 			err := session.Prompt(ctx, text)
 			a.post(func() {
 				if s.run == run {
-					a.chatAnswered(err)
+					s.answered(err)
 				}
 			})
 		}()
 	})
 }
 
-func (a *app) chatAnswered(err error) {
-	s := &a.chat
+func (s *chatThread) answered(err error) {
 	s.settle()
 	switch {
 	case err == nil:
 	case errors.Is(err, agentchat.ErrLogin):
-		a.chatDropSession()
+		s.dropSession()
 		s.login = true
 	default:
 		log.Printf("chat: %v", err)
@@ -257,10 +350,9 @@ func (a *app) chatAnswered(err error) {
 	}
 }
 
-// chatConnect starts the agent unless it runs, then calls then.
-func (a *app) chatConnect(then func(error)) {
-	s := &a.chat
-	rt, ok := s.runtime()
+// connect starts the agent unless it runs, then calls then.
+func (s *chatThread) connect(a *app, then func(error)) {
+	rt, ok := a.chat.runtime()
 	if !ok {
 		return
 	}
@@ -275,7 +367,7 @@ func (a *app) chatConnect(then func(error)) {
 	s.opening, s.login, s.failed = true, false, ""
 	s.progress = "正在启动 " + rt.Name + "…"
 	s.ctx, s.stop = context.WithCancel(context.Background())
-	run, ctx, picks := s.run, s.ctx, s.picks[rt.ID]
+	run, ctx, picks := s.run, s.ctx, a.chat.picks[rt.ID]
 	on := func(fn func()) { // on the UI thread, unless another chat has begun
 		a.post(func() {
 			if s.run == run {
@@ -283,7 +375,7 @@ func (a *app) chatConnect(then func(error)) {
 			}
 		})
 	}
-	start := s.start
+	start := a.chat.start
 	if start == nil {
 		home := a.chatHome()
 		start = func(ctx context.Context, rt agentchat.Runtime, h agentchat.Handler, progress func(string)) (chatAgent, error) {
@@ -294,7 +386,7 @@ func (a *app) chatConnect(then func(error)) {
 			return session, nil
 		}
 	}
-	handler := a.chatHandler(ctx, on)
+	handler := s.chatHandler(ctx, on)
 	go func() {
 		session, err := start(ctx, rt, handler, func(what string) { on(func() { s.progress = what }) })
 		var options []agentchat.Option
@@ -362,8 +454,7 @@ func chatPick(ctx context.Context, session chatAgent, picks map[string]string) [
 	return options
 }
 
-func (a *app) chatHandler(session context.Context, on func(func())) agentchat.Handler {
-	s := &a.chat
+func (s *chatThread) chatHandler(session context.Context, on func(func())) agentchat.Handler {
 	return agentchat.Handler{
 		Text: func(text string) {
 			on(func() {
@@ -376,18 +467,20 @@ func (a *app) chatHandler(session context.Context, on func(func())) agentchat.Ha
 		},
 		Tool: func(t agentchat.Tool) {
 			on(func() {
-				i := slices.IndexFunc(s.messages, func(m *chatMessage) bool { return m.kind == chatTool && m.tool == t.ID })
-				var m *chatMessage
-				if i >= 0 {
-					m = s.messages[i]
-				} else {
-					if last := s.last(); last != nil {
-						last.done = true
+				for _, m := range slices.Backward(s.messages) {
+					if m.kind == chatMine {
+						break
 					}
-					m = s.add(chatTool, "")
-					m.tool = t.ID
+					if m.kind == chatTool && m.tool == t.ID {
+						m.text, m.done, m.bad = t.Title, t.Done, t.Error
+						return
+					}
 				}
-				m.text, m.done, m.bad = t.Title, t.Done, t.Error
+				if last := s.last(); last != nil && last.kind == chatAnswer {
+					last.done = true
+				}
+				m := s.add(chatTool, t.Title)
+				m.tool, m.done, m.bad = t.ID, t.Done, t.Error
 			})
 		},
 		Options: func(o []agentchat.Option) { on(func() { s.options = o }) },
@@ -420,9 +513,9 @@ func (a *app) chatHandler(session context.Context, on func(func())) agentchat.Ha
 
 // chatStop ends the answer that is coming, and keeps the chat.
 func (a *app) chatStop() {
-	s := &a.chat
+	s := a.chat.chatThread
 	if s.session == nil { // still opening
-		a.chatDropSession()
+		s.dropSession()
 		s.settle()
 		return
 	}
@@ -432,7 +525,7 @@ func (a *app) chatStop() {
 	time.AfterFunc(chatStopGrace, func() {
 		a.post(func() {
 			if s.run == run && s.turn == turn && s.busy {
-				a.chatDropSession()
+				s.dropSession()
 				s.settle()
 				s.add(chatError, "Agent 没有停下来，已经把它关掉")
 			}
@@ -443,9 +536,8 @@ func (a *app) chatStop() {
 // chatStopGrace is how long an agent has to stop by itself.
 var chatStopGrace = 5 * time.Second
 
-// chatDropSession ends the agent.
-func (a *app) chatDropSession() {
-	s := &a.chat
+// dropSession ends the agent.
+func (s *chatThread) dropSession() {
 	s.run++
 	s.dismiss()
 	if s.stop != nil {
@@ -459,16 +551,16 @@ func (a *app) chatDropSession() {
 	s.opening, s.setting, s.then, s.progress = false, false, nil, ""
 }
 
-// chatNew begins another chat.
-func (a *app) chatNew() {
-	a.chatDropSession()
-	s := &a.chat
-	s.settle()
-	if s.signStop != nil { // a login goes on for this chat alone
+func (s *chatThread) reset() {
+	s.dropSession()
+	if s.signStop != nil {
 		s.signStop()
-		s.signing, s.signStop = false, nil
 	}
-	s.messages, s.login, s.failed, s.list = nil, false, "", ui.ListState{}
+	*s = chatThread{run: s.run, next: s.next}
+}
+
+func (a *app) chatNew() {
+	a.chat.reset()
 }
 
 // chatKey is ⌘J, which does nothing under a page or a dialog.
@@ -482,21 +574,21 @@ func (a *app) chatKey() {
 func (a *app) chatHide(hide bool) {
 	a.chat.hidden = hide
 	if hide {
-		a.chatNew()
+		a.chat.home.reset()
+		a.chat.player.reset()
 		a.chat.open = false
 	}
 }
 
 // chatClose ends the agent as the window closes.
 func (a *app) chatClose() {
-	session := a.chat.session
-	a.chat.session = nil
-	a.chatDropSession()
-	if a.chat.signStop != nil {
-		a.chat.signStop()
-	}
-	if session != nil {
-		session.Close()
+	for _, s := range []*chatThread{&a.chat.home, &a.chat.player} {
+		session := s.session
+		s.session = nil
+		s.reset()
+		if session != nil {
+			session.Close()
+		}
 	}
 }
 
@@ -504,15 +596,16 @@ func (a *app) chatPickAgent(id string) {
 	if rt, ok := a.chat.runtime(); ok && rt.ID == id {
 		return
 	}
-	a.chatNew()
-	a.chat.agent, a.chat.options = id, nil
+	a.chat.home.reset()
+	a.chat.player.reset()
+	a.chat.agent = id
 }
 
 // chatSetOption chooses value, one at a time, and keeps it for the chats to
 // come once the agent has taken it.
 func (a *app) chatSetOption(id, value string) {
-	s := &a.chat
-	rt, ok := s.runtime()
+	s := a.chat.chatThread
+	rt, ok := a.chat.runtime()
 	if !ok || s.session == nil || s.setting {
 		return
 	}
@@ -534,7 +627,7 @@ func (a *app) chatSetOption(id, value string) {
 			}
 			s.options = options
 			// settings are compared with what was saved: maps of their own.
-			picks, mine := maps.Clone(s.picks), maps.Clone(s.picks[rt.ID])
+			picks, mine := maps.Clone(a.chat.picks), maps.Clone(a.chat.picks[rt.ID])
 			if picks == nil {
 				picks = map[string]map[string]string{}
 			}
@@ -543,21 +636,21 @@ func (a *app) chatSetOption(id, value string) {
 			}
 			mine[id] = value
 			picks[rt.ID] = mine
-			s.picks = picks
+			a.chat.picks = picks
 		})
 	}()
 }
 
 func (a *app) chatLogin(rt agentchat.Runtime) {
-	s := &a.chat
+	s := a.chat.chatThread
 	if s.signing {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.signing, s.signStop = true, cancel
 	login := a.chatHome().Login
-	if s.signIn != nil {
-		login = s.signIn
+	if a.chat.signIn != nil {
+		login = a.chat.signIn
 	}
 	go func() {
 		err := login(ctx, rt)
@@ -576,7 +669,7 @@ func (a *app) chatLogin(rt agentchat.Runtime) {
 			// Ask again what the login stopped.
 			if m := s.last(); m != nil && m.kind == chatMine && !s.busy {
 				s.messages = s.messages[:len(s.messages)-1]
-				a.chatSend(m.text)
+				s.send(a, m.text)
 			}
 		})
 	}()
@@ -630,7 +723,7 @@ func (a *app) chatTab(c *ui.Context, selected *int, tabs []watchTab) []watchTab 
 		}
 	}
 	return append(tabs, watchTab{
-		id: chatTabID, label: "AI", gem: true, busy: s.busy && s.ask == nil,
+		id: chatTabID, label: "AI", gem: true, busy: s.player.busy && s.player.ask == nil,
 		body: func(in panelInsets) { a.chatLook(); a.chatBody(c, in) },
 		foot: func() { a.chatComposer(c, chatDocked) },
 	})
@@ -817,11 +910,11 @@ func (a *app) chatSettingsRows(c *ui.Context, row func(string, string, func())) 
 	case s.failed != "":
 		row("没能启动 "+rt.Name, s.failed, func() {
 			if ui.Button(c.Key("chat-retry"), tl("重试")).Clicked() {
-				a.chatConnect(func(error) {})
+				s.connect(a, func(error) {})
 			}
 		})
 	case s.session == nil && !s.opening:
-		a.chatConnect(func(error) {})
+		s.connect(a, func(error) {})
 	}
 	if len(s.options) == 0 && s.opening {
 		row("模型", s.progress, func() { ui.Spinner(c).Size(iconSM, iconSM) })
@@ -860,7 +953,7 @@ func (a *app) chatOption(c *ui.Context, o agentchat.Option) {
 // chatIdeas are a few questions to begin with, the likeliest first.
 func (a *app) chatIdeas() []string {
 	switch {
-	case !a.showsPlayer() || a.bijouHomeOpen:
+	case !a.immersed():
 		return []string{"我最近在看什么？", "从我的收藏里挑一个现在看"}
 	case a.biliLivePlaying():
 		return []string{"刚才说的是什么意思？", "看看现在的画面"}
@@ -931,6 +1024,26 @@ func (a *app) chatMessageView(c *ui.Context, m *chatMessage) {
 			} else {
 				markdown.Stream(c, m.text, &a.chat.md)
 			}
+		})
+	case chatTrace:
+		ui.Column(c).Children(func() {
+			fold := ui.CollapsibleBase(c, &m.expanded)
+			b := fold.Trigger.Label(tl(m.text)).MinHeight(24).Gap(5).AlignItems(ui.Center).FocusRing(true)
+			color := onOff(b.Hovered(), pal.text, pal.muted)
+			b.Children(func() {
+				ui.Text(c, tl(m.text)).FontSize(12.5).TextColor(color)
+				ui.Icon(c, iconNext).Rotate(90*fold.Progress()).Size(iconXS, iconXS).TextColor(color)
+			})
+			if b.Changed() || m.expanded && fold.Progress() < 1 {
+				a.chat.list.HoldPlace()
+			}
+			fold.Panel(func() {
+				ui.Column(c).Padding(8, 0, 0, 12).Gap(8).Children(func() {
+					for _, step := range m.steps {
+						a.chatMessageView(c.Key(step.id), step)
+					}
+				})
+			})
 		})
 	case chatTool:
 		icon := onOff(m.bad, iconClose, iconCheck)

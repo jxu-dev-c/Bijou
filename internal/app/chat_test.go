@@ -130,7 +130,7 @@ func TestChatAnswers(t *testing.T) {
 			t.Errorf("%q is not done", m.text)
 		}
 	}
-	if len(kinds) != 3 || kinds[0] != chatMine || kinds[1] != chatTool || kinds[2] != chatAnswer {
+	if len(kinds) != 3 || kinds[0] != chatMine || kinds[1] != chatTrace || kinds[2] != chatAnswer {
 		t.Fatalf("messages %v", kinds)
 	}
 	if got := a.chat.messages[0].text; got != "总结这个视频" {
@@ -401,10 +401,13 @@ func TestChatSeparateSessions(t *testing.T) {
 	a.chatSend("首页")
 	waitUntil(t, a, tt, "home answer", chatIdle(a))
 	close(hold)
+	waitUntil(t, a, tt, "background video answer", func() bool { return !a.chat.player.busy })
+	if len(a.chat.messages) != 2 || a.chat.last().text != "回答首页" {
+		t.Fatal("the background answer went to home")
+	}
 	a.chat.input = "首页草稿"
 	a.bijouHomeOpen = false
 	tt.Frame()
-	waitUntil(t, a, tt, "video answer", chatIdle(a))
 	if len(a.chat.messages) != 2 || a.chat.last().text != "回答视频" || a.chat.input != "视频草稿" {
 		t.Fatal("returning to the video lost its answer or draft")
 	}
@@ -422,6 +425,18 @@ func TestChatSeparateSessions(t *testing.T) {
 	tt.Frame()
 	if a.chat.session != (*started)[1] || len(a.chat.messages) != 2 || a.chat.last().text != "回答首页" || a.chat.input != "首页草稿" {
 		t.Fatal("switching videos changed the home conversation")
+	}
+	a.bijouHomeOpen = false
+	tt.Frame()
+	a.chatSend("新视频")
+	waitUntil(t, a, tt, "next video answer", chatIdle(a))
+	a.openBijouHome()
+	tt.Frame()
+	a.chatNew()
+	a.bijouHomeOpen = false
+	tt.Frame()
+	if len(a.chat.messages) != 2 || a.chat.last().text != "回答新视频" {
+		t.Fatal("new chat at home cleared the player")
 	}
 }
 
