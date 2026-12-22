@@ -154,13 +154,8 @@ func watchShots(t *testing.T, dir string, img image.Image) {
 	bp.drawerOpen, bp.drawerTab = true, biliDrawerTabComments
 	snap("theater-panel")
 	a.theater = false
-	a.splitOpen()
-	tt.Frame()
-	a.splitSwap()
 	bp.drawerOpen = false
 	tt.SetSize(1500, 800)
-	snap("split")
-	a.splitClose()
 
 	lp := &biliLivePlayer{room: bili.LiveRoom{RoomID: 7, UID: 9, Title: "湖边直播，风停了", UName: "慢速风景", AreaName: "户外", Online: 23000}, startedAt: time.Now(), wsOnline: true}
 	for i, m := range []string{"来了来了", "今天天气真好", "水面像镜子一样", "主播晚上好，这个机位太漂亮了"} {

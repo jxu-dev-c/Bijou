@@ -312,8 +312,8 @@ func TestAgentFrame(t *testing.T) {
 	}
 }
 
-// 分屏's two pictures each come where the window has them, in their own
-// shape, black about them.
+// Pictures come where the window has them, in their own shape, black about
+// them.
 func TestDrawVideo(t *testing.T) {
 	fill := func(w, h int, c color.RGBA) *image.RGBA {
 		img := image.NewRGBA(image.Rect(0, 0, w, h))

@@ -69,7 +69,7 @@ func (a *app) openVideoDestination(m appMode, open func()) {
 	from := a.videoOrigin()
 	a.dropPage(pageHub)
 	a.switchMode(m)
-	a.videos.active = !a.split.on && (from.videos || from.mode != m || from.home)
+	a.videos.active = from.videos || from.mode != m || from.home
 	a.videos.opening = from
 	defer func() { a.videos.opening = nil }()
 	open()

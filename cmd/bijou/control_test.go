@@ -28,7 +28,7 @@ func TestControlCommands(t *testing.T) {
 	serveApp(t, c, p)
 	for line, want := range map[string]agentapi.Control{
 		"control open youtube:dQw4w9WgXcQ --at 12:34": {Action: "open", Target: "youtube:dQw4w9WgXcQ", At: "12:34"},
-		"control seek -10s --target side":             {Action: "seek", Target: "side", At: "-10s"},
+		"control seek -10s --target main":             {Action: "seek", Target: "main", At: "-10s"},
 		"control seek --target main +30s":             {Action: "seek", Target: "main", At: "+30s"},
 		"control seek chapter:3":                      {Action: "seek", At: "chapter:3"},
 		"control play":                                {Action: "play"},

@@ -566,7 +566,7 @@ func (a *app) ytReleasePlayer() {
 		a.yt.player.releasePlayer()
 		a.yt.player = nil
 	}
-	a.dropPicture(modeYouTube)
+	a.dropPicture()
 }
 
 // ytCheckpoint puts the video playing, at where it is, on the cross-mode
@@ -647,7 +647,7 @@ func (a *app) ytTogglePlay() {
 			yp.jump(0)
 		}
 		yp.paused = false
-		yp.playMedia(a.sound(modeYouTube))
+		yp.playMedia(a.loudness(), a.muted)
 	} else {
 		yp.paused = true
 		yp.pauseMedia()
@@ -700,7 +700,7 @@ func (a *app) ytOpenVideoAt(v yt.Video, resume time.Duration) {
 	}
 	a.ytReleasePlayer()
 
-	if a.ytTheater && a.mode == modeYouTube && !a.theater && !a.fullScreen() { // 网页全屏 is the main pane's, not 分屏's side
+	if a.ytTheater && a.mode == modeYouTube && !a.theater && !a.fullScreen() {
 		a.theater = true
 	}
 	yp := &ytPlayer{
@@ -1000,10 +1000,10 @@ func (a *app) ytLoadPlayback(yp *ytPlayer, resume time.Duration, rejectedItag in
 			volumeNow.Store(a.loudness())
 			yp.paused = keepPaused || pauseOnOpen()
 			if yp.paused {
-				yp.applyVolume(a.sound(modeYouTube))
+				yp.applyVolume(a.loudness(), a.muted)
 				yp.pauseMedia()
 			} else {
-				yp.playMedia(a.sound(modeYouTube))
+				yp.playMedia(a.loudness(), a.muted)
 			}
 		})
 	}()

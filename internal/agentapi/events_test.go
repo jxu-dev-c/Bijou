@@ -44,13 +44,6 @@ func TestDiffer(t *testing.T) {
 		return func(p *PlayerSnapshot) { p.Target = Target{Source: hub.Bili, ID: id, Part: n} }
 	}
 	none := NowPlaying{ObservedAt: time.Date(2026, 12, 13, 20, 1, 0, 0, time.UTC)}
-	both := nowAt(1, 1)
-	side := both.Players[0]
-	side.Slot, side.Target = SlotSide, Target{Source: hub.Bili, ID: "BV1"}
-	both.Players = append(both.Players, side)
-	sideFocused := both
-	other := SlotSide
-	sideFocused.Focused = &other
 
 	for name, tc := range map[string]struct {
 		in   []NowPlaying
@@ -76,7 +69,6 @@ func TestDiffer(t *testing.T) {
 		"another episode":          {[]NowPlaying{nowAt(0, 100, part("ep1", 0)), nowAt(1, 0, part("ep2", 0))}, "video.opened:bili:ep2"},
 		"a live stream":            {[]NowPlaying{nowAt(0, 0, live), nowAt(90, 0, live)}, ""},
 		"leaving":                  {[]NowPlaying{nowAt(0, 100), none, nowAt(90, 5)}, "video.closed: focus.changed:- video.opened:youtube:a focus.changed:main"},
-		"the split screen":         {[]NowPlaying{nowAt(0, 0), both, sideFocused, nowAt(2, 2)}, "video.opened:bili:BV1 focus.changed:side video.closed: focus.changed:main"},
 	} {
 		var d Differ
 		var got []string
@@ -177,14 +169,14 @@ func TestWatch(t *testing.T) {
 	all, allDone := watch(ctx, EventsQuery{})
 	some, someDone := watch(t.Context(), EventsQuery{Types: []string{EventSeeked, EventNote}, Slot: SlotMain})
 	time.Sleep(300 * time.Millisecond)
-	p.events.Publish(seekedEvent(SlotSide), Event{Type: EventState, Slot: SlotMain}, seekedEvent(SlotMain), Event{Type: EventNote})
+	p.events.Publish(seekedEvent("other"), Event{Type: EventState, Slot: SlotMain}, seekedEvent(SlotMain), Event{Type: EventNote})
 	for _, want := range []string{EventSeeked, EventState, EventSeeked, EventNote} {
 		if e := next(all); e.Type != want {
 			t.Fatalf("got %s, want %s", e.Type, want)
 		}
 	}
 	for _, want := range []string{EventSeeked, EventNote} {
-		if e := next(some); e.Type != want || e.Slot == SlotSide {
+		if e := next(some); e.Type != want || e.Slot == "other" {
 			t.Fatalf("filtered: got %+v, want %s", e, want)
 		}
 	}

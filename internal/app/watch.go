@@ -49,7 +49,7 @@ func (a *app) longVideoPlaying() bool {
 
 func (a *app) watchView(c *ui.Context, v watchPage) {
 	a.pictureInset = 0
-	w, h := a.roomSize(c)
+	w, h := c.Size()
 	width := watchPanelW(w)
 	switch {
 	case a.commentsBelow:
@@ -309,10 +309,7 @@ func (a *app) watchStrip(c *ui.Context, v watchPage, at watchPlace, w, title flo
 	leftPage := false
 	left, right := brandBarLeft(), w-at.left-at.w
 	if !beside {
-		right = watchEdge
-		if !a.splitHorizontal() {
-			right += windowTitleBarRight(c)
-		}
+		right = watchEdge + windowTitleBarRight(c)
 	}
 	const icons = 3*(iconLG+16) + 2*2 + 8
 	// The search is there where it leaves the title 200 points.
@@ -357,12 +354,9 @@ const watchBarButton = iconLG + 16
 // It returns true when navigation dismissed the page.
 func (a *app) watchToolbar(c *ui.Context, title string) bool {
 	leftPage := false
-	right := float32(18)
-	if !a.splitHorizontal() {
-		right += windowTitleBarRight(c)
-	}
+	right := 18 + windowTitleBarRight(c)
 	left := brandBarLeft()
-	w, _ := a.roomSize(c)
+	w, _ := c.Size()
 	// The search docks against the buttons at the right (at most four) and
 	// leaves the title at least 240 points, else it gives way.
 	searchW := videoSearchWidth(w - left - right - 2*(watchBarButton+6) - 240 - 4*(watchBarButton+6) - 12)
@@ -580,7 +574,7 @@ func watchCount(count string) string {
 func (a *app) watchPanel(c *ui.Context, width float32, v watchPage, tabs []watchTab, at int) {
 	open, selected := v.open, v.selected
 	defer func() { a.chat.open = *open && *selected == chatTabID }()
-	w, h := a.roomSize(c)
+	w, h := c.Size()
 	if *open && at >= 0 && (a.theater || a.commentsBelow) {
 		tab := tabs[at]
 		a.floatPanel(c, floatPanel{
@@ -602,7 +596,7 @@ func (a *app) watchPanel(c *ui.Context, width float32, v watchPage, tabs []watch
 		footH := ui.Local(panel, "foot", func() float32 { return 60 })
 		panel.Children(func() {
 			in := panelInsets{top: 14, bottom: 16}
-			if !a.splitHorizontal() && windowTitleBarRight(c) > 0 {
+			if windowTitleBarRight(c) > 0 {
 				in.top = topBarHeight
 			}
 			if tab.foot != nil {

@@ -16,7 +16,7 @@ func (a *app) ytView(c *ui.Context) {
 	y := a.ensureYT()
 	a.ytEnsureActiveLoaded()
 
-	_, winH := a.roomSize(c)
+	_, winH := c.Size()
 	ui.Box(c.Key("yt-root")).Fill().Children(func() {
 		a.mainVideo.background(c, onOff(a.immersed() && a.fullScreen(), ui.RGB(0, 0, 0), pal.bg))
 		if a.ytPlaying() {

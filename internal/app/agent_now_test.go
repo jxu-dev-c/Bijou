@@ -210,49 +210,6 @@ func TestAgentNowBili(t *testing.T) {
 	}
 }
 
-// With 分屏, the player the user touched last is in focus, wherever it goes.
-func TestAgentNowSplit(t *testing.T) {
-	t.Parallel()
-	a, tt := newBiliPlayingApp(t, &stubBiliService{})
-	advance := letAgent(a)
-	waitUntil(t, a, tt, "a player", func() bool { return a.bili.player.pl.vp != nil })
-	a.splitOpen() // B 站 goes beside
-	playYT(a, "dQw4w9WgXcQ")
-	focus := func() (string, string, agentapi.NowPlaying) {
-		t.Helper()
-		advance(time.Second)
-		a.publishNow()
-		n := agentNow(t, a)
-		if len(n.Players) != 2 || n.Focused == nil {
-			t.Fatalf("分屏 plays %+v", n)
-		}
-		return *n.Focused, n.FocusReason, n
-	}
-	if slot, why, _ := focus(); slot != agentapi.SlotMain || why != agentapi.FocusDefaultMain {
-		t.Fatalf("untouched: %s, %s", slot, why)
-	}
-	tt.Frame()
-	if err := tt.Click("副栏暂停"); err != nil {
-		t.Fatalf("%v; %q", err, tt.Texts())
-	}
-	tt.Frame()
-	slot, why, n := focus()
-	if p, _ := n.Player(slot); slot != agentapi.SlotSide || why != agentapi.FocusLastInput || p.Source != "bili" || !p.Paused {
-		t.Fatalf("after a click on the side's bar: %s, %s, %+v", slot, why, n)
-	}
-	tt.Key(0, ui.KeyL)
-	tt.Frame()
-	if slot, _, _ = focus(); slot != agentapi.SlotMain {
-		t.Fatalf("after a key of the main pane's: %s", slot)
-	}
-	a.agentInput(modeBili)
-	advance(time.Second)
-	a.splitSwap()
-	if slot, _, n = focus(); slot != agentapi.SlotMain || n.Players[0].Source != "bili" {
-		t.Fatalf("the panes swapped, focus is on %s of %+v", slot, n)
-	}
-}
-
 // Reading what plays never waits for the UI thread.
 func TestAgentNowWhileTheUIIsStuck(t *testing.T) {
 	t.Parallel()

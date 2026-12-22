@@ -56,7 +56,7 @@ func hubSourceMode(src hub.Source) appMode {
 // exclusively local hub.json history and locally fetched covers (zero network
 // traffic to untouched channels).
 func (a *app) bijouHomeView(c *ui.Context) {
-	w, h := a.roomSize(c)
+	w, h := c.Size()
 	a.mainVideo.background(c, pal.bg)
 
 	// Render sidebar / rail and slim top-right chrome.
@@ -342,7 +342,7 @@ func (a *app) bijouChannelsShelf(c *ui.Context) {
 				name, sub, badge := sourceLabel(m), modeAbout[m].sub, modeLogo(m)
 				b := ui.ButtonBase(c.Key("ch-tile:"+m.String())).Row().Width(210).Height(74).
 					Padding(12, 14).Gap(12).Radius(12).AlignItems(ui.Center).FocusRing(false).
-					Label(tl(name)).Drag(modeDrag{mode: m})
+					Label(tl(name))
 				hovered := b.Hovered()
 				b.Background(onOff(hovered, pal.popover, pal.raised)).
 					Border(1, onOff(hovered, pal.cardHoverBd, pal.hairline)).

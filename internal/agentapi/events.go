@@ -302,8 +302,8 @@ func (q EventsQuery) Values() url.Values {
 
 func ParseEventsQuery(v url.Values) (EventsQuery, error) {
 	q := EventsQuery{Slot: v.Get("slot")}
-	if q.Slot != "" && q.Slot != SlotMain && q.Slot != SlotSide {
-		return q, NewError(CodeBadRequest, fmt.Sprintf("--slot %q 不是 main 或 side", q.Slot))
+	if q.Slot != "" && q.Slot != SlotMain {
+		return q, NewError(CodeBadRequest, fmt.Sprintf("--slot %q 不是 main", q.Slot))
 	}
 	for _, t := range strings.Split(v.Get("types"), ",") {
 		if t = strings.TrimSpace(t); t == "" {

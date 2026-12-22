@@ -52,8 +52,7 @@ func TestParseTarget(t *testing.T) {
 		"":                      {Slot: SlotFocus},
 		"focus":                 {Slot: SlotFocus},
 		"main":                  {Slot: SlotMain},
-		"SIDE":                  {Slot: SlotSide},
-		"pip":                   {Slot: SlotPIP},
+		"PIP":                   {Slot: SlotPIP},
 		"bili:BV1xx411c7mD":     {Source: hub.Bili, ID: "BV1xx411c7mD"},
 		"bili:BV1xx411c7mD?p=2": {Source: hub.Bili, ID: "BV1xx411c7mD", Part: 2},
 		"bili:av170001":         {Source: hub.Bili, ID: "av170001"},
@@ -336,7 +335,7 @@ func goldenFixtures() map[string]any {
 	return map[string]any{
 		"events": []Event{
 			event(EventFocus, SlotMain, FocusChanged{Focused: &main, Reason: FocusOnlyPlayer, Target: &Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}, Title: "标题"}),
-			event(EventClosed, SlotSide, VideoClosed{Target: spoken.Target, Title: "标题", PositionSec: &pos}),
+			event(EventClosed, SlotMain, VideoClosed{Target: spoken.Target, Title: "标题", PositionSec: &pos}),
 			event(EventState, SlotMain, PlaybackState{State: StatePaused, PositionSec: &pos, Rate: 1.5}),
 			event(EventSeeked, SlotMain, PlaybackSeeked{FromSec: 10, ToSec: 100.5}),
 			event(EventChapter, SlotMain, NowChapter{Index: 2, Title: "第二章", Start: 60, End: 300}),
@@ -346,8 +345,9 @@ func goldenFixtures() map[string]any {
 			event(EventEnd, "", map[string]*Error{"error": ReadDisabled()}),
 		},
 		"control": Control{Action: ControlSeek, Target: "main", At: "chapter:3"},
-		"controlled": Controlled{Schema: ControlSchema, Action: ControlPause, Player: PlayerSnapshot{Slot: SlotMain, Source: hub.YouTube, Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"},
-			PositionSec: &pos, DurationSec: 1832, Paused: true, Rate: 1, WindowMode: WindowNormal, ObservedAt: at}},
+		"controlled": Controlled{Schema: ControlSchema, Action: ControlPause, Player: PlayerSnapshot{Slot: SlotMain, Source: hub.Bili, Target: Target{Source: hub.Bili, ID: "ep777"}, Title: "番剧", CID: 3001, Page: 3,
+			PartTitle: "第三话", SeasonID: 33, EpID: 777, URL: "https://www.bilibili.com/bangumi/play/ep777", PositionSec: new(float64),
+			DurationSec: 1400, Paused: true, Rate: 1, WindowMode: WindowNormal, ObservedAt: at}},
 		"errorControlDisabled": map[string]*Error{"error": ControlDisabled(Status{AgentRead: true})},
 		"transcript": Transcript{Schema: TranscriptSchema, Target: spoken, Title: "标题 · 第二集", Lang: "zh-CN", Kind: KindManual, Complete: true,
 			Coverage: [][2]float64{{0, 1832.4}}, Window: &[2]float64{10, 100}, Segments: []Segment{{Start: 12.3, End: 15.8, Text: "……"}}, Truncated: true, CachedAt: &at},
@@ -373,7 +373,7 @@ func goldenFixtures() map[string]any {
 		"note":             OneNote{Schema: NoteSchema, Note: note},
 		"noteAdd":          NoteAdd{Text: "这里讲的是……", Target: "focus", At: "now", To: "+30s", Quote: "30s", Tags: []string{"概念"}, By: notes.Agent},
 		"now": NowPlaying{
-			Schema: NowSchema, Running: true, AppForeground: true, ObservedAt: at, Focused: &main, FocusReason: FocusLastInput,
+			Schema: NowSchema, Running: true, AppForeground: true, ObservedAt: at, Focused: &main, FocusReason: FocusOnlyPlayer,
 			Players: []PlayerSnapshot{{
 				Slot: SlotMain, Source: hub.YouTube, Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}, Title: "标题", Author: "频道",
 				URL: "https://youtu.be/dQw4w9WgXcQ?t=754", PositionSec: &pos, DurationSec: 1832, Rate: 1.25,
@@ -381,10 +381,6 @@ func goldenFixtures() map[string]any {
 				Cue:           &NowCue{Start: 753.1, End: 756, Text: "字幕", Track: "en (auto)"},
 				SubtitleTrack: &SubtitleTrack{Lang: "en", Label: "English", Kind: KindAuto},
 				Quality:       "1080p", WindowMode: WindowTheater, ObservedAt: at, LastInputAt: &input, LastPlayingAt: &at,
-			}, {
-				Slot: SlotSide, Source: hub.Bili, Target: Target{Source: hub.Bili, ID: "ep777"}, Title: "番剧", CID: 3001, Page: 3,
-				PartTitle: "第三话", SeasonID: 33, EpID: 777, URL: "https://www.bilibili.com/bangumi/play/ep777", PositionSec: new(float64),
-				DurationSec: 1400, Paused: true, Rate: 1, WindowMode: WindowNormal, ObservedAt: at,
 			}},
 		},
 		"nowNothing": NowPlaying{Schema: NowSchema, Running: true, ObservedAt: at, Players: []PlayerSnapshot{}, LastFocused: &LastFocused{

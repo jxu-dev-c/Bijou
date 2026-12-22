@@ -82,7 +82,7 @@ go test -run '^Test(Ambient|MiniProgress|LayerMasksOnlyWhenCropped)' -count=1 ./
 
 - **哔哩哔哩**：macOS 运行 `BILI_LIVE_TEST=1 go test -count=1 -v -run '^TestLiveBili(Smoke|DASHPlayback|LiveHLS)$' ./internal/bili ./internal/media`。检查游客搜索、点播首帧、跳到第 5 秒后的画面和直播就绪状态。直播间可能已下播。
 - **YouTube**：从主窗口打开频道，搜索一条允许公开观看的视频；检查播放、暂停、跳转和回到历史后续播。要测量原生窗口首帧和持续播放，可在独立测试账号下运行 `BIJOU_YT_CHECK=M7lc1UVf-VE BIJOU_YT_PLAY=3 go run .`。程序会打开窗口，记录首帧和播放到第 3 秒的时间，然后退出。如果平台要求验证，请停止自动测试。
-- **切换与分屏**：两个频道各打开一个视频，切换主副栏，关闭其中一个后重新打开。检查音轨没有重叠、历史回到正确的视频，近端连接数和内存不会随重复切换持续增长。电视上再用遥控器检查按键和焦点。
+- **切换频道**：两个频道各打开一个视频，来回切换，关闭其中一个后重新打开。检查音轨没有重叠、历史回到正确的视频，近端连接数和内存不会随重复切换持续增长。电视上再用遥控器检查按键和焦点。
 
 ## 定位问题
 

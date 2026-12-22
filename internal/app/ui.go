@@ -66,7 +66,7 @@ func (a *app) view(c *ui.Context) {
 	}
 	c.SetZoom(a.fitZoom())
 	a.syncMinSize(c)
-	a.winW, _ = a.roomSize(c)
+	a.winW, _ = c.Size()
 	a.mainVideo.sidebarW = onOff(a.sidebarExpanded() && c.Vibrancy() && !c.Preferences().ReduceTransparency, bijouSidebarWidth, float32(0))
 	pageTop := a.currentPage()
 	blocked := a.pageBlocked()
@@ -75,9 +75,6 @@ func (a *app) view(c *ui.Context) {
 	a.mainVideo.rotation = &a.videoRotation
 	defer a.mainVideo.end()
 	a.mainVideo.off = a.hideVideo() || !a.showsPlayer()
-	if a.dragTrack.on && !a.split.on { // the drop zone goes over the picture, which would hide it
-		a.mainVideo.off = true
-	}
 	a.syncAwake()
 	t.Accent, t.AccentText = pal.accent, white
 	t.Inverse, t.InverseText = onOff(pal.dark, white, ui.Hex("#11141e")), onOff(pal.dark, ui.Hex("#11141e"), white) // toasts': by default the text is the Background, clear here
@@ -94,9 +91,9 @@ func (a *app) view(c *ui.Context) {
 	ytSearchFocused := a.mode == modeYouTube && a.yt != nil && c.Focused(a.yt.searchBox)
 	ytPlayerInputFocused := a.mode == modeYouTube && a.yt != nil && a.yt.player != nil && c.Focused(a.yt.player.cmInputBox)
 	textFocused := c.Focused(a.chat.field) || biliSearchFocused || biliPlayerInputFocused || ytSearchFocused || ytPlayerInputFocused
-	showHome := a.bijouHomeOpen && !a.split.on && !a.theater
+	showHome := a.bijouHomeOpen && !a.theater
 	playerBlocked := blocked || textFocused || showHome
-	a.playerKeys(c, playerBlocked) // platform defaults precede window defaults (M and T)
+	a.playerKeys(c, playerBlocked) // platform defaults precede window defaults (M)
 	if !blocked && !textFocused {
 		c.OnShortcut(ui.Cmd, ui.Key1, func() { a.switchMode(modeBili) })
 		c.OnShortcut(ui.Cmd, ui.Key2, func() { a.switchMode(modeYouTube) })
@@ -104,13 +101,6 @@ func (a *app) view(c *ui.Context) {
 			c.OnShortcut(k.mods, k.key, func() {
 				if !c.ShortcutRepeated() {
 					a.cycleMode()
-				}
-			})
-		}
-		for _, k := range a.bound(actSplit).combos { // 分屏 (#288)
-			c.OnShortcut(k.mods, k.key, func() {
-				if !c.ShortcutRepeated() {
-					a.splitKey()
 				}
 			})
 		}
@@ -144,10 +134,7 @@ func (a *app) view(c *ui.Context) {
 	c.OnWindowShortcut(ui.Cmd, ui.Key0, func() { a.stepZoom(0) })
 	root := ui.Box(c).Fill()
 	if pageTop == 0 {
-		a.dragTrack.watch(root)
-		if !a.split.on { // else each pane has its own
-			a.agentObserve(root, func() appMode { return a.mode })
-		}
+		a.agentObserve(root, func() appMode { return a.mode })
 	}
 	if toggle := a.playPause(playerBlocked); toggle != nil {
 		// 播放/暂停 works wherever the focus is, as in MySpotify: on the box
@@ -179,27 +166,13 @@ func (a *app) view(c *ui.Context) {
 	}
 	root.Children(func() {
 		if contentPage := a.contentPage(); contentPage != 0 {
-			a.tickBehindPage(c, a.mode)
-			if a.split.on {
-				a.splitVideo.begin(a.win)
-				a.splitVideo.off = true
-				a.splitVideo.end()
-				a.tickBehindPage(c, a.split.side)
-			}
+			a.tickBehindPage(c)
 			a.secondaryView(c, contentPage)
-			return
-		}
-		if a.split.on {
-			a.splitView(c, content)
 			return
 		}
 		content()
 	})
 	if pageTop == 0 {
-		if a.split.search { // 副栏搜索 opened the side's picker
-			a.split.search = false
-			c.Resolve(a.split.picker.searchBox).Focus()
-		}
 		if a.mode == modeBili && a.bili != nil && c.Focused(a.bili.searchBox) {
 			a.biliSearchList(c)
 		}
@@ -212,10 +185,6 @@ func (a *app) view(c *ui.Context) {
 		// The left edge brings back the page's dock while it is away (#331),
 		// which 网页全屏 does not draw: the mode dock waits.
 		a.edgeDock(c, px, over, a.showsPlayer() && !a.longVideoPlaying() && !blocked && (a.theater || !a.dockAway()))
-		a.modeDropZone(c)
-		if a.dragTrack.settle() {
-			c.Invalidate()
-		}
 	}
 	a.chatView(c)
 	if dialog := pageTop.dialog(); dialog != nil && a.onPage(pageTop) {
@@ -242,17 +211,16 @@ func (a *app) view(c *ui.Context) {
 // the frame before: the buttons are as many and as wide as the mode, the
 // login, the update and the OS make them, which no number kept here knows.
 const (
-	topGap      = 12  // the least between the field and either side
-	searchMinW  = 260 // room for the source, editable text and the search button
-	searchMaxW  = 460
-	searchIconW = 300 // narrower, its 搜索 button an icon alone
+	topGap     = 12  // the least between the field and either side
+	searchMinW = 260 // room for the source, editable text and the search button
+	searchMaxW = 460
 )
 
 // searchField is where the search field sits in the window: its left edge
 // and width, centered over the content where it has the room, else as wide as
 // the room allows, against the buttons at the right.
 func (a *app) searchField(c *ui.Context) (left, width float32) {
-	w, _ := a.roomSize(c)
+	w, _ := c.Size()
 	barLeft := a.contentBarLeft()
 	pageL := a.pageLeft()
 	l, r := a.topLeftEnd, a.topRightX
@@ -275,7 +243,7 @@ func (a *app) searchField(c *ui.Context) (left, width float32) {
 // so that the search field keeps enough width without forcing the fixed-width
 // brand switcher and refresh button to overflow under the search field.
 func (a *app) topLeftMax(c *ui.Context) float32 {
-	w, _ := a.roomSize(c)
+	w, _ := c.Size()
 	barLeft := a.contentBarLeft()
 	r := a.topRightX
 	if r <= 0 {
@@ -302,23 +270,6 @@ func (a *app) topLeft(c *ui.Context, key string, children func()) {
 		measured(c, &a.topLeftEnd, b.X+b.W)
 	}
 	g.Children(children)
-}
-
-// searchButton is the field's 搜索, an icon alone in a narrow field.
-func searchButton(c *ui.Context, key string, fieldW float32) ui.Element {
-	b := ui.ButtonBase(c.Key(key)).Height(34).PaddingX(14).Gap(6).AlignItems(ui.Center).FocusRing(false).Label(tl("搜索按钮")).Radius(0, 10, 10, 0)
-	if fieldW > 0 && fieldW < searchMinW {
-		b.PaddingX(7)
-	}
-	if b.Hovered() {
-		b.Background(pal.hover)
-	}
-	return b.Children(func() {
-		ui.Icon(c, iconSearch).Size(iconMD, iconMD).TextColor(pal.text)
-		if fieldW >= searchIconW {
-			ui.Text(c, tl("搜索")).FontSize(13.5).FontWeight(600).TextColor(pal.text)
-		}
-	})
 }
 
 // controlsHideAfter is how long the bottom playback bar stays visible after
@@ -507,9 +458,9 @@ func (a *app) theaterSide(c *ui.Context, key string, w float32, panel func()) ui
 	// edges. Where the window's own buttons sit over its top (Windows' on the
 	// right, or macOS's when the window leaves no room left of it), it starts
 	// below them, so its own close button stays in reach.
-	winW, _ := a.roomSize(c)
+	winW, _ := c.Size()
 	top := float32(16)
-	if bar := c.TitleBar(); (!a.splitHorizontal() && bar.Right > 0) || winW-16-w < bar.Left {
+	if bar := c.TitleBar(); bar.Right > 0 || winW-16-w < bar.Left {
 		top = max(top, bar.Bottom+8)
 	}
 	box := ui.Row(c.Key(key)).Padding(top, 16, 16, 16).AlignItems(ui.Stretch)
@@ -539,7 +490,7 @@ const commentsMinH = 160
 // own, as the last frame's, would hold the page that wide as the window
 // narrows.
 func (a *app) belowSplit(c *ui.Context, key string, stageMin float32, stage func(), panel func()) {
-	_, roomH := a.roomSize(c)
+	_, roomH := c.Size()
 	def := max(commentsMinH, float32(math.Round(float64(roomH*0.42))))
 	if a.commentsH <= 0 {
 		a.commentsH = def
@@ -587,7 +538,7 @@ func (a *app) syncMinSize(c *ui.Context) {
 	small := w < minWinW || h < minWinH
 	full := a.fullScreen()
 	switch {
-	case full && !a.wasFull && player && a.wasPlayer && !a.theater && !a.split.on: // by the window's own button
+	case full && !a.wasFull && player && a.wasPlayer && !a.theater: // by the window's own button
 		a.theater, a.theaterPrev, a.fullTheater = true, false, true
 	case !full && a.fullTheater:
 		a.theater, a.fullTheater = false, false
@@ -707,9 +658,8 @@ func (a *app) showsPlayer() bool {
 	return false
 }
 
-// immersed reports whether the window, or its main pane, is a player's page,
-// which is dark in either theme: what is around the picture is made of it
-// (ambient).
+// immersed reports whether the window is a player's page, which is dark in
+// either theme: what is around the picture is made of it (ambient).
 func (a *app) immersed() bool {
 	return a.showsPlayer() && !a.bijouHomeOpen && a.contentPage() == 0
 }
@@ -819,7 +769,7 @@ func (a *app) fitSize(c *ui.Context, vw, vh int, sw, base float32, side theaterP
 	if !a.canFit() || sw-base < fitButtonW {
 		return nil
 	}
-	winW, winH := a.roomSize(c) // in 网页全屏 the stage is the window's height
+	winW, winH := c.Size() // in 网页全屏 the stage is the window's height
 	if vw <= 0 || vh <= 0 || winW <= 0 || winH <= 0 {
 		return nil
 	}
@@ -977,21 +927,11 @@ func toggleChip(c *ui.Context, label string, on bool) ui.Element {
 
 // barMenu is a menu that rises from a chip of the bar.
 func barMenu(c *ui.Context, key string, anchor ui.Element, open *bool, width float32, items func()) ui.Element {
-	return barMenuRect(c, key, anchor, open, width, items, nil)
-}
-
-// barMenuRect is barMenu with an optional report of the panel's box, as laid
-// out last, so a menu that opens on hover can treat its anchor and itself as
-// one target.
-func barMenuRect(c *ui.Context, key string, anchor ui.Element, open *bool, width float32, items func(), rect *ui.Rect) ui.Element {
 	return ui.PopoverBase(c.Key(key), anchor, open, func(panel ui.Element) {
 		panel.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 8, 0).Padding(5).Gap(2).Width(width).
 			Radius(bijouPopoverRadius).Background(ui.Hex("#2c2c2e")).Border(0.5, ui.RGBA(255, 255, 255, 0.14)).Shadow(0, 12, 32, -6, ui.RGBA(0, 0, 0, 0.52)).
 			Role(ui.RoleMenu).FocusGroup(ui.Vertical).
 			Transition(ui.ElementTransition{Animation: &snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
-		if rect != nil && panel.Bounds().W > 0 {
-			*rect = panel.Bounds()
-		}
 		panel.Children(items)
 	})
 }
@@ -1218,10 +1158,6 @@ func sideRow(c *ui.Context, key, title string, hasCover bool, cover *ui.Bitmap, 
 }
 
 var coverFade = ui.ElementTransition{Duration: 120 * time.Millisecond, Enter: &ui.Motion{Opacity: 0}}
-
-func nearby(r ui.Rect, x, y, pad float32) bool {
-	return x >= r.X-pad && x < r.X+r.W+pad && y >= r.Y-pad && y < r.Y+r.H+pad
-}
 
 // fitBar is which of a bar's items show in w: as many as fit after base,
 // what always shows, in their order, the first kept longest. widths are each

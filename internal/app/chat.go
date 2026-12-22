@@ -588,8 +588,7 @@ func (a *app) chatHasRoom() bool {
 }
 
 // chatFloats reports whether the pill or the box shows: not on a page whose
-// panel has the chat's tab. In 剧场 only what the capsule opens counts. The
-// pill leaves the picture alone in 分屏, where ⌘J opens the chat.
+// panel has the chat's tab. In 剧场 only what the capsule opens counts.
 func (a *app) chatFloats() bool {
 	if !a.chatHasRoom() {
 		return false
@@ -597,7 +596,7 @@ func (a *app) chatFloats() bool {
 	if open, _ := a.chatDock(); open != nil {
 		return false
 	}
-	return a.chat.open || !a.theater && !a.clear && !a.split.on
+	return a.chat.open || !a.theater && !a.clear
 }
 
 // chatTabID is the chat's tab, beside those of each site's.

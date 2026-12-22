@@ -63,17 +63,16 @@ func (a *app) agentObserve(e ui.Element, m func() appMode) ui.Element {
 	})
 }
 
-// playerKey is c.OnShortcut for a key of the main pane's player.
+// playerKey is c.OnShortcut for a key of the player.
 func (a *app) playerKey(c *ui.Context, mods ui.Modifiers, key ui.Key, fn func()) {
 	c.OnShortcut(mods, key, func() { a.agentInput(a.mode); fn() })
 }
 
 // agentMoved keeps the user's last input with what they went to: opening a
-// video in another mode touches that one, unless the old mode plays on
-// beside it.
+// video in another mode touches that one.
 func (a *app) agentMoved(from, to appMode) {
 	in := &a.agentSeen.inputAt
-	if int(from) < modeCount && int(to) < modeCount && !(a.split.on && a.split.side == from) && in[from].After(in[to]) {
+	if int(from) < modeCount && int(to) < modeCount && in[from].After(in[to]) {
 		in[to] = in[from]
 	}
 }
@@ -105,11 +104,6 @@ func (a *app) nowPlaying(now time.Time) agentapi.NowPlaying {
 	}
 	if a.biliPlaying() || a.biliLivePlaying() || a.ytPlaying() {
 		if p, ok := a.playerSnapshot(agentapi.SlotMain, a.mode, now); ok {
-			n.Players = append(n.Players, p)
-		}
-	}
-	if a.split.on && a.split.side != a.mode {
-		if p, ok := a.playerSnapshot(agentapi.SlotSide, a.split.side, now); ok {
 			n.Players = append(n.Players, p)
 		}
 	}
@@ -174,10 +168,6 @@ func (a *app) playerSnapshot(slot string, m appMode, now time.Time) (agentapi.Pl
 	default:
 		return p, false
 	}
-	if slot == agentapi.SlotSide && a.split.seeking {
-		pos, p.Seeking = time.Duration(float64(dur)*float64(a.split.seekAt)), true
-	}
-
 	w := &a.agentSeen
 	moving := vp != nil && !p.Paused && !p.Seeking
 	if !moving || pos != w.pos[m] {
@@ -292,7 +282,7 @@ func (a *app) agentWindowMode(slot string) string {
 		return agentapi.WindowPIP
 	case a.fullScreen():
 		return agentapi.WindowFullScreen
-	case slot == agentapi.SlotMain && a.theater, slot == agentapi.SlotSide && a.split.zoomed:
+	case slot == agentapi.SlotMain && a.theater:
 		return agentapi.WindowTheater
 	}
 	return agentapi.WindowNormal

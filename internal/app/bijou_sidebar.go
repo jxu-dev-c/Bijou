@@ -25,12 +25,12 @@ func (a *app) sidebarHidden() bool {
 
 // sidebarRoom reports whether the window size and playback state leave room
 // for the wide sidebar. Narrow windows (< 1180) and active video playback /
-// split / theater states yield it so the cinema stage takes priority. Creator
+// theater states yield it so the cinema stage takes priority. Creator
 // pages also use the full window; their background must not leave a
 // transparent sidebar strip.
 func (a *app) sidebarRoom() bool {
 	if a.libraryPage() {
-		return a.winW >= bijouSidebarBreakpoint && !a.split.on && !a.theater
+		return a.winW >= bijouSidebarBreakpoint && !a.theater
 	}
 	if !a.bijouHomeOpen {
 		switch a.mode {
@@ -44,7 +44,7 @@ func (a *app) sidebarRoom() bool {
 			}
 		}
 	}
-	return a.winW >= bijouSidebarBreakpoint && !a.showsPlayer() && !a.dockAway() && !a.split.on && !a.theater
+	return a.winW >= bijouSidebarBreakpoint && !a.showsPlayer() && !a.dockAway() && !a.theater
 }
 
 // sidebarShortcut is the modifier set of 显示/隐藏侧栏 with S: ⌃⌘ on macOS,
@@ -137,19 +137,13 @@ func (a *app) sidebarToggleButton(c *ui.Context, key string) {
 // windows, collapsed state, or dockAway playback).
 func (a *app) renderSideNav(c *ui.Context, key string, winH float32, rows, divs int, railBody func(dockLook), channelRoots func(dockLook)) {
 	if !a.sidebarExpanded() {
-		totalRows := rows
-		if !a.split.on {
-			totalRows += 2 // Up Next and Favorites
-		}
-		dock, look := a.dockFrame(c, key, winH, totalRows, divs)
+		dock, look := a.dockFrame(c, key, winH, rows+2, divs) // with Up Next and Favorites
 		dock.Children(func() {
-			if !a.split.on {
-				if dockRow(c, key+":upnext", iconPlayNow, "继续观看", !a.libraryPage() && a.bijouHomeOpen && !a.favoritesOpen(), pal.accent, look, "") {
-					a.openBijouHome()
-				}
-				if dockRow(c, key+":favorites", iconBookmark, favoritesTitle(), !a.libraryPage() && a.favoritesOpen(), pal.accent, look, "") {
-					a.openFavorites()
-				}
+			if dockRow(c, key+":upnext", iconPlayNow, "继续观看", !a.libraryPage() && a.bijouHomeOpen && !a.favoritesOpen(), pal.accent, look, "") {
+				a.openBijouHome()
+			}
+			if dockRow(c, key+":favorites", iconBookmark, favoritesTitle(), !a.libraryPage() && a.favoritesOpen(), pal.accent, look, "") {
+				a.openFavorites()
 			}
 			railBody(look)
 		})
@@ -161,7 +155,7 @@ func (a *app) renderSideNav(c *ui.Context, key string, winH float32, rows, divs 
 // bijouSidebar draws the full-height translucent Apple TV macOS sidebar:
 // window-drag header clearing traffic lights, Library items (Up Next,
 // Favorites, Watch History, Downloads), Channels list with expandable active-channel roots,
-// drag-to-split, context menus, and a clean utility footer.
+// context menus, and a clean utility footer.
 func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook)) {
 	useVibrancy := c.Vibrancy() && !c.Preferences().ReduceTransparency
 	sbBg := onOff(useVibrancy, pal.sidebarTint, pal.sidebarBg)
@@ -295,12 +289,10 @@ func sidebarNavButton(c *ui.Context, key string, icon *ui.SVG, label string, act
 
 func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelRoots func(dockLook)) {
 	active := !a.libraryPage() && !a.bijouHomeOpen && a.mode == m
-	inSide := a.split.on && a.split.side == m
 	b := ui.ButtonBase(c.Key("sb-ch:" + m.String())).Row().Height(32).PaddingX(8).Gap(9).Radius(8).
 		AlignItems(ui.Center).FocusRing(false).
 		Label(tl("切换到 " + modeTitle(m))).
-		Tooltip(tl(sourceLabel(m) + " (" + modeKeyName(m) + ")")).
-		Drag(modeDrag{mode: m})
+		Tooltip(tl(sourceLabel(m) + " (" + modeKeyName(m) + ")"))
 	bg := ui.Transparent
 	switch {
 	case active:
@@ -309,15 +301,8 @@ func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelR
 		bg = pal.sidebarHover
 	}
 	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
-	b.ContextMenu(func(menu *ui.Menu) {
-		if sideable(m) && (!a.split.on || a.split.side != m) {
-			if menu.Item(tl("在副栏打开")).Chosen() {
-				a.bijouHomeOpen = false
-				a.leaveLibraryPage()
-				a.splitOpenMode(m)
-			}
-		}
-		if canHide {
+	if canHide {
+		b.ContextMenu(func(menu *ui.Menu) {
 			if menu.Item(tl("隐藏此频道")).Chosen() {
 				a.modes.hide(m, true)
 				if a.mode == m {
@@ -327,15 +312,12 @@ func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelR
 				}
 				a.saveSettings()
 			}
-		}
-	})
+		})
+	}
 	b.Children(func() {
 		brandBadge(c, modeLogo(m), badgeSM)
 		ui.Text(c, tl(sourceLabel(m))).FontSize(bijouTypeSidebarItem).FontWeight(onOff(active, 600, 500)).
 			TextColor(onOff(active, pal.strong, pal.text)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-		if inSide {
-			ui.Text(c, tl("副栏")).FontSize(10).FontWeight(600).TextColor(pal.accent).SingleLine()
-		}
 	})
 	if b.Clicked() {
 		a.bijouHomeOpen = false
@@ -350,13 +332,6 @@ func sidebarChannelRoots(c *ui.Context, m appMode, channelRoots func(dockLook)) 
 	ui.Column(c.Key("sb-roots-"+m.String())).Padding(2, 0, 6, 16).Gap(1).Children(func() {
 		channelRoots(dockLook{sidebar: true})
 	})
-}
-
-// splitOpenMode opens mode m in the split-view side pane using the shared
-// split drop machinery so requested channel selection, main/side guards, and
-// volume state stay consistent with drag-to-split.
-func (a *app) splitOpenMode(m appMode) {
-	a.dropMode(m)
 }
 
 // sidebarSubRow draws one active-channel root inside the expanded Apple TV sidebar.

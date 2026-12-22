@@ -46,7 +46,7 @@ func TestAppLink(t *testing.T) {
 func TestControlCheck(t *testing.T) {
 	for _, ok := range []Control{
 		{Action: ControlOpen, Target: "https://youtu.be/dQw4w9WgXcQ", At: "12:34"}, {Action: ControlSeek, At: "chapter:3"}, {Action: ControlSeek, At: "-10s"},
-		{Action: ControlPlay}, {Action: ControlRate, Rate: 0.25}, {Action: ControlRate, Rate: 4}, {Action: ControlSubtitle, Lang: "off", Target: "side"},
+		{Action: ControlPlay}, {Action: ControlRate, Rate: 0.25}, {Action: ControlRate, Rate: 4}, {Action: ControlSubtitle, Lang: "off", Target: "main"},
 	} {
 		if err := ok.Check(); err != nil {
 			t.Errorf("%+v: %v", ok, err)

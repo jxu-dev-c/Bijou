@@ -151,7 +151,7 @@ func TestBiliPGCOpensWhereLeft(t *testing.T) {
 	}
 }
 
-// An episode named, as from 选集, a history entry or 分屏, plays as asked,
+// An episode named, as from 选集 or a history entry, plays as asked,
 // whatever was last watched, and says nothing.
 func TestBiliPGCNamedEpisodeIsNotResumed(t *testing.T) {
 	t.Parallel()

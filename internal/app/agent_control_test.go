@@ -76,7 +76,7 @@ func TestAgentControl(t *testing.T) {
 		"no such chapter":    {agentapi.Control{Action: agentapi.ControlSeek, At: "chapter:9"}, agentapi.CodeBadRequest},
 		"past the end":       {agentapi.Control{Action: agentapi.ControlSeek, At: "2:00:00"}, agentapi.CodeBadRequest},
 		"no such subtitles":  {agentapi.Control{Action: agentapi.ControlSubtitle, Lang: "fr"}, agentapi.CodeNotFound},
-		"an empty slot":      {agentapi.Control{Action: agentapi.ControlPlay, Target: "side"}, agentapi.CodeNotFound},
+		"an empty slot":      {agentapi.Control{Action: agentapi.ControlPlay, Target: "pip"}, agentapi.CodeNotFound},
 		"what does not play": {agentapi.Control{Action: agentapi.ControlPlay, Target: "youtube:aaaaaaaaaaa"}, agentapi.CodeNotFound},
 		"no such part":       {agentapi.Control{Action: agentapi.ControlOpen, Target: "bili:av170001?p=9"}, agentapi.CodeBadRequest},
 	} {
@@ -105,31 +105,6 @@ func TestAgentControl(t *testing.T) {
 	wantCode(t, "seeking a live stream", err, agentapi.CodeUnsupported)
 	_, err = do(agentapi.Control{Action: agentapi.ControlRate, Rate: 2})
 	wantCode(t, "the rate of a live stream", err, agentapi.CodeUnsupported)
-}
-
-// Split, --target side is the side's alone.
-func TestAgentControlSide(t *testing.T) {
-	t.Parallel()
-	a, tt := newBiliPlayingApp(t, &stubBiliService{})
-	bp := a.bili.player
-	waitUntil(t, a, tt, "a player", func() bool { return bp.pl.vp != nil })
-	bvp := &fakeVideoPlayer{playing: true, dur: time.Minute, pos: 20 * time.Second}
-	bp.pl.vp = bvp
-	a.newYTService = func(yt.Config) yt.Service { return &stubYTService{} }
-	yp, yvp := playYT(a, "dQw4w9WgXcQ")
-	yvp.pos = 50 * time.Second
-	a.split.on, a.split.side = true, modeYouTube
-	letAgent(a)
-	a.agent.control = true
-	runUI(t, a)
-	main := bvp.pos
-	c, err := a.agent.Control(t.Context(), agentapi.Control{Action: agentapi.ControlSeek, Target: "side", At: "1:40"})
-	if err != nil || c.Player.Slot != agentapi.SlotSide || yp.at() != 100*time.Second || bp.currentPos() != main {
-		t.Fatalf("side %v, main %v, %+v, %v", yp.at(), bp.currentPos(), c, err)
-	}
-	if _, err := a.agent.Control(t.Context(), agentapi.Control{Action: agentapi.ControlPause, Target: "side"}); err != nil || !yp.paused || bp.paused {
-		t.Fatalf("side paused %v, main %v, %v", yp.paused, bp.paused, err)
-	}
 }
 
 // What an agent was told failed does not happen once the UI comes to it.
