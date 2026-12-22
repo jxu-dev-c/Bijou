@@ -550,24 +550,19 @@ func (a *app) hubPage(c *ui.Context) {
 			})
 		}
 	} else {
-		if a.hubUI.query == "" {
-			title = "搜索"
-			panelW = min(w, searchMaxW+40)
-		} else {
-			toolbar = func() {
-				r := a.hubUI.hubSearchResults
-				row := ui.Row(c.Key("hub-search-field"))
-				_, submitted, changed := a.scopedSearchField(c, row, min(searchMaxW, w/2), &r.draft, &r.searchSource, "结果来源")
-				if changed {
-					a.openScopedSearch(r.query, r.searchSource)
-				} else if submitted {
-					a.openScopedSearch(r.draft, r.searchSource)
-				}
+		toolbar = func() {
+			r := a.hubUI.hubSearchResults
+			row := ui.Row(c.Key("hub-search-field"))
+			_, submitted, changed := a.scopedSearchField(c, row, min(searchMaxW, w/2), &r.draft, &r.searchSource, "结果来源")
+			if changed {
+				a.openScopedSearch(r.query, r.searchSource)
+			} else if submitted {
+				a.openScopedSearch(r.draft, r.searchSource)
 			}
-			title = "在全部来源中搜索「" + a.hubUI.query + "」"
-			if a.hubUI.searchSource != "" {
-				title = "搜索「" + a.hubUI.query + "」"
-			}
+		}
+		title = "在全部来源中搜索「" + a.hubUI.query + "」"
+		if a.hubUI.searchSource != "" {
+			title = "搜索「" + a.hubUI.query + "」"
 		}
 	}
 	a.pageBodyWithToolbar(c, "hub", title, panelW, toolbar, func(panel ui.Element) {
@@ -583,18 +578,6 @@ func (a *app) hubPage(c *ui.Context) {
 			})
 			a.hubFilters(c)
 			a.hubHistoryBody(c, panelW, cols)
-			return
-		}
-		if a.hubUI.query == "" {
-			r := a.hubUI.hubSearchResults
-			ui.Scroll(c.Key("search-start")).Grow(1).Padding(48, 20).Gap(6).Children(func() {
-				row := ui.Row(c.Key("search-start-field")).MarginBottom(14)
-				_, submitted, _ := a.scopedSearchField(c, row, panelW-40, &r.draft, &r.searchSource, "搜索来源")
-				if submitted {
-					a.openScopedSearch(r.draft, r.searchSource)
-				}
-				a.hubRecentRows(c, func(q string) { a.openScopedSearch(q, r.searchSource) })
-			})
 			return
 		}
 		if r := a.hubUI.hubSearchResults; r.videoGrid() && r.sections[0].Source == hub.Bili {

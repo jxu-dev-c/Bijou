@@ -234,8 +234,8 @@ func TestBijouUpNextHeroSelectionAndLocalView(t *testing.T) {
 	if !a.bijouHomeOpen {
 		t.Fatal("expected bijouHomeOpen true after clicking 继续观看")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "搜索"); !ok {
-		t.Fatal("home sidebar should open the search page")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "搜索"); ok {
+		t.Fatal("search belongs to the top field, not the sidebar")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "搜索按钮"); !ok {
 		t.Fatal("home search field lost its submit button")
@@ -260,7 +260,6 @@ func TestBijouUpNextHeroSelectionAndLocalView(t *testing.T) {
 func TestLibrarySidebarNavigation(t *testing.T) {
 	a, tt := allModesApp(t)
 	a.openHubLog()
-	a.hub.RecordSearch("星球", hub.Bili)
 	a.openFavorites()
 	a.hubUI.loaded = time.Now()
 	tt.SetSize(1440, 900)
@@ -279,13 +278,8 @@ func TestLibrarySidebarNavigation(t *testing.T) {
 	if b, ok := tt.Access("返回"); !ok || b.Bounds.X < bijouSidebarWidth {
 		t.Fatalf("downloads toolbar overlaps navigation: %+v", b)
 	}
-	visit("搜索", "搜索")
-	if !tt.HasText("星球") || len(a.secondary) != 1 {
-		t.Fatalf("search landing page: %q, stack %v", tt.Texts(), a.secondary)
-	}
-	click(t, tt, "在全部来源中搜索")
-	tt.Type("星球")
-	tt.Key(0, ui.KeyEnter)
+	visit("收藏", favoritesTitle())
+	a.openHubSearch("星球")
 	tt.Frame()
 	tt.Frame()
 	if a.hubUI.query != "星球" || !tt.HasText("资料库") || a.navigationTitle() != "搜索" {
