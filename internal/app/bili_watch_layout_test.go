@@ -546,6 +546,29 @@ func TestBiliDanmakuInputFocusHasNoHighlight(t *testing.T) {
 	}
 }
 
+// The gap between the button groups should show the unaltered picture.
+func TestWatchControlsLeavePictureClear(t *testing.T) {
+	const w, h = 1280, 180
+	a, bp := &app{}, &biliPlayer{paused: true}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Background(white).Children(func() {
+			a.biliControls(c, bp, time.Minute, w, 1, true)
+		})
+	}, w, h)
+	for _, mode := range []string{"window", "theater", "fullscreen"} {
+		a.theater, a.winFS = mode != "window", mode == "fullscreen"
+		tt.Frame()
+		play, ok := tt.Find("播放")
+		if !ok {
+			t.Fatalf("%s: missing play button", mode)
+		}
+		img := tt.Image()
+		if got, want := img.RGBAAt(w/2, int(play.Y+play.H/2)), img.RGBAAt(w/2, 0); got != want {
+			t.Errorf("%s: gap between controls is %v, picture is %v", mode, got, want)
+		}
+	}
+}
+
 // The end buttons must be concentric with the rounded ends of the control strip.
 func TestWatchGlassPadding(t *testing.T) {
 	a := &app{}

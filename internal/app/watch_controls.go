@@ -129,10 +129,8 @@ func watchControlBackground(c *ui.Context) ui.Color {
 	return ui.RGBA(22, 22, 26, 0.78)
 }
 
-// watchScrim darkens the picture under the controls at its bottom. In the
-// window the picture goes on past its edges (ambient), so there it ends before
-// them: a line of it would be a frame again. The buttons and the track have
-// their own dark backing, so little does.
+// The live bar has white icons directly over the picture. Fade its backing
+// at the edges in a window so it blends into the ambient background.
 func (a *app) watchScrim(bar ui.Element) {
 	if a.theater || a.fullScreen() {
 		bar.LinearGradient(mediaBottomFade)
@@ -183,7 +181,6 @@ func watchIcon(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Elemen
 func (a *app) watchControls(c *ui.Context, h watchHUD) {
 	col := ui.Column(c.Key("watch-controls")).Absolute().Left(0).Right(0).Bottom(0).Padding(22, 0, 12, 0).
 		Opacity(h.alpha).ZIndex(16)
-	a.watchScrim(col)
 	if !h.active {
 		col.PassThrough()
 	}
