@@ -247,7 +247,7 @@ func (w *ytWeb) open() error {
 }
 
 func (w *ytWeb) inYouTube() bool {
-	return w.a != nil && (w.a.mode == modeYouTube || (w.a.split.on && w.a.split.side == modeYouTube))
+	return w.a != nil && w.a.mode == modeYouTube
 }
 
 func (w *ytWeb) idleTimeout() time.Duration {

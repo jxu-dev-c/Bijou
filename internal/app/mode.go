@@ -23,6 +23,9 @@ const (
 	modeYouTube
 )
 
+// modeNone is no mode: what a source no mode shows stands for.
+const modeNone appMode = 255
+
 func (m appMode) String() string {
 	switch m {
 	case modeBili:
@@ -97,6 +100,12 @@ func (a *app) ensureBili() *biliApp {
 	return b
 }
 
+// dropPicture hides the main window's picture and lets its player go.
+func (a *app) dropPicture() {
+	a.mainVideo.hide()
+	a.mainVideo.player = nil
+}
+
 // biliSuspend releases active Bilibili media playback when leaving MyBili mode,
 // keeping the player page on the stack so returning resumes cleanly.
 func (a *app) biliSuspend() {
@@ -116,7 +125,7 @@ func (a *app) biliSuspend() {
 		}
 		a.bili.img.clear()
 	}
-	a.dropPicture(modeBili)
+	a.dropPicture()
 }
 
 // biliClose cleans up Bilibili resources on window close.
@@ -183,7 +192,7 @@ func (a *app) ytSuspend() {
 		}
 		a.yt.img.clear()
 	}
-	a.dropPicture(modeYouTube)
+	a.dropPicture()
 }
 
 // ytClose cleans up YouTube resources on window close.
@@ -217,23 +226,11 @@ func (a *app) switchMode(next appMode) {
 		a.setFullScreen(false)
 	}
 
-	out := a.mode
-	if a.split.on && next == a.split.side { // 分屏: the side's mode comes here, this one goes beside it
-		a.split.setSide(onOff(sideable(out), out, modeNone))
-		a.muted, a.split.sideMuted = a.split.sideMuted, a.muted // each pane's sound goes with what it plays
-		a.volume, a.split.sideVolume, a.split.sideVolumeSet = a.sideVolume(), a.volume, true
-	}
-	if !a.split.on || out != a.split.side {
-		a.suspendMode(out)
-	}
-	if a.split.on { // the players changed panes: each surface places its own afresh, hiding none
-		a.mainVideo.player, a.splitVideo.player = nil, nil
-	}
+	a.suspendMode(a.mode)
 	a.clearDanmakuCanvases()
 
-	leftYouTube := a.mode == modeYouTube && next != modeYouTube && !(a.split.on && a.split.side == modeYouTube)
+	leftYouTube := a.mode == modeYouTube && next != modeYouTube
 	a.agentMoved(a.mode, next)
-	a.split.prev = a.mode
 	a.mode = next
 	if leftYouTube {
 		a.ytWeb.touch() // shorten idle timeout after leaving YouTube
@@ -243,10 +240,6 @@ func (a *app) switchMode(next appMode) {
 	}
 	a.enterMode(next)
 	a.applyRate()
-	if a.split.on {
-		a.setVolume(a.volume, a.muted) // each player to the mute of the pane it is in now
-		a.redrawerMode(next)
-	}
 	a.saveSettings()
 	a.redraw()
 }
@@ -363,9 +356,6 @@ func (a *app) cycleMode() {
 	i := slices.Index(ms, a.mode)
 	for n := 1; n <= len(ms); n++ {
 		next := ms[(i+n)%len(ms)]
-		if a.split.on && next == a.split.side {
-			continue
-		}
 		if a.switchMode(next); a.mode == next {
 			return
 		}
@@ -377,9 +367,7 @@ func (a *app) cycleMode() {
 func (a *app) suspendMode(m appMode) {
 	switch m {
 	case modeBili:
-		if m == a.mode { // 小窗 shows the main pane's video (#297)
-			a.setPip(false)
-		}
+		a.setPip(false) // 小窗 shows its video (#297)
 		a.biliSuspend()
 	case modeYouTube:
 		a.ytSuspend()
@@ -420,11 +408,7 @@ func (a *app) windowButtonsInset(c *ui.Context, pad float32) (left, right float3
 		return pad, pad
 	}
 	bar := c.TitleBar()
-	rightInset := bar.Right
-	if a.splitHorizontal() {
-		rightInset = 0
-	}
-	return bar.Left + pad, rightInset + pad
+	return bar.Left + pad, bar.Right + pad
 }
 
 func (a *app) brandMenuLeft() float32 {
@@ -447,7 +431,7 @@ func (a *app) brandSwitcher(c *ui.Context) {
 		badge, title := a.brandLogo(), tl(a.navigationTitle())
 		if a.bijouHomeOpen {
 			badge = logo
-		} else if !a.splitHorizontal() {
+		} else {
 			title = joinMeta(tl(sourceLabel(a.mode)), title)
 		}
 		brandBadge(c, badge, badgeMD)
@@ -495,11 +479,8 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 		for _, m := range a.modes.shown() {
 			active := a.mode == m
 			name, label, subtitle, badge := modeTitle(m), "切换到 "+modeTitle(m), modeAbout[m].sub, modeLogo(m)
-			if a.split.on && m == a.split.side {
-				subtitle = "在副栏播放 · 点这里换到主栏"
-			}
 			b := ui.ButtonBase(c.Key("mode:"+m.String())).Row().Padding(9, 10).Gap(10).Radius(10).
-				AlignItems(ui.Center).FocusRing(false).Label(tl(label)).Drag(modeDrag{mode: m})
+				AlignItems(ui.Center).FocusRing(false).Label(tl(label))
 			switch {
 			case b.Hovered():
 				b.Background(pal.hover)
@@ -525,14 +506,9 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 			if b.Clicked() {
 				a.openChannel(m)
 			}
-			if b.Dragging() { // the menu and its backdrop go, for the drop targets under them
-				a.brandMenuOpen = false
-			}
 		}
 		ui.Box(c).Height(1).Margin(2, 6).Background(pal.hairline)
-		// 分屏 (#166): what plays in a long-video mode goes beside the main pane.
-		// keys is the shortcut that does the same, shown at its right (#288).
-		action := func(key string, icon *ui.SVG, title, sub, keys string) bool {
+		action := func(key string, icon *ui.SVG, title, sub string) bool {
 			b := ui.ButtonBase(c.Key(key)).Row().Padding(8, 10).Gap(10).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tl(title))
 			if b.Hovered() {
 				b.Background(pal.hover)
@@ -543,43 +519,14 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 					ui.Text(c, tl(title)).FontSize(13).FontWeight(600).TextColor(pal.text).SingleLine()
 					ui.Text(c, tl(sub)).FontSize(11.5).TextColor(pal.muted).SingleLine()
 				})
-				if keys != "" {
-					ui.Text(c, tl(keys)).FontSize(11).TextColor(pal.faint).SingleLine()
-				}
 			})
 			return b.Clicked()
 		}
-		if !a.split.on && !a.splitSources && action("videos", iconHome, "主页", "影片与剧集", "") {
+		if !a.splitSources && action("videos", iconHome, "主页", "影片与剧集") {
 			a.openVideos(a.mode)
 		}
-		_, playing := a.playback(a.mode)
-		splitKey, pinKey, closeKey := a.splitKeyName(), "", ""
-		if sideable(a.mode) && playing { // what splitKey does now
-			pinKey = splitKey
-		} else {
-			closeKey = splitKey
-		}
-		if !a.split.on {
-			sub := "副栏接着播上次的长视频，主栏照常用"
-			if playing {
-				sub = "这里在播的挪到副栏，主栏回到上一个模式"
-			}
-			if action("split-open", iconLayers, "分屏", sub, splitKey) {
-				a.brandMenuOpen = false
-				a.splitOpen()
-			}
-		} else {
-			if sideable(a.mode) && action("split-pin", iconPin, "固定到分屏", "把这里在播的挪到副栏", pinKey) {
-				a.brandMenuOpen = false
-				a.splitPin()
-			}
-			if action("split-close", iconClose, "退出分屏", "副栏停止播放，只留主栏", closeKey) {
-				a.brandMenuOpen = false
-				a.splitClose()
-			}
-		}
 		// Quit (#261): the frameless window has no close button of its own.
-		if action("quit", iconLogout, "退出 Bijou", "关闭窗口并退出程序", "") {
+		if action("quit", iconLogout, "退出 Bijou", "关闭窗口并退出程序") {
 			a.brandMenuOpen = false
 			a.quit()
 		}
@@ -665,12 +612,8 @@ func (a *app) edgeDock(c *ui.Context, px float32, over, offered bool) {
 func (a *app) dockItem(c *ui.Context, m appMode) {
 	active := m == a.mode
 	name, about := modeAbout[m].short, modeAbout[m].sub
-	if a.split.on && m == a.split.side {
-		name, about = name+"·副", "在副栏播放 · 点这里换到主栏"
-	}
 	b := ui.ButtonBase(c.Key("dock:" + m.String())).Column().Width(60).PaddingY(7).Gap(4).Radius(10).
-		AlignItems(ui.Center).Label(tl("切换到 " + modeTitle(m))).Tooltip(tl(modeTitle(m) + " · " + about + "（" + modeKeyName(m) + "）")).
-		Drag(modeDrag{mode: m})
+		AlignItems(ui.Center).Label(tl("切换到 " + modeTitle(m))).Tooltip(tl(modeTitle(m) + " · " + about + "（" + modeKeyName(m) + "）"))
 	switch {
 	case b.Hovered():
 		b.Background(pal.hover)
@@ -684,9 +627,6 @@ func (a *app) dockItem(c *ui.Context, m appMode) {
 	if b.Clicked() {
 		a.edge = modeDock{}
 		a.openChannel(m)
-	}
-	if b.Dragging() {
-		a.edge = modeDock{}
 	}
 }
 

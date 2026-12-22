@@ -50,7 +50,6 @@ Interactions and some quality levels require signing in to the service.
 
 ### Playback
 
-- **Split view:** drag a channel to the edge of the window, or right-click it and choose **Open in Split View**, to play two videos side by side.
 - **Mini player:** keep a Bilibili video or live stream in a floating window, danmaku included.
 - **Subtitles:** translate foreign captions into Chinese automatically. For videos without captions, AI live subtitles work with any OpenAI-compatible speech recognition endpoint you configure, whether a cloud service or a local whisper-server.
 - **External players:** hand a video to mpv, IINA, VLC or PotPlayer.

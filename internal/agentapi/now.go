@@ -116,42 +116,16 @@ type LastFocused struct {
 	LeftAt      time.Time  `json:"leftAt"`
 }
 
-// Reasons Focus gives for its choice.
-const (
-	FocusOnlyPlayer  = "only_player"
-	FocusLastInput   = "last_input"
-	FocusDefaultMain = "default_main"
-)
+// FocusOnlyPlayer is the reason Focus gives for its choice.
+const FocusOnlyPlayer = "only_player"
 
-// Focus is the slot the user attends to, and why: the only player; of two,
-// the one the user last touched; with neither touched, main. It is "" with
-// no player.
+// Focus is the slot the user attends to, and why: the only player. It is ""
+// with no player.
 func Focus(players []PlayerSnapshot) (slot, reason string) {
-	switch len(players) {
-	case 0:
+	if len(players) == 0 {
 		return "", ""
-	case 1:
-		return players[0].Slot, FocusOnlyPlayer
 	}
-	best := -1
-	for i, p := range players {
-		if p.LastInputAt == nil || p.LastInputAt.IsZero() {
-			continue
-		}
-		if best < 0 || p.LastInputAt.After(*players[best].LastInputAt) ||
-			p.LastInputAt.Equal(*players[best].LastInputAt) && p.Slot == SlotMain {
-			best = i
-		}
-	}
-	if best >= 0 {
-		return players[best].Slot, FocusLastInput
-	}
-	for _, p := range players {
-		if p.Slot == SlotMain {
-			return p.Slot, FocusDefaultMain
-		}
-	}
-	return players[0].Slot, FocusDefaultMain
+	return players[0].Slot, FocusOnlyPlayer
 }
 
 // Player is the player in slot.

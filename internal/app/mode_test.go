@@ -37,12 +37,6 @@ func TestCycleModeKey(t *testing.T) {
 	if want := []appMode{modeYouTube, modeBili}; !slices.Equal(got, want) {
 		t.Fatalf("M went %v, want %v", got, want)
 	}
-
-	a.split.on, a.split.side = true, modeYouTube
-	a.cycleMode()
-	if a.mode != modeBili {
-		t.Fatalf("with YouTube beside: got %v, want Bilibili", a.mode)
-	}
 }
 
 func TestOlderProfileKeepsOneVisibleChannelAndOnlySupportedSettings(t *testing.T) {

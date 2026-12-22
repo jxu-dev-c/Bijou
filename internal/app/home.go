@@ -45,7 +45,7 @@ type homeState struct {
 
 // homeTab is the tab on show, homeNone away from the home page.
 func (a *app) homeTab() homeTab {
-	if a.splitSources || a.split.on {
+	if a.splitSources {
 		return homeNone
 	}
 	switch a.contentPage() {
@@ -66,16 +66,16 @@ func (a *app) homeTab() homeTab {
 
 // homeTitle names the page that the first entry of every navigation opens.
 func (a *app) homeTitle() string {
-	return onOff(a.splitSources || a.split.on, "继续观看", "主页")
+	return onOff(a.splitSources, "继续观看", "主页")
 }
 
 func (a *app) homeIcon() *ui.SVG {
-	return onOff(a.splitSources || a.split.on, iconPlayNow, iconHome)
+	return onOff(a.splitSources, iconPlayNow, iconHome)
 }
 
 // openHome goes to the feed, or to Up Next while sources are separate.
 func (a *app) openHome() {
-	if a.splitSources || a.split.on {
+	if a.splitSources {
 		a.openBijouHome()
 		return
 	}
@@ -122,7 +122,7 @@ func (a *app) homeCloseSearch(tab homeTab) {
 }
 
 func (a *app) homeView(c *ui.Context, tab homeTab) {
-	w, h := a.roomSize(c)
+	w, h := c.Size()
 	a.mainVideo.background(c, pal.bg)
 	ui.Column(c.Key("home")).Fill().Background(pal.bg).Children(func() {
 		switch tab {

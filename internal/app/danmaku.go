@@ -811,7 +811,7 @@ type dmSpriteCache struct {
 	frameNow  time.Time
 	framePass uint32
 	// frameLayers are the layers painted in frameNow's pass: a second layer
-	// of the same frame, as 分屏's other pane, is not a repaint.
+	// of the same frame is not a repaint.
 	frameLayers []string
 }
 

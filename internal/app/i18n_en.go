@@ -12,7 +12,6 @@ var enText = map[string]string{
 	"在 B 站和 YouTube 的播放栏显示":                          "Show in the Bilibili and YouTube player controls",
 	"调音量":              "Adjust volume",
 	"切换哔哩哔哩 / YouTube": "Switch between Bilibili and YouTube",
-	"在主栏打开 B 站或 YouTube 视频，点播放栏里的「固定到分屏」放到这里": "Open a Bilibili or YouTube video in the main pane and select “Pin to split view” in the player controls.",
 
 	// Unified video library and watch page
 	"%s次观看":   "%s views",
@@ -509,11 +508,13 @@ var enText = map[string]string{
 	"已取消追剧":     "Removed from My shows",
 
 	// Shared controls
-	"最近观看":   "Recently watched",
 	"继续观看":   "Continue watching",
 	"共 %d 集": "%d episodes",
 
 	// hub_ui.go
+	"搜索「%s」":       "Search \"%s\"",
+	"这个模式还没准备好":    "This mode isn't ready yet",
+	"在 %s 里搜索":     "Search %s",
 	"全局":           "All",
 	"搜索来源":         "Search source",
 	"结果来源":         "Results source",
@@ -567,21 +568,12 @@ var enText = map[string]string{
 	"B站":                  "Bilibili",
 	"B站首页 · 热门 · 弹幕":      "Bilibili home · Popular · Danmaku",
 	"YouTube · 双语字幕 · 订阅": "YouTube · Bilingual subtitles · Subscriptions",
-	"在副栏播放 · 点这里换到主栏":     "Playing in side pane · Click to move to main pane",
 	"切换到 %s":              "Switch to %s",
-	"副栏接着播上次的长视频，主栏照常用":   "Side pane keeps playing your last long video; main pane works as usual",
-	"这里在播的挪到副栏，主栏回到上一个模式": "Moves what's playing here to the side pane; main pane goes back to the previous mode",
-	"分屏":          "Split view",
-	"固定到分屏":       "Pin to split view",
-	"把这里在播的挪到副栏":  "Move what's playing here to the side pane",
-	"退出分屏":        "Exit split view",
-	"副栏停止播放，只留主栏": "Stop side pane playback, keep only main pane",
-	"关闭窗口并退出程序":   "Close the window and quit the app",
-	"%s·副":        "%s · Side",
-	"%s 上移":       "Move %s up",
-	"%s 下移":       "Move %s down",
-	"显示 %s":       "Show %s",
-	"恢复默认":        "Restore defaults",
+	"关闭窗口并退出程序":           "Close the window and quit the app",
+	"%s 上移":               "Move %s up",
+	"%s 下移":               "Move %s down",
+	"显示 %s":               "Show %s",
+	"恢复默认":                "Restore defaults",
 	"顺序和显示同时用于左上角的模式菜单、左边缘浮窗和「循环切换模式」快捷键，至少留一个": "Order and visibility apply to the mode menu at top left, the left-edge popup and the \"Cycle modes\" shortcut. Keep at least one",
 	"左边缘模式浮窗开关": "Left-edge mode popup toggle",
 
@@ -784,72 +776,6 @@ var enText = map[string]string{
 	"-5秒":                                   "-5 s",
 	"%g 倍速播放中 ▸▸":                           "Playing at %g× ▸▸",
 	"直播不能调倍速":                               "Can't change speed on live",
-
-	// split.go
-	"%s 现在没有在播：先在这里打开视频，再点「固定到分屏」":   "%s isn't playing anything now. Open a video here first, then click \"Pin to split view\"",
-	"%s 只能放主栏：在这里选好内容后，点「固定到分屏」放回副栏": "%s can only go in the main pane. Pick something here, then click \"Pin to split view\" to put it back in the side pane",
-	"分屏分隔条":        "Split view divider",
-	"副栏搜索":         "Side pane search",
-	"副栏取消静音":       "Unmute side pane",
-	"副栏静音":         "Mute side pane",
-	"交换主副栏":        "Swap main and side panes",
-	"退出副栏全屏":       "Exit side pane full screen",
-	"副栏全屏":         "Side pane full screen",
-	"改为左右分屏":       "Switch to side-by-side",
-	"改为上下分屏":       "Switch to top and bottom",
-	"关闭分屏":         "Close split view",
-	"副栏画面":         "Side pane video",
-	"播放出错：%s":      "Playback error: %s",
-	"副栏播放":         "Play side pane",
-	"副栏暂停":         "Pause side pane",
-	"副栏上一集":        "Side pane previous episode",
-	"副栏下一集":        "Side pane next episode",
-	"正在打开…":        "Opening…",
-	"副栏还没有内容":      "Side pane is empty",
-	"重新选片":         "Pick another",
-	"分屏快捷键：%s":     "Split view shortcut: %s",
-	"把主栏的 %s 放到副栏": "Move %s from the main pane to the side pane",
-	"副栏进度":         "Side pane progress",
-	"分屏：打开；主栏在播长视频时固定到分屏，否则退出分屏": "Split view: open it, pin the long video playing in the main pane, or else exit split view",
-	"副栏看 %s":         "Watch %s in side pane",
-	"选择副栏模式":         "Choose a mode for the side pane",
-	"副栏模式":           "Side pane mode",
-	"选择模式":           "Choose a mode",
-	"在副栏播放":          "Playing in the side pane",
-	"主栏在播 · 点这里放到副栏": "Playing in the main pane · click to move it here",
-	"主栏在用":           "In the main pane",
-
-	// split_controls.go
-	"副栏开启弹幕":   "Turn on side pane danmaku",
-	"副栏关闭弹幕":   "Turn off side pane danmaku",
-	"副栏去黑边":    "Remove side pane black bars",
-	"副栏恢复原比例":  "Restore side pane aspect ratio",
-	"副栏倍速：%s":  "Side pane speed: %s",
-	"副栏清晰度：%s": "Side pane quality: %s",
-	"副栏选集":     "Side pane episodes",
-	"选集（%d）":   "Episodes (%d)",
-	"副栏音量大小":   "Side pane volume level",
-
-	// split_drag.go
-	"%s 已在副栏":            "%s is already in the side pane",
-	"%s 已在主栏":            "%s is already in the main pane",
-	"把主栏在播的 %s 挪到副栏":     "Move %s playing in the main pane to the side pane",
-	"%s 现在没有在播：先在主栏打开视频": "%s isn't playing anything now. Open a video in the main pane first",
-	"副栏换成 %s":            "Show %s in the side pane",
-	"%s 放副栏，主栏不变":        "%s goes in the side pane; the main pane stays as it is",
-	"%s 放主栏，%s 移入副栏":     "%s goes in the main pane; %s moves to the side pane",
-	"分屏放置区":              "Split view drop zone",
-	"拖到这里开启分屏 · %s":      "Drop here for split view · %s",
-	"放到副栏 · %s":          "Put in side pane · %s",
-
-	// split_picker.go
-	"这个模式还没准备好": "This mode isn't ready yet",
-	"在 %s 里搜索":  "Search %s",
-	"副栏搜索框":     "Side pane search box",
-	"返回播放":      "Back to playback",
-	"搜索「%s」":    "Search \"%s\"",
-	"正在加载…":     "Loading…",
-	"没加载出来：%s":  "Couldn't load: %s",
 
 	// stream.go
 	"正在缓冲": "Buffering",
@@ -1592,9 +1518,6 @@ var enText = map[string]string{
 	"模型拒绝了这个问题":                    "The model declined to answer",
 	"在终端运行 opencode auth login 登录": "Run opencode auth login in a terminal to sign in",
 
-	// Shared controls
-	"%s 仅支持在主栏使用，暂不能与 %s 同时分屏": "%s only works in the main pane and can't split with %s",
-
 	// Bilibili paid / 充电专属 videos (#317)
 	"充电专属": "Supporters only",
 	"付费":   "Paid",
@@ -1644,7 +1567,6 @@ var enText = map[string]string{
 	"隐藏侧栏":      "Hide Sidebar",
 	"显示侧栏":      "Show Sidebar",
 	"隐藏此频道":     "Hide Channel",
-	"在副栏打开":     "Open in Split View",
 	"继续播放":      "Resume",
 	"继续播放 第%d集": "Resume Episode %d",
 	"在全部来源中搜索":  "Search All Channels",
@@ -1654,7 +1576,6 @@ var enText = map[string]string{
 	"探索频道":     "Explore Channels",
 	"搜索全部来源…":  "Search all channels…",
 	"外观":       "Appearance",
-	"副栏":       "Split",
 	"剩余 %d 分钟": "%d min left",
 	"剩余 %d 秒":  "%d sec left",
 }

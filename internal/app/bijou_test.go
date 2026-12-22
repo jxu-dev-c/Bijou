@@ -78,13 +78,13 @@ func TestBijouSidebarBreakpointAndToggleShortcut(t *testing.T) {
 		t.Fatalf("after shortcut expand: expanded=%v pageLeft=%v", a.sidebarExpanded(), a.pageLeft())
 	}
 
-	// Context menu on a sidebar channel offers Split View and Hide Channel.
+	// Context menu on a sidebar channel offers Hide Channel.
 	if err := tt.RightClick("切换到 YouTube"); err != nil {
 		t.Fatalf("right-click YouTube channel: %v", err)
 	}
 	tt.Frame()
 	menu := tt.Menu()
-	if !slices.Contains(menu, "在副栏打开") || !slices.Contains(menu, "隐藏此频道") {
+	if !slices.Equal(menu, []string{"隐藏此频道"}) {
 		t.Fatalf("unexpected channel context menu: %q", menu)
 	}
 }

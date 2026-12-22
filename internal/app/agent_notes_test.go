@@ -88,7 +88,7 @@ func TestAgentNotes(t *testing.T) {
 		_, err := b.NoteAdd(ctx, q)
 		wantCode(t, name, err, agentapi.CodeBadRequest)
 	}
-	_, err = b.NoteAdd(ctx, agentapi.NoteAdd{Text: "x", Target: "side"})
+	_, err = b.NoteAdd(ctx, agentapi.NoteAdd{Text: "x", Target: "pip"})
 	wantCode(t, "an empty slot", err, agentapi.CodeNotFound)
 
 	for target, want := range map[string]string{"": m.Note.ID, "focus": n.Note.ID, "bili:av170001?p=2": m.Note.ID, "youtube:dQw4w9WgXcQ": n.Note.ID} {

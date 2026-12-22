@@ -2,7 +2,7 @@ package app
 
 import "github.com/egoist/mygo/ui"
 
-// pageGrid sizes cards in the space left after the sidebar (or split pane).
+// pageGrid sizes cards in the space left after the sidebar.
 // A short final row uses exactly the same columns as a full row.
 type pageGrid struct {
 	cols    int
@@ -36,7 +36,7 @@ func videoPageGrid(width float32) pageGrid {
 }
 
 func (a *app) gridWidth(c *ui.Context) float32 {
-	w, _ := a.roomSize(c)
+	w, _ := c.Size()
 	return w - a.pageLeft()
 }
 

@@ -254,17 +254,6 @@ func TestVideoBackDismissesTopLayer(t *testing.T) {
 	if a.fullScreen() || !a.ytPlaying() {
 		t.Fatal("Escape should leave window fullscreen before popping the player")
 	}
-	a.split.on, a.split.side, a.split.picker.open = true, modeBili, true
-	a.escape()
-	if a.split.picker.open || !a.ytPlaying() {
-		t.Fatal("side picker consumed the main player's back stack")
-	}
-	a.split.picker.query, a.split.picker.searched = "ocean", "ocean"
-	a.escape()
-	if a.split.picker.query != "" || a.split.picker.searched != "" || !a.ytPlaying() {
-		t.Fatal("back did not dismiss idle side search results first")
-	}
-	a.splitClose()
 	tt.Frame()
 	tt.Frame()
 	click(t, tt, "返回")

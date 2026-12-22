@@ -35,11 +35,8 @@ func TestNewDefaultsYieldToCustomKeys(t *testing.T) {
 	if b[actClear].name != "N" || b[actTheater].name != "M" || len(b[actCycleMode].combos) != 0 {
 		t.Fatalf("clear %q theater %q 循环切换模式 %q", b[actClear].name, b[actTheater].name, b[actCycleMode].name)
 	}
-	if d := resolveKeys(nil); d[actCycleMode].name != "M" || d[actSplit].name != "T" {
-		t.Fatalf("defaults: 循环切换模式 %q 分屏 %q", d[actCycleMode].name, d[actSplit].name)
-	}
-	if b := resolveKeys(map[string]string{"clear": "T"}); b[actClear].name != "T" || len(b[actSplit].combos) != 0 { // #288
-		t.Fatalf("T bound to 清屏 before 分屏 had it: 清屏 %q 分屏 %q", b[actClear].name, b[actSplit].name)
+	if d := resolveKeys(nil); d[actCycleMode].name != "M" {
+		t.Fatalf("defaults: 循环切换模式 %q", d[actCycleMode].name)
 	}
 }
 
@@ -144,8 +141,8 @@ func TestYouTubePlayerKeys(t *testing.T) {
 		t.Fatal("K did not pause")
 	}
 	press(0, ui.KeyT)
-	if !a.theater || a.split.on || a.splitKeyName() != "" {
-		t.Fatal("T did not switch to theater in the same pane")
+	if !a.theater {
+		t.Fatal("T did not switch to theater")
 	}
 	fp := players.at(0)
 	for _, tc := range []struct {
@@ -216,7 +213,7 @@ func TestPlatformKeysYieldToBindingsAndDialogs(t *testing.T) {
 		tt.Key(0, k)
 		tt.Frame()
 	}
-	if yp.at() != 0 || a.loudness() != before || a.theater || a.split.on {
+	if yp.at() != 0 || a.loudness() != before || a.theater {
 		t.Fatal("player shortcut ran under settings")
 	}
 }

@@ -42,7 +42,7 @@ var chatCapsuleFill = ui.Hex("#1d1f25")
 // chatInCapsule reports whether the chat is a capsule: over a video that fills
 // the window without a panel beside it that has the chat's tab.
 func (a *app) chatInCapsule() bool {
-	if !a.theater || a.split.on || !a.immersed() {
+	if !a.theater || !a.immersed() {
 		return false
 	}
 	if a.fullScreen() {

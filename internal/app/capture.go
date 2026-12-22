@@ -22,9 +22,8 @@ type captured struct {
 	picture *image.RGBA
 }
 
-// capture combines the real UI scene with on-demand video frames: the main
-// pane's, and 分屏's side's beside it. The window renderer cannot read
-// AVPlayerLayer, which belongs to the system compositor.
+// capture combines the real UI scene with on-demand video frames. The window
+// renderer cannot read AVPlayerLayer, which belongs to the system compositor.
 // Call from a worker: Snapshot may wait for a decoded picture.
 func (a *app) capture(w *mygo.Window) ([]byte, error) {
 	a.captureMu.Lock()
@@ -32,7 +31,7 @@ func (a *app) capture(w *mygo.Window) ([]byte, error) {
 	var shots []captured
 	var rotated []*nativeSurface // without a native picture: the UI draws theirs
 	mygo.RunOnMain(func() {
-		surfaces := []*nativeSurface{&a.mainVideo, &a.splitVideo}
+		surfaces := []*nativeSurface{&a.mainVideo}
 		if w == a.pip {
 			surfaces = []*nativeSurface{&a.pipVideo}
 		}

@@ -14,6 +14,8 @@ import (
 	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
+var coverHues = []string{"#d9534f", "#5b8def", "#e0a030", "#3fb27f", "#9b59b6", "#e67e22", "#16a085", "#c0392b", "#2c7be5"}
+
 // homeApp is on the home page, its feeds in.
 func homeApp(t *testing.T) (*app, *ui.Tester) {
 	t.Helper()

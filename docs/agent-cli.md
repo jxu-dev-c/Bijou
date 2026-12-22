@@ -67,7 +67,7 @@ skill 内置在 `bijou` 里，只告诉 Agent 有这个命令、先用 `context`
 | 写法 | 指的是 |
 |---|---|
 | 不写、`focus` | 用户正在看的那一个（规则见 [`now`](#bijou-now)） |
-| `main`、`side`、`pip` | 主区域、分屏的侧边、小窗 |
+| `main`、`pip` | 主区域、小窗 |
 | `bili:BV1xx411c7mD`、`bili:av170001` | B站视频；`bili:BV1xx411c7mD?p=2` 指第 2 P，不写就是第 1 P |
 | `bili:ep777`、`bili:ss33` | 番剧、电影等的一集，或一季。一季指正在放的那一集，没有在放就是第 1 集，并在 `note` 里说明 |
 | `bili:live:21` | B站直播间 |
@@ -117,10 +117,10 @@ skill 内置在 `bijou` 里，只告诉 Agent 有这个命令、先用 `context`
 
 ## `bijou now`
 
-正在播放的内容，每个槽位（`main`、`side`）一个播放器。结构见 golden 里的 `now`、`nowNothing`。
+正在播放的内容，播放器在 `main` 槽位。结构见 golden 里的 `now`、`nowNothing`。
 
 - **推算位置**：`positionSec` 是 `observedAt` 时的位置。`paused`、`buffering`、`seeking` 都为假且不是直播时，现在的位置是 `positionSec + (现在 - observedAt) × rate`，不超过 `durationSec`。文本输出已经推算过。`seeking` 时 `positionSec` 是要跳去的地方。
-- **focus**：只有一个播放器就是它（`only_player`）；有两个时是用户最近按键、点击或拖动过的那个（`last_input`）；都没碰过就是主区域（`default_main`）。
+- **focus**：正在播放的那个播放器，`focusReason` 是 `only_player`。
 - `focused` 为 `null` 时没有播放器，`lastFocused` 是上一个看的视频和离开时的位置。
 - `windowMode`：`normal`、`fullscreen`、`theater`、`pip`。小窗打开时仍是 `main` 槽位，`windowMode` 为 `pip`。
 - 直播的 `positionSec` 是 `null`。
@@ -218,7 +218,7 @@ bijou transcript cancel j_1a2b3c4d
 bijou frame [--target] [--out 画面.png] [--max-width 1280] [--ui]
 ```
 
-默认只截视频画面，不含界面；暂停时也能截。`--ui` 截整个窗口，分屏时两边都在。写了 `--out` 就由 CLI 写文件（`-` 是 stdout），JSON 里是 `path`；没写时 PNG 以 base64 放在 `png` 里。响应带画面所在的位置 `positionSec`。视频还没有画面时返回 `not_found`。
+默认只截视频画面，不含界面；暂停时也能截。`--ui` 截整个窗口。写了 `--out` 就由 CLI 写文件（`-` 是 stdout），JSON 里是 `path`；没写时 PNG 以 base64 放在 `png` 里。响应带画面所在的位置 `positionSec`。视频还没有画面时返回 `not_found`。
 
 只截视频画面目前只支持 macOS，其他系统返回 `unsupported`，可以用 `--ui`。
 

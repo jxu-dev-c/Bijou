@@ -225,7 +225,7 @@ func TestParseArgs(t *testing.T) {
 	}{
 		{[]string{"text", "--target", "main", "--by", "more"}, []string{"text", "more"}, "main", true},
 		{[]string{"--target=main", "-10s"}, []string{"-10s"}, "main", false},
-		{[]string{"-10s", "-target", "side"}, []string{"-10s"}, "side", false},
+		{[]string{"-10s", "-target", "main"}, []string{"-10s"}, "main", false},
 		{[]string{"--by", "--", "--target", "x"}, []string{"--target", "x"}, "", true},
 		{[]string{"--target", "--"}, nil, "--", false},
 		{[]string{"-"}, []string{"-"}, "", false},
