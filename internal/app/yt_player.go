@@ -1628,6 +1628,7 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 			c.After(hideIn)
 		}
 		alpha := box.AnimateTo("yt-controls-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
+		a.chat.stage = chatStage{bounds, watchBarInset, alpha}
 		if !wantControls {
 			box.Cursor(ui.CursorNone)
 			picture.Cursor(ui.CursorNone)

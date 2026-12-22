@@ -89,7 +89,7 @@ func (a *app) view(c *ui.Context) {
 			(a.bili.live != nil && c.Focused(a.bili.live.chatBox)))
 	ytSearchFocused := a.mode == modeYouTube && a.yt != nil && c.Focused(a.yt.searchBox)
 	ytPlayerInputFocused := a.mode == modeYouTube && a.yt != nil && a.yt.player != nil && c.Focused(a.yt.player.cmInputBox)
-	textFocused := biliSearchFocused || biliPlayerInputFocused || ytSearchFocused || ytPlayerInputFocused
+	textFocused := c.Focused(a.chat.field) || biliSearchFocused || biliPlayerInputFocused || ytSearchFocused || ytPlayerInputFocused
 	showHome := a.bijouHomeOpen && !a.split.on && !a.theater
 	playerBlocked := blocked || textFocused || showHome
 	a.playerKeys(c, playerBlocked) // platform defaults precede window defaults (M and T)
@@ -125,6 +125,11 @@ func (a *app) view(c *ui.Context) {
 	c.OnWindowShortcut(sidebarShortcut(runtime.GOOS), ui.KeyS, func() {
 		if !c.ShortcutRepeated() {
 			a.toggleSidebar()
+		}
+	})
+	c.OnWindowShortcut(ui.Cmd, ui.KeyJ, func() {
+		if !c.ShortcutRepeated() {
+			a.chatKey()
 		}
 	})
 	c.OnWindowShortcut(ui.Cmd|ui.Shift, ui.KeyBracketLeft, func() { a.pickSeeThrough(a.seeThrough - 0.1) })
@@ -208,6 +213,7 @@ func (a *app) view(c *ui.Context) {
 			c.Invalidate()
 		}
 	}
+	a.chatView(c)
 	if dialog := pageTop.dialog(); dialog != nil && a.onPage(pageTop) {
 		dialog(a, c)
 	}

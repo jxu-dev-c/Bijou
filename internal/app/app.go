@@ -88,6 +88,7 @@ type app struct {
 	comp                companionSvc  // 客厅伴侣服务 (companion.go)
 	agent               agentBridge   // 本机 Agent: the bijou CLI's socket (agent_bridge.go)
 	links               appLinks      // bijou:// (deeplink.go)
+	chat                chatState     // AI 对话 (chat.go)
 	cliInstall          cliInstall
 	agentSeen           agentWatch   // what the agent was last told plays (agent_now.go)
 	dmOff               bool         // bullet comments hidden
@@ -518,6 +519,10 @@ func (a *app) applyRate() {
 }
 
 func (a *app) escape() {
+	if a.chat.open && a.chatFloats() {
+		a.toggleChat()
+		return
+	}
 	if a.currentPage() != 0 {
 		a.backPage()
 		return
@@ -888,6 +893,7 @@ func Run() error {
 			a.ytClose()
 			a.stopCompanion()
 			a.agent.close()
+			a.chatClose()
 			if a.hub != nil {
 				_ = a.hub.Flush()
 			}

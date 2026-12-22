@@ -873,6 +873,7 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer, attac
 			c.After(hideIn)
 		}
 		alpha := box.AnimateTo("bili-live-ctrl-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
+		a.chat.stage = chatStage{bounds, 64, alpha}
 
 		picture.Children(func() {
 			if a.pipOn { // playing in 小窗 (#297)

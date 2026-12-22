@@ -91,9 +91,9 @@ var keyActions = [actCount]keyAction{
 type fixedKey struct{ name, what string }
 
 // windowKeys are the keys view registers on the window, with ⌘ (Ctrl off
-// macOS): 切换模式, 置顶, 透明度 and 缩放.
+// macOS): 切换模式, AI 对话, 置顶, 透明度 and 缩放.
 var windowKeys = []keyCombo{
-	{ui.Cmd, ui.Key1}, {ui.Cmd, ui.Key2},
+	{ui.Cmd, ui.Key1}, {ui.Cmd, ui.Key2}, {ui.Cmd, ui.KeyJ},
 	{ui.Cmd | ui.Shift, ui.KeyT}, {ui.Cmd | ui.Shift, ui.KeyBracketLeft}, {ui.Cmd | ui.Shift, ui.KeyBracketRight},
 	{ui.Cmd, ui.KeyEqual}, {ui.Cmd | ui.Shift, ui.KeyEqual}, {ui.Cmd, ui.KeyMinus}, {ui.Cmd, ui.Key0},
 }
@@ -125,6 +125,7 @@ func reservedKey(k keyCombo) (string, bool) {
 // Modifiers and shortcut labels vary by OS.
 var (
 	chapterMod        = onOff(runtime.GOOS == "darwin", ui.Alt, ui.Ctrl)
+	chatKeyName       = onOff(runtime.GOOS == "darwin", "⌘J", "Ctrl + J")
 	pinKeyName        = onOff(runtime.GOOS == "darwin", "⌘⇧T", "Ctrl + Shift + T")
 	seeThroughKeyName = onOff(runtime.GOOS == "darwin", "⌘⇧[ / ⌘⇧]", "Ctrl + Shift + [ / ]")
 	zoomKeyName       = onOff(runtime.GOOS == "darwin", "⌘= / ⌘- / ⌘0", "Ctrl + = / - / 0")
@@ -164,6 +165,7 @@ var keyGroups = []struct {
 
 		{onOff(runtime.GOOS == "darwin", "⌘1 / ⌘2", "Ctrl + 1 / 2"), "切换哔哩哔哩 / YouTube"},
 		{pinKeyName, "窗口置顶"},
+		{chatKeyName, "打开 / 收起 AI 对话"},
 		{seeThroughKeyName, "置顶窗口和小窗更不透明 / 更透明（会先置顶）"},
 		{zoomKeyName, "放大 / 缩小 / 还原界面"},
 	}, []keyActionID{actCycleMode, actSplit, actBoss}},

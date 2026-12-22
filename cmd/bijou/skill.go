@@ -15,13 +15,8 @@ import (
 	"time"
 
 	"github.com/jxu-dev-c/Bijou/internal/agentapi"
+	"github.com/jxu-dev-c/Bijou/internal/skill"
 )
-
-// The skill that tells an agent bijou is there. It says little, and leaves
-// the rest to bijou help and -h.
-
-//go:embed skill/SKILL.md
-var skillMD string
 
 //go:embed skill/install.mjs
 var skillInstaller string
@@ -53,8 +48,8 @@ func skillShow(*flag.FlagSet) func(r *request) error {
 		v := struct {
 			Schema  string `json:"schema"`
 			Content string `json:"content"`
-		}{skillSchema, skillMD}
-		return r.show(v, func(w io.Writer) { io.WriteString(w, skillMD) })
+		}{skillSchema, skill.MD}
+		return r.show(v, func(w io.Writer) { io.WriteString(w, skill.MD) })
 	}
 }
 
@@ -108,7 +103,7 @@ func installSkill(r *request, agents []string) (skillInstalled, error) {
 	if err := os.Mkdir(filepath.Join(dir, "bijou"), 0o755); err != nil {
 		return res, err
 	}
-	for name, text := range map[string]string{"bijou/SKILL.md": skillMD, "install.mjs": skillInstaller} {
+	for name, text := range map[string]string{"bijou/SKILL.md": skill.MD, "install.mjs": skillInstaller} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
 			return res, err
 		}

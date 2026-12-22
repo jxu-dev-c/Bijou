@@ -38,6 +38,8 @@ var iconCatalog = []struct {
 	{"iconCopy", iconCopy},
 	{"iconWatchShare", iconWatchShare},
 	{"iconSend", iconSend},
+	{"iconStop", iconStop},
+	{"iconCompose", iconCompose},
 	{"iconLogout", iconLogout},
 	{"iconZoomIn", iconZoomIn},
 	{"iconZoomOut", iconZoomOut},

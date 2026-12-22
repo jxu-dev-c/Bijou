@@ -287,6 +287,7 @@ func watchCommentsTab(id int, count string) watchTab {
 
 // The selected tab can disappear when an episode or its metadata changes.
 func (a *app) watchPanel(c *ui.Context, width float32, open *bool, selected *int, tabs []watchTab, body func()) {
+	tabs = a.chatTab(selected, tabs)
 	valid := false
 	for _, tab := range tabs {
 		valid = valid || tab.id == *selected
@@ -310,13 +311,21 @@ func (a *app) watchPanel(c *ui.Context, width float32, open *bool, selected *int
 				}
 			}
 			ui.Spacer(c)
+			if *selected == chatTabID {
+				ui.Row(c.Key("watch-chat")).Gap(2).Shrink(0).AlignItems(ui.Center).Children(func() { a.chatButtons(c) })
+			}
 			if iconButton(c.Key("watch-close"), iconClose, iconSM, pal.muted, "收起侧栏").Tooltip(tl("收起侧栏")).Clicked() {
 				*open = false
 			}
 		})
 		ui.Box(c).Height(1).Background(pal.hairline)
+		if *selected == chatTabID {
+			a.chatPanel(c)
+			return
+		}
 		body()
 	})
+	a.chat.open = *open && *selected == chatTabID
 }
 
 func watchComment(c *ui.Context, key string, avatar, content func()) {

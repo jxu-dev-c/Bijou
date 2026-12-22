@@ -88,6 +88,8 @@ bijou control seek chapter:3       # 跳到第 3 章
 
 运行 `bijou skill install`，检测本机的 Agent 并给它们装上 skill，之后直接问它们就行。需要 Node.js 22.20 以上。
 
+也可以直接在 Bijou 里问：按 `⌘J`（Windows 是 `Ctrl+J`）打开 AI 对话，播放页在右侧面板的「AI」标签里，其他页面在窗口底部。它用这台电脑上的 Codex、Claude Code 或 OpenCode 回答，配置放在 Bijou 自己的文件夹里，不读你自己的 `AGENTS.md`、`CLAUDE.md`、skill 和 MCP。详见 [AI 对话](docs/ai-chat.md)。
+
 读取和控制是「设置 → 通用 → 本机 Agent」里的两个开关，**默认都关闭**。Cookie、OAuth 令牌和 API 密钥不会出现在输出里。安装方式和全部命令见 [CLI 文档](docs/agent-cli.md)。
 
 ## 从源码构建
