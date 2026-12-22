@@ -691,12 +691,14 @@ func (a *app) chatPill(c *ui.Context, alpha float32) {
 		s.over = b.Hovered()
 		b.Children(func() {
 			gem(c, iconMD, b.Hovered() || s.ask != nil, s.busy && s.ask == nil)
-			text := "问问 AI…"
+			text := a.chatIdeas()[0]
 			switch {
 			case s.ask != nil:
 				text = "AI 在等你确认"
 			case s.busy:
 				text = "正在回答…"
+			case len(s.messages) > 0:
+				text = "继续对话"
 			}
 			ui.Text(c, tl(text)).FontSize(13.5).FontWeight(500).TextColor(onOff(b.Hovered(), pal.strong, pal.text)).SingleLine()
 		})
@@ -716,7 +718,7 @@ func (a *app) chatBox(c *ui.Context, w, h float32) {
 	s := &a.chat
 	_, ok := s.runtime()
 	none := s.looked && !ok
-	if a.chatOnOneLine() && !none {
+	if a.chatAtStart() && !none {
 		w = min(chatLineW, w)
 	}
 	box := ui.Column(c.Key("chat-box")).MaxHeight(h).Gap(10).AlignItems(ui.Stretch).PassThrough().Label(tl("AI 对话")).
@@ -753,7 +755,11 @@ func (a *app) chatBody(c *ui.Context, in panelInsets) {
 		ui.Column(c.Key("chat-empty")).Grow(1).MinHeight(0).Padding(in.top, 16, in.bottom, 16).Gap(8).Center().Children(func() {
 			gem(c, iconDock, true, false)
 			ui.Text(c, tl("想知道什么？")).FontSize(17).FontWeight(650).TextColor(pal.strong).Margin(4, 0, 10, 0)
-			for _, idea := range a.chatIdeas() {
+			ideas := a.chatIdeas()
+			if a.chatOffersIdea() {
+				ideas = ideas[1:] // the field already offers the first
+			}
+			for _, idea := range ideas {
 				if panelPill(c.Key(idea), idea, true).Clicked() {
 					s.focus = true
 					a.chatSend(tl(idea))
@@ -761,7 +767,17 @@ func (a *app) chatBody(c *ui.Context, in panelInsets) {
 			}
 		})
 	default:
-		a.chatMessages(c, in)
+		ui.Row(c.Key("chat-heading")).Padding(in.top, 16, 0, 16).Gap(4).Center().Children(func() {
+			ui.Text(c, tl("想知道什么？")).FontSize(14).FontWeight(600).TextColor(pal.strong).SingleLine().Shrink(1).MinWidth(0)
+			if quietButton(c.Key("chat-new"), iconCompose, "新对话", "", pal.muted).Height(roundSize).Tooltip(tl("新对话")).Clicked() {
+				a.chatNew()
+				s.focus = true
+			}
+		})
+		in.top = 8
+		if len(s.messages) > 0 {
+			a.chatMessages(c, in)
+		}
 	}
 }
 
@@ -1069,24 +1085,32 @@ func (a *app) chatComposer(c *ui.Context, at chatPlace) {
 		return
 	}
 	if s.ask != nil {
-		island(c, "chat-composer", a.chatOnPicture(), false, func() { a.chatAskCard(c, s.ask) })
+		island(c, "chat-composer", a.chatOnPicture()).Children(func() { a.chatAskCard(c, s.ask) })
 		return
 	}
 	v := composer{
 		key: "chat-composer", hint: "问点什么…", label: "AI 对话输入框", send: "发送",
 		draft: &s.input, field: &s.field, focus: &s.focus, solid: a.chatOnPicture(),
-		submit: func() { a.chatSend(s.input) },
+		subtleFocus: true, submit: func() { a.chatSend(s.input) },
 	}
-	if a.chatOnOneLine() && at == chatFloating {
-		if a.agent.read { // else there is little it could say
-			v.idea = a.chatIdeas()[0]
-			v.submit = func() { a.chatSend(cmp.Or(s.input, tl(v.idea))) }
-		}
+	if a.chatOffersIdea() {
+		v.idea = a.chatIdeas()[0]
+		v.submit = func() { a.chatSend(cmp.Or(s.input, tl(v.idea))) }
+	}
+	if at == chatFloating && a.chatAtStart() {
 		v.lead = func() { gem(c, iconMD, c.Focused(s.field), false) }
 		v.inline = func() { a.chatInline(c) }
 	} else {
-		v.over = func() { a.chatNeeds(c, rt) }
-		v.tools = func() { a.chatTools(c, rt, at) }
+		if s.login || !a.agent.read {
+			needs := island(c, "chat-needs", v.solid)
+			if at == chatDocked {
+				needs.Margin(0, 0, 8, 0)
+			}
+			needs.Children(func() { a.chatNeeds(c, rt) })
+		}
+		if at == chatFloating {
+			v.inline = func() { a.chatCloseButton(c) }
+		}
 	}
 	if s.busy {
 		v.stop = a.chatStop
@@ -1117,9 +1141,10 @@ func (a *app) chatNeeds(c *ui.Context, rt agentchat.Runtime) {
 	}
 }
 
-// chatOnOneLine reports whether the floating chat is but its field, which
-// covers no more of the page than the pill.
-func (a *app) chatOnOneLine() bool { return len(a.chat.messages) == 0 && !a.chat.login }
+func (a *app) chatAtStart() bool { return len(a.chat.messages) == 0 && !a.chat.login }
+
+// Only offer an empty-field submission if the agent can read its context.
+func (a *app) chatOffersIdea() bool { return a.chatAtStart() && a.agent.read }
 
 // chatInline is what the field has beside it on one line: until something is
 // written, leave to read if it lacks it.
@@ -1134,32 +1159,6 @@ func (a *app) chatInline(c *ui.Context) {
 
 func chatLoginDetail(rt agentchat.Runtime) string {
 	return cmp.Or(rt.LoginHint(), "登录只给 Bijou 用，不影响你自己的设置")
-}
-
-// chatTools are under the field: who answers, which opens the settings, and
-// another chat.
-func (a *app) chatTools(c *ui.Context, rt agentchat.Runtime, at chatPlace) {
-	s := &a.chat
-	who := rt.Name
-	for _, o := range s.options {
-		if i := slices.IndexFunc(o.Choices, func(ch agentchat.Choice) bool { return ch.Value == o.Value }); i >= 0 && chatOptionName(o) == "模型" {
-			who = o.Choices[i].Name
-		}
-	}
-	a.chatSettingsButton(c, who)
-	if len(s.messages) > 0 && quietButton(c.Key("chat-new"), iconCompose, "新对话", "", pal.muted).Height(roundSize).Tooltip(tl("新对话")).Clicked() {
-		a.chatNew()
-		s.focus = true
-	}
-	if at == chatFloating {
-		a.chatCloseButton(c)
-	}
-}
-
-func (a *app) chatSettingsButton(c *ui.Context, who string) {
-	if quietButton(c.Key("chat-settings"), iconSettings, "AI 对话设置", who, pal.muted).Height(roundSize).Shrink(1).MinWidth(0).Tooltip(tl("AI 对话设置")).Clicked() {
-		a.openSettings(settingsChat)
-	}
 }
 
 func (a *app) chatCloseButton(c *ui.Context) ui.Element {
