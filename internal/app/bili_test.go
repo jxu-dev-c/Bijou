@@ -1592,6 +1592,16 @@ func TestBiliPlayerNarrowTheaterBar(t *testing.T) {
 
 func newBiliPlayingApp(t *testing.T, svc *stubBiliService) (*app, *ui.Tester) {
 	t.Helper()
+	if svc.commentsFn == nil {
+		svc.commentsFn = func(context.Context, int64, string, int) (bili.CommentPage, error) {
+			return bili.CommentPage{Items: []bili.Comment{{RPID: 1, Content: "第一条"}}}, nil
+		}
+	}
+	if svc.relatedFn == nil {
+		svc.relatedFn = func(context.Context, string) ([]bili.Video, error) {
+			return []bili.Video{{BVID: "BV1related", Title: "相关视频"}}, nil
+		}
+	}
 	svc.recommendFn = func(context.Context, int) ([]bili.Video, error) {
 		return []bili.Video{{AID: 300, BVID: "BV1cm0000001", CID: 3001, Title: "评论区测试片", Duration: time.Minute, Owner: bili.Author{MID: 9, Name: "讲师甲"}}}, nil
 	}
@@ -1608,7 +1618,7 @@ func newBiliPlayingApp(t *testing.T, svc *stubBiliService) (*app, *ui.Tester) {
 	}
 	waitUntil(t, a, tt, "player loaded", func() bool {
 		bp := a.bili.player
-		return bp != nil && bp.detailLoaded && bp.comments != nil && bp.comments.loaded
+		return bp != nil && bp.detailLoaded && bp.relatedLoaded && bp.comments != nil && bp.comments.loaded
 	})
 	return a, tt
 }

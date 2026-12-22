@@ -28,6 +28,8 @@ func TestPanelBelowTheVideoInEveryMode(t *testing.T) {
 		}},
 		{"YouTube", func(a *app, _ bool) setup {
 			y := &ytApp{player: &ytPlayer{video: yt.Video{ID: "v1", Author: "频道丙"}, drawerOpen: true, drawerInit: true}}
+			y.player.comments = newYTCommentFeed()
+			y.player.comments.items = []yt.Comment{{ID: "c", Text: "Hello"}}
 			a.yt = y
 			return setup{func(c *ui.Context) { a.ytPlayerView(c, y) }, "收起侧栏", func() { y.player.drawerOpen = false }}
 		}},

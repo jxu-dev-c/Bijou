@@ -22,7 +22,8 @@ type watchPage struct {
 	playing                                      bool
 	cover                                        func() *image.RGBA // for ambient, until the video has a picture
 	stage                                        func()
-	panel                                        func(width float32)
+	tabs                                         func(width float32) []watchTab
+	selected                                     *int
 	open, initialized, expanded                  *bool
 	full                                         *theaterDrawer
 	scroll                                       *ui.ScrollState
@@ -49,24 +50,54 @@ func (a *app) longVideoPlaying() bool {
 func (a *app) watchView(c *ui.Context, v watchPage) {
 	a.pictureInset = 0
 	w, h := a.roomSize(c)
-	if !*v.initialized {
-		*v.open = v.full.start(a.theater, w >= minWinW || a.commentsBelow)
+	width := watchPanelW(w)
+	switch {
+	case a.commentsBelow:
+		width = w - onOff[float32](a.theater, 32, 28)
+	case a.theater:
+		width = sideW(w)
+	}
+	tabs := a.chatTab(c, v.selected, v.tabs(width))
+	at := slices.IndexFunc(tabs, func(t watchTab) bool { return t.id == *v.selected })
+	// Wait for the default tab to have something to show. A different tab
+	// (including AI) must never open just because the comments are empty.
+	wide := w >= minWinW || a.commentsBelow
+	if !*v.initialized && (at >= 0 || !wide) {
+		*v.open = v.full.start(a.theater, wide)
 		*v.initialized = true
 	}
 	v.full.follow(a.theater, v.open)
+	if at < 0 && *v.open {
+		// A refresh or episode change removed the tab. Keep the video
+		// actions available and allow the list to return with its data.
+		*v.open, *v.initialized = false, !wide
+	}
+	var panel func()
+	if len(tabs) > 0 {
+		panel = func() { a.watchPanel(c, width, v, tabs, at) }
+	} else {
+		a.railShown, a.railGlass, a.railHUD.overlayHovered = 0, nil, false
+	}
 	below := a.commentsBelow && *v.open
 	if a.theater {
-		side := sideW(w)
 		switch {
 		case a.fullScreen(): // the picture alone, its panel put away
 			ui.Row(c.Key("watch-theater")).Fill().AlignItems(ui.Stretch).Children(v.stage)
 		case below:
-			a.theaterBelow(c, "watch-below", v.stage, func() { v.panel(w - 32) })
+			a.theaterBelow(c, "watch-below", v.stage, panel)
 		default:
 			ui.Row(c.Key("watch-theater")).Fill().AlignItems(ui.Stretch).Children(func() {
 				v.stage()
-				if *v.open {
-					a.theaterSide(c, "watch-side", side, func() { v.panel(side) })
+				if *v.open && at < 0 { // The theater toggle explicitly opened the panel.
+					if len(tabs) == 0 {
+						*v.open = false
+						return
+					}
+					at, *v.selected = 0, tabs[0].id
+					*v.initialized = true
+				}
+				if *v.open && !a.commentsBelow {
+					a.theaterSide(c, "watch-side", width, panel)
 				}
 			})
 		}
@@ -74,13 +105,13 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 	}
 	if below {
 		ui.Column(c.Key("watch")).Fill().Children(func() {
-			a.belowSplit(c, "watch-below", 340, func() { a.watchRoom(c, v, w, h-a.commentsH-12, true) }, func() {
-				ui.Row(c).Fill().Padding(0, 14, 14, 14).AlignItems(ui.Stretch).Children(func() { v.panel(w - 28) })
+			a.belowSplit(c, "watch-below", 340, func() { a.watchRoom(c, v, w, h-a.commentsH-12, true, panel) }, func() {
+				ui.Row(c).Fill().Padding(0, 14, 14, 14).AlignItems(ui.Stretch).Children(panel)
 			})
 		})
 		return
 	}
-	a.watchRoom(c, v, w, h, false)
+	a.watchRoom(c, v, w, h, false, panel)
 }
 
 const (
@@ -126,10 +157,11 @@ type watchPlace struct {
 // shape, as large as its column and what is under it leave room for, infoH of
 // that what is told about the video. open is how far the panel beside it is
 // out, info how far that shows and more how far it is unfolded, from 0 to 1.
-func placeWatch(w, h, shape, infoH, open, info, more float32) watchPlace {
+func placeWatch(w, h, shape, infoH, open, info, more float32, rail bool) watchPlace {
 	mix := func(from, to, t float32) float32 { return from + (to-from)*t }
-	right := mix(watchWide, watchPanelW(w)+4, open)
-	p := watchPlace{left: float32(math.Round(float64(mix(watchWide, watchEdge, max(open, info)))))}
+	edge := onOff(rail, watchWide, watchEdge)
+	right := mix(edge, watchPanelW(w)+4, open)
+	p := watchPlace{left: float32(math.Round(float64(mix(edge, watchEdge, max(open, info)))))}
 	p.w = float32(math.Round(float64(w - p.left - right)))
 	under := mix(24, watchInfoGap+mix(infoH, max(infoH, h*0.42), more), info)
 	room := max(120, h-watchTop-under)
@@ -180,7 +212,7 @@ func (a *app) watchCovers(vp videoPlayer) bool {
 // watchRoom is the page in a room w×h: the picture without a frame, what is
 // around it made of it (ambient), and all else over that. The panel is beside
 // it, unless below has it under the room.
-func (a *app) watchRoom(c *ui.Context, v watchPage, w, h float32, below bool) {
+func (a *app) watchRoom(c *ui.Context, v watchPage, w, h float32, below bool, panel func()) {
 	root := ui.Box(c.Key("watch")).Fill().Clip()
 	beside := *v.open && !below
 	still := c.Preferences().ReduceMotion
@@ -190,14 +222,22 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h float32, below bool) {
 		}
 		return root.AnimateTo(key, to, smooth)
 	}
-	open := move("open", onOff[float32](beside, 1, 0))
-	info := move("info", onOff[float32](*v.open, 1, 0))
-	more := move("more", onOff[float32](*v.open && *v.expanded && !below, 1, 0))
+	// Start the animation at the first real layout. Until comments arrive
+	// there is no panel to slide out over the video.
+	var open float32
+	if *v.initialized {
+		open = move("open", onOff[float32](beside, 1, 0))
+	}
+	// An empty panel takes no width, but only a deliberate close hides the
+	// video details and toolbar along with it.
+	details := *v.open || !*v.initialized
+	info := move("info", onOff[float32](details, 1, 0))
+	more := move("more", onOff[float32](details && *v.expanded && !below, 1, 0))
 	// Over a panel there may be room for no more than a line of it.
 	brief := below && h < 620
-	at := placeWatch(w, h, move("shape", a.watchShape(v.player)), onOff(brief, watchBriefH, watchInfoH), open, info, more)
+	at := placeWatch(w, h, move("shape", a.watchShape(v.player)), onOff(brief, watchBriefH, watchInfoH), open, info, more, panel != nil)
 	root.Children(func() {
-		if a.watchStrip(c, v, at, w, onOff(brief, 1, 1-info), beside) {
+		if a.watchStrip(c, v, at, w, onOff(brief, 1, 1-info), beside, details) {
 			return
 		}
 		stage := ui.Column(c.Key("watch-stage")).Absolute().Left(at.stage.X).Top(at.stage.Y).Size(at.stage.W, at.stage.H).AlignItems(ui.Stretch)
@@ -207,15 +247,15 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h float32, below bool) {
 			a.mainVideo.ambient.show(v.key, picture, v.player, v.playing && !a.pipOn, [4]float32{1: watchTitleShade * onOff(brief, 1, 1-info), 2: open, 3: info}, v.cover)
 		}
 		stage.Children(v.stage)
-		if *v.open {
+		if details {
 			a.watchInfo(c, v, at, h-at.info, info, brief)
 		}
 		a.followRail(c, root, v.key, *v.open)
-		if !below {
+		if !below && panel != nil {
 			ui.Box(c.Key("watch-under-glass")).Fill().Absolute().Top(0).Left(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
 				a.mainVideo.ambient.paintUnder(p, r, a.mainVideo.turns, a.railGlass, a.railShown)
 			})
-			v.panel(watchPanelW(w))
+			panel()
 		}
 	})
 }
@@ -224,7 +264,7 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h float32, below bool) {
 // with the panel closed the way back and the title alone. It returns true when
 // navigation dismissed the page, so its released media never gets another stage
 // or subtitle overlay in the same frame.
-func (a *app) watchStrip(c *ui.Context, v watchPage, at watchPlace, w, title float32, beside bool) bool {
+func (a *app) watchStrip(c *ui.Context, v watchPage, at watchPlace, w, title float32, beside, details bool) bool {
 	leftPage := false
 	left, right := brandBarLeft(), w-at.left-at.w
 	if !beside {
@@ -247,7 +287,7 @@ func (a *app) watchStrip(c *ui.Context, v watchPage, at watchPlace, w, title flo
 			rawText(c, v.title).FontSize(16).FontWeight(600).TextColor(pal.strong).TextShadow(0, 1, 8, ui.RGBA(0, 0, 0, 0.45)).
 				SingleLine().Shrink(1).MinWidth(0).Margin(0, 0, 0, 6).Opacity(title).Tooltip(rawStr(v.title))
 		}
-		if !*v.open {
+		if !details {
 			return // the picture alone: no search, no links
 		}
 		ui.Spacer(c)
@@ -465,8 +505,7 @@ func (a *app) watchShare(c *ui.Context, link string) {
 	}
 }
 
-// watchTab is one of the panel's: what it lists, and what floats under that,
-// where nil leaves the place to the AI chat's field.
+// A watch tab supplies the list and, optionally, a composer below it.
 type watchTab struct {
 	id           int
 	icon         *ui.SVG // on the rail; the AI's is its gem
@@ -496,17 +535,12 @@ func watchCount(count string) string {
 // is closed. Under the video, and in a window the video fills, it is a
 // floatPanel. The selected tab can disappear when an episode or its metadata
 // changes.
-func (a *app) watchPanel(c *ui.Context, width float32, open *bool, selected *int, tabs []watchTab) {
-	tabs = a.chatTab(c, selected, tabs)
-	at := slices.IndexFunc(tabs, func(t watchTab) bool { return t.id == *selected })
-	if at < 0 {
-		at = max(0, slices.IndexFunc(tabs, func(t watchTab) bool { return t.icon == iconWatchComments }))
-	}
-	*selected = tabs[at].id
-	tab := tabs[at]
+func (a *app) watchPanel(c *ui.Context, width float32, v watchPage, tabs []watchTab, at int) {
+	open, selected := v.open, v.selected
 	defer func() { a.chat.open = *open && *selected == chatTabID }()
 	w, h := a.roomSize(c)
-	if a.theater || a.commentsBelow && *open {
+	if *open && at >= 0 && (a.theater || a.commentsBelow) {
+		tab := tabs[at]
 		a.floatPanel(c, floatPanel{
 			key: "watch-panel", width: width,
 			over:       a.theater && !a.commentsBelow && !panelBeside(w, width),
@@ -518,7 +552,8 @@ func (a *app) watchPanel(c *ui.Context, width float32, open *bool, selected *int
 		})
 		return
 	}
-	if *open {
+	if *open && at >= 0 {
+		tab := tabs[at]
 		panel := ui.Column(c.Key("watch-panel")).Absolute().Top(0).Right(0).Bottom(0).Width(width).MinHeight(0).AlignItems(ui.Stretch).
 			Transition(ui.ElementTransition{Duration: 160 * time.Millisecond, Enter: &ui.Motion{Opacity: 0, X: 24}, Exit: &ui.Motion{Opacity: 0, X: 24}}).
 			HandleInput(func(ev ui.InputEvent) bool { a.railScroll.under(ev, a.clockNow()); return false })

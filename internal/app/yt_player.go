@@ -1586,9 +1586,10 @@ func (a *app) ytPlayerView(c *ui.Context, y *ytApp) {
 		avatar: func() { a.ytAvatar(c, y, avatar, name, 38) },
 		open:   &yp.drawerOpen, initialized: &yp.drawerInit, full: &yp.drawerFull, expanded: &yp.descOpen, scroll: &yp.belowScroll,
 		player: yp.pl.vp, playing: !yp.paused,
-		cover: func() *image.RGBA { return y.img.getSmall(yp.video.Cover) },
-		stage: func() { a.ytStage(c, y, yp) },
-		panel: func(width float32) { a.ytDrawer(c, y, yp, width) },
+		cover:    func() *image.RGBA { return y.img.getSmall(yp.video.Cover) },
+		stage:    func() { a.ytStage(c, y, yp) },
+		selected: &yp.drawerTab,
+		tabs:     func(width float32) []watchTab { return a.ytDrawer(c, y, yp, width) },
 		actions: func() {
 			if watchAction(c, "watch-like", onOff(yp.detail.Liked, iconThumbFill, iconThumb), "点赞", ytFirstNonEmpty(yp.detail.LikesText, "点赞"), yp.detail.Liked, yp.likeBusy).Clicked() {
 				a.ytToggleLike(yp)
@@ -1976,28 +1977,27 @@ func (a *app) ytActionPill(c *ui.Context, key, label string, active bool) bool {
 	return btn.Clicked()
 }
 
-func (a *app) ytDrawer(c *ui.Context, y *ytApp, yp *ytPlayer, width float32) {
-	comments := watchTab{id: ytDrawerTabComments, icon: iconWatchComments, label: "评论", body: func(in panelInsets) { a.ytDrawerComments(c, y, yp, in) }}
-	if yp.comments != nil {
-		comments.count = watchCount(yp.comments.total)
-		if yp.comments.token != "" {
+func (a *app) ytDrawer(c *ui.Context, y *ytApp, yp *ytPlayer, width float32) []watchTab {
+	var tabs []watchTab
+	if len(yp.detail.Related) > 0 {
+		tabs = append(tabs, watchTab{id: ytDrawerTabRelated, icon: iconWatchRelated, label: "相关推荐", body: func(in panelInsets) { a.ytDrawerRelated(c, y, yp, width, in) }})
+	}
+	if f := yp.comments; f != nil && len(f.items) > 0 {
+		comments := watchTab{id: ytDrawerTabComments, icon: iconWatchComments, label: "评论", count: watchCount(f.total), body: func(in panelInsets) { a.ytDrawerComments(c, y, yp, in) }}
+		if f.token != "" {
 			comments.foot = func() { yp.drawComposer(c, "yt-cm", func() { a.ytPostComment(yp) }) }
 		}
+		tabs = append(tabs, comments)
 	}
-	tabs := []watchTab{{id: ytDrawerTabRelated, icon: iconWatchRelated, label: "相关推荐", body: func(in panelInsets) { a.ytDrawerRelated(c, y, yp, width, in) }}, comments}
 	if len(yp.detail.Chapters) > 0 {
 		tabs = append(tabs, watchTab{id: ytDrawerTabChapters, icon: iconWatchChapters, label: "章节", body: func(in panelInsets) { a.ytDrawerChapters(c, yp, width, in) }})
 	}
-	a.watchPanel(c, width, &yp.drawerOpen, &yp.drawerTab, tabs)
+	return tabs
 }
 
 // ytDrawerRelated is 相关推荐 in rows as B 站's (sideRow).
 func (a *app) ytDrawerRelated(c *ui.Context, y *ytApp, yp *ytPlayer, width float32, in panelInsets) {
 	items := yp.detail.Related
-	if len(items) == 0 {
-		panelBlank(c, in, "暂无相关推荐", "", false)
-		return
-	}
 	yp.relatedList.KeepOffset = true
 	in.list(ui.List(c.Key("yt-rel-list"), &yp.relatedList, len(items), func(i int) {
 		v := items[i]
@@ -2047,9 +2047,6 @@ func (a *app) ytDrawerChapters(c *ui.Context, yp *ytPlayer, width float32, in pa
 
 func (a *app) ytDrawerComments(c *ui.Context, y *ytApp, yp *ytPlayer, in panelInsets) {
 	cf := yp.comments
-	if cf == nil {
-		return
-	}
 	n := len(cf.items)
 	cf.list.KeepOffset = true
 	in.list(ui.List(c.Key("yt-cm-list"), &cf.list, n+1, func(i int) {
@@ -2062,8 +2059,6 @@ func (a *app) ytDrawerComments(c *ui.Context, y *ytApp, yp *ytPlayer, in panelIn
 				panelNote(c, cf.err, "", false)
 			case cf.loading:
 				panelNote(c, "正在加载评论…", "", true)
-			case n == 0:
-				panelNote(c, "暂无评论", "", false)
 			case !cf.hasMore:
 				panelNote(c, "没有更多评论了", "", false)
 			}

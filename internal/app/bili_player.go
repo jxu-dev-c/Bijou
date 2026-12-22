@@ -271,8 +271,8 @@ func (bp *biliPlayer) hasCollection() bool {
 	if bp == nil {
 		return false
 	}
-	if bp.pgc != nil || bp.pgcSeasonID > 0 || bp.pgcWantEPID > 0 {
-		return true
+	if bp.pgc != nil {
+		return len(bp.pgc.Episodes) > 0
 	}
 	return len(bp.detail.Pages) > 1 || (bp.detail.Season != nil && len(bp.detail.Season.Episodes) > 1)
 }
@@ -1515,8 +1515,9 @@ func (a *app) biliPlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 		key: bp.stageKey(), title: biliFirstNonEmpty(bp.video.Title, bp.video.BVID), description: bp.video.Desc,
 		open: &bp.drawerOpen, initialized: &bp.drawerInit, full: &bp.drawerFull, expanded: &bp.descOpen, scroll: &bp.footScroll,
 		player: bp.pl.vp, playing: !bp.paused,
-		stage: func() { a.biliStage(c, b, bp) },
-		panel: func(width float32) { a.biliDrawer(c, b, bp, width) },
+		stage:    func() { a.biliStage(c, b, bp) },
+		selected: &bp.drawerTab,
+		tabs:     func(width float32) []watchTab { return a.biliDrawer(c, b, bp, width) },
 	}
 	if bp.video.Cover != "" {
 		v.cover = func() *image.RGBA { return b.img.getSmall(bili.ResizeImageURL(bp.video.Cover, 384, 216)) }
@@ -2000,29 +2001,24 @@ func (a *app) biliQualityOptions(c *ui.Context, bp *biliPlayer) {
 	}
 }
 
-func (a *app) biliDrawer(c *ui.Context, b *biliApp, bp *biliPlayer, width float32) {
+func (a *app) biliDrawer(c *ui.Context, b *biliApp, bp *biliPlayer, width float32) []watchTab {
 	bp.drawerW = width
-	comments := watchTab{id: biliDrawerTabComments, icon: iconWatchComments, label: "评论", body: func(in panelInsets) { a.biliCommentsDrawerBody(c, b, bp, in) }}
-	if bp.comments != nil {
-		if bp.comments.total > 0 {
-			comments.count = biliCount(bp.comments.total)
+	var tabs []watchTab
+	if len(bp.related) > 0 {
+		tabs = append(tabs, watchTab{id: biliDrawerTabRelated, icon: iconWatchRelated, label: "相关推荐", body: func(in panelInsets) { a.biliRelatedDrawerBody(c, b, bp, in) }})
+	}
+	if f := bp.comments; f != nil && len(f.items) > 0 {
+		comments := watchTab{id: biliDrawerTabComments, icon: iconWatchComments, label: "评论", body: func(in panelInsets) { a.biliCommentsDrawerBody(c, b, bp, in) }}
+		if f.total > 0 {
+			comments.count = biliCount(f.total)
 		}
 		comments.foot = func() { bp.drawComposer(c, "bili-cm", func() { a.biliPostComment(bp) }) }
+		tabs = append(tabs, comments)
 	}
-	var tabs []watchTab
-	if bp.pgc == nil || strings.HasPrefix(bp.video.BVID, "BV") {
-		tabs = append(tabs, watchTab{id: biliDrawerTabRelated, icon: iconWatchRelated, label: "相关推荐", body: func(in panelInsets) {
-			if !bp.relatedLoaded && !bp.relatedLoading {
-				a.biliLoadRelated(bp)
-			}
-			a.biliRelatedDrawerBody(c, b, bp, in)
-		}})
-	}
-	tabs = append(tabs, comments)
 	if bp.hasCollection() {
 		tabs = append(tabs, watchTab{id: biliDrawerTabParts, icon: iconWatchParts, label: "选集", body: func(in panelInsets) { a.biliPartsDrawerBody(c, b, bp, in) }})
 	}
-	a.watchPanel(c, width, &bp.drawerOpen, &bp.drawerTab, tabs)
+	return tabs
 }
 
 // biliEpisodeRow is one row of 选集, read as 相关推荐's are: the cover with
@@ -2198,18 +2194,6 @@ func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in 
 
 func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in panelInsets) {
 	f := bp.comments
-	if f == nil {
-		return
-	}
-	if f.err != "" && len(f.items) == 0 {
-		ui.Column(c.Key("bili-cm-err")).Grow(1).Padding(in.top, 14, in.bottom, 14).Children(func() {
-			a.biliErrorBanner(c, "comments", f.err, func() {
-				a.biliLoadComments(f, true)
-			})
-		})
-		return
-	}
-
 	nItems := len(f.items)
 	totalRows := nItems + 1
 	f.list.KeepOffset = true
@@ -2239,8 +2223,6 @@ func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, 
 						a.biliOpenLogin()
 					}
 				})
-			case f.loaded && nItems == 0:
-				panelNote(c, "暂无评论", "", false)
 			case f.loaded && !f.hasMore:
 				panelNote(c, "没有更多评论了", "", false)
 			}
@@ -2251,10 +2233,6 @@ func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, 
 }
 
 func (a *app) biliRelatedDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in panelInsets) {
-	if len(bp.related) == 0 {
-		panelBlank(c, in, onOff(bp.relatedLoading, "正在加载相关推荐…", "暂无相关推荐"), "", bp.relatedLoading)
-		return
-	}
 	bp.relatedList.KeepOffset = true
 	bp.relatedList.Key = func(row int) any { return bp.related[row].BVID }
 	in.list(ui.List(c.Key("bili-rel-list"), &bp.relatedList, len(bp.related), func(row int) {

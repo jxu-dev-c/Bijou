@@ -120,7 +120,7 @@ func TestPlaceWatch(t *testing.T) {
 		for _, shape := range []float32{9. / 16, 1, 16. / 9, 2.4} {
 			for _, open := range []float32{0, 0.5, 1} {
 				w, h := size[0], size[1]
-				p := placeWatch(w, h, shape, watchInfoH, open, open, 0)
+				p := placeWatch(w, h, shape, watchInfoH, open, open, 0, true)
 				r := p.stage
 				if r.X < p.left-1 || r.X+r.W > p.left+p.w+1 || r.Y < watchTop || r.Y+r.H > p.info || r.Y+r.H > h {
 					t.Errorf("%v, %.2f, open %v: %+v", size, shape, open, p)

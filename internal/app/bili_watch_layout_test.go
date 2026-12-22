@@ -121,6 +121,44 @@ func TestBiliWatchTabsFitThePanel(t *testing.T) {
 	}
 }
 
+func TestBiliWatchEmptyComments(t *testing.T) {
+	svc := &stubBiliService{
+		commentsFn: func(context.Context, int64, string, int) (bili.CommentPage, error) {
+			return bili.CommentPage{}, nil
+		},
+		relatedFn: func(context.Context, string) ([]bili.Video, error) { return nil, nil },
+	}
+	a, tt := newBiliPlayingApp(t, svc)
+	bp := a.bili.player
+	bp.paused = true
+	tt.Frame()
+	if bp.drawerOpen {
+		t.Fatal("empty panel opened")
+	}
+	for _, label := range []string{"评论", "评论输入框", "相关推荐"} {
+		if _, ok := tt.Access(label); ok {
+			t.Errorf("unexpected %s on an empty video", label)
+		}
+	}
+	bp.related = []bili.Video{{BVID: "BV1related", Title: "相关视频"}}
+	tt.Frame()
+	if bp.drawerOpen {
+		t.Fatal("recommendations opened without a click")
+	}
+	if err := tt.Click("相关推荐"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !bp.drawerOpen || !tt.HasText("相关视频") {
+		t.Fatal("recommendations did not open")
+	}
+	bp.related = nil
+	tt.Frame()
+	if bp.drawerOpen || a.chat.open {
+		t.Fatal("a disappearing tab left the panel open")
+	}
+}
+
 func TestWatchPanelToggleInWindowAndTheater(t *testing.T) {
 	t.Parallel()
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})

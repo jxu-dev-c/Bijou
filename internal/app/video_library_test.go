@@ -305,9 +305,11 @@ func TestSharedWatchGeometry(t *testing.T) {
 			switch m {
 			case modeBili:
 				a.bili = &biliApp{player: &biliPlayer{paused: true, video: bili.Video{BVID: "BV1", Title: title}, comments: newBiliCommentFeed(0), drawerTab: biliDrawerTabComments}}
+				a.bili.player.comments.items = []bili.Comment{{RPID: 1, Content: "Hello"}}
 				view = func(c *ui.Context) { a.biliPlayerView(c, a.bili, nil) }
 			case modeYouTube:
 				a.yt = &ytApp{player: &ytPlayer{paused: true, video: yt.Video{ID: "id", Title: title}, comments: newYTCommentFeed(), drawerTab: ytDrawerTabComments}}
+				a.yt.player.comments.items = []yt.Comment{{ID: "1", Author: "Viewer", Text: "Hello"}}
 				view = func(c *ui.Context) { a.ytPlayerView(c, a.yt) }
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
