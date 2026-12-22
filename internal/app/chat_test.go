@@ -326,7 +326,7 @@ func TestChatFloatsOverLive(t *testing.T) {
 }
 
 // Beside a video the chat is a tab, which the next video's panel opens at
-// too, and away from the page the same chat floats.
+// too. Away from the page a separate chat floats.
 func TestChatTab(t *testing.T) {
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})
 	tt.SetSize(1280, 800)
@@ -369,8 +369,59 @@ func TestChatTab(t *testing.T) {
 	a.openBijouHome()
 	tt.Frame()
 	chatShoot(t, tt, "home-open")
-	if !a.chatFloats() || !a.chat.open || !tt.HasText("讲讲") {
-		t.Error("the chat is gone with the page")
+	if !a.chatFloats() || !a.chat.open || tt.HasText("讲讲") || len(a.chat.messages) != 0 {
+		t.Error("the home chat should open without the video history")
+	}
+}
+
+func TestChatSeparateSessions(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	hold := make(chan struct{})
+	started := withAgents(a, func(ctx context.Context, f *fakeAgent, text string) error {
+		if text == "视频" {
+			select {
+			case <-hold:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		f.h.Text("回答" + text)
+		return nil
+	}, "codex")
+	defer a.chatClose()
+	openChat(t, a, tt)
+	a.chatSend("视频")
+	waitUntil(t, a, tt, "video session", func() bool { return a.chat.session != nil })
+	a.chat.input = "视频草稿"
+	a.openBijouHome()
+	tt.Frame()
+	if a.chat.busy || a.chat.input != "" || len(a.chat.messages) != 0 {
+		t.Fatal("video prompt or draft leaked into home")
+	}
+	a.chatSend("首页")
+	waitUntil(t, a, tt, "home answer", chatIdle(a))
+	close(hold)
+	a.chat.input = "首页草稿"
+	a.bijouHomeOpen = false
+	tt.Frame()
+	waitUntil(t, a, tt, "video answer", chatIdle(a))
+	if len(a.chat.messages) != 2 || a.chat.last().text != "回答视频" || a.chat.input != "视频草稿" {
+		t.Fatal("returning to the video lost its answer or draft")
+	}
+	a.chatSend("追问")
+	waitUntil(t, a, tt, "video follow-up", chatIdle(a))
+	if len(*started) != 2 || !slices.Equal((*started)[0].prompts, []string{"视频", "追问"}) || !slices.Equal((*started)[1].prompts, []string{"首页"}) {
+		t.Fatal("prompts went to the wrong agent session")
+	}
+	a.bili.player.video.BVID = "BV1next"
+	tt.Frame()
+	if len(a.chat.messages) != 0 || a.chat.input != "" || a.chat.session != nil {
+		t.Fatal("next video inherited the previous session")
+	}
+	a.openBijouHome()
+	tt.Frame()
+	if a.chat.session != (*started)[1] || len(a.chat.messages) != 2 || a.chat.last().text != "回答首页" || a.chat.input != "首页草稿" {
+		t.Fatal("switching videos changed the home conversation")
 	}
 }
 
