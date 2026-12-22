@@ -85,7 +85,7 @@ func (a *app) bijouHomeView(c *ui.Context) {
 
 		// Main scrolling canvas
 		ui.Scroll(c.Key("bijou-home-scroll")).TrackScroll(&a.homeScroll.body).Grow(1).MinHeight(0).
-			Padding(8, gutter, 40, leftInset+max(0, gutter-16)).Gap(bijouShelfSpacing).Children(func() {
+			Padding(8, gutter, chatRoom, leftInset+max(0, gutter-16)).Gap(bijouShelfSpacing).Children(func() {
 			// Cinematic Hero Stage
 			hero, ok := bijouHeroCandidate(items)
 			if ok {

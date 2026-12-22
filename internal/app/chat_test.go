@@ -172,6 +172,18 @@ func TestChatAsks(t *testing.T) {
 		if label == "允许" {
 			chatShoot(t, tt, "ask")
 		}
+		if label != "允许" && label != "拒绝" { // one that allows more is a click further
+			if _, ok := tt.Access(label); ok {
+				t.Errorf("%s shows at once", label)
+			}
+			if err := tt.Click("更多选项"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			if want == "always" {
+				chatShoot(t, tt, "ask-more")
+			}
+		}
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
@@ -581,4 +593,32 @@ func TestChatAskedFromAnotherTab(t *testing.T) {
 	if _, ok := tt.Access("AI 对话输入框"); ok {
 		t.Error("the comments' tab has two fields")
 	}
+}
+
+// Until there are messages the box is one line, which the last row of a page
+// scrolls clear of.
+func TestChatFloatsOnOneLine(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	tt.SetSize(1280, 800)
+	withAgents(a, func(_ context.Context, f *fakeAgent, _ string) error { f.h.Text("好"); return nil }, "codex")
+	a.openBijouHome()
+	openChat(t, a, tt)
+	line := func(names ...string) {
+		t.Helper()
+		for _, name := range names {
+			if n, ok := tt.Access(name); !ok || n.Bounds.Y < 800-chatRoom {
+				t.Errorf("%s at %v, above the line", name, n.Bounds)
+			}
+		}
+	}
+	line("AI 对话输入框", "允许读取", "AI 对话设置", "收起")
+	if err := tt.Click("允许读取"); err != nil || !a.agent.read {
+		t.Errorf("允许读取 does not allow it: %v", err)
+	}
+	tt.Frame()
+	line("AI 对话输入框", "我最近在看什么？", "从我的收藏里挑一个现在看", "收起")
+	if err := tt.Click("我最近在看什么？"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, a, tt, "the answer", func() bool { return !a.chat.busy && len(a.chat.messages) == 2 })
 }

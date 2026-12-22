@@ -2038,10 +2038,10 @@ func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in 
 	if bp.pgc != nil && len(bp.pgc.Episodes) > 0 {
 		eps := bp.pgc.Episodes
 		if !bp.epGridInit {
-			bp.epGridMode = len(eps) > 12
+			bp.epGridMode = pgcByNumber(eps)
 			bp.epGridInit = true
 		}
-		in.top += panelPartsHead
+		in.top, in.head = in.top+panelPartsHead, panelPartsHead
 		ui.Row(c.Key("bili-pgc-parts-head")).Absolute().Top(in.top-panelPartsHead).Left(in.side).Right(in.side).ZIndex(1).Height(panelPartsHead).Padding(0, panelPad+2, 0, cmPadX).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tl(fmt.Sprintf("正片选集（%d/%d）", bp.pgcEpIdx+1, len(eps)))).FontSize(12).FontWeight(600).TextColor(pal.muted).Grow(1)
 			if bp.pgcEpIdx > 0 && panelPill(c.Key("bili-pgc-locate"), "定位", false).Label(tl("定位当前集")).Clicked() {
@@ -2079,7 +2079,7 @@ func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in 
 							shortNum = fmt.Sprint(idx + 1)
 						}
 						cell := ui.ButtonBase(c.Key(fmt.Sprintf("bpgcg:%d:%d", idx, ep.EPID))).Height(42).Radius(13).Clip().
-							Grow(1).Basis(0).MinWidth(0).Center().FocusRing(true).Label(tl(pgcEpisodeLabel(ep)))
+							Grow(1).Basis(0).MinWidth(0).Center().FocusRing(true).Label(tl(pgcEpisodeLabel(ep))).Tooltip(tl(pgcEpisodeLabel(ep)))
 						cell.Background(onOff(active, pal.strong, onOff(cell.Hovered(), pal.pillHoverBg, pal.pillBg)))
 						cell.Children(func() {
 							num := ui.Text(c, tl(shortNum)).FontSize(12).FontWeight(onOff(active, 700, 500)).

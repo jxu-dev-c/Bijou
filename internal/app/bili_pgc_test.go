@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -340,5 +341,25 @@ func TestBiliPGCFollowButton(t *testing.T) {
 	a.biliToggleFollowPGC(bp)
 	if !a.hasPage(pageBiliLogin) || len(calls) != 2 {
 		t.Fatalf("signed out: loginOpen=%v calls=%v", a.hasPage(pageBiliLogin), calls)
+	}
+}
+
+// Episodes with titles list them, however many, and those with only numbers
+// begin as a grid.
+func TestPGCByNumber(t *testing.T) {
+	t.Parallel()
+	eps := make([]bili.PGCEpisode, 48)
+	for i := range eps {
+		eps[i].Title = strconv.Itoa(i + 1)
+	}
+	if !pgcByNumber(eps) {
+		t.Error("48 numbers are no grid")
+	}
+	if pgcByNumber(eps[:12]) {
+		t.Error("12 are few enough for a list")
+	}
+	eps[3].LongTitle = "等一束光"
+	if pgcByNumber(eps) {
+		t.Error("a grid hides the titles")
 	}
 }

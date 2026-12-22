@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -616,7 +617,7 @@ func (a *app) biliPlayPGCEpisodeAt(idx int, resume time.Duration) {
 	if idx > 0 {
 		gridMode := bp.epGridMode
 		if !bp.epGridInit {
-			gridMode = len(eps) > 12
+			gridMode = pgcByNumber(eps)
 		}
 		row := idx
 		if gridMode {
@@ -771,6 +772,12 @@ func pgcEpisodeNo(ep bili.PGCEpisode) string {
 		return "第" + t + "话"
 	}
 	return t
+}
+
+// pgcByNumber reports whether 选集 begins as a grid of numbers: many episodes
+// with nothing but their numbers to tell. Those with titles list them.
+func pgcByNumber(eps []bili.PGCEpisode) bool {
+	return len(eps) > 12 && !slices.ContainsFunc(eps, func(ep bili.PGCEpisode) bool { return strings.TrimSpace(ep.LongTitle) != "" })
 }
 
 func pgcEpisodeLabel(ep bili.PGCEpisode) string {

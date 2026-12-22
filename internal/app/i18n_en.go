@@ -1571,6 +1571,7 @@ var enText = map[string]string{
 	"操作内容":     "What it does",
 	"Agent 没有停下来，已经把它关掉": "The agent didn't stop, so it was closed",
 	"允许":       "Allow",
+	"更多选项":     "More options",
 	"问点什么…":    "Ask something…",
 	"想知道什么？":   "What would you like to know?",
 	"AI 对话输入框": "AI chat message",

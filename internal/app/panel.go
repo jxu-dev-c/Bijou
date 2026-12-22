@@ -49,8 +49,9 @@ func floating(c *ui.Context, el ui.Element, solid bool) ui.Element {
 }
 
 // panelInsets is how much of a list's top and bottom the floating parts take,
-// and what a wide panel leaves at its sides.
-type panelInsets struct{ top, bottom, side float32 }
+// and what a wide panel leaves at its sides. head is the end of top that a line
+// without glass has, which nothing shows under.
+type panelInsets struct{ top, bottom, side, head float32 }
 
 // list has l, a list or a scroll, run under what floats over it: its content
 // starts and ends clear of that, and fades as it goes under.
@@ -63,8 +64,12 @@ func (in panelInsets) list(l ui.Element, x float32) ui.Element {
 	at := func(y, alpha float32) ui.GradientStop {
 		return ui.GradientStop{Color: ui.RGBA(0, 0, 0, alpha), At: y / h}
 	}
+	under := at(in.top*0.5, 0.12)
+	if in.head > 0 {
+		under = at(in.top-6, 0)
+	}
 	return l.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-		at(0, 0), at(in.top*0.5, 0.12), at(in.top, 1),
+		at(0, 0), under, at(in.top, 1),
 		at(h-in.bottom, 1), at(h-in.bottom*0.5, 0.12), at(h, 0),
 	}})
 }
@@ -185,6 +190,7 @@ type composer struct {
 	sending, solid         bool
 	over                   func() // above the field
 	tools                  func() // in a row under it, before the button
+	inline                 func() // or beside it
 	submit                 func()
 	stop                   func() // while there is an answer to stop, in the button's place
 }
@@ -196,7 +202,7 @@ func (v composer) draw(c *ui.Context) {
 		}
 		can := !v.sending && v.stop == nil && strings.TrimSpace(*v.draft) != ""
 		field := func() {
-			in := ui.TextAreaBase(c.Key("field"), v.draft).Bind(v.field).Lines(1, 6).Grow(1).Shrink(1).MinWidth(0).Padding(6, 4, 6, 10).
+			in := ui.TextAreaBase(c.Key("field"), v.draft).Bind(v.field).Lines(1, 6).Grow(1).Shrink(1).MinWidth(0).Padding(5, 4, 7, 10).
 				FontSize(14).TextColor(pal.text).Placeholder(tl(v.hint)).Label(tl(v.label)).Disabled(v.sending).
 				OnTextKey(func(k ui.TextKey) bool {
 					if k.Key != ui.KeyEnter || k.Mods != 0 {
@@ -224,7 +230,13 @@ func (v composer) draw(c *ui.Context) {
 			}
 		}
 		if v.tools == nil {
-			ui.Row(c.Key("line")).Gap(4).AlignItems(ui.End).Children(func() { field(); button() })
+			ui.Row(c.Key("line")).Gap(4).AlignItems(ui.End).Children(func() {
+				field()
+				if v.inline != nil {
+					ui.Row(c.Key("inline")).Height(roundSize).Gap(4).AlignItems(ui.Center).Children(v.inline)
+				}
+				button()
+			})
 			return
 		}
 		ui.Row(c.Key("line")).Children(field)

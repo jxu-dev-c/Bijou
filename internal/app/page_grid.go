@@ -93,7 +93,7 @@ func (g pageGrid) list(c *ui.Context, key string, state *ui.ListState, count int
 			return
 		}
 		g.row(c, row*g.cols, count, card)
-	}).Grow(1).MinHeight(0).PaddingTop(8)
+	}).Grow(1).MinHeight(0).Padding(8, 0, chatRoom, 0)
 }
 
 // Native feeds fetch ahead. Their error actions (login, proxy, retry) stay

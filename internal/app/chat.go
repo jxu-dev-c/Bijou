@@ -113,6 +113,10 @@ const (
 	chatPillH  float32 = 40
 	chatBottom float32 = 18
 	chatLeastH float32 = 240
+
+	// chatRoom is what a page leaves under its last row for the pill, or the
+	// field on one line.
+	chatRoom = chatBottom + roundSize + 2*islandPad + 10
 )
 
 func (a *app) chatHome() agentchat.Home {
@@ -702,18 +706,15 @@ func (a *app) chatPill(c *ui.Context, alpha float32) {
 // glass shows nothing of.
 func (a *app) chatOnPicture() bool { return a.chatFloats() && a.showsPlayer() && !a.bijouHomeOpen }
 
-// chatBox is the chat where it floats: its field, and over that a sheet with
-// the messages once there are any.
+// chatBox is the chat where it floats: its field, on one line until there are
+// messages, which a sheet over it has.
 func (a *app) chatBox(c *ui.Context, w, h float32) {
 	s := &a.chat
 	box := ui.Column(c.Key("chat-box")).Width(w).MaxHeight(h).Gap(10).AlignItems(ui.Stretch).PassThrough().Label(tl("AI 对话")).
 		Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Y: 14, Scale: 0.97}})
 	_, ok := s.runtime()
 	box.Children(func() {
-		switch {
-		case len(s.messages) == 0 && ok:
-			ui.Row(c.Key("chat-ideas")).Wrap().Gap(8).Justify(ui.Center).Children(func() { a.chatIdeas(c) })
-		default:
+		if len(s.messages) > 0 || s.looked && !ok {
 			sheet := ui.Column(c.Key("chat-sheet")).MinHeight(0).Radius(panelRadius).Clip().AlignItems(ui.Stretch)
 			if len(s.messages) > 0 {
 				box.Height(h)
@@ -743,7 +744,7 @@ func (a *app) chatBody(c *ui.Context, in panelInsets) {
 		ui.Column(c.Key("chat-empty")).Grow(1).MinHeight(0).Padding(in.top, 16, in.bottom, 16).Gap(8).Center().Children(func() {
 			ui.Icon(c, iconSpark).Size(iconDock, iconDock).TextColor(pal.muted)
 			ui.Text(c, tl("想知道什么？")).FontSize(17).FontWeight(650).TextColor(pal.strong).Margin(4, 0, 10, 0)
-			a.chatIdeas(c)
+			a.chatIdeas(c, true)
 		})
 	default:
 		a.chatMessages(c, in)
@@ -826,8 +827,8 @@ func (a *app) chatOption(c *ui.Context, o agentchat.Option) {
 	}
 }
 
-// chatIdeas are a few questions to begin with.
-func (a *app) chatIdeas(c *ui.Context) {
+// chatIdeas are a few questions to begin with, floating or beside the field.
+func (a *app) chatIdeas(c *ui.Context, afloat bool) {
 	ideas := []string{"我最近在看什么？", "从我的收藏里挑一个现在看"}
 	if a.showsPlayer() && !a.bijouHomeOpen {
 		ideas = []string{"刚才说的是什么意思？", "看看现在的画面"}
@@ -835,12 +836,11 @@ func (a *app) chatIdeas(c *ui.Context) {
 			ideas = append([]string{"总结这个视频"}, ideas...)
 		}
 	}
+	if !afloat && (len(ideas) > 2 || uiEnglish.Load()) { // beside the field
+		ideas = ideas[:1]
+	}
 	for _, idea := range ideas {
-		b := panelPill(c.Key(idea), idea, true)
-		if a.chatOnPicture() {
-			b.Background(pal.popover)
-		}
-		if b.Clicked() {
+		if panelPill(c.Key(idea), idea, afloat).Clicked() {
 			a.chat.focus = true
 			a.chatSend(tl(idea))
 		}
@@ -968,12 +968,7 @@ func (a *app) chatAskCard(c *ui.Context, q *chatQuestion) {
 				rawText(c, q.Detail).FontSize(12).TextColor(pal.text).Selectable()
 			})
 		}
-		for _, an := range others {
-			if chatAnswerButton(c.Key("answer:"+an.ID), rawStr(an.Name), false).Clicked() {
-				answer(an.ID)
-			}
-		}
-		ui.Row(c).Gap(8).Children(func() {
+		ui.Row(c.Key("answers")).Gap(8).Children(func() {
 			if chatAnswerButton(c.Key("拒绝"), tl("拒绝"), false).Grow(1).Basis(0).Clicked() {
 				if no != nil {
 					answer(no.ID)
@@ -981,8 +976,58 @@ func (a *app) chatAskCard(c *ui.Context, q *chatQuestion) {
 					answer("")
 				}
 			}
-			if yes != nil && chatAnswerButton(c.Key("允许"), tl("允许"), true).Grow(1).Basis(0).Clicked() {
-				answer(yes.ID)
+			ui.Row(c.Key("allow")).Grow(1).Basis(0).Gap(2).Children(func() {
+				if yes != nil {
+					b := chatAnswerButton(c.Key("允许"), tl("允许"), true).Grow(1)
+					if len(others) > 0 {
+						b.Radius(17, 5, 5, 17)
+					}
+					if b.Clicked() {
+						answer(yes.ID)
+					}
+				}
+				if len(others) > 0 {
+					a.chatMoreAnswers(c, yes != nil, others, answer)
+				}
+			})
+		})
+	})
+}
+
+// chatMoreAnswers are the agent's other answers, as those that allow more than
+// this once, in a menu of 允许's.
+func (a *app) chatMoreAnswers(c *ui.Context, beside bool, answers []agentchat.Answer, answer func(id string)) {
+	more := ui.ButtonBase(c.Key("more")).Height(34).Center().FocusRing(true).Label(tl("更多选项")).Tooltip(tl("更多选项"))
+	if beside {
+		more.Width(34).Radius(5, 17, 17, 5)
+	} else {
+		more.Grow(1).Radius(17)
+	}
+	more.Background(bijouHoverColor(more, pal.ink(more.Hovered()))).Children(func() {
+		if !beside {
+			ui.Text(c, tl("更多选项")).FontSize(13).FontWeight(500).TextColor(pal.bg)
+		}
+		ui.Icon(c, iconChevronUp).Size(iconSM, iconSM).TextColor(pal.bg)
+	})
+	open := ui.Local(more, "open", func() bool { return false })
+	if more.Clicked() {
+		*open = !*open
+	}
+	ui.PopoverBase(c.Key("answers-menu"), more, open, func(panel ui.Element) {
+		panel.AttachTo(more, ui.AnchorTopEnd, ui.AnchorBottomEnd).Margin(0, 0, 8, 0).Padding(5).Gap(2).Width(280).Radius(16).
+			AlignItems(ui.Stretch).Role(ui.RoleMenu).FocusGroup(ui.Vertical).
+			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
+		floating(c, panel, true).Children(func() {
+			for _, an := range answers { // whole, as it says what it allows
+				b := ui.ButtonBase(c.Key(an.ID)).Role(ui.RoleMenuItem).MinHeight(32).Padding(7, 11).Radius(11).AlignItems(ui.Center).Justify(ui.Start).Label(rawStr(an.Name))
+				if b.Hovered() || b.FocusVisible() {
+					b.Background(pal.press)
+				}
+				b.Children(func() { rawText(c, an.Name).FontSize(12.5).TextColor(pal.text).Shrink(1).MinWidth(0) })
+				if b.Clicked() {
+					*open = false
+					answer(an.ID)
+				}
 			}
 		})
 	})
@@ -1031,6 +1076,8 @@ func (a *app) chatComposer(c *ui.Context, at chatPlace, selected *int) {
 			*selected, s.focus = chatTabID, true
 			a.chatSend(s.input)
 		}
+	} else if at == chatFloating && len(s.messages) == 0 && !s.login {
+		v.inline = func() { a.chatInline(c) }
 	} else {
 		v.over = func() { a.chatNeeds(c, rt) }
 		v.tools = func() { a.chatTools(c, rt, at) }
@@ -1064,6 +1111,24 @@ func (a *app) chatNeeds(c *ui.Context, rt agentchat.Runtime) {
 	}
 }
 
+// chatInline is what the field has beside it while it floats on one line,
+// so that it covers no more of the page than the pill: what to ask, or the
+// leave to read without which there is little to.
+func (a *app) chatInline(c *ui.Context) {
+	if strings.TrimSpace(a.chat.input) == "" {
+		if a.agent.read {
+			a.chatIdeas(c, false)
+		} else {
+			ui.Text(c, tl("AI 还看不到你在看什么")).FontSize(12).TextColor(pal.muted).SingleLine().Shrink(1).MinWidth(0)
+			if panelPill(c.Key("chat-allow-read"), "允许读取", false).Tooltip(tl("可读取播放内容、字幕、历史和收藏")).Clicked() {
+				a.agent.read = true
+			}
+		}
+	}
+	a.chatSettingsButton(c, "")
+	a.chatCloseButton(c)
+}
+
 func chatLoginDetail(rt agentchat.Runtime) string {
 	return cmp.Or(rt.LoginHint(), "登录只给 Bijou 用，不影响你自己的设置")
 }
@@ -1078,15 +1143,19 @@ func (a *app) chatTools(c *ui.Context, rt agentchat.Runtime, at chatPlace) {
 			who = o.Choices[i].Name
 		}
 	}
-	if quietButton(c.Key("chat-settings"), iconSettings, "AI 对话设置", who, pal.muted).Height(roundSize).Shrink(1).MinWidth(0).Tooltip(tl("AI 对话设置")).Clicked() {
-		a.openSettings(settingsChat)
-	}
+	a.chatSettingsButton(c, who)
 	if len(s.messages) > 0 && quietButton(c.Key("chat-new"), iconCompose, "新对话", "", pal.muted).Height(roundSize).Tooltip(tl("新对话")).Clicked() {
 		a.chatNew()
 		s.focus = true
 	}
 	if at == chatFloating {
 		a.chatCloseButton(c)
+	}
+}
+
+func (a *app) chatSettingsButton(c *ui.Context, who string) {
+	if quietButton(c.Key("chat-settings"), iconSettings, "AI 对话设置", who, pal.muted).Height(roundSize).Shrink(1).MinWidth(0).Tooltip(tl("AI 对话设置")).Clicked() {
+		a.openSettings(settingsChat)
 	}
 }
 
