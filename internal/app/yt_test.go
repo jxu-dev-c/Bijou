@@ -997,6 +997,7 @@ func TestYTWatchBelowStageScrollAndStageHeight(t *testing.T) {
 		t.Fatal("expected description expanded after clicking 展开")
 	}
 
+	tt.Advance(400 * time.Millisecond) // the expanded description moves up as the picture shrinks
 	subRect, ok := tt.Find("简介")
 	if !ok {
 		t.Fatalf("expected the description under the stage, texts=%q", tt.Texts())
@@ -1675,7 +1676,8 @@ func TestYTDefaultTheaterOpensWithoutSidePanel(t *testing.T) {
 	a, tt, _ := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, nil)
 	a.ytTheater = true
 
-	ytOpenAndWait(t, a, tt, "first")
+	yp := ytOpenAndWait(t, a, tt, "first")
+	yp.comments.items = []yt.Comment{{ID: "1", Text: "Hello"}}
 	tt.Frame()
 	if !a.theater {
 		t.Fatal("默认剧场模式 should open the video in 剧场")
@@ -1696,7 +1698,7 @@ func TestYTDefaultTheaterOpensWithoutSidePanel(t *testing.T) {
 	if a.theater || !a.ytTheater {
 		t.Fatalf("Escape leaves 剧场 but keeps the default: theater %v, default %v", a.theater, a.ytTheater)
 	}
-	if _, ok := tt.Find("收起侧栏"); !ok {
+	if !a.yt.player.drawerOpen {
 		t.Fatal("out of 剧场 the side panel comes back for a wide window")
 	}
 
@@ -1785,16 +1787,63 @@ func TestRelaunchResumesThePlayingVideo(t *testing.T) {
 	}
 }
 
+func TestWatchEmptySidePanel(t *testing.T) {
+	a, tt, _ := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, nil)
+	yp := ytOpenAndWait(t, a, tt, "empty")
+	yp.paused = true
+	tt.SetSize(1280, 960)
+	a.chat.hidden = true
+	tt.Frame()
+	tt.Frame()
+	bar, ok := tt.Find("进度")
+	if yp.drawerOpen || !ok || bar.W < 1100 || 2*bar.X+bar.W != 1280 {
+		t.Fatalf("empty panel took space: open %v, progress %+v", yp.drawerOpen, bar)
+	}
+	for _, label := range []string{"评论", "相关推荐", "AI"} {
+		if _, ok := tt.Access(label); ok {
+			t.Errorf("unexpected tab %s", label)
+		}
+	}
+	if _, ok := tt.Access("收藏"); !ok {
+		t.Fatal("an empty side panel hid the video actions")
+	}
+
+	a.chat.hidden, a.chat.looked = false, true
+	tt.Frame()
+	if yp.drawerOpen || a.chat.open {
+		t.Fatal("AI opened as a fallback")
+	}
+	if err := tt.Click("AI"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	yp.comments.items = []yt.Comment{{ID: "1", Text: "late"}}
+	tt.Frame()
+	if !yp.drawerOpen || yp.drawerTab != chatTabID || !a.chat.open {
+		t.Fatal("late comments displaced AI")
+	}
+	if err := tt.Click("AI"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if yp.drawerOpen {
+		t.Fatal("comments reopened a manually closed panel")
+	}
+}
+
 func TestYTCommentComposer(t *testing.T) {
 	a, tt, _ := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, nil)
 	yp := ytOpenAndWait(t, a, tt, "jNQXAC9IVRw")
-	yp.drawerOpen = true
+	f := yp.comments
+	f.token, f.total = "comments", "0"
 	tt.Frame()
+	if _, ok := tt.Access("评论 0"); ok || yp.drawerOpen {
+		t.Fatal("a posting token alone should not show comments")
+	}
 	if _, ok := tt.Access("评论输入框"); ok {
 		t.Fatal("composer shown without a comments section")
 	}
-	f := yp.comments
-	f.token, f.total = "comments", "0"
+	f.items, f.total = []yt.Comment{{ID: "existing", Text: "Already here"}}, "1"
 	a.yt.signedIn = true
 	svc := a.yt.svc.(*stubYTService)
 	type post struct{ video, root, text string }
@@ -1830,8 +1879,8 @@ func TestYTCommentComposer(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	a.ytPostComment(yp) // Still pending: don't send twice.
-	waitYTPost(t, a, tt, func() bool { return !yp.cmSending && len(f.items) == 1 })
-	if len(calls) != 1 || <-calls != (post{yp.video.ID, "", draft}) || f.total != "1" || yp.cmDraft != "" || !tt.HasText(draft) {
+	waitYTPost(t, a, tt, func() bool { return !yp.cmSending && len(f.items) == 2 })
+	if len(calls) != 1 || <-calls != (post{yp.video.ID, "", draft}) || f.total != "2" || yp.cmDraft != "" || !tt.HasText(draft) {
 		t.Fatalf("posted comment: %+v, draft=%q", f.items, yp.cmDraft)
 	}
 	click("回复评论")
@@ -1862,7 +1911,7 @@ func TestYTCommentComposer(t *testing.T) {
 	yp.cmDraft = "fail"
 	a.ytPostComment(yp)
 	waitYTPost(t, a, tt, func() bool { return !yp.cmSending })
-	if yp.cmDraft != "fail" || len(f.items) != 1 || len(calls) != 1 {
+	if yp.cmDraft != "fail" || len(f.items) != 2 || len(calls) != 1 {
 		t.Fatal("failed post lost draft or inserted a comment")
 	}
 	a.yt.signedIn = false

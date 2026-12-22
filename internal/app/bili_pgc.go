@@ -669,11 +669,12 @@ func (a *app) biliPlayPGCEpisodeAt(idx int, resume time.Duration) {
 	a.biliLoadStream(bp, ep.CID, bp.resume)
 	a.biliLoadDanmaku(bp, ep.CID, ep.Duration)
 	if strings.HasPrefix(ep.BVID, "BV") {
+		a.biliLoadRelated(bp)
 		a.biliLoadPlayerInfo(bp, ep.CID)
 		a.biliLoadRelations(bp)
 	}
+	bp.comments = newBiliCommentFeed(ep.AID)
 	if ep.AID > 0 {
-		bp.comments = newBiliCommentFeed(ep.AID)
 		a.biliLoadComments(bp.comments, false)
 	}
 }

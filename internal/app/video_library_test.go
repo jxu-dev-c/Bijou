@@ -240,7 +240,7 @@ func TestVideoCreatorAndBack(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
-	if y.player == nil || y.player.video.ID != v.ID || y.player.resume != time.Minute || countText(tt, "Feature") != 2 {
+	if y.player == nil || y.player.video.ID != v.ID || y.player.resume != time.Minute || countText(tt, "Feature") != 1 {
 		t.Fatalf("back did not restore video and position: %q", tt.Texts())
 	}
 }
@@ -305,9 +305,11 @@ func TestSharedWatchGeometry(t *testing.T) {
 			switch m {
 			case modeBili:
 				a.bili = &biliApp{player: &biliPlayer{paused: true, video: bili.Video{BVID: "BV1", Title: title}, comments: newBiliCommentFeed(0), drawerTab: biliDrawerTabComments}}
+				a.bili.player.comments.items = []bili.Comment{{RPID: 1, Content: "Hello"}}
 				view = func(c *ui.Context) { a.biliPlayerView(c, a.bili, nil) }
 			case modeYouTube:
 				a.yt = &ytApp{player: &ytPlayer{paused: true, video: yt.Video{ID: "id", Title: title}, comments: newYTCommentFeed(), drawerTab: ytDrawerTabComments}}
+				a.yt.player.comments.items = []yt.Comment{{ID: "1", Author: "Viewer", Text: "Hello"}}
 				view = func(c *ui.Context) { a.ytPlayerView(c, a.yt) }
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -322,19 +324,17 @@ func TestSharedWatchGeometry(t *testing.T) {
 				}
 				back, hasBack := tt.Find("返回")
 				home, hasHome := tt.Find("首页")
-				heading, hasHeading := tt.Find(title) // the bar's, drawn first
 				goBtn, hasGo := tt.Find("搜索按钮")
 				search, hasSearch := tt.Find("搜索长视频")
 				source, hasSource := tt.Find("搜索来源")
 				history, hasHistory := tt.Find("历史")
-				// #15: the bar names the video with no 正在播放 before it, and
-				// the search docks against the buttons on the right, leaving
-				// the title the rest of the bar.
-				if !hasBack || !hasHome || !hasHeading || !hasGo || !hasSearch || !hasSource || !hasHistory || tt.HasText(brandName) || tt.HasText("正在播放") ||
-					home.X < back.X+back.W || heading.X < home.X+home.W || heading.X+heading.W > goBtn.X || heading.Y > 56 ||
+				// #15: the search docks against the buttons on the right, with
+				// no 正在播放. The title is under the video.
+				if !hasBack || !hasHome || !hasGo || !hasSearch || !hasSource || !hasHistory || tt.HasText(brandName) || tt.HasText("正在播放") ||
+					home.X < back.X+back.W || home.X+home.W > goBtn.X ||
 					goBtn.X+goBtn.W > search.X || search.W <= 0 || search.X+search.W > source.X ||
 					history.X < source.X+source.W || history.X-(source.X+source.W) > 30 {
-					t.Fatalf("%v: back %+v, Home %+v, heading %+v, button %+v, search %+v, source %+v, history %+v", size, back, home, heading, goBtn, search, source, history)
+					t.Fatalf("%v: back %+v, Home %+v, button %+v, search %+v, source %+v, history %+v", size, back, home, goBtn, search, source, history)
 				}
 				bar, ok := tt.Find("进度")
 				var text ui.Rect // the title under the video
@@ -345,11 +345,8 @@ func TestSharedWatchGeometry(t *testing.T) {
 					}
 				}
 				panel, hasPanel := tt.Access(tab)
-				if !ok || !hasTitle || countText(tt, title) != 2 || !hasPanel || tt.HasText(label) || text.Y < bar.Y+bar.H || panel.Bounds.X < bar.X+bar.W || text.Y+text.H > float32(size[1]) {
+				if !ok || !hasTitle || countText(tt, title) != 1 || !hasPanel || tt.HasText(label) || text.Y < bar.Y+bar.H || panel.Bounds.X < bar.X+bar.W || text.Y+text.H > float32(size[1]) {
 					t.Fatalf("%v: stage %+v, title %+v, side tab %+v, texts %v", size, bar, text, panel.Bounds, tt.Texts())
-				}
-				if _, ok := tt.Access("收起侧栏"); !ok {
-					t.Error("missing panel toggle")
 				}
 				controls := []string{"播放", "音量"}
 				if m == modeBili {
@@ -370,11 +367,71 @@ func TestSharedWatchGeometry(t *testing.T) {
 				for _, control := range controls {
 					button, ok := tt.Access(control)
 					b := button.Bounds
-					if !ok || b.H < 34 || b.H > 38 || b.W < 34 || b.X < right || b.X+b.W > panel.Bounds.X {
+					if !ok || b.H != watchTarget || b.W < watchTarget || b.X < right || b.X+b.W > panel.Bounds.X {
 						t.Errorf("%v: missing, incorrectly sized or overlapping %s: %+v after x=%v", size, control, b, right)
 					}
 					right = b.X + b.W
 				}
+			}
+		})
+	}
+}
+
+// The longest row, even offscreen, sizes the list and the video together.
+// Replacing metadata with the same number of entries must remeasure it.
+func TestWatchIndexWidth(t *testing.T) {
+	for _, mode := range []appMode{modeBili, modeYouTube} {
+		t.Run(mode.String(), func(t *testing.T) {
+			const w = 1224
+			a := &app{mode: mode}
+			bp := &biliPlayer{paused: true, drawerTab: biliDrawerTabParts}
+			yp := &ytPlayer{paused: true, drawerTab: ytDrawerTabChapters}
+			a.bili, a.yt = &biliApp{player: bp}, &ytApp{player: yp}
+			tt := ui.NewTester(func(c *ui.Context) {
+				testViewMu.Lock()
+				defer testViewMu.Unlock()
+				ui.Column(c).Fill().Children(func() {
+					if mode == modeBili {
+						a.biliPlayerView(c, a.bili, nil)
+					} else {
+						a.ytPlayerView(c, a.yt)
+					}
+				})
+			}, w, 900)
+			measure := func(last string) (panel, video float32) {
+				t.Helper()
+				bp.detail.Pages = make([]bili.Page, 40)
+				yp.detail.Chapters = make([]yt.Chapter, 40)
+				for i := range 40 {
+					name := onOff(i == 39, last, "湖面")
+					bp.detail.Pages[i] = bili.Page{Index: i + 1, CID: int64(i + 1), Part: name, Duration: time.Minute}
+					yp.detail.Chapters[i] = yt.Chapter{StartSec: i * 60, Title: name}
+				}
+				tt.Frame()
+				tt.Advance(300 * time.Millisecond)
+				tt.Frame()
+				row, ok := tt.Access(onOff(mode == modeBili, "P1  湖面", "湖面"))
+				bar, found := tt.Find("进度")
+				if !ok || !found || bar.X+bar.W > row.Bounds.X {
+					t.Fatalf("row %+v, progress %+v, texts %q", row.Bounds, bar, tt.Texts())
+				}
+				return row.Bounds.W + 2*panelPad, bar.W
+			}
+			short, wideVideo := measure("远山")
+			bp.comments, yp.comments = newBiliCommentFeed(1), newYTCommentFeed()
+			bp.comments.items = []bili.Comment{{RPID: 1, Content: "Hello"}}
+			yp.comments.items = []yt.Comment{{ID: "1", Text: "Hello"}}
+			bp.drawerTab, yp.drawerTab = biliDrawerTabComments, ytDrawerTabComments
+			tt.Frame()
+			normal, ok := tt.Find("进度")
+			bp.drawerTab, yp.drawerTab = biliDrawerTabParts, ytDrawerTabChapters
+			mid, midVideo := measure("湖边的第一个清晨")
+			long, smallVideo := measure("这里是最后一章，一个非常非常长的标题，不能再把画面挤窄了")
+			if !ok || normal.W != smallVideo {
+				t.Fatalf("comment tab kept the reduced width: progress %+v, want width %v", normal, smallVideo)
+			}
+			if !(short < mid && mid < long && long == watchPanelW(w) && wideVideo > midVideo && midVideo > smallVideo) {
+				t.Fatalf("panel widths %v %v %v, video widths %v %v %v", short, mid, long, wideVideo, midVideo, smallVideo)
 			}
 		})
 	}

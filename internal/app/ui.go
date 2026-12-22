@@ -54,6 +54,10 @@ var (
 func (a *app) view(c *ui.Context) {
 	defer a.publishNow()
 	pal = paletteFor(a.orbitIsDark(), a.mode)
+	if a.immersed() {
+		pal = immersedPalette(a.mode)
+		pal.flat = runtime.GOOS == "darwin" && !a.theater && !a.fullScreen()
+	}
 	t := onOff(pal.dark, baseDark, baseLight)
 	t.Background, t.Text, t.TextMuted = ui.Color{}, pal.text, pal.muted
 	if a.win != nil && a.winBg != pal.bgHex { // what shows as the window resizes, before a frame
@@ -581,6 +585,14 @@ func (a *app) syncMinSize(c *ui.Context) {
 	player := a.showsPlayer()
 	w, h := c.Size()
 	small := w < minWinW || h < minWinH
+	full := a.fullScreen()
+	switch {
+	case full && !a.wasFull && player && a.wasPlayer && !a.theater && !a.split.on: // by the window's own button
+		a.theater, a.theaterPrev, a.fullTheater = true, false, true
+	case !full && a.fullTheater:
+		a.theater, a.fullTheater = false, false
+	}
+	a.wasFull, a.wasPlayer = full, player
 	switch {
 	case a.autoTheater && !a.theater: // left by hand
 		a.autoTheater = false
@@ -693,6 +705,20 @@ func (a *app) showsPlayer() bool {
 		return a.ytPlaying()
 	}
 	return false
+}
+
+// immersed reports whether the window, or its main pane, is a player's page,
+// which is dark in either theme: what is around the picture is made of it
+// (ambient).
+func (a *app) immersed() bool {
+	return a.showsPlayer() && !a.bijouHomeOpen && a.contentPage() == 0
+}
+
+// immersedPalette is dark, with text for colors under it rather than black.
+func immersedPalette(mode appMode) palette {
+	p := paletteFor(true, mode)
+	p.muted, p.faint = white.Alpha(0.78), white.Alpha(0.56)
+	return p
 }
 
 // canFit tells whether 贴合视频 shows: in 网页全屏, where the window is the
@@ -962,7 +988,7 @@ func barMenuRect(c *ui.Context, key string, anchor ui.Element, open *bool, width
 		panel.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 8, 0).Padding(5).Gap(2).Width(width).
 			Radius(bijouPopoverRadius).Background(ui.Hex("#2c2c2e")).Border(0.5, ui.RGBA(255, 255, 255, 0.14)).Shadow(0, 12, 32, -6, ui.RGBA(0, 0, 0, 0.52)).
 			Role(ui.RoleMenu).FocusGroup(ui.Vertical).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
+			Transition(ui.ElementTransition{Animation: &snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
 		if rect != nil && panel.Bounds().W > 0 {
 			*rect = panel.Bounds()
 		}
@@ -1042,7 +1068,7 @@ func pressedIcon(c *ui.Context, b ui.Element, icon *ui.SVG, size float32) ui.Ele
 	if b.Pressed() {
 		pose.Scale = 0.88
 	}
-	return ui.Icon(c, icon).Size(size, size).AnimatePose(pose, ui.Snappy)
+	return ui.Icon(c, icon).Size(size, size).AnimatePose(pose, snappy)
 }
 
 // refreshSpinAnim turns a refresh glyph one full circle after a click.

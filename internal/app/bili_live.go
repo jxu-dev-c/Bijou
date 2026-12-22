@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"math"
 	"slices"
@@ -705,6 +706,7 @@ func (a *app) biliLivePlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 		lp = &biliLivePlayer{room: p.live, startedAt: time.Now()}
 		b.live = lp
 	}
+	a.pictureInset = 0
 	winW, _ := a.roomSize(c)
 	if !lp.drawerInit {
 		lp.drawerOpen = lp.drawerFull.start(a.theater, winW >= biliDrawerDefaultMinW)
@@ -714,13 +716,13 @@ func (a *app) biliLivePlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 
 	below := a.commentsBelow && lp.drawerOpen // 互动面板位置 下方: the chat under the video (#325)
 	if a.theater && below {
-		a.theaterBelow(c, "bili-live-theater-below", func() { a.biliLiveStage(c, b, lp, false) }, func() { a.biliLiveDrawer(c, b, lp, true) })
+		a.theaterBelow(c, "bili-live-theater-below", func() { a.biliLiveStage(c, b, lp) }, func() { a.biliLiveDrawer(c, b, lp, true) })
 		return
 	}
 	if a.theater {
 		row := ui.Row(c.Key("bili-live-row")).Grow(1).AlignItems(ui.Stretch)
 		row.Children(func() {
-			a.biliLiveStage(c, b, lp, false)
+			a.biliLiveStage(c, b, lp)
 			if lp.drawerOpen {
 				a.theaterSide(c, "bili-live-theater-drawer", biliLivePanelW, func() { a.biliLiveDrawer(c, b, lp, true) })
 			}
@@ -729,11 +731,38 @@ func (a *app) biliLivePlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 	}
 
 	inset := biliPageInset(winW)
-	// Main Column: Anchor Header Card directly above 16:9 Live Video Stage
+	// The anchor over the picture, which has its own shape: what is around it
+	// is made of it (ambient).
 	liveMain := func() {
-		ui.Column(c.Key("bili-live-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+		ui.Column(c.Key("bili-live-main")).Grow(1).MinWidth(0).MinHeight(0).Gap(6).AlignItems(ui.Stretch).Children(func() {
 			a.biliLiveHeaderBar(c, b, lp)
-			a.biliLiveStage(c, b, lp, true)
+			room := ui.Box(c.Key("bili-live-room")).Grow(1).MinHeight(0)
+			size := ui.Local(room, "size", func() ui.Rect { return ui.Rect{} })
+			if r := room.Bounds(); r.W > 0 {
+				measured(c, &size.W, r.W)
+				measured(c, &size.H, r.H)
+			}
+			room.Children(func() {
+				shape := a.watchShape(lp.pl.vp)
+				pw := float32(math.Round(float64(min(size.W, size.H*shape))))
+				ph := float32(math.Round(float64(pw / shape)))
+				inset := pictureInset(size.W, pw, ph)
+				left := float32(math.Round(float64((size.W - pw) / 2)))
+				at := ui.Column(c.Key("bili-live-at")).AlignItems(ui.Stretch)
+				if size.W > 0 {
+					at.Absolute().Left(left-inset).Top(0).Size(pw+2*inset, ph)
+				} else {
+					at.Fill() // not measured yet
+				}
+				a.pictureInset = onOff(size.W > 0, inset, 0)
+				if !a.fullScreen() && size.W > 0 {
+					picture := ui.Box(c.Key("bili-live-ambient")).Absolute().Left(left).Top(0).Size(pw, ph).PassThrough()
+					a.mainVideo.ambient.show(fmt.Sprintf("live:%d", lp.room.RoomID), picture, lp.pl.vp, !lp.paused && !a.pipOn, [4]float32{1: 1, 2: onOff[float32](lp.drawerOpen && !below, 1, 0)}, func() *image.RGBA {
+						return b.img.getSmall(bili.ResizeImageURL(lp.room.Cover, 384, 216))
+					})
+				}
+				at.Children(func() { a.biliLiveStage(c, b, lp) })
+			})
 		})
 	}
 	if below {
@@ -791,8 +820,7 @@ func (a *app) biliLiveFollowButton(c *ui.Context, b *biliApp, lp *biliLivePlayer
 }
 
 func (a *app) biliLiveHeaderBar(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
-	ui.Row(c.Key("bili-live-head-bar")).Padding(12, 16).Gap(12).Radius(8, 8, 0, 0).AlignItems(ui.Center).
-		Background(pal.raised).Border(1, pal.cardBorder).Children(func() {
+	ui.Row(c.Key("bili-live-head-bar")).Padding(4, 2, 8, 2).Gap(12).AlignItems(ui.Center).Children(func() {
 		avBtn := ui.ButtonBase(c.Key("blive-head-avatar")).FocusRing(false).Label(tl(biliFirstNonEmpty(lp.room.UName, "主播")))
 		avBtn.Children(func() {
 			a.biliAvatar(c, b, lp.room.Face, lp.room.UName, 44)
@@ -844,19 +872,10 @@ func (a *app) biliLiveHeaderBar(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 	})
 }
 
-func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer, attachHeader bool) {
-	radius := float32(8)
-	if a.theater && !lp.drawerOpen {
-		radius = 0
-	}
-	box := ui.Box(c.Key("bili-live-stage")).Grow(1).MinHeight(240).Clip().Background(ui.RGB(0, 0, 0))
-	if attachHeader && !a.theater {
-		box.Radius(0, 0, 8, 8)
-	} else {
-		box.Radius(radius)
-	}
-	if nativePlayer(lp.pl.vp) && !a.pipOn {
-		box.Background(ui.Color{})
+func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
+	box, radius := a.watchStage(c, "bili-live-stage", lp.pl.vp, lp.drawerOpen)
+	if a.pipOn {
+		box.Background(ui.RGB(0, 0, 0))
 	}
 	box.Children(func() {
 		picture := ui.Box(c.Key("bili-live-pic")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
@@ -874,7 +893,7 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer, attac
 			c.After(hideIn)
 		}
 		alpha := box.AnimateTo("bili-live-ctrl-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
-		a.chat.stage = chatStage{bounds, 64, alpha}
+		a.chat.stage = chatStage{bounds, 64, pictureTop(lp.pl.vp, bounds), alpha}
 
 		picture.Children(func() {
 			if a.pipOn { // playing in 小窗 (#297)
@@ -885,16 +904,19 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer, attac
 				a.inPip(c, cover)
 				return
 			}
-			if lp.pl.vp != nil {
-				a.mainVideo.video(c, lp.pl.vp, false, ui.Element{}, radius).Fill().Fit(ui.Contain)
-			}
-			if !videoPictureReady(lp.pl.vp) && b != nil && b.img != nil && lp.room.Cover != "" {
-				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGB(0, 0, 0)).PassThrough().Children(func() {
-					if bmp := b.img.get(bili.ResizeImageURL(lp.room.Cover, 960, 540)); bmp != nil {
-						ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
-					}
-				})
-			}
+			a.watchPicture(c, lp.pl.vp).Children(func() {
+				if lp.pl.vp != nil {
+					cover := a.watchCovers(lp.pl.vp)
+					a.mainVideo.video(c, lp.pl.vp, cover, ui.Element{}, radius).Fill().Fit(onOff(cover, ui.Cover, ui.Contain))
+				}
+				if !videoPictureReady(lp.pl.vp) && b != nil && b.img != nil && lp.room.Cover != "" {
+					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGB(0, 0, 0)).PassThrough().Children(func() {
+						if bmp := b.img.get(bili.ResizeImageURL(lp.room.Cover, 960, 540)); bmp != nil {
+							ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
+						}
+					})
+				}
+			})
 		})
 
 		// Real-time GPU flying danmaku overlay from live WebSocket; 小窗 flies them meanwhile.
@@ -959,7 +981,8 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer, attac
 		// Bottom live control bar
 		if alpha > 0.01 || wantControls {
 			bar := ui.Row(c.Key("bili-live-controls")).Absolute().Left(0).Right(0).Bottom(0).Height(48).PaddingX(12).Gap(6).
-				AlignItems(ui.Center).Opacity(alpha).LinearGradient(mediaBottomFade)
+				AlignItems(ui.Center).Opacity(alpha)
+			a.watchScrim(bar)
 			if !wantControls {
 				bar.PassThrough()
 			}

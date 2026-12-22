@@ -102,7 +102,7 @@ func (a *app) biliView(c *ui.Context) {
 
 	_, winH := a.roomSize(c)
 	ui.Box(c.Key("bili-root")).Fill().Children(func() {
-		a.mainVideo.background(c, pal.bg)
+		a.mainVideo.background(c, onOff(a.immersed() && a.fullScreen(), ui.RGB(0, 0, 0), pal.bg))
 		if a.biliPlaying() {
 			a.biliPlayerView(c, b, b.top())
 			return
@@ -844,7 +844,7 @@ func (a *app) biliVideoCard(c *ui.Context, b *biliApp, v bili.Video, spec biliGr
 	}
 	wrap.Children(func() {
 		coverWrap := ui.Box(c.Key("cover")).AspectRatio(16.0/9.0).Radius(onOff(spec.framed, spec.coverRadius, bijouCardRadius)).Clip().Background(pal.well).
-			AnimatePose(bijouCardPose(c, cardHov && !spec.framed, false), ui.Snappy)
+			AnimatePose(bijouCardPose(c, cardHov && !spec.framed, false), snappy)
 		if cardHov && !spec.framed {
 			coverWrap.Shadow(0, 14, 28, -8, pal.cardShadow)
 		}

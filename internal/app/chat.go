@@ -20,8 +20,9 @@ import (
 )
 
 // AI 对话: a chat with an agent the user has (internal/agentchat). Beside a
-// video it is a tab of the page's panel, whose other tabs offer its field, and
-// elsewhere it floats at the window's bottom.
+// video it is a tab of the page's panel, over one that fills the window a
+// capsule at its top right (chat_capsule.go), and elsewhere it floats at the
+// window's bottom.
 
 // chatAgent is an agentchat.Session.
 type chatAgent interface {
@@ -61,15 +62,16 @@ type chatState struct {
 	agent  string                       // the runtime's ID, "" for the first found
 	picks  map[string]map[string]string // by runtime and option, what the user chose
 
-	open  bool
-	focus bool // the field takes the focus as the box opens
-	input string
-	field ui.Handle
-	list  ui.ListState
-	tabOf *int      // the selected tab of the panel last built
-	stage chatStage // of the player on the page, set as it builds
-	over  bool      // the pointer is on the pill
-	md    markdown.Options
+	open    bool
+	focus   bool // the field takes the focus as the box opens
+	input   string
+	field   ui.Handle
+	list    ui.ListState
+	tabOf   *int        // the selected tab of the panel last built
+	stage   chatStage   // of the player on the page, set as it builds
+	over    bool        // the pointer is on the pill
+	capsule chatCapsule // where a video fills the window
+	md      markdown.Options
 
 	looking, looked bool
 	found           []agentchat.Runtime
@@ -101,17 +103,17 @@ type chatState struct {
 }
 
 // chatStage is where a player's picture is, how much of its bottom the
-// controls take, and how far those show.
+// controls take, how much of its top is black, and how far the controls show.
 type chatStage struct {
-	bounds     ui.Rect
-	bar, alpha float32
+	bounds          ui.Rect
+	bar, top, alpha float32
 }
 
 const (
 	chatWidth  float32 = 560
 	chatLineW  float32 = 360 // on one line
 	chatHeight float32 = 560
-	chatPillH  float32 = 40
+	chatPillH  float32 = 36
 	chatBottom float32 = 18
 	chatLeastH float32 = 240
 
@@ -585,14 +587,14 @@ func (a *app) chatHasRoom() bool {
 	return !a.chat.hidden && !a.overlayOpen() && a.currentPage().dialog() == nil && (a.contentPage() == 0 || a.libraryPage())
 }
 
-// chatFloats reports whether the pill or the box shows: not beside a panel
-// with the chat's tab. The pill leaves the picture alone in 剧场 and 分屏,
-// where ⌘J opens the chat.
+// chatFloats reports whether the pill or the box shows: not on a page whose
+// panel has the chat's tab. In 剧场 only what the capsule opens counts. The
+// pill leaves the picture alone in 分屏, where ⌘J opens the chat.
 func (a *app) chatFloats() bool {
 	if !a.chatHasRoom() {
 		return false
 	}
-	if open, _ := a.chatDock(); open != nil && *open {
+	if open, _ := a.chatDock(); open != nil {
 		return false
 	}
 	return a.chat.open || !a.theater && !a.clear && !a.split.on
@@ -605,7 +607,7 @@ const chatTabID = 100
 // its tab; nil where the chat floats.
 func (a *app) chatDock() (open *bool, tab *int) {
 	switch {
-	case a.contentPage() != 0 || a.bijouHomeOpen:
+	case a.contentPage() != 0 || a.bijouHomeOpen || a.chatInCapsule():
 	case a.biliPlaying() && a.bili.player != nil:
 		return &a.bili.player.drawerOpen, &a.bili.player.drawerTab
 	case a.ytPlaying() && a.yt.player != nil:
@@ -630,7 +632,7 @@ func (a *app) chatTab(c *ui.Context, selected *int, tabs []watchTab) []watchTab 
 	return append(tabs, watchTab{
 		id: chatTabID, label: "AI", gem: true, busy: s.busy && s.ask == nil,
 		body: func(in panelInsets) { a.chatLook(); a.chatBody(c, in) },
-		foot: func() { a.chatComposer(c, chatDocked, selected) },
+		foot: func() { a.chatComposer(c, chatDocked) },
 	})
 }
 
@@ -638,6 +640,11 @@ func (a *app) chatView(c *ui.Context) {
 	s := &a.chat
 	stage := s.stage
 	s.stage = chatStage{}
+	if a.chatInCapsule() {
+		a.chatCapsuleView(c, stage)
+		return
+	}
+	s.capsule = chatCapsule{}
 	if open, _ := a.chatDock(); open != nil && !*open {
 		s.open = false // it closed with the panel
 	}
@@ -713,8 +720,8 @@ func (a *app) chatBox(c *ui.Context, w, h float32) {
 		w = min(chatLineW, w)
 	}
 	box := ui.Column(c.Key("chat-box")).MaxHeight(h).Gap(10).AlignItems(ui.Stretch).PassThrough().Label(tl("AI 对话")).
-		Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Y: 14, Scale: 0.97}})
-	box.Width(box.AnimateTo("w", w, ui.Snappy))
+		Transition(ui.ElementTransition{Animation: &snappy, Enter: &ui.Motion{Y: 14, Scale: 0.97}})
+	box.Width(box.AnimateTo("w", w, snappy))
 	box.Children(func() {
 		if len(s.messages) > 0 || none {
 			sheet := ui.Column(c.Key("chat-sheet")).MinHeight(0).Radius(panelRadius).Clip().AlignItems(ui.Stretch)
@@ -729,7 +736,7 @@ func (a *app) chatBox(c *ui.Context, w, h float32) {
 				}
 			})
 		}
-		a.chatComposer(c, chatFloating, nil)
+		a.chatComposer(c, chatFloating)
 	})
 }
 
@@ -855,12 +862,7 @@ func (a *app) chatMessages(c *ui.Context, in panelInsets) {
 	}
 	s.list.FollowEnd = true
 	s.list.FollowAnimation = &ui.Smooth
-	s.md.Theme = &markdown.Theme{
-		FontSize: 13.5, Text: pal.text, Muted: pal.muted, Strong: pal.strong, Link: pal.accent,
-		CodeBackground: pal.pillBg, CodeBlockBackground: pal.pillBg, CodeBlockBorder: pal.hover,
-		Rule: pal.hairline, TableBorder: pal.hairline, QuoteBar: pal.accent.Alpha(0.5), QuoteText: pal.muted,
-	}
-	s.md.OnLink = a.chatLink
+	a.chatMarkdown(13.5)
 	count := len(s.messages)
 	waiting := s.busy && s.ask == nil && (s.last().kind != chatAnswer || s.last().done)
 	in.list(ui.List(c.Key("chat-list"), &s.list, count+onOff(waiting, 1, 0), func(i int) {
@@ -873,6 +875,17 @@ func (a *app) chatMessages(c *ui.Context, in panelInsets) {
 		}
 		a.chatMessageView(c, s.messages[i])
 	}), 18).Gap(12).Justify(ui.End)
+}
+
+// chatMarkdown has the answers drawn from now on in the page's colors.
+func (a *app) chatMarkdown(size float32) {
+	s := &a.chat
+	s.md.Theme = &markdown.Theme{
+		FontSize: size, Text: pal.text, Muted: pal.muted, Strong: pal.strong, Link: pal.accent,
+		CodeBackground: pal.pillBg, CodeBlockBackground: pal.pillBg, CodeBlockBorder: pal.hover,
+		Rule: pal.hairline, TableBorder: pal.hairline, QuoteBar: pal.accent.Alpha(0.5), QuoteText: pal.muted,
+	}
+	s.md.OnLink = a.chatLink
 }
 
 // chatLink opens a link of an answer's: a video's in Bijou.
@@ -1014,7 +1027,7 @@ func (a *app) chatMoreAnswers(c *ui.Context, beside bool, answers []agentchat.An
 	ui.PopoverBase(c.Key("answers-menu"), more, open, func(panel ui.Element) {
 		panel.AttachTo(more, ui.AnchorTopEnd, ui.AnchorBottomEnd).Margin(0, 0, 8, 0).Padding(5).Gap(2).Width(280).Radius(16).
 			AlignItems(ui.Stretch).Role(ui.RoleMenu).FocusGroup(ui.Vertical).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
+			Transition(ui.ElementTransition{Animation: &snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
 		floating(c, panel, true).Children(func() {
 			for _, an := range answers { // whole, as it says what it allows
 				b := ui.ButtonBase(c.Key(an.ID)).Role(ui.RoleMenuItem).MinHeight(32).Padding(7, 11).Radius(11).AlignItems(ui.Center).Justify(ui.Start).Label(rawStr(an.Name))
@@ -1044,19 +1057,18 @@ type chatPlace uint8
 
 const (
 	chatDocked   chatPlace = iota // in its tab
-	chatAside                     // in the panel's other tabs
 	chatFloating                  // on other pages
 )
 
 // chatComposer is the chat's island: the field, or in its place what the agent
-// waits for. From another tab, a message leads to the chat's, selected.
-func (a *app) chatComposer(c *ui.Context, at chatPlace, selected *int) {
+// waits for.
+func (a *app) chatComposer(c *ui.Context, at chatPlace) {
 	s := &a.chat
 	rt, ok := s.runtime()
-	if at != chatAside && s.looked && !ok {
+	if s.looked && !ok {
 		return
 	}
-	if at != chatAside && s.ask != nil {
+	if s.ask != nil {
 		island(c, "chat-composer", a.chatOnPicture(), false, func() { a.chatAskCard(c, s.ask) })
 		return
 	}
@@ -1065,16 +1077,7 @@ func (a *app) chatComposer(c *ui.Context, at chatPlace, selected *int) {
 		draft: &s.input, field: &s.field, focus: &s.focus, solid: a.chatOnPicture(),
 		submit: func() { a.chatSend(s.input) },
 	}
-	if at == chatAside {
-		if c.Focused(s.field) {
-			a.chatLook() // by the time there is a question
-		}
-		v.hint = onOff(s.ask != nil, "AI 在等你确认", "问问 AI…")
-		v.submit = func() {
-			*selected, s.focus = chatTabID, true
-			a.chatSend(s.input)
-		}
-	} else if a.chatOnOneLine() && at == chatFloating {
+	if a.chatOnOneLine() && at == chatFloating {
 		if a.agent.read { // else there is little it could say
 			v.idea = a.chatIdeas()[0]
 			v.submit = func() { a.chatSend(cmp.Or(s.input, tl(v.idea))) }

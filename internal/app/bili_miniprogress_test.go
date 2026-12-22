@@ -97,3 +97,25 @@ func TestBiliBufferedTimeline(t *testing.T) {
 		t.Fatal("stale buffered section after losing the loaded range")
 	}
 }
+
+func TestMiniProgressNextPixel(t *testing.T) {
+	r := ui.Rect{X: 10, W: 100}
+	for _, tt := range []struct {
+		pos   time.Duration
+		speed float64
+		delay time.Duration
+	}{
+		{0, 1, 250 * time.Millisecond},
+		{0, 2, 125 * time.Millisecond},
+		{250 * time.Millisecond, 1, 500 * time.Millisecond},
+		{100 * time.Second, 1, 0},
+	} {
+		if got := miniProgressDelay(r, 2, tt.pos, 100*time.Second, tt.speed); got != tt.delay {
+			t.Errorf("at %v, %gx: got %v want %v", tt.pos, tt.speed, got, tt.delay)
+		}
+	}
+	r.X += .125
+	if got := miniProgressDelay(r, 2, 0, 100*time.Second, 1); got != 125*time.Millisecond {
+		t.Errorf("fractional origin: got %v", got)
+	}
+}

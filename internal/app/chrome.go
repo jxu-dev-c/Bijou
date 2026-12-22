@@ -203,13 +203,13 @@ func (a *app) dockFrame(c *ui.Context, key string, winH float32, rows, divs int)
 		edge := ui.Box(c.Key(key + "-edge")).Absolute().Left(0).Top(topBarHeight).Bottom(0).ZIndex(34)
 		out := edge.Hovered() || dock.Hovered()
 		edge.Width(onOff(out, dockLeft+dockExpandedW, dockEdgeW))
-		shown := dock.AnimateTo("away", onOff(out, float32(1), 0), ui.Snappy)
+		shown := dock.AnimateTo("away", onOff(out, float32(1), 0), snappy)
 		dock.Translate(-(dockLeft+dockExpandedW+40)*(1-shown), 0)
 	}
 	if look.stacked {
 		return dock.Width(dockCollapsedW), look
 	}
-	progress := min(max(dock.AnimateTo("expand", onOff(dock.Hovered(), float32(1), 0), ui.Snappy), 0), 1)
+	progress := min(max(dock.AnimateTo("expand", onOff(dock.Hovered(), float32(1), 0), snappy), 0), 1)
 	look.labelAlpha = min(max((progress-0.2)/0.8, 0), 1)
 	open := onOff(uiEnglish.Load(), dockExpandedW+36, dockExpandedW) // room for New releases, Watch history
 	return dock.Width(dockCollapsedW + (open-dockCollapsedW)*progress), look
@@ -243,7 +243,7 @@ func dockRow(c *ui.Context, key string, icon *ui.SVG, label string, on bool, act
 		iconScale = 1.1
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).Size(iconDock, iconDock).TextColor(color).AnimatePose(ui.Pose{Scale: iconScale}, ui.Snappy)
+		ui.Icon(c, icon).Size(iconDock, iconDock).TextColor(color).AnimatePose(ui.Pose{Scale: iconScale}, snappy)
 		if dot != "" {
 			ui.Box(c.Key(key+"-dot")).Absolute().Top(onOff(look.stacked, float32(6), 8)).Left(27).Size(8, 8).Radius(4).
 				Background(pal.accent).Label(tl(dot))
@@ -261,7 +261,7 @@ func dockRow(c *ui.Context, key string, icon *ui.SVG, label string, on bool, act
 		case look.labelAlpha > 0.01:
 			ui.Text(c, tl(label)).FontSize(13.5).FontWeight(onOff(on, 600, 500)).
 				TextColor(color).SingleLine().Opacity(look.labelAlpha).
-				AnimatePose(ui.Pose{X: (1 - look.labelAlpha) * -6}, ui.Snappy)
+				AnimatePose(ui.Pose{X: (1 - look.labelAlpha) * -6}, snappy)
 		}
 	})
 	return b.Clicked()

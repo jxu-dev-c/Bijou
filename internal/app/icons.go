@@ -11,7 +11,7 @@ import "github.com/egoist/mygo/ui"
 //     in a glyph of another set.
 //   - A glyph is outlined. A filled glyph is either the "on" twin of an
 //     outlined one (iconHeart and iconHeartFill), drawn from the same path so
-//     the two have one footprint, or a transport mark (play, pause).
+//     the two have one footprint, or a transport mark (play, pause, skip).
 //   - An icon is drawn at one of the sizes below, never at a size of its own:
 //     every ui.Icon and icon button takes a token, not a number.
 //   - Brand badges (modeLogo and the *Logo bitmaps) are the platforms' own
@@ -29,6 +29,7 @@ const (
 	iconLG float32 = 18 // page back buttons and every player control
 
 	iconDock float32 = 22 // the floating dock's rows
+	iconRail float32 = 20 // the round buttons at a video's right
 
 	iconDisplay   float32 = 36 // the mark of an empty page; the play mark in the paused disc
 	iconDisplayLG float32 = 56 // the large marks over a picture: the split pane play button
@@ -89,6 +90,10 @@ var (
 	iconRotateVideo   = strokeIcon(`<rect x="4" y="8" width="12" height="12" rx="2"/><path d="M10 4h5a5 5 0 0 1 5 5v3m-3-3 3 3 3-3"/>`)
 	iconWatchCaptions = strokeIcon(`<rect width="18" height="14" x="3" y="5" rx="2" ry="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/>`)
 	iconWatchPanel    = strokeIcon(`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>`)
+	iconWatchRelated  = strokeIcon(`<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path fill="currentColor" d="m10 9 5 3-5 3z"/>`)
+	iconWatchComments = strokeIcon(`<path d="M7.9 20A9 9 0 1 0 4 16.100L2 22Z"/>`)
+	iconWatchParts    = strokeIcon(`<path d="M9 6h12"/><path d="M9 12h12"/><path d="M9 18h12"/><path d="M4 6h.01"/><path d="M4 12h.01"/><path d="M4 18h.01"/>`)
+	iconWatchChapters = strokeIcon(`<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>`)
 	iconSidebar       = strokeIcon(`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>`)
 	iconLayers        = strokeIcon(`<path d="m16.02 12 5.48 3.13a1 1 0 0 1 0 1.74L13 21.74a2 2 0 0 1-2 0l-8.5-4.87a1 1 0 0 1 0-1.74L7.98 12"/><path d="M13 13.74a2 2 0 0 1-2 0L2.5 8.87a1 1 0 0 1 0-1.74L11 2.26a2 2 0 0 1 2 0l8.5 4.87a1 1 0 0 1 0 1.74Z"/>`)
 

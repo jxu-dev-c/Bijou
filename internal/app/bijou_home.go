@@ -291,7 +291,7 @@ func (a *app) bijouShelfCard(c *ui.Context, key string, it hub.Item, showProgres
 	hovered := b.Hovered()
 	b.Children(func() {
 		thumb := ui.Box(c.Key(key+"-thumb")).Width(cardW).Height(thumbH).Radius(bijouCardRadius).Clip().
-			Background(pal.well).AnimatePose(bijouCardPose(c, hovered, b.Pressed()), ui.Snappy)
+			Background(pal.well).AnimatePose(bijouCardPose(c, hovered, b.Pressed()), snappy)
 		if hovered {
 			thumb.Shadow(0, 14, 28, -8, pal.cardShadow)
 		}
@@ -346,7 +346,7 @@ func (a *app) bijouChannelsShelf(c *ui.Context) {
 				hovered := b.Hovered()
 				b.Background(onOff(hovered, pal.popover, pal.raised)).
 					Border(1, onOff(hovered, pal.cardHoverBd, pal.hairline)).
-					AnimatePose(bijouCardPose(c, hovered, b.Pressed()), ui.Snappy)
+					AnimatePose(bijouCardPose(c, hovered, b.Pressed()), snappy)
 				if hovered {
 					b.Shadow(0, 10, 24, -8, pal.cardShadow)
 				}

@@ -44,8 +44,7 @@ func checkMediaContrast(t *testing.T, tt *ui.Tester, label string, minimum float
 	}
 }
 
-// Both fixtures have progressed past the first quarter but not the third.
-// Sample the two segments directly so the outline cannot mask a lost fill.
+// Sample the played and unplayed segments directly.
 func checkProgressContrast(t *testing.T, tt *ui.Tester) {
 	t.Helper()
 	r, ok := tt.Find("进度")
@@ -58,6 +57,35 @@ func checkProgressContrast(t *testing.T, tt *ui.Tester) {
 	track := mediaLuminance(img.RGBAAt(int(r.X+3*r.W/4), y))
 	if ratio := (played + 0.05) / (track + 0.05); ratio < 3 {
 		t.Errorf("progress contrast %.2f:1, want at least 3:1", ratio)
+	}
+}
+
+func TestWatchTimelineNoOutline(t *testing.T) {
+	var bp biliPlayer
+	a := &app{}
+	for _, bg := range []ui.Color{white, ui.Hex("#252529")} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Background(bg).Children(func() {
+				a.biliTimeline(&bp, time.Minute).draw(c)
+			})
+		}, 640, 100)
+		tt.Frame()
+		r, ok := tt.Find("进度")
+		if !ok {
+			t.Fatal("missing progress bar")
+		}
+		x, y := int(r.X+r.W/2), int(r.Y+r.H/2)
+		for _, half := range []int{2, 3} {
+			if half == 3 {
+				tt.Move(r.X+r.W/4, float32(y))
+				tt.Frame()
+			}
+			img := tt.Image()
+			picture := img.RGBAAt(x, y+10)
+			if img.RGBAAt(x, y+half-1) == picture || img.RGBAAt(x, y-half-1) != picture || img.RGBAAt(x, y+half) != picture {
+				t.Errorf("expected a %d-point track without an outline on %v", 2*half, bg)
+			}
+		}
 	}
 }
 

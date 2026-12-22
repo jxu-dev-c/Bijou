@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"log"
 	"math"
@@ -347,6 +348,7 @@ type ytPlayer struct {
 	comments    *ytCommentFeed
 	relatedList ui.ListState
 	chapList    ui.ListState
+	chapWidth   watchIndexWidth[yt.Chapter]
 
 	// Local hub timeline reporting (throttled on per-frame ticks)
 	lastHubWall time.Time
@@ -1584,8 +1586,11 @@ func (a *app) ytPlayerView(c *ui.Context, y *ytApp) {
 		creator:     name, byline: yp.detail.SubCountText, creatorLabel: "频道主页",
 		avatar: func() { a.ytAvatar(c, y, avatar, name, 38) },
 		open:   &yp.drawerOpen, initialized: &yp.drawerInit, full: &yp.drawerFull, expanded: &yp.descOpen, scroll: &yp.belowScroll,
-		stage: func() { a.ytStage(c, y, yp) },
-		panel: func(width float32) { a.ytDrawer(c, y, yp, width) },
+		player: yp.pl.vp, playing: !yp.paused,
+		cover:    func() *image.RGBA { return y.img.getSmall(yp.video.Cover) },
+		stage:    func() { a.ytStage(c, y, yp) },
+		selected: &yp.drawerTab,
+		tabs:     func(width float32) []watchTab { return a.ytDrawer(c, y, yp, width) },
 		actions: func() {
 			if watchAction(c, "watch-like", onOff(yp.detail.Liked, iconThumbFill, iconThumb), "点赞", ytFirstNonEmpty(yp.detail.LikesText, "点赞"), yp.detail.Liked, yp.likeBusy).Clicked() {
 				a.ytToggleLike(yp)
@@ -1628,23 +1633,26 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 			c.After(hideIn)
 		}
 		alpha := box.AnimateTo("yt-controls-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
-		a.chat.stage = chatStage{bounds, watchBarInset, alpha}
+		a.chat.stage = chatStage{bounds, watchBarInset, pictureTop(yp.pl.vp, bounds), alpha}
 		if !wantControls {
 			box.Cursor(ui.CursorNone)
 			picture.Cursor(ui.CursorNone)
 		}
 
 		picture.Children(func() {
-			if yp.pl.vp != nil {
-				a.mainVideo.video(c, yp.pl.vp, false, ui.Element{}, radius).Fill().Fit(ui.Contain)
-			}
-			if !videoPictureReady(yp.pl.vp) && y != nil && y.img != nil && yp.video.Cover != "" {
-				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGB(0, 0, 0)).PassThrough().Children(func() {
-					if bmp := y.img.get(yp.video.Cover); bmp != nil {
-						ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
-					}
-				})
-			}
+			a.watchPicture(c, yp.pl.vp).Children(func() {
+				if yp.pl.vp != nil {
+					cover := a.watchCovers(yp.pl.vp)
+					a.mainVideo.video(c, yp.pl.vp, cover, ui.Element{}, radius).Fill().Fit(onOff(cover, ui.Cover, ui.Contain))
+				}
+				if !videoPictureReady(yp.pl.vp) && y != nil && y.img != nil && yp.video.Cover != "" {
+					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGB(0, 0, 0)).PassThrough().Children(func() {
+						if bmp := y.img.get(yp.video.Cover); bmp != nil {
+							ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
+						}
+					})
+				}
+			})
 		})
 
 		at := yp.at()
@@ -1970,29 +1978,30 @@ func (a *app) ytActionPill(c *ui.Context, key, label string, active bool) bool {
 	return btn.Clicked()
 }
 
-func (a *app) ytDrawer(c *ui.Context, y *ytApp, yp *ytPlayer, width float32) {
-	comments := watchTab{id: ytDrawerTabComments, label: "评论", body: func(in panelInsets) { a.ytDrawerComments(c, y, yp, in) }}
-	if yp.comments != nil {
-		comments.count = watchCount(yp.comments.total)
-		if yp.comments.token != "" {
+func (a *app) ytDrawer(c *ui.Context, y *ytApp, yp *ytPlayer, width float32) []watchTab {
+	var tabs []watchTab
+	if len(yp.detail.Related) > 0 {
+		tabs = append(tabs, watchTab{id: ytDrawerTabRelated, icon: iconWatchRelated, label: "相关推荐", body: func(in panelInsets) { a.ytDrawerRelated(c, y, yp, width, in) }})
+	}
+	if f := yp.comments; f != nil && len(f.items) > 0 {
+		comments := watchTab{id: ytDrawerTabComments, icon: iconWatchComments, label: "评论", count: watchCount(f.total), body: func(in panelInsets) { a.ytDrawerComments(c, y, yp, in) }}
+		if f.token != "" {
 			comments.foot = func() { yp.drawComposer(c, "yt-cm", func() { a.ytPostComment(yp) }) }
 		}
+		tabs = append(tabs, comments)
 	}
-	tabs := []watchTab{comments}
 	if len(yp.detail.Chapters) > 0 {
-		tabs = append(tabs, watchTab{id: ytDrawerTabChapters, label: "章节", body: func(in panelInsets) { a.ytDrawerChapters(c, yp, width, in) }})
+		tabs = append(tabs, watchTab{id: ytDrawerTabChapters, icon: iconWatchChapters, label: "章节",
+			fit:  func() float32 { return yp.chapWidth.measure(c, yp.detail.Chapters, ytChapterLabels) },
+			body: func(in panelInsets) { a.ytDrawerChapters(c, yp, width, in) },
+		})
 	}
-	tabs = append(tabs, watchTab{id: ytDrawerTabRelated, label: "相关推荐", body: func(in panelInsets) { a.ytDrawerRelated(c, y, yp, width, in) }})
-	a.watchPanel(c, width, &yp.drawerOpen, &yp.drawerTab, tabs)
+	return tabs
 }
 
 // ytDrawerRelated is 相关推荐 in rows as B 站's (sideRow).
 func (a *app) ytDrawerRelated(c *ui.Context, y *ytApp, yp *ytPlayer, width float32, in panelInsets) {
 	items := yp.detail.Related
-	if len(items) == 0 {
-		panelBlank(c, in, "暂无相关推荐", "", false)
-		return
-	}
 	yp.relatedList.KeepOffset = true
 	in.list(ui.List(c.Key("yt-rel-list"), &yp.relatedList, len(items), func(i int) {
 		v := items[i]
@@ -2018,6 +2027,10 @@ func (a *app) ytDrawerRelated(c *ui.Context, y *ytApp, yp *ytPlayer, width float
 	}), panelPad)
 }
 
+func ytChapterLabels(ch yt.Chapter) (string, string) {
+	return ch.Title, formatClock(time.Duration(ch.StartSec) * time.Second)
+}
+
 // ytDrawerChapters are the chapters as B 站's 选集 without covers: the title,
 // and where it starts under it; the one playing filled.
 func (a *app) ytDrawerChapters(c *ui.Context, yp *ytPlayer, width float32, in panelInsets) {
@@ -2031,8 +2044,9 @@ func (a *app) ytDrawerChapters(c *ui.Context, yp *ytPlayer, width float32, in pa
 			nextStart = chaps[i+1].StartSec
 		}
 		active := curSec >= ch.StartSec && curSec < nextStart
-		if sideRow(c, fmt.Sprintf("ytch:%d", i), ch.Title, false, nil, "", width, active, func() {
-			ui.Text(c, tl(formatClock(time.Duration(ch.StartSec)*time.Second))).FontSize(12).
+		title, stamp := ytChapterLabels(ch)
+		if sideRow(c, fmt.Sprintf("ytch:%d", i), title, false, nil, "", width, active, func() {
+			ui.Text(c, tl(stamp)).FontSize(12).
 				TextColor(pal.muted).SingleLine()
 		}).Clicked() {
 			a.ytSeekTo(yp, time.Duration(ch.StartSec)*time.Second)
@@ -2042,9 +2056,6 @@ func (a *app) ytDrawerChapters(c *ui.Context, yp *ytPlayer, width float32, in pa
 
 func (a *app) ytDrawerComments(c *ui.Context, y *ytApp, yp *ytPlayer, in panelInsets) {
 	cf := yp.comments
-	if cf == nil {
-		return
-	}
 	n := len(cf.items)
 	cf.list.KeepOffset = true
 	in.list(ui.List(c.Key("yt-cm-list"), &cf.list, n+1, func(i int) {
@@ -2057,8 +2068,6 @@ func (a *app) ytDrawerComments(c *ui.Context, y *ytApp, yp *ytPlayer, in panelIn
 				panelNote(c, cf.err, "", false)
 			case cf.loading:
 				panelNote(c, "正在加载评论…", "", true)
-			case n == 0:
-				panelNote(c, "暂无评论", "", false)
 			case !cf.hasMore:
 				panelNote(c, "没有更多评论了", "", false)
 			}

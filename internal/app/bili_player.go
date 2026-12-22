@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"log"
 	"net/url"
@@ -149,6 +150,7 @@ type biliPlayer struct {
 	pgcWantEPID int64
 	pgcEpIdx    int
 	partsList   ui.ListState
+	partsWidth  watchIndexWidth[bili.Page]
 	// A season opened by itself, from a card or a search (#302), picks up
 	// where it was left, once its detail and B站's word on it (pgcStatus,
 	// when signed in) are both in.
@@ -270,8 +272,8 @@ func (bp *biliPlayer) hasCollection() bool {
 	if bp == nil {
 		return false
 	}
-	if bp.pgc != nil || bp.pgcSeasonID > 0 || bp.pgcWantEPID > 0 {
-		return true
+	if bp.pgc != nil {
+		return len(bp.pgc.Episodes) > 0
 	}
 	return len(bp.detail.Pages) > 1 || (bp.detail.Season != nil && len(bp.detail.Season.Episodes) > 1)
 }
@@ -1513,8 +1515,13 @@ func (a *app) biliPlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 	v := watchPage{
 		key: bp.stageKey(), title: biliFirstNonEmpty(bp.video.Title, bp.video.BVID), description: bp.video.Desc,
 		open: &bp.drawerOpen, initialized: &bp.drawerInit, full: &bp.drawerFull, expanded: &bp.descOpen, scroll: &bp.footScroll,
-		stage: func() { a.biliStage(c, b, bp) },
-		panel: func(width float32) { a.biliDrawer(c, b, bp, width) },
+		player: bp.pl.vp, playing: !bp.paused,
+		stage:    func() { a.biliStage(c, b, bp) },
+		selected: &bp.drawerTab,
+		tabs:     func(width float32) []watchTab { return a.biliDrawer(c, b, bp, width) },
+	}
+	if bp.video.Cover != "" {
+		v.cover = func() *image.RGBA { return b.img.getSmall(bili.ResizeImageURL(bp.video.Cover, 384, 216)) }
 	}
 	if bp.pgc != nil {
 		ep, _ := bp.currentPGCEpisode()
@@ -1634,7 +1641,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 			c.After(hideIn)
 		}
 		alpha := box.AnimateTo("bili-controls-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
-		a.chat.stage = chatStage{bounds, watchBarInset, alpha}
+		a.chat.stage = chatStage{bounds, watchBarInset, pictureTop(bp.pl.vp, bounds), alpha}
 		if !wantControls {
 			box.Cursor(ui.CursorNone)
 			picture.Cursor(ui.CursorNone)
@@ -1649,16 +1656,19 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 				a.inPip(c, cover)
 				return
 			}
-			if bp.pl.vp != nil {
-				a.mainVideo.video(c, bp.pl.vp, false, ui.Element{}, radius).Fill().Fit(ui.Contain)
-			}
-			if !videoPictureReady(bp.pl.vp) && b != nil && b.img != nil && bp.video.Cover != "" {
-				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGB(0, 0, 0)).PassThrough().Children(func() {
-					if bmp := b.img.get(bili.ResizeImageURL(bp.video.Cover, 960, 540)); bmp != nil {
-						ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
-					}
-				})
-			}
+			a.watchPicture(c, bp.pl.vp).Children(func() {
+				if bp.pl.vp != nil {
+					cover := a.watchCovers(bp.pl.vp)
+					a.mainVideo.video(c, bp.pl.vp, cover, ui.Element{}, radius).Fill().Fit(onOff(cover, ui.Cover, ui.Contain))
+				}
+				if !videoPictureReady(bp.pl.vp) && b != nil && b.img != nil && bp.video.Cover != "" {
+					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGB(0, 0, 0)).PassThrough().Children(func() {
+						if bmp := b.img.get(bili.ResizeImageURL(bp.video.Cover, 960, 540)); bmp != nil {
+							ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
+						}
+					})
+				}
+			})
 		})
 
 		at := bp.at()
@@ -1718,6 +1728,12 @@ func biliPictureBand(vp videoPlayer, stage ui.Rect) (top, height float32) {
 		return 0, stage.H
 	}
 	return (stage.H - h) / 2, h
+}
+
+// pictureTop is how much of a stage is black over its picture.
+func pictureTop(vp videoPlayer, stage ui.Rect) float32 {
+	top, _ := biliPictureBand(vp, stage)
+	return top
 }
 
 // biliPipTitle is what 小窗's bar names bp by (#297): its title, and the
@@ -1986,28 +2002,36 @@ func (a *app) biliQualityOptions(c *ui.Context, bp *biliPlayer) {
 	}
 }
 
-func (a *app) biliDrawer(c *ui.Context, b *biliApp, bp *biliPlayer, width float32) {
+func (a *app) biliDrawer(c *ui.Context, b *biliApp, bp *biliPlayer, width float32) []watchTab {
 	bp.drawerW = width
-	comments := watchTab{id: biliDrawerTabComments, label: "评论", body: func(in panelInsets) { a.biliCommentsDrawerBody(c, b, bp, in) }}
-	if bp.comments != nil {
-		if bp.comments.total > 0 {
-			comments.count = biliCount(bp.comments.total)
+	var tabs []watchTab
+	if len(bp.related) > 0 {
+		tabs = append(tabs, watchTab{id: biliDrawerTabRelated, icon: iconWatchRelated, label: "相关推荐", body: func(in panelInsets) { a.biliRelatedDrawerBody(c, b, bp, in) }})
+	}
+	if f := bp.comments; f != nil && len(f.items) > 0 {
+		comments := watchTab{id: biliDrawerTabComments, icon: iconWatchComments, label: "评论", body: func(in panelInsets) { a.biliCommentsDrawerBody(c, b, bp, in) }}
+		if f.total > 0 {
+			comments.count = biliCount(f.total)
 		}
 		comments.foot = func() { bp.drawComposer(c, "bili-cm", func() { a.biliPostComment(bp) }) }
+		tabs = append(tabs, comments)
 	}
-	tabs := []watchTab{comments}
 	if bp.hasCollection() {
-		tabs = append(tabs, watchTab{id: biliDrawerTabParts, label: "选集", body: func(in panelInsets) { a.biliPartsDrawerBody(c, b, bp, in) }})
-	}
-	if bp.pgc == nil || strings.HasPrefix(bp.video.BVID, "BV") {
-		tabs = append(tabs, watchTab{id: biliDrawerTabRelated, label: "相关推荐", body: func(in panelInsets) {
-			if !bp.relatedLoaded && !bp.relatedLoading {
-				a.biliLoadRelated(bp)
+		parts := watchTab{id: biliDrawerTabParts, icon: iconWatchParts, label: "选集", body: func(in panelInsets) { a.biliPartsDrawerBody(c, b, bp, in) }}
+		if bp.pgc == nil && len(bp.detail.Pages) > 1 && (bp.detail.Season == nil || len(bp.detail.Season.Episodes) <= 1) {
+			parts.fit = func() float32 {
+				return bp.partsWidth.measure(c, bp.detail.Pages, func(pg bili.Page) (string, string) {
+					return biliPartTitle(pg), biliClock(pg.Duration)
+				})
 			}
-			a.biliRelatedDrawerBody(c, b, bp, in)
-		}})
+		}
+		tabs = append(tabs, parts)
 	}
-	a.watchPanel(c, width, &bp.drawerOpen, &bp.drawerTab, tabs)
+	return tabs
+}
+
+func biliPartTitle(pg bili.Page) string {
+	return fmt.Sprintf("P%d  %s", pg.Index, biliFirstNonEmpty(pg.Part, fmt.Sprintf("第%d部分", pg.Index)))
 }
 
 // biliEpisodeRow is one row of 选集, read as 相关推荐's are: the cover with
@@ -2174,7 +2198,7 @@ func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in 
 		}
 		pg := bp.detail.Pages[r.pageIdx]
 		active := r.pageIdx == bp.partIdx
-		title := fmt.Sprintf("P%d  %s", pg.Index, biliFirstNonEmpty(pg.Part, fmt.Sprintf("第%d部分", pg.Index)))
+		title := biliPartTitle(pg)
 		if a.biliEpisodeRow(c, b, bp, fmt.Sprintf("bpart:%d:%d", r.pageIdx, pg.CID), title, "", pg.Duration, active) {
 			a.biliPlayPart(r.pageIdx)
 		}
@@ -2183,18 +2207,6 @@ func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in 
 
 func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in panelInsets) {
 	f := bp.comments
-	if f == nil {
-		return
-	}
-	if f.err != "" && len(f.items) == 0 {
-		ui.Column(c.Key("bili-cm-err")).Grow(1).Padding(in.top, 14, in.bottom, 14).Children(func() {
-			a.biliErrorBanner(c, "comments", f.err, func() {
-				a.biliLoadComments(f, true)
-			})
-		})
-		return
-	}
-
 	nItems := len(f.items)
 	totalRows := nItems + 1
 	f.list.KeepOffset = true
@@ -2224,8 +2236,6 @@ func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, 
 						a.biliOpenLogin()
 					}
 				})
-			case f.loaded && nItems == 0:
-				panelNote(c, "暂无评论", "", false)
 			case f.loaded && !f.hasMore:
 				panelNote(c, "没有更多评论了", "", false)
 			}
@@ -2236,10 +2246,6 @@ func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, 
 }
 
 func (a *app) biliRelatedDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in panelInsets) {
-	if len(bp.related) == 0 {
-		panelBlank(c, in, onOff(bp.relatedLoading, "正在加载相关推荐…", "暂无相关推荐"), "", bp.relatedLoading)
-		return
-	}
 	bp.relatedList.KeepOffset = true
 	bp.relatedList.Key = func(row int) any { return bp.related[row].BVID }
 	in.list(ui.List(c.Key("bili-rel-list"), &bp.relatedList, len(bp.related), func(row int) {

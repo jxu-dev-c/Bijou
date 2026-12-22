@@ -397,7 +397,7 @@ func (a *app) videoCard(c *ui.Context, it hub.Item) ui.Element {
 		a.bili.hoverVideo(c, it.ID, it.Ref)
 	}
 	btn.Children(func() {
-		ui.Box(c).AspectRatio(16.0/9.0).Radius(13).Clip().Background(pal.well).AnimatePose(bijouCardPose(c, btn.Hovered(), btn.Pressed()), ui.Snappy).Children(func() {
+		ui.Box(c).AspectRatio(16.0/9.0).Radius(13).Clip().Background(pal.well).AnimatePose(bijouCardPose(c, btn.Hovered(), btn.Pressed()), snappy).Children(func() {
 			bmp := a.hubCover(it.Source, it.Cover, coverEdge)
 			if bmp != nil {
 				ui.Image(c, bmp).Fill().Fit(ui.Cover)
@@ -436,7 +436,7 @@ func (a *app) videoCreatorView(c *ui.Context, v videoCreator) {
 	w, _ := a.roomSize(c)
 	ui.Column(c.Key("video-creator")).Fill().Children(func() {
 		title := joinMeta(tl(onOff(a.mode == modeYouTube, "频道主页", "作者主页")), v.name)
-		if a.watchToolbar(c, title, nil) {
+		if a.watchToolbar(c, title) {
 			return
 		}
 		inset := pageGridInset(w)

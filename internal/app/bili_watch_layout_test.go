@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -26,8 +27,7 @@ func TestBiliLegacyLayoutUsesSharedWatchPage(t *testing.T) {
 			t.Fatalf("unexpected legacy control %s", label)
 		}
 	}
-	// The title shows in the bar and under the video.
-	if a.bili.player.drawerTab != biliDrawerTabComments || countText(tt, "评论区测试片") != 2 {
+	if a.bili.player.drawerTab != biliDrawerTabComments || countText(tt, "评论区测试片") != 1 {
 		t.Fatalf("watch page: %q", tt.Texts())
 	}
 	if err := tt.Click("收藏"); err != nil {
@@ -69,32 +69,93 @@ func TestBiliWatchTabsFitThePanel(t *testing.T) {
 	waitUntil(t, a, tt, "parts loaded", func() bool { return len(a.bili.player.detail.Pages) == 2 })
 	a.bili.player.comments.total = 12345
 	a.biliWatchLayout = "immersive"
-	tt.SetSize(1100, 760) // sideW's narrowest panel, 340
+	tt.SetSize(1100, 760)
 	tt.Frame()
 	tt.Frame()
-	const winW = 1100
-	left, right := float32(winW-14-sideW(winW)), float32(winW-14) // the row's right padding
-	close, ok := tt.Access("收起侧栏")
-	if !ok {
-		t.Fatalf("no × on the watch tabs: %q", tt.Texts())
-	}
-	lineY := close.Bounds.Y + close.Bounds.H/2
-	for _, name := range []string{"选集", "评论 1.2万", "相关推荐", "收起侧栏"} {
-		ai, ok := tt.Access(name)
+	bp := a.bili.player
+	line, bottom := float32(1100-watchRailGap), float32(0)
+	for _, name := range []string{"相关推荐", "评论 1.2万", "选集", "AI"} { // the rail, from the top
+		tab, ok := tt.Access(name)
 		if !ok {
 			t.Fatalf("%s missing from the watch tabs: %q", name, tt.Texts())
 		}
-		b := ai.Bounds
-		if b.X < left || b.X+b.W > right+0.5 || b.Y > lineY || b.Y+b.H < lineY {
-			t.Fatalf("%s at %+v, off the panel's tab line (x %v..%v, y %v)", name, b, left, right, lineY)
+		b := tab.Bounds
+		if b.X+b.W != line || b.W != watchRailW || b.H != watchRailW || b.Y < bottom || b.Y+b.H > 760 {
+			t.Fatalf("%s at %+v, after y=%v", name, b, bottom)
 		}
+		bottom = b.Y + b.H
 	}
-	if err := tt.Click("收起侧栏"); err != nil {
+	if err := tt.Click("选集"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.bili.player.drawerOpen {
-		t.Fatal("× left the panel open")
+	if !bp.drawerOpen || bp.drawerTab != biliDrawerTabParts {
+		t.Fatalf("选集 did not show: open %v, tab %d", bp.drawerOpen, bp.drawerTab)
+	}
+	if err := tt.Click("选集"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if bp.drawerOpen {
+		t.Fatal("the tab that shows did not close the panel")
+	}
+	if err := tt.Click("相关推荐"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !bp.drawerOpen || bp.drawerTab != biliDrawerTabRelated {
+		t.Fatal("another did not open it")
+	}
+
+	// 全屏 has the picture alone, and the chat at its top right.
+	a.theater, a.winFS = true, true
+	tt.Frame()
+	tt.Frame()
+	for _, name := range []string{"相关推荐", "评论 1.2万", "选集", "AI", "切换侧栏"} {
+		if _, ok := tt.Access(name); ok {
+			t.Errorf("%s shows in 全屏", name)
+		}
+	}
+	if gem, ok := tt.Access("AI 对话"); !ok || gem.Bounds.X < 1100-90 || gem.Bounds.Y > 20 {
+		t.Errorf("the chat in 全屏: %+v, %v", gem.Bounds, ok)
+	}
+}
+
+func TestBiliWatchEmptyComments(t *testing.T) {
+	svc := &stubBiliService{
+		commentsFn: func(context.Context, int64, string, int) (bili.CommentPage, error) {
+			return bili.CommentPage{}, nil
+		},
+		relatedFn: func(context.Context, string) ([]bili.Video, error) { return nil, nil },
+	}
+	a, tt := newBiliPlayingApp(t, svc)
+	bp := a.bili.player
+	bp.paused = true
+	tt.Frame()
+	if bp.drawerOpen {
+		t.Fatal("empty panel opened")
+	}
+	for _, label := range []string{"评论", "评论输入框", "相关推荐"} {
+		if _, ok := tt.Access(label); ok {
+			t.Errorf("unexpected %s on an empty video", label)
+		}
+	}
+	bp.related = []bili.Video{{BVID: "BV1related", Title: "相关视频"}}
+	tt.Frame()
+	if bp.drawerOpen {
+		t.Fatal("recommendations opened without a click")
+	}
+	if err := tt.Click("相关推荐"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !bp.drawerOpen || !tt.HasText("相关视频") {
+		t.Fatal("recommendations did not open")
+	}
+	bp.related = nil
+	tt.Frame()
+	if bp.drawerOpen || a.chat.open {
+		t.Fatal("a disappearing tab left the panel open")
 	}
 }
 
@@ -104,17 +165,14 @@ func TestWatchPanelToggleInWindowAndTheater(t *testing.T) {
 	bp := a.bili.player
 	bp.paused = true
 	tt.Frame()
-	if _, ok := tt.Access("切换侧栏"); ok {
-		t.Fatal("duplicate toggle in playback controls")
-	}
-	if err := tt.Click("收起侧栏"); err != nil {
+	if err := tt.Click("评论"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if bp.drawerOpen {
 		t.Fatal("panel stayed open")
 	}
-	if err := tt.Click("展开侧栏"); err != nil {
+	if err := tt.Click("评论"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -488,6 +546,29 @@ func TestBiliDanmakuInputFocusHasNoHighlight(t *testing.T) {
 	}
 }
 
+// The gap between the button groups should show the unaltered picture.
+func TestWatchControlsLeavePictureClear(t *testing.T) {
+	const w, h = 1280, 180
+	a, bp := &app{}, &biliPlayer{paused: true}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Background(white).Children(func() {
+			a.biliControls(c, bp, time.Minute, w, 1, true)
+		})
+	}, w, h)
+	for _, mode := range []string{"window", "theater", "fullscreen"} {
+		a.theater, a.winFS = mode != "window", mode == "fullscreen"
+		tt.Frame()
+		play, ok := tt.Find("播放")
+		if !ok {
+			t.Fatalf("%s: missing play button", mode)
+		}
+		img := tt.Image()
+		if got, want := img.RGBAAt(w/2, int(play.Y+play.H/2)), img.RGBAAt(w/2, 0); got != want {
+			t.Errorf("%s: gap between controls is %v, picture is %v", mode, got, want)
+		}
+	}
+}
+
 // The end buttons must be concentric with the rounded ends of the control strip.
 func TestWatchGlassPadding(t *testing.T) {
 	a := &app{}
@@ -555,5 +636,193 @@ func TestWatchSpeedHover(t *testing.T) {
 		if left == size || max(left, right, top, bottom)-min(left, right, top, bottom) > 1 {
 			t.Fatalf("1× insets at 2x: left %d right %d top %d bottom %d", left, right, top, bottom)
 		}
+	}
+}
+
+// With the panel closed the page has no search or links over the picture, and
+// its rail hides with the pointer at rest, wherever on the page that is.
+func TestWatchWideHidesToolsAndRail(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	bp := a.bili.player
+	waitUntil(t, a, tt, "playing", func() bool { return bp.pl.vp != nil && !bp.loading })
+	tt.SetSize(1280, 800)
+	settle := func() {
+		t.Helper()
+		for range 4 {
+			tt.Frame()
+			tt.Advance(400 * time.Millisecond)
+		}
+		tt.Frame()
+	}
+	rest := func() {
+		t.Helper()
+		tt.Advance(controlsHideAfter)
+		settle()
+	}
+	tools := []string{"搜索来源", "观看历史", "历史", "设置"}
+	bp.paused, bp.drawerOpen = false, true
+	settle()
+	if _, ok := tt.Access("历史"); !ok {
+		t.Fatalf("no links beside an open panel: %q", tt.Texts())
+	}
+	rest()
+	if a.railIdle {
+		t.Fatal("the rail of an open panel hid")
+	}
+
+	bp.drawerOpen = false
+	tt.Move(40, 400) // off the picture
+	settle()
+	for _, name := range tools {
+		if _, ok := tt.Access(name); ok {
+			t.Errorf("%s shows with the panel closed", name)
+		}
+	}
+	for _, name := range []string{"返回", "首页"} {
+		if _, ok := tt.Access(name); !ok {
+			t.Errorf("no %s with the panel closed", name)
+		}
+	}
+	if a.railIdle {
+		t.Fatal("the rail hid as the pointer moved")
+	}
+	rest()
+	if !a.railIdle {
+		t.Fatal("the rail stays with the pointer at rest")
+	}
+	tt.Move(60, 420)
+	tt.Frame()
+	if a.railIdle {
+		t.Fatal("the rail did not come back as the pointer moved")
+	}
+
+	tab, ok := tt.Access("评论")
+	if !ok {
+		t.Fatalf("no rail: %q", tt.Texts())
+	}
+	tt.Move(tab.Bounds.X+tab.Bounds.W/2, tab.Bounds.Y+tab.Bounds.H/2)
+	settle()
+	rest()
+	if a.railIdle {
+		t.Fatal("the rail hid under the pointer")
+	}
+	tt.Move(60, 420)
+	settle()
+	rest()
+	if !a.railIdle {
+		t.Fatal("the rail stays after the pointer left it")
+	}
+	bp.paused = true
+	settle()
+	if a.railIdle {
+		t.Fatal("the rail is hidden while paused, when the controls show")
+	}
+}
+
+// A button of the rail is out to its name at once: the width it unfolds to is
+// the whole name's, not that of the part there is room for so far.
+func TestWatchRailUnfoldsAtOnce(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	a.bili.player.paused = true
+	tt.SetSize(1280, 800)
+	tt.Frame()
+	width := func() float32 {
+		t.Helper()
+		tab, ok := tt.Access("相关推荐")
+		if !ok {
+			t.Fatalf("no rail: %q", tt.Texts())
+		}
+		return tab.Bounds.W
+	}
+	tab, _ := tt.Access("相关推荐")
+	tt.Move(tab.Bounds.X+tab.Bounds.W/2, tab.Bounds.Y+tab.Bounds.H/2)
+	run := func(d time.Duration) {
+		for ; d > 0; d -= time.Second / 60 {
+			tt.Frame()
+			tt.Advance(time.Second / 60)
+		}
+		tt.Frame()
+	}
+	run(150 * time.Millisecond)
+	soon := width()
+	run(2 * time.Second)
+	if whole := width(); whole < watchRailW+40 || soon < watchRailW+0.9*(whole-watchRailW) {
+		t.Fatalf("150 ms on the button is %v wide, of %v", soon, whole)
+	}
+}
+
+// The rail lies over what the panel lists: it goes once that has been scrolled
+// for a while, at once from on the rail, and is back as the scrolling ends or
+// the pointer moves to press it.
+func TestWatchRailGoesWhileThePanelScrolls(t *testing.T) {
+	svc := &stubBiliService{}
+	svc.commentsFn = func(context.Context, int64, string, int) (bili.CommentPage, error) {
+		var all []bili.Comment
+		for i := range 40 {
+			all = append(all, bili.Comment{RPID: int64(800 + i), MID: 7, Author: "观众", Content: fmt.Sprintf("第 %d 条", i+1)})
+		}
+		return bili.CommentPage{Items: all, Total: 40}, nil
+	}
+	a, tt := newBiliPlayingApp(t, svc)
+	bp := a.bili.player
+	a.now = tt.Now
+	bp.paused, bp.drawerOpen, bp.drawerTab = true, true, biliDrawerTabComments
+	tt.SetSize(1280, 800)
+	run := func(d time.Duration) {
+		for ; d > 0; d -= 50 * time.Millisecond {
+			tt.Frame()
+			tt.Advance(50 * time.Millisecond)
+		}
+		tt.Frame()
+	}
+	run(time.Second)
+	rail, ok := tt.Access("AI")
+	first, seen := tt.Find("第 1 条")
+	if !ok || !seen || a.railShown != 1 {
+		t.Fatalf("rail %v, comments %v, shown %v", ok, seen, a.railShown)
+	}
+	if first.X+first.W > 1280 || rail.Bounds.X < 1280-watchPanelW(1280) {
+		t.Fatalf("the rail at %+v is not over the panel", rail.Bounds)
+	}
+	scroll := func(x, y float32, n int) {
+		for range n {
+			tt.Scroll(x, y, 0, 6)
+			run(50 * time.Millisecond)
+		}
+	}
+	row := func() float32 { r, _ := tt.Find("第 6 条"); return r.Y }
+
+	from := row()
+	scroll(first.X, 400, 6)
+	if row() == from {
+		t.Error("the list did not scroll")
+	}
+	if a.railShown != 1 {
+		t.Errorf("a short scroll: the rail shows %v", a.railShown)
+	}
+	scroll(first.X, 400, 9)
+	if a.railShown > 0.1 {
+		t.Errorf("a longer one: the rail shows %v", a.railShown)
+	}
+	// The pointer goes for a button while the list goes on.
+	tt.Move(first.X+40, 380)
+	scroll(first.X+40, 380, 5)
+	if a.railShown != 1 {
+		t.Errorf("the pointer moved: the rail shows %v", a.railShown)
+	}
+	scroll(first.X+40, 380, 12)
+	run(time.Second)
+	if a.railShown != 1 {
+		t.Errorf("after scrolling: the rail shows %v", a.railShown)
+	}
+
+	from = row()
+	scroll(rail.Bounds.X+20, rail.Bounds.Y+20, 6)
+	if row() == from || a.railShown > 0.1 {
+		t.Errorf("scrolling from on the rail: the list from %v to %v, the rail shows %v", from, row(), a.railShown)
+	}
+	run(time.Second)
+	if a.railShown != 1 {
+		t.Errorf("after that: the rail shows %v", a.railShown)
 	}
 }

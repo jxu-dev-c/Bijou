@@ -15,12 +15,12 @@ import (
 // island at the bottom (island), which the list runs under and fades into.
 
 const (
-	panelBarH   float32 = 40
+	panelBarH   float32 = 36
 	panelPad    float32 = 8 // from the panel's edge to what floats
 	panelRadius float32 = 24
 	panelMaxW   float32 = 760 // of what is in the middle of a panel as wide as the window, under the video
 	islandPad   float32 = 6
-	roundSize   float32 = 32 // the buttons in an island
+	roundSize   float32 = 30 // the buttons in an island
 
 	panelPartsHead float32 = 36 // the line over 正片选集
 )
@@ -35,9 +35,12 @@ func floatGlass(c *ui.Context, el ui.Element) ui.Element {
 // of which glass shows nothing.
 func floating(c *ui.Context, el ui.Element, solid bool) ui.Element {
 	solid = solid || c.Preferences().ReduceTransparency
-	if solid {
+	switch {
+	case solid:
 		el.Background(pal.popover)
-	} else {
+	case pal.flat:
+		watchFlat(el)
+	default:
 		el.Material(glass.Glass{Tint: pal.floatTint})
 	}
 	switch {
@@ -141,7 +144,7 @@ func panelTabs(c *ui.Context, tabs []watchTab, selected *int) {
 	bar.Children(func() {
 		if thumb.W > 0 {
 			t := ui.Box(c.Key("thumb")).Absolute().Top(pad).Height(panelBarH - 2*pad).Radius(panelBarH/2 - pad).PassThrough().ZIndex(-1).Background(pal.press)
-			t.Left(t.AnimateTo("x", thumb.X, ui.Snappy)).Width(t.AnimateTo("w", thumb.W, ui.Snappy))
+			t.Left(t.AnimateTo("x", thumb.X, snappy)).Width(t.AnimateTo("w", thumb.W, snappy))
 		}
 		for _, tab := range tabs {
 			on := *selected == tab.id
