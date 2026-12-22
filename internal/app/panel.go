@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"strings"
 	"time"
 
@@ -191,6 +192,7 @@ type composer struct {
 	over                   func() // above the field
 	tools                  func() // in a row under it, before the button
 	inline                 func() // or beside it
+	idea                   string // shown in the empty field, which sends it
 	submit                 func()
 	stop                   func() // while there is an answer to stop, in the button's place
 }
@@ -200,16 +202,17 @@ func (v composer) draw(c *ui.Context) {
 		if v.over != nil {
 			v.over()
 		}
-		can := !v.sending && v.stop == nil && strings.TrimSpace(*v.draft) != ""
+		ready := func() bool { return strings.TrimSpace(*v.draft) != "" || *v.draft == "" && v.idea != "" }
+		can := !v.sending && v.stop == nil && ready()
 		field := func() {
 			in := ui.TextAreaBase(c.Key("field"), v.draft).Bind(v.field).Lines(1, 6).Grow(1).Shrink(1).MinWidth(0).Padding(5, 4, 7, 10).
-				FontSize(14).TextColor(pal.text).Placeholder(tl(v.hint)).Label(tl(v.label)).Disabled(v.sending).
+				FontSize(14).TextColor(pal.text).Placeholder(tl(cmp.Or(v.idea, v.hint))).Label(tl(v.label)).Disabled(v.sending).
 				OnTextKey(func(k ui.TextKey) bool {
 					if k.Key != ui.KeyEnter || k.Mods != 0 {
 						return false
 					}
 					*v.draft = k.Text()
-					if v.stop == nil && strings.TrimSpace(*v.draft) != "" {
+					if v.stop == nil && ready() {
 						v.submit()
 						k.SetText(*v.draft)
 					}
@@ -222,10 +225,10 @@ func (v composer) draw(c *ui.Context) {
 		}
 		button := func() {
 			if v.stop != nil {
-				if roundButton(c.Key("stop"), iconStop, "停止", true).Clicked() {
+				if roundButton(c.Key("stop"), iconStop, "停止", true, true).Clicked() {
 					v.stop()
 				}
-			} else if roundButton(c.Key("send"), iconSend, v.send, can).Disabled(!can).Clicked() {
+			} else if roundButton(c.Key("send"), iconSend, v.send, can && *v.draft != "", can).Clicked() {
 				v.submit()
 			}
 		}
@@ -248,12 +251,13 @@ func (v composer) draw(c *ui.Context) {
 	})
 }
 
-// roundButton is an island's own button, filled once there is something to do.
-func roundButton(c *ui.Context, icon *ui.SVG, label string, on bool) ui.Element {
-	b := ui.ButtonBase(c).Size(roundSize, roundSize).Radius(roundSize / 2).Center().Shrink(0).Label(tl(label)).Tooltip(tl(label)).FocusRing(true)
-	b.Background(b.AnimateColor("bg", onOff(on, pal.ink(b.Hovered()), pal.pillBg), ui.Animation{Duration: 140 * time.Millisecond}))
+// roundButton is an island's own button, filled once there is something to do,
+// and quiet while it can but offer to.
+func roundButton(c *ui.Context, icon *ui.SVG, label string, on, can bool) ui.Element {
+	b := ui.ButtonBase(c).Size(roundSize, roundSize).Radius(roundSize / 2).Center().Shrink(0).Label(tl(label)).Tooltip(tl(label)).FocusRing(true).Disabled(!can)
+	b.Background(b.AnimateColor("bg", onOff(on, pal.ink(b.Hovered()), onOff(can && b.Hovered(), pal.pillHoverBg, pal.pillBg)), ui.Animation{Duration: 140 * time.Millisecond}))
 	return b.Children(func() {
-		pressedIcon(c, b, icon, iconMD).TextColor(onOff(on, pal.bg, pal.faint))
+		pressedIcon(c, b, icon, iconMD).TextColor(onOff(on, pal.bg, onOff(can, pal.text, pal.faint)))
 	})
 }
 

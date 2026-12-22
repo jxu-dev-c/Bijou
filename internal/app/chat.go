@@ -109,6 +109,7 @@ type chatStage struct {
 
 const (
 	chatWidth  float32 = 560
+	chatLineW  float32 = 360 // on one line
 	chatHeight float32 = 560
 	chatPillH  float32 = 40
 	chatBottom float32 = 18
@@ -710,11 +711,16 @@ func (a *app) chatOnPicture() bool { return a.chatFloats() && a.showsPlayer() &&
 // messages, which a sheet over it has.
 func (a *app) chatBox(c *ui.Context, w, h float32) {
 	s := &a.chat
-	box := ui.Column(c.Key("chat-box")).Width(w).MaxHeight(h).Gap(10).AlignItems(ui.Stretch).PassThrough().Label(tl("AI 对话")).
-		Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Y: 14, Scale: 0.97}})
 	_, ok := s.runtime()
+	none := s.looked && !ok
+	if a.chatOnOneLine() && !none {
+		w = min(chatLineW, w)
+	}
+	box := ui.Column(c.Key("chat-box")).MaxHeight(h).Gap(10).AlignItems(ui.Stretch).PassThrough().Label(tl("AI 对话")).
+		Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Y: 14, Scale: 0.97}})
+	box.Width(box.AnimateTo("w", w, ui.Snappy))
 	box.Children(func() {
-		if len(s.messages) > 0 || s.looked && !ok {
+		if len(s.messages) > 0 || none {
 			sheet := ui.Column(c.Key("chat-sheet")).MinHeight(0).Radius(panelRadius).Clip().AlignItems(ui.Stretch)
 			if len(s.messages) > 0 {
 				box.Height(h)
@@ -722,7 +728,7 @@ func (a *app) chatBox(c *ui.Context, w, h float32) {
 			}
 			floating(c, sheet, true).Children(func() {
 				a.chatBody(c, panelInsets{top: 18, bottom: 18})
-				if s.looked && !ok { // no field, whose button closes it
+				if none { // no field, whose button closes it
 					a.chatCloseButton(c).Absolute().Top(islandPad).Right(islandPad)
 				}
 			})
@@ -744,7 +750,12 @@ func (a *app) chatBody(c *ui.Context, in panelInsets) {
 		ui.Column(c.Key("chat-empty")).Grow(1).MinHeight(0).Padding(in.top, 16, in.bottom, 16).Gap(8).Center().Children(func() {
 			ui.Icon(c, iconSpark).Size(iconDock, iconDock).TextColor(pal.muted)
 			ui.Text(c, tl("想知道什么？")).FontSize(17).FontWeight(650).TextColor(pal.strong).Margin(4, 0, 10, 0)
-			a.chatIdeas(c, true)
+			for _, idea := range a.chatIdeas() {
+				if panelPill(c.Key(idea), idea, true).Clicked() {
+					s.focus = true
+					a.chatSend(tl(idea))
+				}
+			}
 		})
 	default:
 		a.chatMessages(c, in)
@@ -827,24 +838,15 @@ func (a *app) chatOption(c *ui.Context, o agentchat.Option) {
 	}
 }
 
-// chatIdeas are a few questions to begin with, floating or beside the field.
-func (a *app) chatIdeas(c *ui.Context, afloat bool) {
-	ideas := []string{"我最近在看什么？", "从我的收藏里挑一个现在看"}
-	if a.showsPlayer() && !a.bijouHomeOpen {
-		ideas = []string{"刚才说的是什么意思？", "看看现在的画面"}
-		if !a.biliLivePlaying() {
-			ideas = append([]string{"总结这个视频"}, ideas...)
-		}
+// chatIdeas are a few questions to begin with, the likeliest first.
+func (a *app) chatIdeas() []string {
+	switch {
+	case !a.showsPlayer() || a.bijouHomeOpen:
+		return []string{"我最近在看什么？", "从我的收藏里挑一个现在看"}
+	case a.biliLivePlaying():
+		return []string{"刚才说的是什么意思？", "看看现在的画面"}
 	}
-	if !afloat && (len(ideas) > 2 || uiEnglish.Load()) { // beside the field
-		ideas = ideas[:1]
-	}
-	for _, idea := range ideas {
-		if panelPill(c.Key(idea), idea, afloat).Clicked() {
-			a.chat.focus = true
-			a.chatSend(tl(idea))
-		}
-	}
+	return []string{"总结这个视频", "刚才说的是什么意思？", "看看现在的画面"}
 }
 
 func (a *app) chatMessages(c *ui.Context, in panelInsets) {
@@ -1076,7 +1078,11 @@ func (a *app) chatComposer(c *ui.Context, at chatPlace, selected *int) {
 			*selected, s.focus = chatTabID, true
 			a.chatSend(s.input)
 		}
-	} else if at == chatFloating && len(s.messages) == 0 && !s.login {
+	} else if a.chatOnOneLine() && at == chatFloating {
+		if a.agent.read { // else there is little it could say
+			v.idea = a.chatIdeas()[0]
+			v.submit = func() { a.chatSend(cmp.Or(s.input, tl(v.idea))) }
+		}
 		v.inline = func() { a.chatInline(c) }
 	} else {
 		v.over = func() { a.chatNeeds(c, rt) }
@@ -1111,21 +1117,18 @@ func (a *app) chatNeeds(c *ui.Context, rt agentchat.Runtime) {
 	}
 }
 
-// chatInline is what the field has beside it while it floats on one line,
-// so that it covers no more of the page than the pill: what to ask, or the
-// leave to read without which there is little to.
+// chatOnOneLine reports whether the floating chat is but its field, which
+// covers no more of the page than the pill.
+func (a *app) chatOnOneLine() bool { return len(a.chat.messages) == 0 && !a.chat.login }
+
+// chatInline is what the field has beside it on one line: until something is
+// written, leave to read if it lacks it.
 func (a *app) chatInline(c *ui.Context) {
-	if strings.TrimSpace(a.chat.input) == "" {
-		if a.agent.read {
-			a.chatIdeas(c, false)
-		} else {
-			ui.Text(c, tl("AI 还看不到你在看什么")).FontSize(12).TextColor(pal.muted).SingleLine().Shrink(1).MinWidth(0)
-			if panelPill(c.Key("chat-allow-read"), "允许读取", false).Tooltip(tl("可读取播放内容、字幕、历史和收藏")).Clicked() {
-				a.agent.read = true
-			}
-		}
+	if !a.agent.read && a.chat.input == "" &&
+		panelPill(c.Key("chat-allow-read"), "允许读取", false).Shrink(0).Tooltip(tl("可读取播放内容、字幕、历史和收藏")).Clicked() {
+		a.agent.read = true
+		a.chat.focus = true
 	}
-	a.chatSettingsButton(c, "")
 	a.chatCloseButton(c)
 }
 

@@ -611,14 +611,46 @@ func TestChatFloatsOnOneLine(t *testing.T) {
 			}
 		}
 	}
-	line("AI 对话输入框", "允许读取", "AI 对话设置", "收起")
+	line("AI 对话输入框", "允许读取", "收起")
+	if n, _ := tt.Access("发送"); !n.Disabled {
+		t.Error("the empty field sends with no leave to read")
+	}
 	if err := tt.Click("允许读取"); err != nil || !a.agent.read {
 		t.Errorf("允许读取 does not allow it: %v", err)
 	}
 	tt.Frame()
-	line("AI 对话输入框", "我最近在看什么？", "从我的收藏里挑一个现在看", "收起")
-	if err := tt.Click("我最近在看什么？"); err != nil {
-		t.Fatal(err)
+	line("AI 对话输入框", "发送", "收起")
+	if tt.HasText("从我的收藏里挑一个现在看") {
+		t.Error("more than one suggestion")
 	}
+	if _, ok := tt.Access("允许读取"); ok {
+		t.Error("允许读取 stays once allowed")
+	}
+
+	// What is written takes the suggestion's place, and is what is sent.
+	tt.Type("在吗")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
 	waitUntil(t, a, tt, "the answer", func() bool { return !a.chat.busy && len(a.chat.messages) == 2 })
+	if got := a.chat.messages[0].text; got != "在吗" {
+		t.Errorf("sent %q", got)
+	}
+
+	// Empty, the field sends the suggestion.
+	a.chatNew()
+	a.chat.focus = true
+	tt.Frame()
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	waitUntil(t, a, tt, "the answer", func() bool { return !a.chat.busy && len(a.chat.messages) == 2 })
+	if got := a.chat.messages[0].text; got != "我最近在看什么？" {
+		t.Errorf("sent %q", got)
+	}
+	// Not once there are messages.
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if n := len(a.chat.messages); n != 2 {
+		t.Errorf("%d messages after Enter in the empty field", n)
+	}
 }
