@@ -5,6 +5,7 @@ import (
 	"image"
 	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
@@ -20,7 +21,9 @@ type surround struct {
 var cg struct {
 	once       sync.Once
 	err        error
-	data       func(alloc uintptr, bytes *byte, n int) uintptr
+	data       func(alloc uintptr, capacity int) uintptr
+	setLength  func(data uintptr, n int)
+	bytes      func(data uintptr) *byte
 	provider   func(data uintptr) uintptr
 	image      func(w, h, bits, pixelBits, stride uintptr, space uintptr, info uint32, provider, decode uintptr, interpolate bool, intent int32) uintptr
 	deviceRGB  func() uintptr
@@ -39,7 +42,9 @@ func loadCG() error {
 			cg.err = err
 			return
 		}
-		purego.RegisterLibFunc(&cg.data, cf, "CFDataCreate")
+		purego.RegisterLibFunc(&cg.data, cf, "CFDataCreateMutable")
+		purego.RegisterLibFunc(&cg.setLength, cf, "CFDataSetLength")
+		purego.RegisterLibFunc(&cg.bytes, cf, "CFDataGetMutableBytePtr")
 		purego.RegisterLibFunc(&cg.provider, h, "CGDataProviderCreateWithCFData")
 		purego.RegisterLibFunc(&cg.image, h, "CGImageCreate")
 		purego.RegisterLibFunc(&cg.deviceRGB, h, "CGColorSpaceCreateDeviceRGB")
@@ -51,16 +56,27 @@ func loadCG() error {
 // alphaImage is a as a black CGImage, to be released.
 func alphaImage(a *image.Alpha) uintptr {
 	w, h := a.Rect.Dx(), a.Rect.Dy()
-	pix := make([]byte, w*h*4)
+	// Write the black RGBA pixels directly into the provider's storage.
+	// The layer can keep them after the caller reuses the alpha plane.
+	data := cg.data(0, w*h*4)
+	if data == 0 {
+		return 0
+	}
+	cg.setLength(data, w*h*4)
+	// macOS on both arm64 and amd64 is little endian. Write all
+	// four bytes together with alpha in the last byte.
+	pix := unsafe.Slice((*uint32)(unsafe.Pointer(cg.bytes(data))), w*h)
 	for y := range h {
-		row, out := a.Pix[y*a.Stride:], pix[y*w*4:]
-		for x := range w {
-			out[x*4+3] = row[x]
+		row, out := a.Pix[y*a.Stride:][:w], pix[y*w:][:w]
+		for x, alpha := range row {
+			out[x] = uint32(alpha) << 24
 		}
 	}
-	data := cg.data(0, &pix[0], len(pix))
 	provider := cg.provider(data)
 	cfRelease(data)
+	if provider == 0 {
+		return 0
+	}
 	const premultipliedLast = 1
 	img := cg.image(uintptr(w), uintptr(h), 8, 32, uintptr(w*4), cg.colorSpace, premultipliedLast, provider, 0, true, 0)
 	cfRelease(provider)
@@ -101,6 +117,9 @@ func (v *Layer) surroundIn(host objc.ID, s Surround) error {
 		return err
 	}
 	mask := alphaImage(s.Blur)
+	if mask == 0 {
+		return errors.New("media: cannot create blur mask")
+	}
 	defer cfRelease(mask)
 	blur := variableBlur(s.Radius, mask)
 	if blur == 0 {
@@ -121,6 +140,9 @@ func (v *Layer) surroundIn(host objc.ID, s Surround) error {
 	for i, shade := range a.shades {
 		shade.Send(sel("setFrame:"), room)
 		img := alphaImage(s.Shades[i])
+		if img == 0 {
+			return errors.New("media: cannot create shade mask")
+		}
 		shade.Send(sel("setContents:"), objc.ID(img))
 		cfRelease(img)
 	}

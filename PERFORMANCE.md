@@ -26,6 +26,56 @@ BIJOU_TEST_MP4="$work/sample.mp4" go test -count=1 ./...
 - `TestFLVPlaysInAVPlayer` 检查本地 FLV 的出画和播放进度。`TestSubtitleAudioReadsBiliLiveFLVAndHLS` 检查直播转写能否取得音频。
 - 需要量化直播延迟时，单独运行 `BIJOU_TEST_LIVE_EDGE=1 go test -run '^TestLiveEdgeLag$' -count=1 -v ./internal/media`。本地服务器生成两组不同的关键帧间隔，各测三个起播时机，耗时约三分钟。
 
+## 沉浸式播放页性能基线（PR #68）
+
+基线为 `861a25dc`，测试机为 Apple M5、macOS 26.5.1、Go 1.27.3。用以下命令复测，比较单核耗时和每次操作的 Go 堆分配中位数。
+
+```sh
+go test -run '^$' -bench '^Benchmark(Ambient.*|SurroundImages)$' -benchmem -cpu=1 -count=5 ./internal/app ./internal/media
+go test -run '^Test(Ambient|MiniProgress|LayerMasksOnlyWhenCropped)' -count=1 ./internal/app ./internal/media
+```
+
+| 操作 | 基线耗时 | 优化后耗时 | 基线 B/op | 优化后 B/op |
+|---|---:|---:|---:|---:|
+| 生成 1400×850 窗口的三张遮罩 | 836 µs | 138 µs | 596,288 | 14,530 |
+| 将三张遮罩交给 Core Graphics | 403 µs | 238 µs | 2,266,552 | 5,664 |
+| 首次构建 320×180 图像金字塔 | 305 µs | 171 µs | 1,415,408 | 263,264 |
+| 更新一帧软件背景，含金字塔 | 1,583 µs | 1,156 µs | 4,132 | 645 |
+
+遮罩只在布局或文字区域变化时生成。上表按预热后的工作区测量，首次构建金字塔一项单独计入分配。Core Graphics 仍持有 RGBA 图像，B/op 不含原生内存。前两项分别测计算和转换，不含系统合成。新增的金字塔和 Core Graphics 基准也用同一测试代码测了基线版本。
+
+### 不同视频下的画面和开销
+
+用 FFmpeg 按每秒 15 帧、长边 320 像素解出 RGBA。每组取 225 帧，短片循环播放。对四个旋转方向，用相同的非整数尺寸和侧栏开合轨迹，把每次计算的背景像素按顺序拼接后比较 SHA-256。两版的 6 组结果全部一致，共 5,400 帧。另用每组的一张静帧运行 `TestWatchShots`，6 × 19 张 PNG 全部相同。
+
+固定 1280×820 窗口，按同一顺序连续更新软件背景，每组测 3 次，每次 450 帧。下表给出单核每帧耗时的中位数，解码和读盘在计时范围之外。
+
+| 素材 | 基线 | 优化后 |
+|---|---:|---:|
+| [Sintel 预告片](https://media.w3.org/2010/05/sintel/trailer.mp4) | 1.54 ms | 1.14 ms |
+| [Big Buck Bunny 预告片](https://media.w3.org/2010/05/bunny/trailer.mp4) | 1.57 ms | 1.43 ms |
+| [MDN 花朵实拍](https://developer.mozilla.org/shared-assets/videos/flower.mp4) | 1.66 ms | 1.21 ms |
+| 花朵视频裁成 608×1080 竖屏 | 3.19 ms | 2.39 ms |
+| 768×768、60 fps 的分形图，每半秒反色 | 3.04 ms | 2.31 ms |
+| 1280×720、30 fps 的 FFmpeg testsrc2 | 1.62 ms | 1.24 ms |
+
+`TestAmbientGlassTexture` 对比了玻璃按钮下方的完整纹理和裁剪纹理。横屏、竖屏、方形分别从 244×165、240×227、285×235 缩到 31×91、64×161、56×161，像素相同。按钮横跨分区时会恢复所需范围。这只衡量这张纹理的像素量，不能用来推算 GPU 执行时间。
+
+### macOS 窗口实播
+
+临时测试入口用本地无声 MP4 驱动原生播放器，打开 1280×820 播放页和右侧面板，屏蔽鼠标事件。启动 5 秒后采样 10 秒。记录每秒 RSS 的中位数、`ps` 累计 CPU 时间差占单核的百分比，以及 `ioreg -r -c AGXDeviceUserClient` 中应用 PID 的 `accumulatedGPUTime` 增量。每个版本各测两次，第二轮交换顺序。表中列出两次读数的范围。
+
+| 素材 | 版本 | RSS (MiB) | 单核 CPU (%) | 应用 GPU (ms/s) |
+|---|---|---:|---:|---:|
+| Sintel | 基线 | 139.2–139.9 | 4.0–6.2 | 17.2–20.7 |
+| Sintel | 优化后 | 138.0–138.5 | 8.7–9.6 | 28.8–29.8 |
+| 竖屏花朵 | 基线 | 150.8–150.9 | 4.8–8.8 | 16.7–21.4 |
+| 竖屏花朵 | 优化后 | 146.6–147.8 | 8.4–10.7 | 19.3–20.3 |
+| 分形反色 | 基线 | 154.0–155.1 | 10.4–11.7 | 25.6–27.3 |
+| 分形反色 | 优化后 | 147.9–150.8 | 3.3–10.3 | 0.9–24.9 |
+
+应用 GPU 时间不含 WindowServer 的合成与可变模糊，后者还受其他窗口影响。窗口可见性和系统负载会影响采样，部分样本的 CPU、GPU 读数升高。上述实播数据未显示整个播放器的内存、CPU 或 GPU 占用稳定降至四分之一。
+
 ## 再用公开内容
 
 只在允许联网的环境下执行。推荐用新的测试配置，避免改变个人历史和登录状态。

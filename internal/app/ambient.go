@@ -38,18 +38,21 @@ type ambient struct {
 	covered bool // source is of the cover, for want of the video's
 	tried   time.Time
 
-	grid  ambientGrid
-	field *image.RGBA // what bmp shows, which is not to change
-	spare *image.RGBA // the next one's memory
-	bmp   *ui.Bitmap
-	turns int
-	drawn bool       // bmp has field
-	lit   [4]float32 // text, in the last field
-	k     float32    // units a point, in the last field
-	luma  float32    // of the brightest part beside text
-	shade [2]float32
-	since time.Time // when the first field of key was made, to fade it in
-	pyr   []ambientLevel
+	grid   ambientGrid
+	field  *image.RGBA // what bmp shows, which is not to change
+	spare  *image.RGBA // the next one's memory
+	bmp    *ui.Bitmap
+	turns  int
+	drawn  bool            // bmp has field
+	crop   image.Rectangle // region of field in bmp
+	strips [2]*image.RGBA  // packed crops, alternating like field and spare
+	lit    [4]float32      // text, in the last field
+	k      float32         // units a point, in the last field
+	luma   float32         // of the brightest part beside text
+	shade  [2]float32
+	since  time.Time // when the first field of key was made, to fade it in
+	pyr    []ambientLevel
+	light  ambientLight
 
 	system   systemAmbient
 	unshaded bool // the system does not have shade yet
@@ -160,10 +163,11 @@ type ambientSpan struct {
 }
 
 type ambientGrid struct {
-	w, h       float32        // the picture's size, in units
-	out        [4]float32     // how far the field goes left, top, right and below, in units
-	cols, rows [5]ambientSpan // far, near, the picture, near, far
-	xs, ys     []float32      // where the nodes are
+	w, h                 float32        // the picture's size, in units
+	out                  [4]float32     // how far the field goes left, top, right and below, in units
+	cols, rows           [5]ambientSpan // far, near, the picture, near, far
+	xs, ys               []float32      // where the nodes are
+	horizontal, vertical []ambientSample
 }
 
 // newAmbientGrid is the grid around a picture w×h that reaches out beyond it.
@@ -185,67 +189,80 @@ func newAmbientGrid(w, h float32, out [4]float32) ambientGrid {
 	}
 	g.cols, g.xs = side(w, out[0], out[2])
 	g.rows, g.ys = side(h, out[1], out[3])
+	g.horizontal = make([]ambientSample, len(g.xs))
+	g.vertical = make([]ambientSample, len(g.ys))
 	return g
 }
 
 // ambientLevel is a picture half the size of the one before it, and blurred by
 // about 0.7 of its own pixels.
 type ambientLevel struct {
-	w, h int
-	pix  []float32 // r, g, b
-	half []float32 // on the way to the next one: half as wide, as high
+	w, h   int
+	source *image.RGBA // the first level reads the original bytes
+	inset  int         // skip a scaler's outermost pixels at that level
+	pix    []float32   // r, g, b on subsequent levels
+	rows   []float32   // four horizontally filtered rows for the next level
+}
+
+// horizontal halves one row with the same four taps at each level. On
+// the first pass read the source directly, extending its second pixels
+// over the edge where a scaler can have mixed in transparent black.
+func (l *ambientLevel) horizontal(dst []float32, y int) {
+	w := l.w
+	if l.source != nil {
+		lo, hi := l.inset, w-1-l.inset
+		y = min(max(y, lo), l.h-1-lo)
+		s := l.source.Pix[y*l.source.Stride:][:w*4]
+		for x := 0; x < w; x += 2 {
+			a, b, c, e := max(lo, x-1)*4, min(hi, max(lo, x))*4, min(hi, x+1)*4, min(hi, x+2)*4
+			for k := range 3 {
+				dst[x/2*3+k] = float32(int(s[a+k])+3*int(s[b+k])+3*int(s[c+k])+int(s[e+k])) / 8
+			}
+		}
+		return
+	}
+	s := l.pix[y*w*3 : (y+1)*w*3]
+	for x := 0; x < w; x += 2 {
+		a, b, c, e := max(0, x-1)*3, x*3, min(w-1, x+1)*3, min(w-1, x+2)*3
+		for k := range 3 {
+			dst[x/2*3+k] = (s[a+k] + 3*s[b+k] + 3*s[c+k] + s[e+k]) / 8
+		}
+	}
 }
 
 // ambientPyramid makes the levels of src into levels' memory.
 func ambientPyramid(levels []ambientLevel, src *image.RGBA) []ambientLevel {
 	w, h := src.Rect.Dx(), src.Rect.Dy()
-	level := func(i, w, h int) *ambientLevel {
-		if i == len(levels) {
-			levels = append(levels, ambientLevel{})
-		}
-		l := &levels[i]
-		if l.w != w || l.h != h {
-			*l = ambientLevel{w, h, make([]float32, w*h*3), make([]float32, (w+1)/2*h*3)}
-		}
-		return l
+	if len(levels) == 0 {
+		levels = append(levels, ambientLevel{})
 	}
-	l := level(0, w, h)
-	for y := range h {
-		s, d := src.Pix[y*src.Stride:], l.pix[y*w*3:]
-		for x := range w {
-			d[x*3], d[x*3+1], d[x*3+2] = float32(s[x*4]), float32(s[x*4+1]), float32(s[x*4+2])
-		}
-	}
-	// A scaler may have mixed the outermost pixels with what is not there, and
-	// they are what goes on outward: those beside them stand in.
-	if w > 4 && h > 4 {
-		pix := l.pix
-		copy(pix[:w*3], pix[w*3:2*w*3])
-		copy(pix[(h-1)*w*3:], pix[(h-2)*w*3:(h-1)*w*3])
-		for y := range h {
-			row := pix[y*w*3 : (y+1)*w*3]
-			copy(row[:3], row[3:6])
-			copy(row[len(row)-3:], row[len(row)-6:len(row)-3])
-		}
-	}
+	first := &levels[0]
+	first.w, first.h, first.source = w, h, src
+	first.inset = onOff(w > 4 && h > 4, 1, 0)
 	n := 1
 	for ; w > 2 && h > 2 && n < 8; n++ {
 		nw, nh := (w+1)/2, (h+1)/2
-		level(n, nw, nh)
-		from, to := levels[n-1], levels[n]
-		row := from.half
-		for y := range h {
-			s, d := from.pix[y*w*3:(y+1)*w*3], row[y*nw*3:]
-			for x := range nw {
-				a, b, c, e := max(0, 2*x-1)*3, 2*x*3, min(w-1, 2*x+1)*3, min(w-1, 2*x+2)*3
-				for k := range 3 {
-					d[x*3+k] = (s[a+k] + 3*s[b+k] + 3*s[c+k] + s[e+k]) / 8
-				}
-			}
+		if len(levels) == n {
+			levels = append(levels, ambientLevel{})
 		}
+		from, to := &levels[n-1], &levels[n]
+		stride := nw * 3
+		if to.w != nw || to.h != nh {
+			*to = ambientLevel{w: nw, h: nh, pix: make([]float32, stride*nh)}
+		}
+		// Each output uses rows 2y-1 through 2y+2. Two survive for
+		// the next row, so a four-row ring suffices at any height.
+		if len(from.rows) != 4*stride {
+			from.rows = make([]float32, 4*stride)
+		}
+		row := func(y int) []float32 { return from.rows[(y%4)*stride:][:stride] }
+		next := 0
 		for y := range nh {
-			a, b, c, e := row[max(0, 2*y-1)*nw*3:], row[2*y*nw*3:], row[min(h-1, 2*y+1)*nw*3:], row[min(h-1, 2*y+2)*nw*3:]
-			d := to.pix[y*nw*3 : (y+1)*nw*3]
+			for ; next <= min(h-1, 2*y+2); next++ {
+				from.horizontal(row(next), next)
+			}
+			a, b, c, e := row(max(0, 2*y-1)), row(2*y), row(min(h-1, 2*y+1)), row(min(h-1, 2*y+2))
+			d := to.pix[y*stride : (y+1)*stride]
 			for x := range d {
 				d[x] = (a[x] + 3*b[x] + 3*c[x] + e[x]) / 8
 			}
@@ -258,21 +275,29 @@ func ambientPyramid(levels []ambientLevel, src *image.RGBA) []ambientLevel {
 // at is the level's color at u, v, from 0 to 1 across the picture: between its
 // pixels a quadratic spline, which has no corners as a linear one has, but at
 // the first level, whose pixels must join the picture's.
-func (l *ambientLevel) at(u, v float32, sharp bool) (r, g, b float32) {
+func (l *ambientLevel) at(u, v float32) (r, g, b float32) {
 	x, y := u*float32(l.w)-0.5, v*float32(l.h)-0.5
 	var wx, wy [3]float32
 	var x0, y0 int
-	if sharp {
+	if l.source != nil {
 		fx, fy := float32(math.Floor(float64(x))), float32(math.Floor(float64(y)))
 		x0, y0 = int(fx), int(fy)
 		wx, wy = [3]float32{1 - (x - fx), x - fx}, [3]float32{1 - (y - fy), y - fy}
-	} else {
-		fx, fy := float32(math.Floor(float64(x+0.5))), float32(math.Floor(float64(y+0.5)))
-		x0, y0 = int(fx)-1, int(fy)-1
-		tx, ty := x-fx, y-fy
-		wx = [3]float32{0.5 * (0.5 - tx) * (0.5 - tx), 0.75 - tx*tx, 0.5 * (0.5 + tx) * (0.5 + tx)}
-		wy = [3]float32{0.5 * (0.5 - ty) * (0.5 - ty), 0.75 - ty*ty, 0.5 * (0.5 + ty) * (0.5 + ty)}
+		for j, hy := range wy[:2] {
+			line := min(max(y0+j, l.inset), l.h-1-l.inset) * l.source.Stride
+			for i, hx := range wx[:2] {
+				k := line + min(max(x0+i, l.inset), l.w-1-l.inset)*4
+				p := l.source.Pix[k : k+3 : k+3]
+				r, g, b = r+float32(p[0])*hx*hy, g+float32(p[1])*hx*hy, b+float32(p[2])*hx*hy
+			}
+		}
+		return r, g, b
 	}
+	fx, fy := float32(math.Floor(float64(x+0.5))), float32(math.Floor(float64(y+0.5)))
+	x0, y0 = int(fx)-1, int(fy)-1
+	tx, ty := x-fx, y-fy
+	wx = [3]float32{0.5 * (0.5 - tx) * (0.5 - tx), 0.75 - tx*tx, 0.5 * (0.5 + tx) * (0.5 + tx)}
+	wy = [3]float32{0.5 * (0.5 - ty) * (0.5 - ty), 0.75 - ty*ty, 0.5 * (0.5 + ty) * (0.5 + ty)}
 	for j, hy := range wy {
 		if hy == 0 {
 			continue
@@ -285,6 +310,13 @@ func (l *ambientLevel) at(u, v float32, sharp bool) (r, g, b float32) {
 		}
 	}
 	return r, g, b
+}
+
+// On straight edges every node of a column or row uses the same two
+// levels. Only corners need a separate level calculation for each node.
+type ambientSample struct {
+	u, d, t float32
+	level   int
 }
 
 // draw works out the field of a picture turned clockwise by turns quarters
@@ -304,8 +336,30 @@ func (g *ambientGrid) draw(dst, last *image.RGBA, levels []ambientLevel, turns i
 		}
 		return at / size, 0
 	}
+	level := func(d float32) (n int, t float32) {
+		// Level n, drawn with the spline, is blurred by √½·2ⁿ pixels.
+		t = ambientBlur(d) * pixel / math.Sqrt2
+		if t >= 1 {
+			lod := math.Log2(float64(t)) + 1
+			n = int(lod)
+			t = float32(lod) - float32(n)
+		}
+		if n >= len(levels)-1 {
+			n, t = len(levels)-1, 0
+		}
+		return n, t
+	}
+	prepare := func(samples []ambientSample, coords []float32, size float32) {
+		for i, at := range coords {
+			u, d := inward(at, size)
+			n, t := level(d)
+			samples[i] = ambientSample{u: u, d: d, level: n, t: t}
+		}
+	}
+	prepare(g.horizontal, g.xs, g.w)
+	prepare(g.vertical, g.ys, g.h)
 	line := func(y int) {
-		v, dy := inward(g.ys[y], g.h)
+		row := g.vertical[y]
 		inside := y > g.rows[2].first && y < g.rows[2].last
 		out, was := dst.Pix[y*dst.Stride:], []uint8(nil)
 		if last != nil {
@@ -315,13 +369,16 @@ func (g *ambientGrid) draw(dst, last *image.RGBA, levels []ambientLevel, turns i
 			if inside && x == g.cols[2].first+1 {
 				x = g.cols[2].last // the picture is there
 			}
-			u, dx := inward(g.xs[x], g.w)
-			d := max(dx, dy)
-			if dx > 0 && dy > 0 {
-				d = float32(math.Hypot(float64(dx), float64(dy)))
+			col := g.horizontal[x]
+			d, n, t := col.d, col.level, col.t
+			if col.d == 0 {
+				d, n, t = row.d, row.level, row.t
+			} else if row.d > 0 {
+				d = float32(math.Hypot(float64(col.d), float64(row.d)))
+				n, t = level(d)
 			}
-			blur := ambientBlur(d)
 			lit := light.at(x, y)
+			u, v := col.u, row.u
 			su, sv := u, v
 			switch turns {
 			case 1:
@@ -331,19 +388,9 @@ func (g *ambientGrid) draw(dst, last *image.RGBA, levels []ambientLevel, turns i
 			case 3:
 				su, sv = 1-v, u
 			}
-			// Level n, drawn with the spline, is blurred by √½·2ⁿ pixels.
-			n, t := 0, blur*pixel/math.Sqrt2
-			if t >= 1 {
-				lod := math.Log2(float64(t)) + 1
-				n = int(lod)
-				t = float32(lod) - float32(n)
-			}
-			if n >= len(levels)-1 {
-				n, t = len(levels)-1, 0
-			}
-			cr, cg, cb := levels[n].at(su, sv, n == 0)
+			cr, cg, cb := levels[n].at(su, sv)
 			if t > 0 {
-				r2, g2, b2 := levels[n+1].at(su, sv, false)
+				r2, g2, b2 := levels[n+1].at(su, sv)
 				cr, cg, cb = cr+(r2-cr)*t, cg+(g2-cg)*t, cb+(b2-cb)*t
 			}
 			p := out[x*4 : x*4+4 : x*4+4]
@@ -374,6 +421,7 @@ func (g *ambientGrid) draw(dst, last *image.RGBA, levels []ambientLevel, turns i
 
 // ambientLight is what the shades leave of the light by column and row.
 type ambientLight struct {
+	w, h   float32
 	shade  [2]float32
 	xs, ys [2][]float32 // the light through each at full strength
 }
@@ -425,6 +473,9 @@ func (m *ambient) show(key string, stage ui.Element, p videoPlayer, playing bool
 		m.player.endGlimpse()
 	}
 	if key != m.key {
+		if len(m.pyr) > 0 {
+			m.pyr[0].source = nil
+		}
 		*m = ambient{key: key, pyr: m.pyr, system: systemAmbient{layer: m.system.layer, broken: m.system.broken}}
 	}
 	m.on, m.stage, m.player, m.playing, m.text = true, stage, s, playing, text
@@ -520,8 +571,11 @@ func (m *ambient) inSystem(p *ui.Painter, s *nativeSurface, window ui.Rect, zoom
 			sys.end()
 		}
 		full := place
-		full.Radius, full.Blur, full.Shades = ambientMasks(window, at, zoom, m.text)
-		if err := l.Surround(full); err != nil {
+		masks := ambientMaskPool.Get().(*ambientMaskSet)
+		full.Radius, full.Blur, full.Shades = masks.render(window, at, zoom, m.text)
+		err := l.Surround(full) // copies the pixels before returning
+		ambientMaskPool.Put(masks)
+		if err != nil {
 			log.Printf("ambient: %v", err)
 			l.EndSurround()
 			*sys = systemAmbient{broken: true}
@@ -568,9 +622,25 @@ func (m *ambient) watch(p *ui.Painter, turns int) {
 	}
 }
 
-// ambientMasks are how much the room around a picture at at is blurred, of
-// radius, and darkened. A pixel is a few points: the system smooths them.
-func ambientMasks(room, at ui.Rect, zoom float32, text [4]float32) (radius float64, blur *image.Alpha, shades [2]*image.Alpha) {
+// Keep scratch pixels across a resize or panel animation, without pinning
+// a window-sized allocation for the rest of playback.
+type ambientMaskSet struct {
+	blur   image.Alpha
+	shades [2]image.Alpha
+}
+
+var ambientMaskPool = sync.Pool{New: func() any { return new(ambientMaskSet) }}
+
+func resizeMask(m *image.Alpha, w, h int) {
+	if cap(m.Pix) < w*h {
+		m.Pix = make([]byte, w*h)
+	}
+	m.Pix, m.Rect, m.Stride = m.Pix[:w*h], image.Rect(0, 0, w, h), w
+}
+
+// render computes blur and shade at the original sample centers. All rows
+// through the picture have identical blur. Only corners need a radial distance.
+func (m *ambientMaskSet) render(room, at ui.Rect, zoom float32, text [4]float32) (float64, *image.Alpha, [2]*image.Alpha) {
 	points := func(size, from, per float32) []float32 {
 		at := make([]float32, max(2, int(math.Ceil(float64(size/per)))))
 		for i := range at {
@@ -578,34 +648,74 @@ func ambientMasks(room, at ui.Rect, zoom float32, text [4]float32) (radius float
 		}
 		return at
 	}
-	k := ambientUnit / max(at.W, at.H) // units a point
-	most := ambientCurve[len(ambientCurve)-1].blur
+	k := ambientUnit / max(at.W, at.H)
+	last := ambientCurve[len(ambientCurve)-1]
+	most := last.blur
+	value := func(d float32) byte { return uint8(ambientBlur(d)/most*255 + 0.5) }
 	xs, ys := points(room.W, at.X-room.X, 2), points(room.H, at.Y-room.Y, 2)
-	blur = image.NewAlpha(image.Rect(0, 0, len(xs), len(ys)))
-	for y, v := range ys {
-		dy := outside(v, at.H) * k
-		row := blur.Pix[y*blur.Stride:]
-		for x, u := range xs {
-			dx := outside(u, at.W) * k
-			d := max(abs32(dx), abs32(dy))
-			if dx != 0 && dy != 0 {
-				d = float32(math.Hypot(float64(dx), float64(dy)))
-			}
-			row[x] = uint8(ambientBlur(d)/most*255 + 0.5)
+	resizeMask(&m.blur, len(xs), len(ys))
+	left, right := 0, len(xs)
+	for x, u := range xs {
+		xs[x] = abs32(outside(u, at.W) * k)
+		if u < 0 {
+			left++
+		} else if u > at.W {
+			right--
 		}
+	}
+	var middle []byte
+	for y, v := range ys {
+		dy := abs32(outside(v, at.H) * k)
+		row := m.blur.Pix[y*len(xs) : (y+1)*len(xs)]
+		if dy == 0 {
+			if middle != nil {
+				copy(row, middle)
+				continue
+			}
+			for x, dx := range xs {
+				row[x] = value(dx)
+			}
+			middle = row
+			continue
+		}
+		side := value(dy)
+		for x := left; x < right; x++ {
+			row[x] = side
+		}
+		// Squaring a float32 distance in float64 loses no precision.
+		yy := float64(dy) * float64(dy)
+		corner := func(out []byte, distances []float32) {
+			for x, dx := range distances {
+				d2 := float64(dx)*float64(dx) + yy
+				if d2 >= float64(last.at*last.at) {
+					out[x] = 255
+				} else {
+					out[x] = value(float32(math.Sqrt(d2)))
+				}
+			}
+		}
+		corner(row[:left], xs[:left])
+		corner(row[right:], xs[right:])
 	}
 	xs, ys = points(room.W, at.X-room.X, 3), points(room.H, at.Y-room.Y, 3)
 	light := ambientLighted(xs, ys, func(u float32) float32 { return outside(u, at.W) }, func(v float32) float32 { return outside(v, at.H) }, text)
-	for i := range shades {
-		shades[i] = image.NewAlpha(image.Rect(0, 0, len(xs), len(ys)))
+	for i := range m.shades {
+		shade := &m.shades[i]
+		resizeMask(shade, len(xs), len(ys))
+		var prev []byte
 		for y, ly := range light.ys[i] {
-			row := shades[i].Pix[y*shades[i].Stride:]
+			row := shade.Pix[y*len(xs) : (y+1)*len(xs)]
+			if y > 0 && ly == light.ys[i][y-1] {
+				copy(row, prev)
+				continue
+			}
 			for x, lx := range light.xs[i] {
 				row[x] = uint8((1-lx*ly)*255 + 0.5)
 			}
+			prev = row
 		}
 	}
-	return float64(most / k * zoom), blur, shades
+	return float64(most / k * zoom), &m.blur, [2]*image.Alpha{&m.shades[0], &m.shades[1]}
 }
 
 // work makes the CPU's field of a room around at.
@@ -622,9 +732,9 @@ func (m *ambient) work(window, at ui.Rect, turns int) {
 	}
 	if m.field == nil || moved {
 		m.grid = newAmbientGrid(w, h, out)
-		m.field, m.spare, m.fresh = nil, nil, true
+		m.field, m.spare = nil, nil
 	}
-	if !m.fresh && m.turns == turns && m.k == k && m.lit == m.text {
+	if m.field != nil && !m.fresh && m.turns == turns && m.k == k && m.lit == m.text {
 		return
 	}
 	if !m.seen {
@@ -634,10 +744,18 @@ func (m *ambient) work(window, at ui.Rect, turns int) {
 	if m.field, m.spare = m.spare, last; m.field == nil {
 		m.field = image.NewRGBA(image.Rect(0, 0, len(m.grid.xs), len(m.grid.ys)))
 	}
-	m.pyr, m.turns, m.k, m.lit = ambientPyramid(m.pyr, m.source), turns, k, m.text
-	light := ambientLighted(m.grid.xs, m.grid.ys, func(u float32) float32 { return outside(u, w) / k }, func(v float32) float32 { return outside(v, h) / k }, m.text)
-	light.shade = m.shade
-	m.grid.draw(m.field, last, m.pyr, turns, light)
+	// The pyramid depends only on the incoming picture. Conversely, the
+	// falloff along each axis depends on layout, not the video's colors.
+	if m.fresh || len(m.pyr) == 0 || m.pyr[0].source != m.source {
+		m.pyr = ambientPyramid(m.pyr, m.source)
+	}
+	if last == nil || m.k != k || m.lit != m.text || m.light.w != w || m.light.h != h {
+		m.light = ambientLighted(m.grid.xs, m.grid.ys, func(u float32) float32 { return outside(u, w) / k }, func(v float32) float32 { return outside(v, h) / k }, m.text)
+		m.light.w, m.light.h = w, h
+	}
+	m.turns, m.k, m.lit = turns, k, m.text
+	m.light.shade = m.shade
+	m.grid.draw(m.field, last, m.pyr, turns, m.light)
 	m.fresh, m.drawn = false, false
 }
 
@@ -672,7 +790,7 @@ func (m *ambient) paint(p *ui.Painter, window ui.Rect, turns int, alpha float32)
 		return
 	}
 	m.work(window, at, turns)
-	m.upload()
+	m.upload(m.field.Bounds())
 	if m.since.IsZero() {
 		m.since = p.Now()
 	}
@@ -689,14 +807,55 @@ func (m *ambient) paint(p *ui.Painter, window ui.Rect, turns int, alpha float32)
 	})
 }
 
-func (m *ambient) upload() {
-	switch {
-	case m.bmp == nil:
-		m.bmp = ui.NewBitmap(m.field)
-	case !m.drawn:
-		m.bmp.Update(m.field)
+// upload keeps the full field for temporal blending, but when the system
+// draws the background only the strip behind the glass needs a texture.
+func (m *ambient) upload(area image.Rectangle) {
+	if m.drawn && area.In(m.crop) {
+		return // also keeps the full texture throughout the crossfade
 	}
-	m.drawn = true
+	img := m.field
+	if area != img.Bounds() {
+		// A subimage keeps the original stride, which would force the
+		// renderer to allocate a packed copy on every update.
+		m.strips[0], m.strips[1] = m.strips[1], m.strips[0]
+		r := area.Sub(area.Min)
+		if m.strips[0] == nil || m.strips[0].Rect != r {
+			m.strips[0] = image.NewRGBA(r)
+		}
+		img = m.strips[0]
+		scaledraw.Draw(img, r, m.field, area.Min, scaledraw.Src)
+	}
+	if m.bmp == nil {
+		m.bmp = ui.NewBitmap(img)
+	} else {
+		m.bmp.Update(img)
+	}
+	m.drawn, m.crop = true, area
+}
+
+// glassArea keeps whole grid spans including both interpolation endpoints.
+// Use the full axis whenever a button straddles a seam or the renderer
+// might sample a smaller mip level. The inset allows for pixel snapping.
+func (g *ambientGrid) glassArea(at ui.Rect, glass []ui.Element, scale float32) image.Rectangle {
+	area := image.Rect(0, 0, len(g.xs), len(g.ys))
+	col, row := g.cols[4], g.rows[2]
+	start := at.X + col.from/g.w*at.W
+	end := at.X + col.to/g.w*at.W
+	right := (end-start)*scale >= float32(col.last-col.first)
+	middle := at.H*scale >= float32(row.last-row.first)
+	pad := 2 / scale
+	for _, el := range glass {
+		r := el.Bounds()
+		right = right && r.X > start+pad
+		middle = middle && r.Y > at.Y+pad && r.Y+r.H < at.Y+at.H-pad
+	}
+	if right {
+		area.Min.X = col.first
+		if middle {
+			area.Min.Y, area.Max.Y = row.first, row.last+1
+		}
+	}
+	return area
 }
 
 // paintUnder draws the field where glass of these shapes, round at their ends,
@@ -708,7 +867,7 @@ func (m *ambient) paintUnder(p *ui.Painter, window ui.Rect, turns int, glass []u
 		return
 	}
 	m.work(window, at, turns)
-	m.upload()
+	m.upload(m.grid.glassArea(at, glass, p.Scale()))
 	tint := ui.Color{}
 	if alpha < 1 {
 		tint = ui.RGBA(255, 255, 255, alpha)
@@ -716,7 +875,13 @@ func (m *ambient) paintUnder(p *ui.Painter, window ui.Rect, turns int, glass []u
 	for _, el := range glass {
 		if r := el.Bounds(); r.W > 0 && r.H > 0 {
 			p.Clip(r, r.H/2, func() {
-				m.grid.regions(at, func(from, to ui.Rect) { p.ImageRegion(m.bmp, from, to, ui.ImageOptions{Tint: tint}) })
+				m.grid.regions(at, func(from, to ui.Rect) {
+					from.X -= float32(m.crop.Min.X)
+					from.Y -= float32(m.crop.Min.Y)
+					if from.X >= 0 && from.Y >= 0 && from.Y+from.H <= float32(m.crop.Dy()) {
+						p.ImageRegion(m.bmp, from, to, ui.ImageOptions{Tint: tint})
+					}
+				})
 			})
 		}
 	}

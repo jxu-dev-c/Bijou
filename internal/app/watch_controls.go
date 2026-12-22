@@ -81,15 +81,31 @@ func (a *app) watchMiniProgress(c *ui.Context, vp videoPlayer, at func() time.Du
 		Opacity(1 - alpha).PassThrough().Label(tl("迷你进度条")).Draw(func(p *ui.Painter, r ui.Rect) {
 		pos := at()
 		f := max(0, min(1, float32(pos)/float32(dur)))
-		if !paused {
-			p.AnimationFrameRate(progressFPS)
-		}
 		// Faint but for what has played: it is on the picture's edge, which a
 		// line all along it would draw (ambient).
 		p.Fill(r, mediaTrack.Alpha(0.3), 0)
-		drawPlaybackBuffer(p, r, playbackBuffer(vp), pos, dur, paused, white.Alpha(0.35))
+		loaded := drawPlaybackBuffer(p, r, playbackBuffer(vp), pos, dur, paused, white.Alpha(0.35))
+		if !paused {
+			// Fill snaps both edges to device pixels. With no moving buffer
+			// edge, only the next half-pixel crossing can change this bar.
+			delay := miniProgressDelay(r, p.Scale(), pos, dur, a.rateOf(a.mode))
+			if loaded && delay > time.Second/progressFPS {
+				p.After(delay)
+			} else {
+				p.AnimationFrameRate(progressFPS)
+			}
+		}
 		p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * f, H: r.H}, white, 0)
 	})
+}
+
+func miniProgressDelay(r ui.Rect, scale float32, pos, dur time.Duration, speed float64) time.Duration {
+	if r.W <= 0 || scale <= 0 || speed <= 0 || pos < 0 || pos >= dur {
+		return 0
+	}
+	edge := float64((r.X + r.W*(float32(pos)/float32(dur))) * scale)
+	pixels := float64(r.W * scale)
+	return time.Duration((math.Round(edge) + 0.5 - edge) * float64(dur) / (pixels * speed))
 }
 
 type watchHUD struct {
@@ -372,9 +388,9 @@ func drawMediaTrack(p *ui.Painter, x, y, width, height float32) {
 	p.Fill(ui.Rect{X: x, Y: y, W: width, H: height}, mediaTrack, height/2)
 }
 
-func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, at, dur time.Duration, paused bool, color ui.Color) {
+func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, at, dur time.Duration, paused bool, color ui.Color) (fullyBuffered bool) {
 	if buffer == nil || dur <= 0 {
-		return
+		return true
 	}
 	end := min(buffer.BufferedUntil(at), dur)
 	if paused && end < dur-100*time.Millisecond {
@@ -384,6 +400,7 @@ func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, a
 		track.W *= float32(end) / float32(dur)
 		p.Fill(track, color, track.H/2)
 	}
+	return end == dur
 }
 
 func (t watchTimeline) draw(c *ui.Context) {
