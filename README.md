@@ -86,6 +86,8 @@ bijou notes add "回头再看" --at now
 bijou control seek chapter:3       # 跳到第 3 章
 ```
 
+运行 `bijou skill install`，检测本机的 Agent 并给它们装上 skill，之后直接问它们就行。需要 Node.js 22.20 以上。
+
 读取和控制是「设置 → 通用 → 本机 Agent」里的两个开关，**默认都关闭**。Cookie、OAuth 令牌和 API 密钥不会出现在输出里。安装方式和全部命令见 [CLI 文档](docs/agent-cli.md)。
 
 ## 从源码构建
