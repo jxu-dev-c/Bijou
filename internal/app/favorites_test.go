@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
@@ -122,5 +124,66 @@ func TestFavoritesKeepScrollOnBack(t *testing.T) {
 	}
 	if !tt.HasText("BV0") || !a.hubUI.favorites.list.AtEnd() {
 		t.Fatalf("lost scroll position: %v", tt.Texts())
+	}
+}
+
+func TestFavoritesSearchIsItsOwn(t *testing.T) {
+	a, tt := allModesApp(t)
+	tt.SetSize(1440, 900)
+	a.setFavorite(hub.Item{Source: hub.Bili, ID: "BV1", Title: "Ocean", Author: "Harbour"}, true)
+	a.setFavorite(hub.Item{Source: hub.YouTube, ID: "yt1", Title: "Mountain", Author: "Summit"}, true)
+	a.openBijouHome()
+	tt.Frame()
+	click(t, tt, "搜索来源")
+	click(t, tt, "选择哔哩哔哩")
+	click(t, tt, "在 哔哩哔哩 里搜索")
+	tt.Type("home words")
+	tt.Frame()
+
+	a.openFavorites()
+	tt.Frame()
+	tt.Frame()
+	field, ok := tt.Access("搜索收藏")
+	if _, picker := tt.Access("搜索来源"); !ok || field.Value != "" || picker {
+		t.Fatalf("favorites took over the home search: %+v, picker %v", field, picker)
+	}
+	click(t, tt, "YouTube")
+	tt.Frame()
+	click(t, tt, "搜索收藏")
+	tt.Type("harb")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("Ocean") || tt.HasText("Mountain") || a.onPage(pageHub) {
+		t.Fatalf("query should filter favorites in place: %q", tt.Texts())
+	}
+	shot(t, tt, "favorites-search.png")
+	click(t, tt, "Ocean")
+	tt.Frame()
+	click(t, tt, "返回")
+	tt.Frame()
+	tt.Frame()
+	if !a.favoritesOpen() || a.hubUI.favorites.query != "harb" || tt.HasText("Mountain") {
+		t.Fatalf("back lost the favorites query: %q", tt.Texts())
+	}
+	click(t, tt, "搜索收藏")
+	tt.Key(0, ui.KeyEnd)
+	tt.Type("zzz")
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("没有匹配的收藏") {
+		t.Fatalf("no empty state: %q", tt.Texts())
+	}
+	click(t, tt, "清空搜索")
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText("Ocean") || !tt.HasText("Mountain") {
+		t.Fatalf("clearing did not restore the YouTube list: %q", tt.Texts())
+	}
+	a.openBijouHome()
+	tt.Frame()
+	tt.Frame()
+	if field, ok := tt.Access("在全部来源中搜索"); !ok || field.Value != "home words" {
+		t.Fatalf("favorites changed the home search: %+v", field)
 	}
 }

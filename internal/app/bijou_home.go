@@ -135,6 +135,11 @@ func (a *app) bijouHomeTopBar(c *ui.Context) {
 		}
 
 		left, fieldW := a.searchField(c)
+		if a.favoritesOpen() {
+			row := ui.Row(c.Key("favorites-search")).Absolute().Top(12).Left(left).Width(fieldW)
+			libraryFilterField(c, row, &a.hubUI.favorites.query, "搜索收藏")
+			return
+		}
 		row := ui.Row(c.Key("bijou-home-search-field")).Absolute().Top(12).Left(left)
 		src := a.searchScope("")
 		in, submitted, changed := a.scopedSearchField(c, row, fieldW, &a.bijouHomeQuery, src, "搜索来源")
@@ -361,10 +366,7 @@ func (a *app) bijouChannelsShelf(c *ui.Context) {
 }
 
 func (a *app) libraryNav(c *ui.Context, h float32) {
-	a.renderSideNav(c, "bijou-home-dock", h, 3, 0, func(look dockLook) {
-		if dockRow(c, "bh-dock:search", iconSearch, "搜索", a.onPage(pageHub) && a.hubUI.mode == hubPanelSearch, pal.strong, look, "") {
-			a.openSearchPage()
-		}
+	a.renderSideNav(c, "bijou-home-dock", h, 2, 0, func(look dockLook) {
 		if dockRow(c, "bh-dock:hist", iconHistory, "历史", a.onPage(pageHub) && a.hubUI.mode == hubPanelHistory, pal.strong, look, "") {
 			a.openHubHistory()
 		}

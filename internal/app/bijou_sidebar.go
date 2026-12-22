@@ -77,16 +77,6 @@ func (a *app) leaveLibraryPage() {
 	a.dropPage(pageHub)
 }
 
-func (a *app) openSearchPage() {
-	if a.onPage(pageHub) && a.hubUI.mode == hubPanelSearch {
-		return
-	}
-	a.dropPage(pageYTDownloads)
-	a.pushPage(pageHub)
-	a.hubUI.mode = hubPanelSearch
-	a.hubUI.hubSearchResults = &hubSearchResults{}
-}
-
 // openBijouHome switches the main stage to the full-page Apple TV Up Next view.
 func (a *app) openBijouHome() {
 	a.hubCheckpointActive()
@@ -210,9 +200,6 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 				}
 				if sidebarNavRow(c, "sb-favorites", iconBookmark, favoritesTitle(), !a.libraryPage() && a.favoritesOpen(), pal.accent) {
 					a.openFavorites()
-				}
-				if sidebarNavRow(c, "sb-search", iconSearch, "搜索", a.onPage(pageHub) && a.hubUI.mode == hubPanelSearch, pal.accent) {
-					a.openSearchPage()
 				}
 				if sidebarNavRow(c, "sb-history", iconHistory, "历史", a.onPage(pageHub) && a.hubUI.mode == hubPanelHistory, pal.accent) {
 					a.openHubHistory()
