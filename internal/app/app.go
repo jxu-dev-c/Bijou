@@ -92,6 +92,8 @@ type app struct {
 	railAway            time.Time     // until when a video's rail of tabs is away
 	railHUD             stageHUD      // of the rail while the panel is closed: it hides as the controls do
 	railIdle            bool          // the pointer has rested long enough for the rail to be hidden
+	railGlass           []ui.Element  // the rail's buttons of glass, as built last
+	railShown           float32       // how far the rail shows, from 0 to 1
 	cliInstall          cliInstall
 	agentSeen           agentWatch   // what the agent was last told plays (agent_now.go)
 	dmOff               bool         // bullet comments hidden

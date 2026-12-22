@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	watchTarget      = 36
+	watchTarget      = 32
 	watchTrackHeight = 28
 	watchGlassBorder = 0.5
 	watchGlassPad    = 1.5
@@ -285,7 +285,7 @@ func (m *watchSettings) draw(c *ui.Context, closeMenus, quality, subtitles func(
 func (a *app) watchSpeed(c *ui.Context, h watchHUD) {
 	sp := a.speedOf(h.source)
 	label := fmt.Sprintf("%g×", sp)
-	btn := ui.ButtonBase(c.Key("watch-speed")).MinWidth(watchTarget).Height(watchTarget).PaddingX(9).
+	btn := ui.ButtonBase(c.Key("watch-speed")).MinWidth(watchTarget).Height(watchTarget).PaddingX(7).
 		Radius(watchTarget / 2).Center().Label(tl("倍速")).Value(label).Tooltip(tl("倍速"))
 	if btn.Hovered() || *h.speed {
 		btn.Background(vid.press)

@@ -34,6 +34,7 @@ type ambient struct {
 	key     string // of the video: another one's starts from its own
 	source  *image.RGBA
 	fresh   bool // source is newer than field
+	seen    bool // the shade follows source already
 	covered bool // source is of the cover, for want of the video's
 	tried   time.Time
 
@@ -429,7 +430,7 @@ func (m *ambient) show(key string, stage ui.Element, p videoPlayer, playing bool
 	m.on, m.stage, m.player, m.playing, m.text = true, stage, s, playing, text
 	if m.source == nil && cover != nil {
 		if img := cover(); img != nil {
-			m.source, m.fresh, m.covered = img, true, true
+			m.source, m.fresh, m.seen, m.covered = img, true, false, true
 		}
 	}
 }
@@ -475,7 +476,7 @@ func (m *ambient) look(now time.Time, fps float64) {
 		into = nil
 	}
 	if img := m.player.glimpse(into); img != nil {
-		m.source, m.fresh, m.covered = img, true, false
+		m.source, m.fresh, m.seen, m.covered = img, true, false, false
 	}
 }
 
@@ -558,8 +559,8 @@ func (m *ambient) inSystem(p *ui.Painter, s *nativeSurface, window ui.Rect, zoom
 func (m *ambient) watch(p *ui.Painter, turns int) {
 	const every = 500 * time.Millisecond
 	m.look(p.Now(), float64(time.Second/every))
-	if m.fresh && m.source != nil {
-		m.fresh = false
+	if m.fresh && !m.seen && m.source != nil {
+		m.seen = true
 		m.follow(turns, every)
 	}
 	if m.playing {
@@ -626,7 +627,9 @@ func (m *ambient) work(window, at ui.Rect, turns int) {
 	if !m.fresh && m.turns == turns && m.k == k && m.lit == m.text {
 		return
 	}
-	m.follow(turns, onOff(m.field == nil, 0, time.Second/ambientFPS))
+	if !m.seen {
+		m.follow(turns, onOff(m.field == nil, 0, time.Second/ambientFPS))
+	}
 	last := m.field
 	if m.field, m.spare = m.spare, last; m.field == nil {
 		m.field = image.NewRGBA(image.Rect(0, 0, len(m.grid.xs), len(m.grid.ys)))
@@ -669,13 +672,7 @@ func (m *ambient) paint(p *ui.Painter, window ui.Rect, turns int, alpha float32)
 		return
 	}
 	m.work(window, at, turns)
-	switch {
-	case m.bmp == nil:
-		m.bmp = ui.NewBitmap(m.field)
-	case !m.drawn:
-		m.bmp.Update(m.field)
-	}
-	m.drawn = true
+	m.upload()
 	if m.since.IsZero() {
 		m.since = p.Now()
 	}
@@ -690,6 +687,39 @@ func (m *ambient) paint(p *ui.Painter, window ui.Rect, turns int, alpha float32)
 	p.Clip(window, 0, func() {
 		m.grid.regions(at, func(from, to ui.Rect) { p.ImageRegion(m.bmp, from, to, ui.ImageOptions{Tint: tint}) })
 	})
+}
+
+func (m *ambient) upload() {
+	switch {
+	case m.bmp == nil:
+		m.bmp = ui.NewBitmap(m.field)
+	case !m.drawn:
+		m.bmp.Update(m.field)
+	}
+	m.drawn = true
+}
+
+// paintUnder draws the field where glass of these shapes, round at their ends,
+// is to lie on it. Glass shows what the window has painted under it, which is
+// nothing where the system draws the field: it would be black there.
+func (m *ambient) paintUnder(p *ui.Painter, window ui.Rect, turns int, glass []ui.Element, alpha float32) {
+	at := m.stage.Bounds()
+	if !m.on || m.system.since.IsZero() || m.source == nil || at.W < 1 || at.H < 1 || alpha <= 0 {
+		return
+	}
+	m.work(window, at, turns)
+	m.upload()
+	tint := ui.Color{}
+	if alpha < 1 {
+		tint = ui.RGBA(255, 255, 255, alpha)
+	}
+	for _, el := range glass {
+		if r := el.Bounds(); r.W > 0 && r.H > 0 {
+			p.Clip(r, r.H/2, func() {
+				m.grid.regions(at, func(from, to ui.Rect) { p.ImageRegion(m.bmp, from, to, ui.ImageOptions{Tint: tint}) })
+			})
+		}
+	}
 }
 
 // drawOn is paint for a capture of the window, root, of what the system draws

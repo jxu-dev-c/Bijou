@@ -2001,7 +2001,7 @@ func (a *app) biliQualityOptions(c *ui.Context, bp *biliPlayer) {
 }
 
 func (a *app) biliDrawer(c *ui.Context, b *biliApp, bp *biliPlayer, width float32) {
-	bp.drawerW = a.watchListW(width)
+	bp.drawerW = width
 	comments := watchTab{id: biliDrawerTabComments, icon: iconWatchComments, label: "评论", body: func(in panelInsets) { a.biliCommentsDrawerBody(c, b, bp, in) }}
 	if bp.comments != nil {
 		if bp.comments.total > 0 {
@@ -2057,7 +2057,7 @@ func (a *app) biliPartsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, in 
 			bp.epGridInit = true
 		}
 		in.top, in.head = in.top+panelPartsHead, panelPartsHead
-		ui.Row(c.Key("bili-pgc-parts-head")).Absolute().Top(in.top-panelPartsHead).Left(in.side).Right(in.side+in.right).ZIndex(1).Height(panelPartsHead).Padding(0, panelPad+2, 0, cmPadX).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("bili-pgc-parts-head")).Absolute().Top(in.top-panelPartsHead).Left(in.side).Right(in.side).ZIndex(1).Height(panelPartsHead).Padding(0, panelPad+2, 0, cmPadX).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tl(fmt.Sprintf("正片选集（%d/%d）", bp.pgcEpIdx+1, len(eps)))).FontSize(12).FontWeight(600).TextColor(pal.muted).Grow(1)
 			if bp.pgcEpIdx > 0 && panelPill(c.Key("bili-pgc-locate"), "定位", false).Label(tl("定位当前集")).Clicked() {
 				row := bp.pgcEpIdx
@@ -2202,7 +2202,7 @@ func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, 
 		return
 	}
 	if f.err != "" && len(f.items) == 0 {
-		ui.Column(c.Key("bili-cm-err")).Grow(1).Padding(in.top, in.right+14, in.bottom, 14).Children(func() {
+		ui.Column(c.Key("bili-cm-err")).Grow(1).Padding(in.top, 14, in.bottom, 14).Children(func() {
 			a.biliErrorBanner(c, "comments", f.err, func() {
 				a.biliLoadComments(f, true)
 			})

@@ -447,7 +447,7 @@ func (a *app) biliFollowButton(c *ui.Context, bp *biliPlayer) {
 
 // followPill is shared by creators and series.
 func followPill(c *ui.Context, key, label string, done, busy bool) bool {
-	btn := ui.ButtonBase(c.Key(key)).Height(33).PaddingX(16).Radius(17).Center().Disabled(busy).Label(tl(label))
+	btn := ui.ButtonBase(c.Key(key)).Height(32).PaddingX(15).Radius(16).Center().Disabled(busy).Label(tl(label))
 	bg, ink := pal.strong, pal.bg
 	if done {
 		bg, ink = onOff(btn.Hovered(), pal.press, pal.pillBg), pal.text

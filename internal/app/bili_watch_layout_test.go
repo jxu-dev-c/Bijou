@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -688,5 +689,60 @@ func TestWatchRailUnfoldsAtOnce(t *testing.T) {
 	run(2 * time.Second)
 	if whole := width(); whole < watchRailW+40 || soon < watchRailW+0.9*(whole-watchRailW) {
 		t.Fatalf("150 ms on the button is %v wide, of %v", soon, whole)
+	}
+}
+
+// The rail lies over what the panel lists: it is gone while that scrolls, as it
+// does from on the rail too, and is back once it rests.
+func TestWatchRailGoesWhileThePanelScrolls(t *testing.T) {
+	t.Parallel()
+	svc := &stubBiliService{}
+	svc.commentsFn = func(context.Context, int64, string, int) (bili.CommentPage, error) {
+		var all []bili.Comment
+		for i := range 40 {
+			all = append(all, bili.Comment{RPID: int64(800 + i), MID: 7, Author: "观众", Content: fmt.Sprintf("第 %d 条", i+1)})
+		}
+		return bili.CommentPage{Items: all, Total: 40}, nil
+	}
+	a, tt := newBiliPlayingApp(t, svc)
+	bp := a.bili.player
+	a.now = tt.Now
+	bp.paused, bp.drawerOpen, bp.drawerTab = true, true, biliDrawerTabComments
+	tt.SetSize(1280, 800)
+	run := func(d time.Duration) {
+		for ; d > 0; d -= 50 * time.Millisecond {
+			tt.Frame()
+			tt.Advance(50 * time.Millisecond)
+		}
+		tt.Frame()
+	}
+	run(time.Second)
+	rail, ok := tt.Access("AI")
+	first, seen := tt.Find("第 1 条")
+	if !ok || !seen || a.railShown != 1 {
+		t.Fatalf("rail %v, comments %v, shown %v", ok, seen, a.railShown)
+	}
+	if first.X+first.W > 1280 || rail.Bounds.X < 1280-watchPanelW(1280) {
+		t.Fatalf("the rail at %+v is not over the panel", rail.Bounds)
+	}
+	for _, at := range []struct {
+		name string
+		x, y float32
+	}{{"the list", first.X, 400}, {"the rail", rail.Bounds.X + 20, rail.Bounds.Y + 20}} {
+		before, _ := tt.Find("第 4 条")
+		for range 5 {
+			tt.Scroll(at.x, at.y, 0, 12)
+			run(50 * time.Millisecond)
+		}
+		if after, _ := tt.Find("第 4 条"); after.Y == before.Y {
+			t.Errorf("scrolling on %s moved nothing", at.name)
+		}
+		if a.railShown > 0.5 {
+			t.Errorf("scrolling on %s: the rail shows %v", at.name, a.railShown)
+		}
+		run(time.Second)
+		if a.railShown != 1 {
+			t.Errorf("after scrolling on %s: the rail shows %v", at.name, a.railShown)
+		}
 	}
 }

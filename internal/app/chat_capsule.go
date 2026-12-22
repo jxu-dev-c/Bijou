@@ -21,7 +21,7 @@ type chatCapsule struct {
 }
 
 const (
-	chatCapsuleH    float32 = 44
+	chatCapsuleH    float32 = 40
 	chatCapsuleEdge float32 = 1.5
 	chatCapsuleStay         = 7 * time.Second // of an answer, longer under the pointer
 )

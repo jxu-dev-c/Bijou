@@ -365,7 +365,7 @@ func TestSharedWatchGeometry(t *testing.T) {
 				for _, control := range controls {
 					button, ok := tt.Access(control)
 					b := button.Bounds
-					if !ok || b.H < 34 || b.H > 38 || b.W < 34 || b.X < right || b.X+b.W > panel.Bounds.X {
+					if !ok || b.H != watchTarget || b.W < watchTarget || b.X < right || b.X+b.W > panel.Bounds.X {
 						t.Errorf("%v: missing, incorrectly sized or overlapping %s: %+v after x=%v", size, control, b, right)
 					}
 					right = b.X + b.W

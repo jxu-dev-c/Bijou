@@ -113,7 +113,7 @@ const (
 	chatWidth  float32 = 560
 	chatLineW  float32 = 360 // on one line
 	chatHeight float32 = 560
-	chatPillH  float32 = 40
+	chatPillH  float32 = 36
 	chatBottom float32 = 18
 	chatLeastH float32 = 240
 
@@ -750,7 +750,7 @@ func (a *app) chatBody(c *ui.Context, in panelInsets) {
 	case !ok:
 		panelBlank(c, in, "没有找到 Agent", "装好 Codex、Claude Code 或 OpenCode 中的一个，就能在这里对话", false)
 	case len(s.messages) == 0:
-		ui.Column(c.Key("chat-empty")).Grow(1).MinHeight(0).Padding(in.top, in.right+16, in.bottom, 16).Gap(8).Center().Children(func() {
+		ui.Column(c.Key("chat-empty")).Grow(1).MinHeight(0).Padding(in.top, 16, in.bottom, 16).Gap(8).Center().Children(func() {
 			gem(c, iconDock, true, false)
 			ui.Text(c, tl("想知道什么？")).FontSize(17).FontWeight(650).TextColor(pal.strong).Margin(4, 0, 10, 0)
 			for _, idea := range a.chatIdeas() {

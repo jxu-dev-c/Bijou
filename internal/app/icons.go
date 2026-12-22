@@ -29,7 +29,7 @@ const (
 	iconLG float32 = 18 // page back buttons and every player control
 
 	iconDock float32 = 22 // the floating dock's rows
-	iconRail float32 = 24 // the round buttons at a video's right
+	iconRail float32 = 20 // the round buttons at a video's right
 
 	iconDisplay   float32 = 36 // the mark of an empty page; the play mark in the paused disc
 	iconDisplayLG float32 = 56 // the large marks over a picture: the split pane play button

@@ -1977,7 +1977,6 @@ func (a *app) ytActionPill(c *ui.Context, key, label string, active bool) bool {
 }
 
 func (a *app) ytDrawer(c *ui.Context, y *ytApp, yp *ytPlayer, width float32) {
-	listW := a.watchListW(width)
 	comments := watchTab{id: ytDrawerTabComments, icon: iconWatchComments, label: "评论", body: func(in panelInsets) { a.ytDrawerComments(c, y, yp, in) }}
 	if yp.comments != nil {
 		comments.count = watchCount(yp.comments.total)
@@ -1985,9 +1984,9 @@ func (a *app) ytDrawer(c *ui.Context, y *ytApp, yp *ytPlayer, width float32) {
 			comments.foot = func() { yp.drawComposer(c, "yt-cm", func() { a.ytPostComment(yp) }) }
 		}
 	}
-	tabs := []watchTab{{id: ytDrawerTabRelated, icon: iconWatchRelated, label: "相关推荐", body: func(in panelInsets) { a.ytDrawerRelated(c, y, yp, listW, in) }}, comments}
+	tabs := []watchTab{{id: ytDrawerTabRelated, icon: iconWatchRelated, label: "相关推荐", body: func(in panelInsets) { a.ytDrawerRelated(c, y, yp, width, in) }}, comments}
 	if len(yp.detail.Chapters) > 0 {
-		tabs = append(tabs, watchTab{id: ytDrawerTabChapters, icon: iconWatchChapters, label: "章节", body: func(in panelInsets) { a.ytDrawerChapters(c, yp, listW, in) }})
+		tabs = append(tabs, watchTab{id: ytDrawerTabChapters, icon: iconWatchChapters, label: "章节", body: func(in panelInsets) { a.ytDrawerChapters(c, yp, width, in) }})
 	}
 	a.watchPanel(c, width, &yp.drawerOpen, &yp.drawerTab, tabs)
 }

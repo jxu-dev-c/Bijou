@@ -86,9 +86,9 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 const (
 	watchTop     float32 = 62 // over the picture: the window's buttons and what is beside them
 	watchEdge    float32 = 28 // from the window's edge to the picture
-	watchRailW   float32 = 52 // a button of the rail
+	watchRailW   float32 = 44 // a button of the rail
 	watchRailGap float32 = 14 // from it to the window's edge
-	watchWide    float32 = watchRailW + watchRailGap + 18
+	watchWide    float32 = watchRailW + watchRailGap + 10
 	watchInfoGap float32 = 40
 	watchInfoH   float32 = 118 // the title, who made it and a line about it
 	watchBriefH  float32 = 52  // only who made it
@@ -102,16 +102,16 @@ const (
 	watchBroad  float32 = 4
 )
 
-// watchPanelW is how much of a window w wide the panel beside the video takes,
-// the rail over it included.
+// watchPanelW is how much of a window w wide the panel beside the video takes.
+// The rail is over it and takes nothing of its own.
 func watchPanelW(w float32) float32 {
 	switch {
 	case w >= 1500:
-		return 464
+		return 408
 	case w >= 1200:
-		return 412
+		return 356
 	}
-	return 372
+	return 320
 }
 
 // watchPlace is where the parts of the page are.
@@ -212,6 +212,9 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h float32, below bool) {
 		}
 		a.followRail(c, root, v.key, *v.open)
 		if !below {
+			ui.Box(c.Key("watch-under-glass")).Fill().Absolute().Top(0).Left(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
+				a.mainVideo.ambient.paintUnder(p, r, a.mainVideo.turns, a.railGlass, a.railShown)
+			})
 			v.panel(watchPanelW(w))
 		}
 	})
@@ -445,10 +448,10 @@ func (a *app) watchDesc(c *ui.Context, v watchPage) {
 }
 
 func watchAction(c *ui.Context, key string, icon *ui.SVG, label, text string, active, busy bool) ui.Element {
-	btn := ui.ButtonBase(c.Key(key)).Height(36).PaddingX(15).Gap(7).Radius(18).AlignItems(ui.Center).Disabled(busy).Label(tl(label)).Tooltip(tl(label))
+	btn := ui.ButtonBase(c.Key(key)).Height(32).PaddingX(13).Gap(6).Radius(16).AlignItems(ui.Center).Disabled(busy).Label(tl(label)).Tooltip(tl(label))
 	ink := pal.strong // what is on is filled
 	btn.Background(onOff(btn.Hovered() || btn.Pressed(), pal.pillHoverBg, pal.pillBg)).Children(func() {
-		ui.Icon(c, icon).Size(iconLG, iconLG).TextColor(ink)
+		ui.Icon(c, icon).Size(iconMD, iconMD).TextColor(ink)
 		if text != "" {
 			ui.Text(c, tl(text)).FontSize(13).FontWeight(600).TextColor(ink).SingleLine().MaxWidth(124)
 		}
@@ -518,14 +521,10 @@ func (a *app) watchPanel(c *ui.Context, width float32, open *bool, selected *int
 	if *open {
 		panel := ui.Column(c.Key("watch-panel")).Absolute().Top(0).Right(0).Bottom(0).Width(width).MinHeight(0).AlignItems(ui.Stretch).
 			Transition(ui.ElementTransition{Duration: 160 * time.Millisecond, Enter: &ui.Motion{Opacity: 0, X: 24}, Exit: &ui.Motion{Opacity: 0, X: 24}}).
-			ObserveInput(func(ev ui.InputEvent) {
-				if ev.Kind == ui.InputScroll && ev.DY != 0 {
-					a.railAway = a.clockNow().Add(watchRailBack)
-				}
-			})
+			HandleInput(func(ev ui.InputEvent) bool { a.railYields(ev); return false })
 		footH := ui.Local(panel, "foot", func() float32 { return 60 })
 		panel.Children(func() {
-			in := panelInsets{top: 14, bottom: 16, right: watchRailW + watchRailGap - panelPad}
+			in := panelInsets{top: 14, bottom: 16}
 			if !a.splitHorizontal() && windowTitleBarRight(c) > 0 {
 				in.top = topBarHeight
 			}
@@ -534,7 +533,7 @@ func (a *app) watchPanel(c *ui.Context, width float32, open *bool, selected *int
 			}
 			ui.Column(c.Key(tab.id)).Fill().MinHeight(0).AlignItems(ui.Stretch).Children(func() { tab.body(in) })
 			if tab.foot != nil {
-				foot := ui.Column(c.Key("panel-foot")).Absolute().Left(0).Right(0).Bottom(0).Padding(panelPad, watchRailGap, 16, panelPad).AlignItems(ui.Center).PassThrough()
+				foot := ui.Column(c.Key("panel-foot")).Absolute().Left(0).Right(0).Bottom(0).Padding(panelPad, 14, 14, panelPad).AlignItems(ui.Center).PassThrough()
 				foot.Children(tab.foot)
 				if h := foot.Bounds().H; h > 0 {
 					measured(c, footH, h)
@@ -545,24 +544,17 @@ func (a *app) watchPanel(c *ui.Context, width float32, open *bool, selected *int
 	a.watchRail(c, h, tabs, open, selected)
 }
 
-// watchListW is how much of a panel its lists have.
-func (a *app) watchListW(panel float32) float32 {
-	if a.theater || a.commentsBelow {
-		return panel
-	}
-	return panel - watchRailW - watchRailGap
-}
-
 const (
 	// watchRailBack is how long after the panel was last scrolled its rail
 	// comes back.
 	watchRailBack = 450 * time.Millisecond
 
-	watchRailGapY float32 = 12
+	watchRailGapY float32 = 10
 	watchLabelMax float32 = 400 // more than a tab's name takes
 )
 
-// watchRail is the panel's tabs as round buttons at the window's right edge,
+// watchRail is the panel's tabs as round buttons of glass at the window's right
+// edge, over what the panel lists,
 // each unfolding to its name under the pointer. The chosen one closes the
 // panel, any other opens it. With the panel closed it comes and goes with the
 // controls (followRail).
@@ -582,13 +574,20 @@ func (a *app) watchRail(c *ui.Context, h float32, tabs []watchTab, open *bool, s
 		rail.Translate(28*(1-shown), 0)
 	}
 	if away {
-		rail.PassThrough()
+		rail.PassThrough() // and its buttons: what is scrolled is under them
+	} else if *open {
+		rail.HandleInput(a.railYields)
 	}
+	a.railShown, a.railGlass = shown, a.railGlass[:0]
 	held := rail.Hovered()
 	rail.Children(func() {
 		for _, tab := range tabs {
 			b := railButton(c.Key(tab.id), tab, *open && *selected == tab.id)
+			if away {
+				b.PassThrough()
+			}
 			held = held || b.FocusVisible()
+			a.railGlass = append(a.railGlass, b)
 			if b.Clicked() {
 				if *open && *selected == tab.id {
 					*open = false
@@ -606,6 +605,16 @@ func (a *app) watchRail(c *ui.Context, h float32, tabs []watchTab, open *bool, s
 		c.After(controlsHideAfter)
 	}
 	a.railHUD.overlayHovered = held
+}
+
+// railYields has the rail make way for what is scrolled under it, and tells
+// whether ev does.
+func (a *app) railYields(ev ui.InputEvent) bool {
+	if ev.Kind != ui.InputScroll || ev.DY == 0 {
+		return false
+	}
+	a.railAway = a.clockNow().Add(watchRailBack)
+	return true
 }
 
 // followRail hides the rail of a closed panel once the pointer has rested, by
@@ -630,18 +639,13 @@ func railButton(c *ui.Context, tab watchTab, on bool) ui.Element {
 		Row().Height(watchRailW).MinWidth(watchRailW).Radius(watchRailW / 2).Justify(ui.End).AlignItems(ui.Center)
 	out := b.Hovered() || b.FocusVisible()
 	ink := onOff(on, watchOnInk, pal.strong)
-	switch {
-	case on:
-		b.Background(watchOnFill)
-	case c.Preferences().ReduceTransparency:
-		b.Background(pal.popover)
-	case pal.flat:
-		watchFlat(b)
-	default:
-		b.Material(glass.Glass{Tint: watchRailTint})
+	if c.Preferences().ReduceTransparency {
+		b.Background(onOff(on, watchOnFill, pal.popover))
+	} else {
+		b.Material(glass.Glass{Style: glass.Clear, Tint: onOff(on, watchOnFill, watchRailGlass)})
 	}
-	b.Shadow(0, 0, 0, 1, watchGlow.Alpha(0.16)).Shadow(0, 0, 20, 3, watchGlow.Alpha(onOff[float32](out, 0.5, 0.34))).Shadow(0, 8, 22, 0, ui.RGBA(0, 0, 0, 0.4))
-	labelW := ui.Local(b, "label", func() float32 { return float32(len([]rune(tab.name())))*16 + 4 })
+	b.Shadow(0, 0, 0, 1, watchGlow.Alpha(0.16)).Shadow(0, 0, 14, 0, watchGlow.Alpha(onOff[float32](out, 0.4, 0.2))).Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.28))
+	labelW := ui.Local(b, "label", func() float32 { return float32(len([]rune(tab.name())))*15 + 4 })
 	room := b.AnimateTo("out", onOff(out, *labelW+18, 0), snappy)
 	return b.Children(func() {
 		if room > 0.5 {
@@ -649,7 +653,7 @@ func railButton(c *ui.Context, tab watchTab, on bool) ui.Element {
 				// Whole in a room of its own: cut to what is unfolded so far, its
 				// width would hold back what the button unfolds to.
 				ui.Row(c.Key("whole")).Absolute().Right(0).Top(0).Width(watchLabelMax).Justify(ui.End).PassThrough().Children(func() {
-					text := ui.Text(c, tl(tab.name())).Shrink(0).Height(watchRailW).LineHeight(watchRailW / 15).FontSize(15).FontWeight(600).TextColor(ink).SingleLine().Opacity(min(1, room / *labelW))
+					text := ui.Text(c, tl(tab.name())).Shrink(0).Height(watchRailW).LineHeight(watchRailW / 14).FontSize(14).FontWeight(600).TextColor(ink).SingleLine().Opacity(min(1, room / *labelW))
 					if w := text.Bounds().W; w > 0 {
 						measured(c, labelW, w)
 					}
@@ -677,7 +681,9 @@ var (
 	watchOnFill   = ui.Hex("#f1f3f6")
 	watchOnInk    = ui.Hex("#14161a")
 	watchRailTint = ui.RGBA(26, 28, 38, 0.58)
-	watchGlow     = ui.RGB(150, 165, 255)
+	// Clearer: what the panel lists goes on under the rail.
+	watchRailGlass = ui.RGBA(26, 28, 38, 0.5)
+	watchGlow      = ui.RGB(150, 165, 255)
 )
 
 func watchComment(c *ui.Context, key string, avatar, content func()) {
