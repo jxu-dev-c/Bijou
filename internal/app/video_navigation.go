@@ -11,6 +11,7 @@ type videoLocation struct {
 	history, favorites bool
 	filter             hub.Source
 	unfinished         bool
+	historyQuery       string
 }
 
 func (a *app) videoLocation() videoLocation {
@@ -20,6 +21,7 @@ func (a *app) videoLocation() videoLocation {
 			from.search = a.hubUI.hubSearchResults
 		} else {
 			from.history, from.filter, from.unfinished = true, a.hubUI.filter, a.hubUI.unfinished
+			from.historyQuery = a.hubUI.historyQuery
 		}
 	}
 	return from
@@ -56,6 +58,7 @@ func (a *app) restoreVideoOrigin(from *videoOrigin) {
 	case from.history:
 		a.hubUI.mode, a.hubUI.clearAsk = hubPanelHistory, false
 		a.hubUI.filter, a.hubUI.unfinished = from.filter, from.unfinished
+		a.hubUI.historyQuery = from.historyQuery
 		a.pushPage(pageHub)
 	}
 }

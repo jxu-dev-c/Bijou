@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"net/http"
 	"sync"
 	"time"
 
@@ -52,12 +53,15 @@ func (ev *events) subscribe() (chan Event, func()) {
 	}
 }
 
-// serve writes events to c until it closes, with a ping every 25 s so a
-// dead TV connection ends.
-func (ev *events) serve(ctx context.Context, c *websocket.Conn) {
+func (ev *events) serve(w http.ResponseWriter, r *http.Request) {
+	// Queue events before the handshake lets the TV trigger its first request.
 	ch, unsub := ev.subscribe()
 	defer unsub()
-	ctx = c.CloseRead(ctx)
+	c, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	ctx := c.CloseRead(r.Context())
 	ping := time.NewTicker(25 * time.Second)
 	defer ping.Stop()
 	for {

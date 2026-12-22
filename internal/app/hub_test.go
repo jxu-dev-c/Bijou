@@ -75,6 +75,49 @@ func TestHubHistoryPanel(t *testing.T) {
 	}
 }
 
+func TestHubHistorySearch(t *testing.T) {
+	a := newHubApp(t)
+	a.hub.Record(hub.Item{Source: hub.Bili, ID: "BV123", Title: "冰岛旅行", Author: "North Studio", Progress: time.Minute})
+	a.hub.Record(hub.Item{Source: hub.YouTube, ID: "y1", Title: "冰岛风光", Author: "Chris"})
+	a.hub.Record(hub.Item{Source: hub.Bili, ID: "BV456", Title: "挪威旅行", Author: "North Studio"})
+	tt := newTester(a)
+	tt.Frame()
+	click(t, tt, "历史")
+	waitUntil(t, a, tt, "history", func() bool { return !a.hubUI.loading })
+	tt.Frame()
+
+	click(t, tt, "搜索观看历史")
+	tt.Type("冰岛")
+	tt.Frame()
+	if !tt.HasText("冰岛旅行") || !tt.HasText("冰岛风光") || tt.HasText("挪威旅行") || !tt.HasText("全部 2") {
+		t.Fatalf("title matches: %q", tt.Texts())
+	}
+	tt.Type("  NORTH")
+	tt.Frame()
+	shot(t, tt, "history-search.png")
+	if !tt.HasText("冰岛旅行") || tt.HasText("冰岛风光") || tt.HasText("挪威旅行") {
+		t.Fatalf("title and uploader matches: %q", tt.Texts())
+	}
+	if _, ok := tt.Find("清空观看历史"); ok {
+		t.Fatal("clearing all history should be unavailable while searching")
+	}
+	click(t, tt, "清空搜索")
+	if !tt.HasText("全部 3") || !tt.HasText("挪威旅行") {
+		t.Fatalf("clearing the query: %q", tt.Texts())
+	}
+	click(t, tt, "继续观看")
+	click(t, tt, "搜索观看历史")
+	tt.Type("bv456")
+	tt.Frame()
+	if !tt.HasText("没有匹配的观看记录") {
+		t.Fatalf("finished or unstarted item passed the filter: %q", tt.Texts())
+	}
+	click(t, tt, "继续观看")
+	if !tt.HasText("挪威旅行") || tt.HasText("冰岛旅行") {
+		t.Fatalf("video ID matches: %q", tt.Texts())
+	}
+}
+
 // 清空 in the panel's head asks once, then empties the timeline: only the
 // chosen chip's source while one is chosen.
 func TestHubHistoryClear(t *testing.T) {
