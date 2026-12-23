@@ -16,10 +16,13 @@ import (
 	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
+const voiceSupported = runtime.GOOS == "darwin" || runtime.GOOS == "linux"
+
 type chatVoice struct {
-	cancel context.CancelFunc // discard recording or transcript
-	stop   context.CancelFunc // end capture and transcribe
-	levels [40]float32
+	autoSend bool
+	cancel   context.CancelFunc // discard recording or transcript
+	stop     context.CancelFunc // end capture and transcribe
+	levels   [40]float32
 }
 
 func (s *chatThread) cancelVoice() {
@@ -30,12 +33,16 @@ func (s *chatThread) cancelVoice() {
 }
 
 func (a *app) voiceButton(c *ui.Context) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+	if !voiceSupported {
 		return
 	}
 	if !roundButton(c.Key("voice"), iconMic, "语音输入", false, true).Clicked() {
 		return
 	}
+	a.startVoice(false)
+}
+
+func (a *app) startVoice(autoSend bool) {
 	cfg := a.aiSub.cfg.Normalized()
 	cfg.TranslateMode = aisub.TranslateOff
 	if !cfg.Ready() {
@@ -57,7 +64,10 @@ func (a *app) voiceButton(c *ui.Context) {
 	s := a.chat.chatThread
 	ctx, cancel := context.WithCancel(context.Background())
 	capture, stop := context.WithTimeout(ctx, time.Minute)
-	v := &chatVoice{cancel: cancel, stop: stop}
+	v := &chatVoice{cancel: cancel, stop: stop, autoSend: autoSend}
+	if autoSend {
+		a.chat.open = true
+	}
 	s.voice = v
 	go func() {
 		defer cancel()
@@ -92,7 +102,7 @@ func (a *app) voiceButton(c *ui.Context) {
 		if err != nil && capture.Err() == nil {
 			a.post(func() {
 				if s.voice == v {
-					s.cancelVoice()
+					a.dismissVoice(s)
 					a.toast = "无法录音，请检查麦克风权限"
 				}
 			})
@@ -123,6 +133,15 @@ func readVoice(r io.Reader, level func(float32)) []int16 {
 	return pcm
 }
 
+func (a *app) dismissVoice(s *chatThread) {
+	if s.voice.autoSend {
+		a.chat.open = false
+	} else {
+		a.chat.focus = true
+	}
+	s.cancelVoice()
+}
+
 func (a *app) transcribeVoice(ctx context.Context, s *chatThread, v *chatVoice, cfg aisub.Config, pcm []int16) {
 	a.post(func() {
 		if s.voice == v {
@@ -136,16 +155,21 @@ func (a *app) transcribeVoice(ctx context.Context, s *chatThread, v *chatVoice, 
 		if s.voice != v {
 			return
 		}
-		s.voice = nil
+		a.dismissVoice(s)
 		switch {
 		case err != nil:
 			a.toast = "语音转写失败，请检查 AI 字幕设置"
 		case text == "":
 			a.toast = "没有识别到语音"
+		case v.autoSend:
+			if _, ok := a.chat.runtime(); !ok {
+				a.toast = "没有找到 Agent"
+				return
+			}
+			s.send(a, text, true)
 		default:
 			s.input += text
 		}
-		a.chat.focus = true
 	})
 }
 
@@ -154,12 +178,12 @@ func (a *app) voiceControls(c *ui.Context) {
 	v := s.voice
 	ui.Row(c.Key("voice-controls")).Grow(1).Gap(8).AlignItems(ui.Center).Children(func() {
 		if roundButton(c.Key("cancel"), iconClose, "取消语音输入", false, true).Clicked() {
-			s.cancelVoice()
+			a.dismissVoice(s)
 			return
 		}
 		if v.stop == nil {
 			ui.Spinner(c).Size(iconMD, iconMD)
-			ui.Text(c, tl("正在转写…")).TextColor(pal.text)
+			ui.Text(c, tl("正在转写…")).TextColor(onOff(v.autoSend, vid.text, pal.text))
 			return
 		}
 		ui.Row(c.Key("wave")).Height(roundSize).Grow(1).Shrink(1).MinWidth(0).Gap(2).AlignItems(ui.Center).Label(tl("录音中…")).Children(func() {
@@ -168,7 +192,7 @@ func (a *app) voiceControls(c *ui.Context) {
 				bar.Height(bar.AnimateTo("level", 3+22*h, ui.Animation{Duration: 50 * time.Millisecond}))
 			}
 		})
-		if roundButton(c.Key("finish"), iconStop, "结束录音", true, true).Clicked() {
+		if !v.autoSend && roundButton(c.Key("finish"), iconStop, "结束录音", true, true).Clicked() {
 			v.stop()
 			v.stop = nil
 		}

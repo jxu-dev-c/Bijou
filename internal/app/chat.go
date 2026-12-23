@@ -55,6 +55,7 @@ type chatMessage struct {
 	id       int
 	tool     string // its ID
 	done     bool
+	spoken   bool // sent directly from the full-screen microphone
 	expanded bool
 }
 
@@ -324,16 +325,19 @@ func (s *chatThread) dismiss() {
 }
 
 func (a *app) chatSend(text string) {
-	a.chat.send(a, text)
+	a.chat.send(a, text, false)
 }
 
-func (s *chatThread) send(a *app, text string) {
+func (s *chatThread) send(a *app, text string, spoken bool) {
 	text = strings.TrimSpace(text)
 	if _, ok := a.chat.runtime(); text == "" || s.busy || !ok {
 		return
 	}
-	s.add(chatMine, text)
-	s.input, s.busy = "", true
+	s.add(chatMine, text).spoken = spoken
+	if !spoken {
+		s.input = ""
+	}
+	s.busy = true
 	s.turn++
 	s.list.ScrollToEnd()
 	s.connect(a, func(err error) {
@@ -698,7 +702,7 @@ func (a *app) chatLogin(rt agentchat.Runtime) {
 			// Ask again what the login stopped.
 			if m := s.last(); m != nil && m.Kind == chatMine && !s.busy {
 				s.messages = s.messages[:len(s.messages)-1]
-				s.send(a, m.Text)
+				s.send(a, m.Text, m.spoken)
 			}
 		})
 	}()
@@ -764,7 +768,7 @@ func (a *app) chatView(c *ui.Context) {
 		if open, tab := a.chatDock(); open != nil {
 			visible = *open && *tab == chatTabID
 		}
-		if !visible || !a.chatHasRoom() || a.pipOn {
+		if !visible || !a.chatHasRoom() || a.pipOn || s.voice.autoSend != a.chatInCapsule() {
 			s.cancelVoice()
 		}
 	}

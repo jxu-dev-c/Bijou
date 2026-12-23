@@ -1517,6 +1517,8 @@ var enText = map[string]string{
 	"正在看…":      "Looking…",
 	"问点什么，回车发送": "Ask something, Return sends",
 	"想知道什么？":    "What would you like to know?",
+	"结束录音并发送":   "Stop and send",
+	"按下录音，再按发送": "Click to record, click again to send",
 	"语音输入":      "Voice input",
 	"取消语音输入":    "Cancel voice input",
 	"录音中…":      "Recording…",

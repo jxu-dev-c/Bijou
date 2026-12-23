@@ -16,9 +16,13 @@ Bijou 使用这台电脑上已经装好的 Codex、Claude Code 或 OpenCode 回�
 
 先在「设置 → AI 字幕」配置语音识别服务，并安装 FFmpeg。macOS 可用 `brew install ffmpeg`。三个 Agent 共用这项设置，Bijou 不下载或运行语音模型。
 
-在 macOS 或 Linux 上，点输入框旁的麦克风就开始录音，波形会跟着声音变化。Linux 需要 PulseAudio 或兼容服务。Windows 暂不支持录音。
+macOS 和 Linux 支持录音。Linux 需要 PulseAudio 或兼容服务。Windows 暂不支持录音。停止录音或录满 60 秒后，Bijou 会自动把音频发给配置的识别服务，可能产生费用。Agent 只收到文字。点叉可取消，已经发出的请求无法撤回。
 
-说完点停止，或录满 60 秒，Bijou 会自动把音频发给配置的识别服务，可能产生费用。转写结果会追加到草稿，检查后再点发送。Agent 只收到文字。点叉或收起对话可取消操作，已经发出的音频无法撤回。
+**全屏和剧场右上角**　点钻石开始录音，波形会跟着声音变化。说完在同一位置点红色停止键，Bijou 会自动转写并发送。等回答出现后，再点钻石就能继续问。用 ⌘J 或 Ctrl+J 可以打字，语音提问会保留原来的文字草稿。
+
+![全屏语音提问、自动发送、回答和追问](screenshots/chat-voice-fullscreen.gif)
+
+**首页和侧栏**　点输入框旁的麦克风开始录音。点停止后，转写结果会追加到草稿，检查后再点发送。
 
 ![麦克风录音、实时波形和自动转写](screenshots/chat-voice.gif)
 

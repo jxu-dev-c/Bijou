@@ -151,13 +151,19 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 	width := map[capsulePhase]float32{capsuleTyping: 320, capsuleThinking: 128, capsuleAnswering: 446, capsuleAsking: 446}[phase]
 	status := onOff(s.progress != "", s.progress, "正在看…")
 	if phase == capsuleThinking {
-		if m := s.last(); m != nil && m.Kind == chatTool && !m.done {
+		if m := s.last(); m != nil && (m.spoken || m.Kind == chatTool && !m.done) {
 			status = m.Text
 		}
-		width = min(320, 47+36+float32(len([]rune(tl(status))))*onOff[float32](uiEnglish.Load(), 8, 14.5))
+		textW, _ := c.MeasureText(0, ui.Span{Text: tl(status), Size: 14.5})
+		width = min(446, 80+textW)
 	}
-	if phase == capsuleTyping && (none || !a.agent.read && s.input == "") {
-		width = 400
+	if phase == capsuleTyping {
+		switch {
+		case s.voice != nil:
+			width = onOff[float32](s.voice.stop != nil, 310, 204)
+		case none || !a.agent.read && s.input == "":
+			width = 400
+		}
 	}
 	width = max(chatCapsuleH+2*chatCapsuleEdge, min(width, room))
 	shown := shell.AnimateTo("w", width, snappy)
@@ -174,8 +180,8 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 	shell.Children(func() {
 		box := ui.Row(c.Key("inside")).FillWidth().MinHeight(chatCapsuleH).Radius(chatCapsuleH / 2).Clip().AlignItems(ui.Start)
 		if !quiet {
-			box.Background(chatCapsuleFill).HandleInput(func(ev ui.InputEvent) bool { // not the picture's
-				return ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputPointerUp || ev.Kind == ui.InputScroll
+			box.Background(chatCapsuleFill).HandleInput(func(ev ui.InputEvent) bool { // Leave clicks to the field and its buttons.
+				return ev.Kind == ui.InputScroll
 			})
 		}
 		box.Children(func() {
@@ -208,31 +214,54 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 	})
 }
 
-// chatCapsuleGem opens the field, and ends what is there instead.
+// Keep the same target for speaking, sending, and asking a follow-up.
 func (a *app) chatCapsuleGem(c *ui.Context, phase capsulePhase, over bool) {
 	s := &a.chat
+	voice := voiceSupported && a.aiSub.cfg.BaseURL != "" && (!s.looked || len(s.found) > 0)
 	label := "AI 对话"
 	switch {
+	case s.voice != nil:
+		label = onOff(s.voice.stop != nil, "结束录音并发送", "取消语音输入")
 	case s.busy:
 		label = "停止"
 	case phase == capsuleTyping || phase == capsuleAsking:
 		label = "收起"
+	case voice:
+		label = "按下录音，再按发送"
 	}
 	b := ui.ButtonBase(c.Key("gem-button")).Absolute().Top(0).Right(0).Size(chatCapsuleH, chatCapsuleH).Radius(chatCapsuleH / 2).Center().Shrink(0).FocusRing(true).Label(tl(label))
-	if phase == capsuleIdle || phase == capsuleFolded {
+	if voice && !s.busy && phase != capsuleAsking && phase != capsuleTyping {
+		b.Tooltip(tl(label))
+	} else if phase == capsuleIdle || phase == capsuleFolded {
 		b.Tooltip(tl("AI 对话（" + chatKeyName + "）"))
 	}
 	hot := over || b.FocusVisible()
 	b.Opacity(b.AnimateTo("lit", onOff[float32](phase == capsuleIdle && !hot, 0.6, 1), snappy))
-	b.Children(func() { gem(c, iconDock, hot || phase == capsuleTyping, s.busy && s.ask == nil) })
+	b.Children(func() {
+		if s.voice != nil && s.voice.stop != nil {
+			ui.Box(c).Size(30, 30).Radius(15).Background(ui.Hex("#fa586b")).Center().Children(func() { ui.Box(c).Size(11, 11).Radius(2).Background(white) })
+		} else {
+			gem(c, iconDock, hot || phase == capsuleTyping, s.busy && s.ask == nil)
+		}
+	})
 	if !b.Clicked() {
 		return
 	}
 	switch {
+	case s.voice != nil:
+		if s.voice.stop != nil {
+			s.voice.stop()
+			s.voice.stop = nil
+		} else {
+			a.dismissVoice(s.chatThread)
+		}
 	case s.busy:
 		a.chatStop()
 	case phase == capsuleAsking:
 		s.login = false
+	case voice && phase != capsuleTyping:
+		a.chatLook()
+		a.startVoice(true)
 	default:
 		a.toggleChat()
 	}
@@ -240,12 +269,12 @@ func (a *app) chatCapsuleGem(c *ui.Context, phase capsulePhase, over bool) {
 
 func (a *app) chatCapsuleField(c *ui.Context, none bool) {
 	s := &a.chat
-	if none {
-		ui.Text(c, tl("没有找到 Agent")).FontSize(14.5).TextColor(vid.text).SingleLine().Tooltip(tl("装好 Codex、Claude Code 或 OpenCode 中的一个，就能在这里对话"))
-		return
-	}
 	if s.voice != nil {
 		a.voiceControls(c)
+		return
+	}
+	if none {
+		ui.Text(c, tl("没有找到 Agent")).FontSize(14.5).TextColor(vid.text).SingleLine().Tooltip(tl("装好 Codex、Claude Code 或 OpenCode 中的一个，就能在这里对话"))
 		return
 	}
 	in := ui.TextInputBase(c.Key("field"), &s.input).Bind(&s.field).Grow(1).Shrink(1).MinWidth(0).Height(36).FontSize(15).TextColor(white).FocusRing(false).
@@ -256,9 +285,6 @@ func (a *app) chatCapsuleField(c *ui.Context, none bool) {
 	}
 	if !a.agent.read && s.input == "" && panelPill(c.Key("chat-allow-read"), "允许读取", false).Shrink(0).Tooltip(tl("可读取播放内容、字幕、历史和收藏")).Clicked() {
 		a.agent.read, s.focus = true, true
-	}
-	if !s.busy {
-		a.voiceButton(c)
 	}
 	if in.Submitted() && strings.TrimSpace(s.input) != "" && !s.busy {
 		if _, ok := s.runtime(); ok {
