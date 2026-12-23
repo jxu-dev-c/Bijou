@@ -206,6 +206,11 @@ func TestChatFullScreenVoicePointer(t *testing.T) {
 			if !tt.HasText("这段在讲如何搭帐篷") || !a.chat.busy {
 				t.Fatal("reply should stay visible while streaming")
 			}
+			a.winFS = false // a display change must not interrupt a streaming answer
+			settle()
+			if !a.chat.busy || !tt.HasText("这段在讲如何搭帐篷") {
+				t.Fatal("switching to theater interrupted the answer")
+			}
 			select {
 			case <-(*agents)[0].cancel:
 				t.Fatal("clicking the former send button stopped the agent")
@@ -364,12 +369,24 @@ func testChatGemRestart(t *testing.T, full bool) {
 			t.Fatalf("gem disappeared with the player controls: %v", tt.Texts())
 		}
 	}
-	speak := func() {
+	record := func() {
 		t.Helper()
 		click("按下录音，再按发送")
 		waitUntil(t, a, tt, "microphone", func() bool { return a.chat.voice != nil && a.chat.voice.levels[37] > 0 })
+	}
+	speak := func() {
+		t.Helper()
+		record()
 		click("结束录音并发送")
 	}
+	a.setVolume(0.7, false)
+	record()
+	a.winFS = !full
+	settle()
+	if gain, muted := a.playbackVolume(); a.chat.voice != nil || a.chat.open || muted || gain != 0.7 {
+		t.Fatalf("switching modes should cancel recording and restore audio, gain=%g muted=%v", gain, muted)
+	}
+	checkReady()
 	speak()
 	waitUntil(t, a, tt, "transcription request", func() bool {
 		select {
@@ -379,6 +396,11 @@ func testChatGemRestart(t *testing.T, full bool) {
 			return false
 		}
 	})
+	a.winFS = full
+	settle()
+	if !tt.HasText("正在转写…") {
+		t.Fatal("changing the window cancelled transcription after send")
+	}
 	click("取消语音输入")
 	checkReady()
 	select {
@@ -440,11 +462,7 @@ func TestChatVoiceFollowsGem(t *testing.T) {
 			v.finishCapture()
 		}
 		settle()
-		a.winFS = false // the same capsule is still visible in windowed theater
-		settle()
-		if ctx.Err() != nil || a.chat.voice != v || !a.chat.open {
-			t.Fatalf("changing the window cancelled the turn, transcribing=%v", transcribing)
-		}
+		a.winFS = false
 		a.bili.player.drawerOpen = true // the sidebar replaces the top-right gem
 		settle()
 		if ctx.Err() == nil || a.chat.voice != nil || a.chat.open || len(a.chat.messages) != 0 {

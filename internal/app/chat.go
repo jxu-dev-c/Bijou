@@ -842,9 +842,15 @@ func (a *app) chatView(c *ui.Context) {
 		if open, tab := a.chatDock(); open != nil {
 			visible = *open && *tab == chatTabID
 		}
-		if !visible || !a.chatHasRoom() || a.pipOn || s.voice.autoSend != a.chatInCapsule() {
-			if s.voice.autoSend {
+		v := s.voice
+		// Changing display mode discards an unfinished recording, never submits it.
+		switched := v.autoSend && v.stop != nil && v.startedFull != a.fullScreen()
+		if switched || !visible || !a.chatHasRoom() || a.pipOn || v.autoSend != a.chatInCapsule() {
+			if v.autoSend {
 				s.open = false
+				if switched {
+					s.capsule.readyUntil = c.Now().Add(chatCapsuleStay)
+				}
 			}
 			s.cancelVoice()
 		}

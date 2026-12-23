@@ -19,10 +19,11 @@ import (
 const voiceSupported = runtime.GOOS == "darwin" || runtime.GOOS == "linux"
 
 type chatVoice struct {
-	autoSend bool               // only the top-right gem records and sends directly
-	cancel   context.CancelFunc // discard recording or transcript
-	stop     context.CancelFunc // end capture and transcribe
-	levels   [40]float32
+	autoSend    bool               // only the top-right gem records and sends directly
+	startedFull bool               // window state when the gem opened the microphone
+	cancel      context.CancelFunc // discard recording or transcript
+	stop        context.CancelFunc // end capture and transcribe
+	levels      [40]float32
 }
 
 func (s *chatThread) cancelVoice() {
@@ -46,6 +47,7 @@ func (a *app) beginVoice(autoSend bool, cancel, stop context.CancelFunc) *chatVo
 	v := &chatVoice{cancel: cancel, stop: stop, autoSend: autoSend}
 	a.chat.voice = v
 	if autoSend {
+		v.startedFull = a.fullScreen()
 		a.chat.open = true
 		v.stop = func() {
 			stop()
