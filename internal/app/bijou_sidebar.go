@@ -153,7 +153,7 @@ func (a *app) bijouSidebar(c *ui.Context, key string) {
 	sbBg := onOff(useVibrancy, pal.sidebarTint, pal.sidebarBg)
 	topPad := float32(14)
 	if runtime.GOOS == "darwin" {
-		topPad = 52
+		topPad = windowBarHeight(c, 52)
 	}
 
 	ui.Row(c.Key(key + "-sidebar-wrap")).Absolute().Top(0).Bottom(0).Left(0).Width(bijouSidebarWidth).ZIndex(36).

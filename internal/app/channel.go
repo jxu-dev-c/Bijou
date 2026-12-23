@@ -85,7 +85,7 @@ func (a *app) channelTools(c *ui.Context, room float32) {
 			}
 		})
 	} else {
-		b := ui.ButtonBase(c.Key("source")).Row().Height(panelBarH).PaddingX(10).Gap(6).Radius(panelBarH / 2).AlignItems(ui.Center).
+		b := ui.ButtonBase(c.Key("source")).Bind(&a.home.source).Row().Height(panelBarH).PaddingX(10).Gap(6).Radius(panelBarH / 2).AlignItems(ui.Center).
 			FocusRing(true).Label(tl("切换模式")).Tooltip(tl(sourceLabel(a.mode))).Shrink(0)
 		floatGlass(c, b).Children(func() {
 			brandBadge(c, a.brandLogo(), badgeSM)

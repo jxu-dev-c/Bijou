@@ -126,7 +126,8 @@ func (a *app) bijouHomeView(c *ui.Context) {
 }
 
 func (a *app) bijouHomeTopBar(c *ui.Context) {
-	ui.Row(c.Key("bijou-home-topbar")).Height(topBarHeight).Padding(0, 8, 0, a.contentBarLeft()).Gap(8).
+	height := windowBarHeight(c, topBarHeight)
+	ui.Row(c.Key("bijou-home-topbar")).Height(height).Padding(0, 8, 0, a.contentBarLeft()).Gap(8).
 		AlignItems(ui.Center).DragWindow().Children(func() {
 		if a.sidebarExpanded() {
 			a.topLeftEnd = a.contentBarLeft() // the sidebar already names this page
@@ -136,11 +137,11 @@ func (a *app) bijouHomeTopBar(c *ui.Context) {
 
 		left, fieldW := a.searchField(c)
 		if a.favoritesOpen() {
-			row := ui.Row(c.Key("favorites-search")).Absolute().Top(12).Left(left).Width(fieldW)
+			row := ui.Row(c.Key("favorites-search")).Absolute().Top((height - 32) / 2).Left(left).Width(fieldW)
 			libraryFilterField(c, row, &a.hubUI.favorites.query, "搜索收藏")
 			return
 		}
-		row := ui.Row(c.Key("bijou-home-search-field")).Absolute().Top(12).Left(left)
+		row := ui.Row(c.Key("bijou-home-search-field")).Absolute().Top((height - 32) / 2).Left(left)
 		src := a.searchScope("")
 		in, submitted, changed := a.scopedSearchField(c, row, fieldW, &a.bijouHomeQuery, src, "搜索来源")
 		in.Bind(&a.bijouHomeSearch)

@@ -194,7 +194,7 @@ func (a *app) pageBodyWithToolbar(c *ui.Context, key, title string, maxWidth flo
 	theme.Background = pal.popover
 	ui.Themed(c.Key(key), &theme).Fill().Background(pal.bg).PaddingStart(left).AlignItems(ui.Center).Children(func() {
 		back := false
-		ui.Row(c.Key(key+"-bar")).FillWidth().Height(max(float32(topBarHeight), bar.Bottom)).
+		ui.Row(c.Key(key+"-bar")).FillWidth().Height(windowBarHeight(c, max(topBarHeight, bar.Bottom))).
 			Padding(0, 16+windowTitleBarRight(c), 0, max(float32(16), bar.Left+8-left)).Gap(8).AlignItems(ui.Center).DragWindow().Children(func() {
 			if left > 0 && a.sidebarHidden() {
 				a.sidebarToggleButton(c, "library-expand")

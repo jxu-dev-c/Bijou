@@ -476,10 +476,8 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 
 	top := float32(50)
 	if a.homeTab() == homeChannel {
-		x, top = homeLeft(c)+panelBarH+railButtonGap, watchRailGap+watchRailW+6
-		if a.channelNested() {
-			x += panelBarH + railButtonGap
-		}
+		b := c.Resolve(a.home.source).Bounds()
+		x, top = b.X, b.Y+b.H+10
 	}
 	floatGlass(c, ui.Column(c.Key("brand-menu")).Absolute().Top(top).Left(x).Width(272).Padding(6).Gap(4).Radius(20).ZIndex(75)).Children(func() {
 		for _, m := range a.modes.shown() {

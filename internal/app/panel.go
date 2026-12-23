@@ -161,7 +161,7 @@ func panelTabs(c *ui.Context, tabs []watchTab, selected *int) {
 				}
 			})
 			if on {
-				if r, out := b.Bounds(), bar.Bounds(); r.W > 0 {
+				if r, out := b.LayoutBounds(), bar.LayoutBounds(); r.W > 0 {
 					measured(c, &thumb.X, r.X-out.X)
 					measured(c, &thumb.W, r.W)
 				}

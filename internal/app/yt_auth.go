@@ -203,7 +203,8 @@ func (a *app) ytAuthPage(c *ui.Context, key, title string, width float32, body f
 	homeWindow(c)
 	ui.Column(c.Key(key)).Fill().Background(pal.bg).AlignItems(ui.Center).Children(func() {
 		back := false
-		ui.Row(c.Key("top")).FillWidth().Padding(watchRailGap, windowTitleBarRight(c)+watchRailGap, 8, homeLeft(c)).
+		top := (windowBarHeight(c, 2*watchRailGap+panelBarH) - panelBarH) / 2
+		ui.Row(c.Key("top")).FillWidth().Padding(top, windowTitleBarRight(c)+watchRailGap, 8, homeLeft(c)).
 			Gap(12).AlignItems(ui.Center).DragWindow().Children(func() {
 			back = roundGlass(c.Key("back"), iconBack, "返回").Clicked()
 			ui.Text(c, tl(title)).FontSize(17).FontWeight(700).TextColor(pal.strong).SingleLine()

@@ -397,7 +397,7 @@ func (a *app) watchStrip(c *ui.Context, v watchPage, at watchPlace, w, title flo
 	const icons = 3*(iconLG+16) + 2*2 + 8
 	// The search is there where it leaves the title 200 points.
 	searchW := min(320, videoSearchWidth(w-left-right-2*(panelBarH+8)-icons-8-onOff[float32](title > 0.5, 200, 24)))
-	ui.Row(c.Key("watch-toolbar")).Absolute().Top(0).Left(0).Right(right).Height(topBarHeight).Padding(0, 0, 0, left).Gap(8).AlignItems(ui.Center).ZIndex(30).DragWindow().Children(func() {
+	ui.Row(c.Key("watch-toolbar")).Absolute().Top(0).Left(0).Right(right).Height(windowBarHeight(c, topBarHeight)).Padding(0, 0, 0, left).Gap(8).AlignItems(ui.Center).ZIndex(30).DragWindow().Children(func() {
 		if roundGlass(c.Key("watch-back"), iconBack, "返回").Clicked() {
 			a.videoBack(false)
 			leftPage = true
@@ -873,7 +873,7 @@ func railButtonSized(c *ui.Context, tab watchTab, on bool, side railSide) (ui.El
 			}
 			whole.Children(func() {
 				text := ui.Text(c, tl(tab.name())).Shrink(0).Height(watchRailW).LineHeight(watchRailW / 14).FontSize(14).FontWeight(600).TextColor(ink).SingleLine().Opacity(min(1, room / *labelW))
-				if w := text.Bounds().W; w > 0 {
+				if w := text.LayoutBounds().W; w > 0 {
 					measured(c, labelW, w)
 				}
 			})

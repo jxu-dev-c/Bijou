@@ -77,7 +77,7 @@ func windowTitleBarRight(c *ui.Context) float32 {
 
 func (a *app) topRight(c *ui.Context) {
 	right := 18 + windowTitleBarRight(c)
-	row := ui.Row(c.Key("top-right")).Absolute().Top(11).Right(right).Gap(6).AlignItems(ui.Center).ZIndex(30)
+	row := ui.Row(c.Key("top-right")).Absolute().Top(0).Height(windowBarHeight(c, topBarHeight)).Right(right).Gap(6).AlignItems(ui.Center).ZIndex(30)
 	w, _ := c.Size()
 	if b := row.Bounds(); b.W > 0 {
 		measured(c, &a.topRightX, b.X)

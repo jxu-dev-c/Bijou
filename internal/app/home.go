@@ -41,6 +41,7 @@ type homeState struct {
 	search    homeTab // the tab whose search button is unfolded
 	focus     bool    // its field takes the focus
 	filter    ui.Handle
+	source    ui.Handle // anchor for the platform menu
 	searchBox ui.Handle // outside of the unfolded field, for its suggestions
 	downloads ui.ListState
 }
@@ -172,9 +173,14 @@ func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
 	homeWindow(c)
 	right := watchRailGap + windowTitleBarRight(c)
 	left := homeLeft(c)
-	room := w - left - right
+	// At large zoom the row would extend above the window. Fit it to the
+	// native controls, keeping both ends anchored and the focus ring visible.
+	line := homeLine(c)
+	scale := min(1, (line-2/c.Zoom())/(watchRailW/2))
+	room := (w - left - right) / scale
 	tight := a.showUpdatePill() && room < 900
-	ui.Row(c.Key("home-top")).Absolute().Top(watchRailGap).Left(left).Right(right).Height(watchRailW).Gap(railButtonGap).
+	ui.Row(c.Key("home-top")).Absolute().Top(line-watchRailW/2).Left(left).Width(room).Height(watchRailW).
+		TransformOrigin(0, 0.5).Scale(scale, scale).Gap(railButtonGap).
 		AlignItems(ui.Center).ZIndex(35).PassThrough().Children(func() {
 		if tab == homeResults || tab == homeChannel && a.channelNested() || tab != homeChannel && a.homeOverPlayer() {
 			if roundGlass(c.Key("home-back"), iconBack, "返回").Clicked() {
@@ -234,20 +240,25 @@ func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
 // left. The controls and the sharing badge keep their size at any zoom.
 func homeLights(c *ui.Context) ui.Rect {
 	bar := c.TitleBar()
-	if bar.Left <= 0 {
+	diameter, pad := 14/c.Zoom(), 6/c.Zoom()
+	if bar.Left <= 0 || bar.Bottom < diameter {
 		return ui.Rect{}
 	}
-	diameter, pad := 14/c.Zoom(), 6/c.Zoom()
 	inset := bar.Bottom - diameter - pad
 	return ui.Rect{X: inset, Y: inset, W: bar.Left + pad - inset, H: diameter + 2*pad}
 }
 
-// homeLine is the middle of what is beside the window's buttons.
-func homeLine(c *ui.Context) float32 {
+// A row starting at the window's top centers on the native buttons.
+// In full screen and with right-hand caption buttons keep its usual height.
+func windowBarHeight(c *ui.Context, fallback float32) float32 {
 	if at := homeLights(c); at.W > 0 {
-		return at.Y + at.H/2
+		return 2*at.Y + at.H
 	}
-	return watchRailGap + watchRailW/2
+	return fallback
+}
+
+func homeLine(c *ui.Context) float32 {
+	return windowBarHeight(c, 2*watchRailGap+watchRailW) / 2
 }
 
 // homeLeft is where the window's top edge is free, right of its buttons.

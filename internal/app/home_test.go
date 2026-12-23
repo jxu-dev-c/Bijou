@@ -161,3 +161,46 @@ func TestHomeWindowControlsStayCentered(t *testing.T) {
 		t.Errorf("glass left in full screen: %+v", glass)
 	}
 }
+
+func TestToolbarFollowsWindowControls(t *testing.T) {
+	a, tt := homeApp(t)
+	tt.SetSize(1800, 1080)
+	check := func(want float32, labels ...string) {
+		t.Helper()
+		tt.Frame()
+		tt.Frame()
+		for _, label := range labels {
+			button, ok := tt.AccessByRole(ui.RoleButton, label)
+			r := button.Bounds
+			if !ok || r.Y < 0 || r.H <= 0 || abs32(r.Y+r.H/2-want) > 0.5 {
+				t.Errorf("%s at zoom %v: bounds %+v, want center y=%v", label, a.zoomScale(), r, want)
+			}
+		}
+	}
+	checkZoom := func(labels ...string) {
+		t.Helper()
+		for _, zoom := range uiScales {
+			a.uiScale = zoom
+			check(26, labels...)
+		}
+		a.uiScale = 1
+	}
+	check(26, "搜索")
+	click(t, tt, "收藏")
+	checkZoom("全部", "搜索")
+	for _, mode := range []appMode{modeBili, modeYouTube} {
+		a.openChannel(mode)
+		checkZoom("主页", "切换模式", "历史", "设置", "搜索")
+	}
+	for _, page := range []secondaryPage{pageYTLogin, pageSettings} {
+		a.pushPage(page)
+		check(26, "返回")
+		a.dropPage(page)
+	}
+	tt.SetTitleBar(ui.TitleBar{Left: 80, Bottom: 35, Height: 66})
+	check(28, "切换模式", "搜索")
+	for _, bar := range []ui.TitleBar{{}, {Right: 138, Bottom: 56}} {
+		tt.SetTitleBar(bar)
+		check(watchRailGap+watchRailW/2, "切换模式", "搜索")
+	}
+}
