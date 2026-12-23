@@ -62,13 +62,13 @@ func TestHubHistoryPanel(t *testing.T) {
 	if !tt.HasText("B站看过的视频") || !tt.HasText("YouTube 看过的视频") {
 		t.Fatalf("panel texts = %q", tt.Texts())
 	}
-	// The YouTube chip narrows the timeline to that source alone.
-	if err := tt.Click("YouTube"); err != nil {
+	// The YouTube tab narrows the timeline to that source alone.
+	if err := tt.Click("YouTube 1"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.hubUI.filter != hub.YouTube {
-		t.Fatalf("filter = %q", a.hubUI.filter)
+	if tab, ok := tt.AccessByRole(ui.RoleTab, "YouTube 1"); !ok || !tab.Selected {
+		t.Fatalf("expected selected YouTube tab: %+v", tab)
 	}
 	if tt.HasText("B站看过的视频") || !tt.HasText("YouTube 看过的视频") {
 		t.Fatalf("filtered texts = %q", tt.Texts())
@@ -121,7 +121,7 @@ func TestHubHistorySearch(t *testing.T) {
 }
 
 // 清空 in the panel's head asks once, then empties the timeline: only the
-// chosen chip's source while one is chosen.
+// selected tab's source while one is chosen.
 func TestHubHistoryClear(t *testing.T) {
 	a := newHubApp(t)
 	a.hub.Record(hub.Item{Source: hub.Bili, ID: "v1", Title: "B站看过的视频"})
@@ -144,7 +144,7 @@ func TestHubHistoryClear(t *testing.T) {
 		}
 		tt.Frame()
 	}
-	if err := tt.Click("YouTube"); err != nil {
+	if err := tt.Click("YouTube 1"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -152,7 +152,7 @@ func TestHubHistoryClear(t *testing.T) {
 	if tt.HasText("YouTube 看过的视频") || len(a.hub.Recent(0)) != 1 {
 		t.Fatalf("after clearing YouTube: texts = %q", tt.Texts())
 	}
-	if err := tt.Click("全部"); err != nil {
+	if err := tt.Click("全部 1"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -189,7 +189,7 @@ func TestBiliDockOpensHubHistory(t *testing.T) {
 }
 
 // 继续观看 filters the history timeline to items with resumable mid-playback
-// progress, and combines cleanly with the per-source chips.
+// progress, and combines cleanly with the source tabs.
 func TestHubContinueWatchingFilter(t *testing.T) {
 	a := newHubApp(t)
 	a.hub.Record(hub.Item{Source: hub.Bili, ID: "v1", Title: "B站无进度"})
@@ -221,8 +221,8 @@ func TestHubContinueWatchingFilter(t *testing.T) {
 		t.Fatalf("finished/non-resumable items leaked: %q", tt.Texts())
 	}
 
-	// Combine with B站 chip: only B站看一半 remains.
-	if err := tt.Click("B站"); err != nil {
+	// Combine with B站 tab: only B站看一半 remains.
+	if err := tt.Click("B站 1"); err != nil {
 		t.Fatalf("click B站: %v, texts = %q", err, tt.Texts())
 	}
 	tt.Frame()

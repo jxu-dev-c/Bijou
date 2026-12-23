@@ -83,18 +83,18 @@ func (v *favoritesView) match(rows []hub.Favorite) []int {
 			v.filter, v.list = "", ui.ListState{}
 		}
 	}
-	// A search covers every favorite; the source chips are for browsing.
+	// A search covers every favorite; the source tabs are for browsing.
 	return v.indices[onOff(query == "", v.filter, "")]
 }
 
-func (v *favoritesView) chips(c *ui.Context) {
-	for _, src := range append([]hub.Source{""}, hub.Sources()...) {
-		if v.indexed != "" || len(v.indices[src]) == 0 {
-			continue
+func (v *favoritesView) tabs(c *ui.Context) {
+	if v.indexed == "" {
+		src := librarySourceTabs(c, v.filter, func(src hub.Source) int { return len(v.indices[src]) })
+		if src != v.filter {
+			v.filter = src
+			// The home grid is building its header, so its list state is still in use.
+			v.list.ScrollTo(0, ui.Start)
 		}
-		hubFilterChip(c, string(src), onOff(src == "", "全部", src.Label()), v.filter == src, len(v.indices[src]), func() {
-			v.filter, v.list = src, ui.ListState{}
-		})
 	}
 	ui.Spacer(c)
 	ui.Text(c, tl("最近收藏")).FontSize(12).TextColor(pal.muted).SingleLine()
@@ -116,7 +116,7 @@ func (a *app) favoritesBody(c *ui.Context, w float32) {
 		v := &a.hubUI.favorites
 		indices := v.match(rows)
 		ui.Row(c.Key("favorites-filters")).Height(56).PaddingX(pageGridInset(w)).Gap(6).AlignItems(ui.Center).Children(func() {
-			v.chips(c)
+			v.tabs(c)
 		})
 		if len(indices) == 0 {
 			ui.Text(c, tl("没有匹配的收藏")).FontSize(14).FontWeight(600).TextColor(pal.muted).Padding(20, pageGridInset(w))

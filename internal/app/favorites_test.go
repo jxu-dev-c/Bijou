@@ -11,6 +11,20 @@ import (
 	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
+func TestHomeFavoritesSourceTabs(t *testing.T) {
+	a, tt := homeApp(t)
+	a.setFavorite(ytHubItem(a.yt.home.items[0]), true)
+	click(t, tt, "收藏")
+	click(t, tt, "YouTube 1")
+	tt.Frame()
+	if tab, ok := tt.AccessByRole(ui.RoleTab, "YouTube 1"); !ok || !tab.Selected {
+		t.Fatalf("expected selected YouTube tab: %+v", tab)
+	}
+	if !tt.HasText("Harbour lights") || tt.HasText("第 1 个清晨") {
+		t.Fatalf("filtered favorites: %q", tt.Texts())
+	}
+}
+
 func TestFavoritesSidebarAndBack(t *testing.T) {
 	a, tt := allModesApp(t)
 	a.splitSources = true
@@ -42,7 +56,7 @@ func TestFavoritesSidebarAndBack(t *testing.T) {
 	if !tt.HasText("Bili video") || !tt.HasText("YouTube video") {
 		t.Fatal(tt.Texts())
 	}
-	click("B站")
+	click("B站 1")
 	if tt.HasText("YouTube video") {
 		t.Fatal("filter did not hide YouTube")
 	}
@@ -149,7 +163,7 @@ func TestFavoritesSearchIsItsOwn(t *testing.T) {
 	if _, picker := tt.Access("搜索来源"); !ok || field.Value != "" || picker {
 		t.Fatalf("favorites took over the home search: %+v, picker %v", field, picker)
 	}
-	click(t, tt, "YouTube")
+	click(t, tt, "YouTube 1")
 	tt.Frame()
 	click(t, tt, "搜索收藏")
 	tt.Type("harb")
