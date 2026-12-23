@@ -135,12 +135,19 @@ func TestChannelMenuOnlyNavigates(t *testing.T) {
 	a, tt := homeApp(t)
 	a.openChannel(modeBili)
 	tt.Frame()
-	click(t, tt, "切换模式")
-	if tt.HasText("退出 Bijou") || !tt.HasText("影片与剧集") {
-		t.Fatalf("unexpected mode menu: %q", tt.Texts())
+	for _, other := range []appMode{modeYouTube, modeBili} {
+		click(t, tt, "切换模式")
+		if tt.HasText("退出 Bijou") || !tt.HasText("影片与剧集") || tt.HasText("切换到 "+modeTitle(a.mode)) {
+			t.Fatalf("unexpected menu on %s: %q", a.mode, tt.Texts())
+		}
+		click(t, tt, "切换到 "+modeTitle(other))
+		if a.mode != other || a.brandMenuOpen {
+			t.Fatal("selecting a channel should switch to it and close the menu")
+		}
 	}
-	click(t, tt, "切换到 YouTube")
-	if a.mode != modeYouTube || a.brandMenuOpen {
-		t.Fatal("selecting a channel should switch to it and close the menu")
+	a.modes.hide(modeYouTube, true)
+	click(t, tt, "切换模式")
+	if !tt.HasText("影片与剧集") || tt.HasText("切换到 YouTube") || tt.HasText("切换到 哔哩哔哩") {
+		t.Fatalf("only Home should remain: %q", tt.Texts())
 	}
 }

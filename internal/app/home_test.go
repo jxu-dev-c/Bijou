@@ -96,7 +96,41 @@ func TestHomeTabsAndSearch(t *testing.T) {
 	}
 }
 
-// What the page has no button for is in its menu, each site's own pages too.
+func TestHomeSourceMenu(t *testing.T) {
+	a, tt := homeApp(t)
+	a.modes.move(modeYouTube, -1)
+	click(t, tt, "切换模式")
+	tt.Frame()
+	bili, bOK := tt.AccessByRole(ui.RoleButton, "切换到 哔哩哔哩")
+	yt, yOK := tt.AccessByRole(ui.RoleButton, "切换到 YouTube")
+	trigger, _ := tt.AccessByRole(ui.RoleButton, "切换模式")
+	if !bOK || !yOK || tt.HasText("影片与剧集") || yt.Bounds.Y < trigger.Bounds.Y+trigger.Bounds.H || yt.Bounds.Y+yt.Bounds.H > bili.Bounds.Y {
+		t.Fatalf("unexpected menu layout: trigger %+v, YouTube %+v, Bilibili %+v", trigger.Bounds, yt.Bounds, bili.Bounds)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if tt.HasText("切换到 YouTube") || a.homeTab() != homeFeed {
+		t.Fatal("Escape should only dismiss the menu")
+	}
+	for _, m := range []appMode{modeYouTube, modeBili} {
+		click(t, tt, "切换模式")
+		click(t, tt, "切换到 "+modeTitle(m))
+		tab, ok := tt.AccessByRole(ui.RoleTab, "首页")
+		if !ok || !tab.Selected || a.mode != m || a.brandMenuOpen {
+			t.Fatalf("expected %s home: %q", m, tt.Texts())
+		}
+		click(t, tt, "主页")
+		if a.homeTab() != homeFeed {
+			t.Fatal("expected the combined feed")
+		}
+	}
+	a.modes.hide(modeYouTube, true)
+	click(t, tt, "切换模式")
+	if tt.HasText("切换到 YouTube") || !tt.HasText("切换到 哔哩哔哩") {
+		t.Fatal("menu did not follow channel visibility")
+	}
+}
+
 func TestHomeMenu(t *testing.T) {
 	a, tt := homeApp(t)
 	click(t, tt, "更多")
@@ -188,7 +222,7 @@ func TestToolbarFollowsWindowControls(t *testing.T) {
 		}
 		a.uiScale = 1
 	}
-	check(26, "搜索")
+	checkZoom("切换模式", "搜索")
 	click(t, tt, "收藏")
 	checkZoom("全部 4", "搜索")
 	for _, mode := range []appMode{modeBili, modeYouTube} {

@@ -173,6 +173,10 @@ func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
 	homeWindow(c)
 	right := watchRailGap + windowTitleBarRight(c)
 	left := homeLeft(c)
+	if tab == homeFeed {
+		// Keep the first cover's source badge clickable without traffic lights.
+		left = max(left, homeGrid(w).inset+8+badgeSM+railButtonGap)
+	}
 	// At large zoom the row would extend above the window. Fit it to the
 	// native controls, keeping both ends anchored and the focus ring visible.
 	line := homeLine(c)
@@ -195,12 +199,12 @@ func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
 				return
 			}
 		}
-		if tab == homeChannel {
-			if roundGlass(c.Key("channel-home"), a.homeIcon(), a.homeTitle()).Clicked() {
-				a.openHome()
-				return
-			}
-			a.channelTools(c, room)
+		if tab == homeChannel && roundGlass(c.Key("channel-home"), a.homeIcon(), a.homeTitle()).Clicked() {
+			a.openHome()
+			return
+		}
+		if tab == homeFeed || tab == homeChannel {
+			a.channelTools(c, tab, room)
 		}
 		if tab == homeResults {
 			a.hubOrder(c)
