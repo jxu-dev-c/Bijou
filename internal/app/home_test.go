@@ -204,3 +204,32 @@ func TestToolbarFollowsWindowControls(t *testing.T) {
 		check(watchRailGap+watchRailW/2, "切换模式", "搜索")
 	}
 }
+
+func TestHomeSearchMatchesSourceMenu(t *testing.T) {
+	a, _ := homeApp(t)
+	a.openChannel(modeBili)
+	var search, menu ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		testViewMu.Lock()
+		defer testViewMu.Unlock()
+		a.view(c)
+		search = c.Resolve(a.home.searchBox).Bounds()
+		menu = c.Resolve(a.home.source).Bounds()
+	}, 1224, 756)
+	tt.SetTitleBar(ui.TitleBar{Height: 66, Left: 79, Bottom: 33})
+	tt.Frame()
+	tt.Frame()
+	want := menu
+	for _, tab := range []homeTab{homeChannel, homeFeed} {
+		if tab == homeFeed {
+			click(t, tt, "主页")
+		}
+		click(t, tt, "搜索")
+		tt.Advance(time.Second)
+		tt.Frame()
+		if want.H == 0 || search.Y != want.Y || search.H != want.H {
+			t.Errorf("tab %v: unfolded search %+v, source menu %+v", tab, search, want)
+		}
+		click(t, tt, "收起搜索")
+	}
+}

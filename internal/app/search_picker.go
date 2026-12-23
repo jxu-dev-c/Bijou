@@ -37,6 +37,18 @@ func (a *app) searchScope(local hub.Source) *hub.Source {
 	return &p.selected
 }
 
+func floatingSearch(c *ui.Context) ui.Element {
+	return floatGlass(c, ui.Row(c).Shrink(0).Height(panelBarH).Radius(panelBarH/2).PaddingX(8))
+}
+
+// The split library's inset fields use a focus border instead of glass.
+func insetSearch(row, in ui.Element, pad float32) {
+	focused := in.Focused()
+	row.Height(32).Radius(8).PaddingX(pad).
+		Background(onOff(focused, pal.searchFocus, pal.searchTint)).
+		Border(1, onOff(focused, pal.focusBorder, pal.searchBorder))
+}
+
 // The search field owns the controls. Its caller owns the query and decides
 // whether to open channel results, a video link or the shared results page.
 func (a *app) scopedSearchField(c *ui.Context, row ui.Element, width float32, query *string, src *hub.Source, pickerLabel string) (in ui.Element, submitted, sourceChanged bool) {
@@ -46,14 +58,11 @@ func (a *app) scopedSearchField(c *ui.Context, row ui.Element, width float32, qu
 	} else if *src != "" {
 		placeholder, label = "搜索…", "在 "+hubSearchName(*src)+" 里搜索"
 	}
-	row.Width(width).Height(32).Radius(8).Padding(0, 4).Gap(4).AlignItems(ui.Center).Children(func() {
+	row.Gap(4).AlignItems(ui.Center).Children(func() {
 		goBtn := iconButton(c.Key("search-go"), iconSearch, iconSM, pal.muted, "搜索按钮")
 		in = ui.TextInputBase(c.Key("search-in"), query).Grow(1).Shrink(1).MinWidth(0).
 			Placeholder(tl(placeholder)).FontSize(13).Label(tl(label))
 		submitted = (goBtn.Clicked() || in.Submitted()) && !in.Composing()
-		focused := in.Focused()
-		row.Background(onOff(focused, pal.searchFocus, pal.searchTint)).
-			Border(1, onOff(focused, pal.focusBorder, pal.searchBorder))
 		if *query != "" && iconButton(c.Key("search-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 			*query = ""
 		}

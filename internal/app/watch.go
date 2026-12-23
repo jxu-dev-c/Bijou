@@ -413,9 +413,8 @@ func (a *app) watchStrip(c *ui.Context, v watchPage, at watchPlace, w, title flo
 		}
 		ui.Spacer(c)
 		if searchW > 0 {
-			search := ui.Row(c.Key("video-search")).Shrink(0)
+			search := floatingSearch(c.Key("video-search")).Width(searchW)
 			a.videoSearchField(search, c, searchW)
-			floatGlass(c, search.Height(panelBarH).Radius(panelBarH/2).Padding(0, 8)).Border(0, ui.Transparent)
 		}
 		a.watchLinks(c)
 	})
