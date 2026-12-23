@@ -3,7 +3,6 @@ package app
 import (
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -85,25 +84,6 @@ func bijouCardPose(c *ui.Context, hovered, pressed bool) ui.Pose {
 	}
 }
 
-// bijouApplyGlass applies a subtle Liquid Glass material on small floating HUD
-// surfaces while falling back to a tinted translucent surface when Reduce
-// Transparency is enabled.
-func bijouApplyGlass(c *ui.Context, el ui.Element, dark bool) {
-	if c.Preferences().ReduceTransparency {
-		bg := pal.glassFallback
-		if dark {
-			bg = ui.RGBA(24, 24, 28, 0.88)
-		}
-		el.Background(bg).Border(0.5, pal.glassBorder)
-		return
-	}
-	tint := ui.RGBA(28, 28, 32, 0.34)
-	if !dark && !pal.dark {
-		tint = ui.RGBA(255, 255, 255, 0.42)
-	}
-	el.Material(glass.Glass{Tint: tint})
-}
-
 // Use a predictable surface behind the label, including over bright covers
 // and on the light video library's Load More button.
 func bijouCapsuleButton(c *ui.Context, key string, icon *ui.SVG, label string, primary bool) ui.Element {
@@ -136,30 +116,6 @@ func bijouCapsuleButton(c *ui.Context, key string, icon *ui.SVG, label string, p
 			ui.Icon(c, icon).Size(iconMD, iconMD).TextColor(ink)
 		}
 		ui.Text(c, tl(label)).FontSize(14).FontWeight(600).TextColor(ink).SingleLine()
-	})
-	return b
-}
-
-// bijouGlassCircle renders a circular frosted glass icon button (used for shelf
-// scroll chevrons and cinematic overlays).
-func bijouGlassCircle(c *ui.Context, key string, icon *ui.SVG, diameter, iconSize float32, label string) ui.Element {
-	b := ui.ButtonBase(c.Key(key)).Size(diameter, diameter).Radius(999).Center().FocusRing(false).Label(tl(label))
-	if c.Preferences().ReduceTransparency {
-		bg := ui.RGBA(32, 32, 36, 0.84)
-		if b.Hovered() {
-			bg = ui.RGBA(48, 48, 54, 0.92)
-		}
-		b.Background(bg).Border(0.5, ui.RGBA(255, 255, 255, 0.16))
-	} else {
-		tint := ui.RGBA(28, 28, 32, 0.42)
-		if b.Hovered() {
-			tint = ui.RGBA(44, 44, 50, 0.56)
-		}
-		b.Material(glass.Glass{Tint: tint, Interactive: true})
-	}
-	b.Shadow(0, 6, 18, -4, ui.RGBA(0, 0, 0, 0.35))
-	b.Children(func() {
-		ui.Icon(c, icon).Size(iconSize, iconSize).TextColor(white)
 	})
 	return b
 }
