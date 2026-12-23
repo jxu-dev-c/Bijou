@@ -244,6 +244,10 @@ func (a *app) chatCapsuleField(c *ui.Context, none bool) {
 		ui.Text(c, tl("没有找到 Agent")).FontSize(14.5).TextColor(vid.text).SingleLine().Tooltip(tl("装好 Codex、Claude Code 或 OpenCode 中的一个，就能在这里对话"))
 		return
 	}
+	if s.voice != nil {
+		a.voiceControls(c)
+		return
+	}
 	in := ui.TextInputBase(c.Key("field"), &s.input).Bind(&s.field).Grow(1).Shrink(1).MinWidth(0).Height(36).FontSize(15).TextColor(white).FocusRing(false).
 		Placeholder(tl("问点什么，回车发送")).PlaceholderColor(ui.Hex("#b4bac5")).Label(tl("AI 对话输入框"))
 	if s.focus {
@@ -252,6 +256,9 @@ func (a *app) chatCapsuleField(c *ui.Context, none bool) {
 	}
 	if !a.agent.read && s.input == "" && panelPill(c.Key("chat-allow-read"), "允许读取", false).Shrink(0).Tooltip(tl("可读取播放内容、字幕、历史和收藏")).Clicked() {
 		a.agent.read, s.focus = true, true
+	}
+	if !s.busy {
+		a.voiceButton(c)
 	}
 	if in.Submitted() && strings.TrimSpace(s.input) != "" && !s.busy {
 		if _, ok := s.runtime(); ok {

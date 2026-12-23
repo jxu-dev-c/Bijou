@@ -97,6 +97,7 @@ type chatThread struct {
 	sessionID  string
 	savedDraft string
 
+	voice    *chatVoice
 	input    string
 	field    ui.Handle
 	list     ui.ListState
@@ -130,6 +131,12 @@ type chatVideo struct {
 // Keep just the current video's session alongside the browsing session.
 // A settings page opened from chat still configures that chat.
 func (a *app) selectChat() {
+	prev := a.chat.chatThread
+	defer func() {
+		if prev != nil && prev != a.chat.chatThread {
+			prev.cancelVoice()
+		}
+	}()
 	defer a.restoreChat()
 	s := &a.chat
 	if s.chatThread == nil {
@@ -562,6 +569,7 @@ func (s *chatThread) dropSession() {
 }
 
 func (s *chatThread) reset() {
+	s.cancelVoice()
 	s.dropSession()
 	if s.signStop != nil {
 		s.signStop()
@@ -751,6 +759,15 @@ func (a *app) chatTab(c *ui.Context, selected *int, tabs []watchTab) []watchTab 
 
 func (a *app) chatView(c *ui.Context) {
 	s := &a.chat
+	if s.chatThread != nil && s.voice != nil {
+		visible := s.open
+		if open, tab := a.chatDock(); open != nil {
+			visible = *open && *tab == chatTabID
+		}
+		if !visible || !a.chatHasRoom() || a.pipOn {
+			s.cancelVoice()
+		}
+	}
 	stage := s.stage
 	s.stage = chatStage{}
 	if a.chatInCapsule() {
@@ -1255,6 +1272,10 @@ func (a *app) chatComposer(c *ui.Context, at chatPlace) {
 		island(c, "chat-composer", a.chatOnPicture()).Children(func() { a.chatAskCard(c, s.ask) })
 		return
 	}
+	if s.voice != nil {
+		island(c, "chat-composer", a.chatOnPicture()).Children(func() { a.voiceControls(c) })
+		return
+	}
 	v := composer{
 		key: "chat-composer", hint: "问点什么…", label: "AI 对话输入框", send: "发送",
 		draft: &s.input, field: &s.field, focus: &s.focus, solid: a.chatOnPicture(),
@@ -1281,6 +1302,14 @@ func (a *app) chatComposer(c *ui.Context, at chatPlace) {
 	}
 	if s.busy {
 		v.stop = a.chatStop
+	} else if ok {
+		inline := v.inline
+		v.inline = func() {
+			if inline != nil {
+				inline()
+			}
+			a.voiceButton(c)
+		}
 	}
 	v.draw(c)
 }

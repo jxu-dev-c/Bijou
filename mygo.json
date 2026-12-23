@@ -7,7 +7,10 @@
     "bijou"
   ],
   "macos": {
-    "minimumSystemVersion": "13.0"
+    "minimumSystemVersion": "13.0",
+    "infoPlist": {
+      "NSMicrophoneUsageDescription": "录制语音并使用 AI 字幕设置中的语音识别服务转写为对话草稿。"
+    }
   },
   "resourcesExclude": [
     "*.svg",

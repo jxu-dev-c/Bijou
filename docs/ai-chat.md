@@ -12,6 +12,18 @@
 
 Bijou 使用这台电脑上已经装好的 Codex、Claude Code 或 OpenCode 回答。在「设置 → AI 对话」里可以选择 Agent、模型和思考强度，也可以关闭 AI 对话。
 
+## 语音输入
+
+先在「设置 → AI 字幕」配置语音识别服务，并安装 FFmpeg。macOS 可用 `brew install ffmpeg`。三个 Agent 共用这项设置，Bijou 不下载或运行语音模型。
+
+点输入框旁的麦克风，选「开始录音」，说完点勾。macOS 和 Linux 支持录音，Linux 需要 PulseAudio 或兼容服务。也可以在文件管理器中复制一个 WAV 文件，再选「粘贴 WAV」。Windows 目前只支持粘贴。每次最多处理前 60 秒。
+
+确认显示的服务地址后点「转写」，音频才会发给该服务，可能产生费用。结果会追加到草稿，检查后再点发送。Agent 只收到文字。点叉或收起对话可取消操作，已经发出的音频无法撤回。
+
+下图用一段公开的英文演讲录音演示如何转写并让 Codex 翻译。
+
+![粘贴 WAV、确认服务地址、转写并发送](screenshots/chat-voice.gif)
+
 ## 需要什么
 
 | Agent | 最低版本 | 登录 | 另外需要 |

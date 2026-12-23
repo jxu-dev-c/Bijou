@@ -28,6 +28,15 @@ type transcription struct {
 	} `json:"segments"`
 }
 
+// Dictate returns the transcript without timing or translation.
+func Dictate(ctx context.Context, cfg Config, pcm []int16) (string, error) {
+	if !hasSpeechEnergy(pcm) {
+		return "", nil
+	}
+	r, err := transcribe(ctx, configuredClient(nil), cfg, pcm)
+	return strings.TrimSpace(r.Text), err
+}
+
 func transcribe(ctx context.Context, client *http.Client, cfg Config, pcm []int16) (transcription, error) {
 	request := func(verbose bool) (transcription, error) {
 		var body bytes.Buffer
