@@ -610,7 +610,10 @@ func TestChatStopsAgentThatDoesNot(t *testing.T) {
 	a.chatSend("讲讲")
 	waitUntil(t, a, tt, "the agent", func() bool { return a.chat.session != nil })
 	a.chatStop()
-	waitUntil(t, a, tt, "the forced stop", func() bool { return a.chat.session == nil })
+	if !a.chat.busy || a.chat.stopping != nil {
+		t.Fatal("sidebar should wait for the agent to stop")
+	}
+	waitUntil(t, a, tt, "the stop", chatIdle(a))
 	<-(*started)[0].closed
 	if a.chat.session != nil || a.chat.last().Kind != chatError {
 		t.Error("the agent that hangs is still there")
@@ -630,6 +633,7 @@ func TestChatRestartAfterStopTimeout(t *testing.T) {
 		f.h.Text("新回答")
 		return nil
 	}, "codex")
+	a.theater, a.winFS = true, true
 	openChat(t, a, tt)
 	a.chatSend("第一问")
 	waitUntil(t, a, tt, "agent", func() bool { return a.chat.session != nil })

@@ -244,10 +244,10 @@ func (a *app) setVolume(v float64, muted bool) {
 	a.refreshVolume()
 }
 
-// Keep microphone muting out of saved settings and volume adjustments.
+// Keep temporary microphone muting out of saved settings and volume adjustments.
 // Players that start or resume during capture must also stay silent.
 func (a *app) playbackVolume() (gain float64, muted bool) {
-	if a.chat.chatThread != nil && a.chat.voice != nil && a.chat.voice.stop != nil {
+	if a.chat.chatThread != nil && a.chat.voice != nil && a.chat.voice.autoSend && a.chat.voice.stop != nil {
 		return 0, true
 	}
 	return a.loudness(), a.muted

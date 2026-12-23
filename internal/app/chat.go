@@ -55,7 +55,7 @@ type chatMessage struct {
 	id       int
 	tool     string // its ID
 	done     bool
-	spoken   bool // sent directly from the full-screen microphone
+	spoken   bool // sent directly from the top-right gem
 	expanded bool
 }
 
@@ -214,7 +214,7 @@ func (s *chatState) runtime() (agentchat.Runtime, bool) {
 
 func (a *app) toggleChat() {
 	s := &a.chat
-	if s.hidden || a.chatInCapsule() && s.chatThread != nil && s.busy {
+	if s.hidden || s.chatThread != nil && s.busy && a.chatInCapsule() {
 		return
 	}
 	if open, tab := a.chatDock(); open != nil {
@@ -331,7 +331,7 @@ func (a *app) chatSend(text string) {
 
 func (s *chatThread) send(a *app, text string, spoken bool) {
 	text = strings.TrimSpace(text)
-	if _, ok := a.chat.runtime(); text == "" || s.busy || s.voice != nil || !ok {
+	if _, ok := a.chat.runtime(); text == "" || s.busy || s.voice != nil && s.voice.autoSend || !ok {
 		return
 	}
 	s.add(chatMine, text).spoken = spoken
@@ -488,7 +488,7 @@ func (s *chatThread) chatHandler(session context.Context, on func(func())) agent
 	return agentchat.Handler{
 		Text: func(text string) {
 			on(func() {
-				if s.stopping != nil || !s.busy {
+				if s.stopping != nil {
 					return
 				}
 				m := s.last()
@@ -500,7 +500,7 @@ func (s *chatThread) chatHandler(session context.Context, on func(func())) agent
 		},
 		Tool: func(t agentchat.Tool) {
 			on(func() {
-				if s.stopping != nil || !s.busy {
+				if s.stopping != nil {
 					return
 				}
 				for _, m := range slices.Backward(s.messages) {
@@ -523,7 +523,7 @@ func (s *chatThread) chatHandler(session context.Context, on func(func())) agent
 		Ask: func(ctx context.Context, q agentchat.Question) string {
 			ask := &chatQuestion{Question: q, reply: make(chan string, 1)}
 			on(func() {
-				if s.stopping != nil || !s.busy {
+				if s.stopping != nil {
 					ask.reply <- ""
 					return
 				}
@@ -557,15 +557,37 @@ func (a *app) chatStop() {
 	if !s.busy {
 		return
 	}
-	s.settle() // the user can record again immediately
 	if s.stopping != nil {
 		s.then = nil // the next question was still waiting for the previous stop
+		s.settle()
 		return
 	}
 	if s.session == nil { // still opening
 		s.dropSession()
+		s.settle()
 		return
 	}
+	if a.chatInCapsule() {
+		a.stopCapsuleAnswer()
+		return
+	}
+	s.dismiss()
+	go s.session.Cancel()
+	run, turn := s.run, s.turn
+	time.AfterFunc(chatStopGrace, func() {
+		a.post(func() {
+			if s.run == run && s.turn == turn && s.busy {
+				s.dropSession()
+				s.settle()
+				s.add(chatError, "Agent 没有停下来，已经把它关掉")
+			}
+		})
+	})
+}
+
+func (a *app) stopCapsuleAnswer() {
+	s := a.chat.chatThread
+	s.settle() // the user can record again immediately
 
 	// Cancel is session-wide. Wait for both its delivery and the old prompt
 	// to finish before letting another prompt use this session.
@@ -821,6 +843,9 @@ func (a *app) chatView(c *ui.Context) {
 			visible = *open && *tab == chatTabID
 		}
 		if !visible || !a.chatHasRoom() || a.pipOn || s.voice.autoSend != a.chatInCapsule() {
+			if s.voice.autoSend {
+				s.open = false
+			}
 			s.cancelVoice()
 		}
 	}

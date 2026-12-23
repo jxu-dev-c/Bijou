@@ -19,7 +19,7 @@ import (
 const voiceSupported = runtime.GOOS == "darwin" || runtime.GOOS == "linux"
 
 type chatVoice struct {
-	autoSend bool
+	autoSend bool               // only the top-right gem records and sends directly
 	cancel   context.CancelFunc // discard recording or transcript
 	stop     context.CancelFunc // end capture and transcribe
 	levels   [40]float32
@@ -43,16 +43,16 @@ func (v *chatVoice) finishCapture() {
 }
 
 func (a *app) beginVoice(autoSend bool, cancel, stop context.CancelFunc) *chatVoice {
-	v := &chatVoice{cancel: cancel, autoSend: autoSend}
-	v.stop = func() {
-		stop()
-		a.refreshVolume()
-	}
+	v := &chatVoice{cancel: cancel, stop: stop, autoSend: autoSend}
+	a.chat.voice = v
 	if autoSend {
 		a.chat.open = true
+		v.stop = func() {
+			stop()
+			a.refreshVolume()
+		}
+		a.refreshVolume()
 	}
-	a.chat.voice = v
-	a.refreshVolume()
 	return v
 }
 
@@ -68,7 +68,7 @@ func (a *app) voiceButton(c *ui.Context) {
 
 func (a *app) startVoice(autoSend bool) {
 	s := a.chat.chatThread
-	if s.busy || s.voice != nil {
+	if s.busy || s.voice != nil || autoSend && !a.chatInCapsule() {
 		return
 	}
 	cfg := a.aiSub.cfg.Normalized()
@@ -179,6 +179,9 @@ func (a *app) transcribeVoice(ctx context.Context, s *chatThread, v *chatVoice, 
 			return
 		}
 		a.dismissVoice(s)
+		if v.autoSend && !a.chatInCapsule() {
+			return
+		}
 		switch {
 		case err != nil:
 			a.toast = "语音转写失败，请检查 AI 字幕设置"

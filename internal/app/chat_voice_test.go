@@ -36,8 +36,7 @@ func TestChatVoiceDraft(t *testing.T) {
 	tt.Frame()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	voice := &chatVoice{cancel: cancel, stop: func() {}}
-	a.chat.voice = voice
+	voice := a.beginVoice(false, cancel, func() {})
 	samples := make([]int16, media.SubtitleSampleRate)
 	for i := range samples {
 		samples[i] = int16(i%1000 - 500)
@@ -48,7 +47,7 @@ func TestChatVoiceDraft(t *testing.T) {
 		t.Fatalf("draft %q, agents %d", a.chat.input, len(*agents))
 	}
 	tt.Frame()
-	a.chat.voice = &chatVoice{cancel: cancel, stop: func() {}}
+	a.beginVoice(false, cancel, func() {})
 	tt.Frame()
 	if err := tt.Click("取消语音输入"); err != nil {
 		t.Fatal(err)
@@ -246,6 +245,13 @@ func TestChatVoicePlaybackVolume(t *testing.T) {
 		}
 	}
 	a.setVolume(0.7, false)
+	a.beginVoice(false, func() {}, func() {})
+	check(0.7, false)
+	a.setVolume(0.6, false)
+	check(0.6, false)
+	a.chat.cancelVoice()
+
+	a.setVolume(0.7, false)
 	v := a.beginVoice(true, func() {}, func() {})
 	check(0, true)
 	if a.muted || a.volume != 0.7 {
@@ -261,12 +267,20 @@ func TestChatVoicePlaybackVolume(t *testing.T) {
 	a.chat.reset()
 	check(0.4, false)
 	a.setVolume(0.6, true)
-	a.beginVoice(false, func() {}, func() {})
+	a.beginVoice(true, func() {}, func() {})
 	a.chat.cancelVoice()
 	check(0, true)
 }
 
 func TestChatFullScreenVoiceRestart(t *testing.T) {
+	testChatGemRestart(t, true)
+}
+
+func TestChatTheaterVoiceRestart(t *testing.T) {
+	testChatGemRestart(t, false)
+}
+
+func testChatGemRestart(t *testing.T, full bool) {
 	if !voiceSupported {
 		t.Skip("microphone capture unavailable")
 	}
@@ -302,7 +316,7 @@ func TestChatFullScreenVoiceRestart(t *testing.T) {
 		f.h.Text("新回答")
 		return nil
 	}, "codex")
-	a.theater, a.winFS, a.clear = true, true, true
+	a.theater, a.winFS, a.clear = true, full, true
 	a.bili.player.drawerOpen = false
 	tt.Frame()
 	openChat(t, a, tt)
@@ -399,5 +413,46 @@ func TestChatFullScreenVoiceRestart(t *testing.T) {
 		if m.Text == "迟到的回答" || m.Kind == chatError {
 			t.Fatalf("cancelled reply leaked: %+v", m)
 		}
+	}
+}
+
+func TestChatVoiceFollowsGem(t *testing.T) {
+	if !voiceSupported {
+		t.Skip("microphone capture unavailable")
+	}
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	tt.SetSize(1280, 800)
+	withAgents(a, nil, "codex")
+	a.theater = true
+	a.aiSub.cfg = aisub.Config{BaseURL: "invalid"} // expose the gem without opening the microphone
+	settle := func() { tt.Frame(); tt.Advance(500 * time.Millisecond); tt.Frame() }
+	for _, transcribing := range []bool{false, true} {
+		a.bili.player.drawerOpen = false
+		a.winFS = true
+		tt.Move(1250, 32)
+		settle()
+		if _, ok := tt.Access("按下录音，再按发送"); !ok {
+			t.Fatal("missing voice gem")
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		v := a.beginVoice(true, cancel, func() {})
+		if transcribing {
+			v.finishCapture()
+		}
+		settle()
+		a.winFS = false // the same capsule is still visible in windowed theater
+		settle()
+		if ctx.Err() != nil || a.chat.voice != v || !a.chat.open {
+			t.Fatalf("changing the window cancelled the turn, transcribing=%v", transcribing)
+		}
+		a.bili.player.drawerOpen = true // the sidebar replaces the top-right gem
+		settle()
+		if ctx.Err() == nil || a.chat.voice != nil || a.chat.open || len(a.chat.messages) != 0 {
+			t.Fatalf("voice input survived removal of the gem, transcribing=%v", transcribing)
+		}
+		if _, ok := tt.Access("按下录音，再按发送"); ok {
+			t.Fatal("sidebar still offers direct voice sending")
+		}
+		cancel()
 	}
 }
