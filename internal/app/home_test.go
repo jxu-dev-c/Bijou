@@ -54,6 +54,52 @@ func TestHomeFillsTheWindow(t *testing.T) {
 	}
 }
 
+func TestLibraryFloatingNavigation(t *testing.T) {
+	for _, page := range []string{"收藏", "历史"} {
+		t.Run(page, func(t *testing.T) {
+			a, tt := homeApp(t)
+			tt.SetSize(1224, 620)
+			tt.Frame()
+			home, ok := tt.Access(a.bili.homeList(0).items[0].Title)
+			if !ok || home.Bounds.W == 0 {
+				t.Fatal("missing first home card")
+			}
+			for _, video := range a.yt.home.items {
+				it := ytHubItem(video)
+				a.setFavorite(it, true)
+				a.hub.Record(it)
+			}
+			click(t, tt, page)
+			waitUntil(t, a, tt, page, func() bool { return !a.hubUI.loading })
+			tt.Frame()
+			title := a.yt.home.items[len(a.yt.home.items)-1].Title
+			first, ok := tt.Access(title)
+			r := first.Bounds
+			if !ok || r.X != home.Bounds.X || r.Y != home.Bounds.Y || r.W != home.Bounds.W {
+				t.Errorf("first card %+v, home %+v", r, home.Bounds)
+			}
+			filter, ok := tt.Access("YouTube 16")
+			if !ok || filter.Bounds.W == 0 {
+				t.Fatalf("missing source tab: %q", tt.Texts())
+			}
+			tt.Scroll(600, 400, 0, 240)
+			tt.Frame()
+			tt.Frame()
+			if scrolled, ok := tt.Access(title); ok && scrolled.Bounds == r {
+				t.Fatal("cards did not scroll")
+			}
+			if after, ok := tt.Access("YouTube 16"); !ok || after.Bounds != filter.Bounds {
+				t.Fatalf("source tab moved from %+v to %+v", filter.Bounds, after.Bounds)
+			}
+			click(t, tt, "YouTube 16")
+			tt.Frame()
+			if after, ok := tt.Access(title); !ok || after.Bounds != r {
+				t.Fatalf("filter did not return to first row: %+v", after.Bounds)
+			}
+		})
+	}
+}
+
 func TestHomeTabsAndSearch(t *testing.T) {
 	a, tt := homeApp(t)
 	mine := "Harbour lights, part 1"

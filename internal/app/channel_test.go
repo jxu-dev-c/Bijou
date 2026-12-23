@@ -83,6 +83,10 @@ func TestChannelSearchAndBack(t *testing.T) {
 				if !ok || button.Value != "航拍" || tt.HasText("在所有来源中搜索「航拍」") || !tt.HasText("返回") {
 					t.Fatalf("submitted search: %+v, %q", button, tt.Texts())
 				}
+				menu, ok := tt.AccessByRole(ui.RoleButton, "切换模式")
+				if !ok || button.Bounds.Y != menu.Bounds.Y || button.Bounds.H != menu.Bounds.H {
+					t.Fatalf("submitted search %+v, source menu %+v", button.Bounds, menu.Bounds)
+				}
 			}
 			check()
 			click(t, tt, "搜索")
