@@ -600,20 +600,26 @@ func (a *app) hubResults(c *ui.Context, w float32) {
 	}
 }
 
-// hubClearControl is 清空 in the panel's head, which asks once: it clears
-// the selected source, or every source under 全部.
+// A search never offers to clear the entire source.
+func (u *hubUIState) canClearHistory() bool {
+	return len(u.items) > 0 && strings.TrimSpace(u.historyQuery) == ""
+}
+
 func (a *app) hubClearControl(c *ui.Context) {
 	u := &a.hubUI
-	if strings.TrimSpace(u.historyQuery) != "" {
+	if !u.canClearHistory() {
 		u.clearAsk = false
 		return
 	}
-	if !u.clearAsk || u.clearFor != u.filter {
-		if len(u.items) > 0 {
-			hubPressText(c, "hub-clear", "清空", "清空观看历史", func() { u.clearAsk, u.clearFor = true, u.filter })
-		}
+	if u.clearAsk && u.clearFor == u.filter {
+		a.hubConfirmClear(c)
 		return
 	}
+	hubPressText(c, "hub-clear", "清空", "清空观看历史", func() { u.clearAsk, u.clearFor = true, u.filter })
+}
+
+func (a *app) hubConfirmClear(c *ui.Context) {
+	u := &a.hubUI
 	scope := "全部"
 	if u.filter != "" {
 		scope = u.filter.Label()
@@ -749,7 +755,7 @@ func (a *app) hubUnfinishedToggle(c *ui.Context) {
 	if u.unfinished {
 		label = "✓ " + label
 	}
-	if panelPill(c.Key("unfinished"), label, true).Label(tl("继续观看")).AccessSelected(u.unfinished).Clicked() {
+	if panelPill(c.Key("unfinished"), label, true).Height(panelBarH).Label(tl("继续观看")).AccessSelected(u.unfinished).Clicked() {
 		u.unfinished = !u.unfinished
 	}
 }

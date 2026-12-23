@@ -78,6 +78,11 @@ func TestLibraryFloatingNavigation(t *testing.T) {
 			if !ok || r.X != home.Bounds.X || r.Y != home.Bounds.Y || r.W != home.Bounds.W {
 				t.Errorf("first card %+v, home %+v", r, home.Bounds)
 			}
+			remove, ok := tt.Access(onOff(page == "收藏", "取消收藏", "删除 "+title))
+			search, _ := tt.Access("搜索")
+			if !ok || remove.Bounds.Y < search.Bounds.Y+search.Bounds.H || remove.Bounds.Y >= r.Y+r.H {
+				t.Errorf("remove button %+v must be below toolbar %+v and on card %+v", remove.Bounds, search.Bounds, r)
+			}
 			filter, ok := tt.Access("YouTube 16")
 			if !ok || filter.Bounds.W == 0 {
 				t.Fatalf("missing source tab: %q", tt.Texts())
