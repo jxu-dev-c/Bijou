@@ -1449,7 +1449,7 @@ func TestYTHoverPrefetchDebouncesConsumesOnceAndPreconnects(t *testing.T) {
 		t.Fatalf("card not found; texts=%q", tt.Texts())
 	}
 	// Hover starts debounce; before ytHoverPrefetchDelay no Watch call runs.
-	tt.Move(r.X+10, r.Y+10)
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
 	tt.Advance(50 * time.Millisecond)
 	mu.Lock()
 	early := watchCalls
@@ -1617,7 +1617,11 @@ func TestYTDownloadAndResumeFromList(t *testing.T) {
 		return os.Rename(dst+".part", dst)
 	}
 	tt2.Frame()
-	click(tt2, "下载列表")
+	click(tt2, "更多")
+	if err := tt2.ChooseMenuItem("下载列表"); err != nil {
+		t.Fatal(err)
+	}
+	tt2.Frame()
 	click(tt2, "继续下载")
 	waitYTPost(t, a2, tt2, func() bool { return tt2.HasText("已完成") })
 	if _, err := os.Stat(filepath.Join(dir, "YouTube-频道-"+videoID+"-720p.jpg")); err != nil {

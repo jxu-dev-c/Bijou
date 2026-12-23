@@ -1775,7 +1775,7 @@ func (a *app) biliStageStatusOverlay(c *ui.Context, bp *biliPlayer) {
 	bp.pl.logShown("bilibili", bp.video.BVID, errMsg)
 	if errMsg != "" {
 		ui.Column(c.Key("bili-player-err")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Padding(24).Children(func() {
-			a.biliErrorBanner(c, "player", errMsg, func() {
+			a.channelError(c, "player", errMsg, func() {
 				bp.errMsg = ""
 				if cid := bp.currentCID(); cid > 0 {
 					a.biliLoadStream(bp, cid, bp.resume)
@@ -2219,7 +2219,7 @@ func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, 
 				panelNote(c, "正在加载评论…", "", true)
 			case f.err != "":
 				ui.Column(c.Key("bcm-foot")).Padding(12, 14).Children(func() {
-					a.biliErrorBanner(c, "comments-more", f.err, func() { a.biliLoadComments(f, false) })
+					a.channelError(c, "comments-more", f.err, func() { a.biliLoadComments(f, false) })
 				})
 			case f.guestLimited && !b.signedIn:
 				ui.Column(c.Key("bcm-foot")).Padding(12, 14).Gap(8).AlignItems(ui.Center).Children(func() {

@@ -7,17 +7,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/jxu-dev-c/Bijou/internal/bili"
 )
 
 func TestBiliFeedWideLayoutAndDensityColumns(t *testing.T) {
 	t.Parallel()
-	// Feed width excludes the rail. Only ultrawide windows need extra margins.
-	if got := pageGridInset(1920 - contentLeft); got != 16 {
-		t.Fatalf("feed inset = %v, want 16", got)
-	}
-	if got := pageGridInset(2560 - contentLeft); got > 40 {
-		t.Fatalf("wide feed inset = %v, want <= 40", got)
+	for _, w := range []float32{900, 1280, 1920, 2560, 3200} {
+		if g, want := biliGridLayout(w, ""), homeGrid(w); g.cols != want.cols || g.inset != want.inset || !g.full {
+			t.Fatalf("default Bilibili grid at %v: %+v, want %+v", w, g, want)
+		}
 	}
 	// The live room keeps its narrower cap.
 	if got := biliPageInset(2560); got <= 400 {
@@ -29,27 +29,27 @@ func TestBiliFeedWideLayoutAndDensityColumns(t *testing.T) {
 		density string
 		want    int
 	}{
-		{1280, "", 3},
-		{1920, "", 3},
-		{2560, "", 3},
-		{3200, "", 3},
+		{1280, "large", 3},
+		{1920, "large", 3},
+		{2560, "large", 3},
+		{3200, "large", 3},
 		{1920, "medium", 4},
 		{2560, "medium", 4},
 		{3200, "medium", 4},
 		{1920, "compact", 5},
 		{2560, "compact", 5},
 		{3200, "compact", 5},
-		{900, "", 2},
+		{900, "large", 2},
 	}
 	for _, tc := range cases {
-		grid, _ := biliGridLayout(tc.winW, tc.density)
+		grid := biliGridLayout(tc.winW, tc.density)
 		if cols := grid.cols; cols != tc.want {
 			t.Errorf("biliGridLayout(%v, %q) = %d, want %d", tc.winW, tc.density, cols, tc.want)
 		}
 	}
 }
 
-func TestBiliHomeToolbarDensitySwitcherAndOverflowPartition(t *testing.T) {
+func TestBiliHomeDensityAndPartitionPicker(t *testing.T) {
 	t.Parallel()
 	svc := &stubBiliService{
 		recommendFn: func(context.Context, int) ([]bili.Video, error) {
@@ -76,7 +76,16 @@ func TestBiliHomeToolbarDensitySwitcherAndOverflowPartition(t *testing.T) {
 	waitUntil(t, a, tt, "home loaded", func() bool { return a.bili != nil && a.bili.homeList(0).loaded })
 	tt.Frame()
 
-	// Default wide mode at 1920px places 3 cards on row 1 and card 4 on row 2.
+	chooseSize := func(name string) {
+		t.Helper()
+		click(t, tt, "切换视图")
+		if err := tt.ChooseMenuItem(name); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Frame()
+	}
+	chooseSize("大卡视图")
 	c1, ok1 := tt.Access("宽屏卡片一")
 	c3, ok3 := tt.Access("宽屏卡片三")
 	c4, ok4 := tt.Access("宽屏卡片四")
@@ -88,11 +97,7 @@ func TestBiliHomeToolbarDensitySwitcherAndOverflowPartition(t *testing.T) {
 	}
 
 	// Clicking 标准视图 switches to 4 columns so card 4 moves up onto row 1.
-	if err := tt.Click("标准视图"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	tt.Frame()
+	chooseSize("标准视图")
 	if a.biliGridDensity != "medium" {
 		t.Fatalf("biliGridDensity = %q, want medium", a.biliGridDensity)
 	}
@@ -112,26 +117,24 @@ func TestBiliHomeToolbarDensitySwitcherAndOverflowPartition(t *testing.T) {
 		t.Fatalf("reloaded biliGridDensity = %q, want medium", reloaded.biliGridDensity)
 	}
 
-	// Narrower window collapses extra partitions behind 更多; selecting an overflow
-	// partition loads it, collapses the drawer, and pins the active partition on the bar.
-	tt.SetSize(1280, 900)
+	// Every partition remains reachable in a short window, including the
+	// last few that used to live in the overflow drawer.
+	tt.SetSize(960, 620)
 	tt.Frame()
+	click(t, tt, "分区")
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyUp)
+	tt.Key(0, ui.KeyUp)
+	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if err := tt.Click("更多"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("手工"); err != nil {
-		t.Fatal(err)
-	}
 	waitUntil(t, a, tt, "craft partition loaded", func() bool {
 		return a.bili.partitionID == 1019 && a.bili.homeList(1019).loaded
 	})
-	if a.bili.channelsExpanded {
-		t.Fatalf("expected partition drawer to auto-collapse after selecting 手工")
+	if picker, ok := tt.Access("分区"); !ok || picker.Expanded || picker.Value != "手工" {
+		t.Fatalf("selection should dismiss the partition picker and name 手工")
 	}
 	if !tt.HasText("手工") || !tt.HasText("手工分区视频") {
-		t.Fatalf("expected pinned 手工 pill and card after collapsing")
+		t.Fatalf("expected 手工 and its videos")
 	}
 }
 
@@ -157,18 +160,21 @@ func TestBiliCardDisplaysLikeCountTagAndHoverFavorite(t *testing.T) {
 	a.switchMode(modeBili)
 	waitUntil(t, a, tt, "card loaded", func() bool { return tt.HasText("美食大厨实测") })
 
-	for _, want := range []string{"75.6万", "3458", "3.6万", "26:28", "老东北美食", "美食侦探"} {
-		if !tt.HasText(want) {
-			t.Fatalf("card missing %q in %q", want, tt.Texts())
-		}
-	}
-
 	cardInfo, ok := tt.Access("美食大厨实测")
 	if !ok {
 		t.Fatalf("card cover not accessible")
 	}
 	tt.Move(cardInfo.Bounds.X+cardInfo.Bounds.W/2, cardInfo.Bounds.Y+cardInfo.Bounds.H/2)
 	tt.Frame()
+	for _, want := range []string{"75.6万", "3458", "3.6万", "26:28", "老东北美食", "美食侦探"} {
+		if !tt.HasText(want) {
+			t.Fatalf("card missing %q in %q", want, tt.Texts())
+		}
+	}
+
+	if save, ok := tt.Access("收藏"); !ok || save.Bounds.Y < watchRailGap+watchRailW {
+		t.Fatalf("first-row save action should clear the floating toolbar: %+v", save.Bounds)
+	}
 	if err := tt.Click("收藏"); err != nil {
 		t.Fatalf("hover 收藏 click failed: %v", err)
 	}
@@ -180,7 +186,7 @@ func TestBiliCardDisplaysLikeCountTagAndHoverFavorite(t *testing.T) {
 	}
 }
 
-// 关注动态 (#280): a panel of followed UPs beside the cards filters to one
+// 关注动态 (#280): the floating creator picker filters to one
 // of them, 综合 / 视频 pick what the feed holds, and a picture post opens
 // its page rather than the player.
 func TestBiliDynamicUpPanelAndKindTabs(t *testing.T) {
@@ -219,18 +225,18 @@ func TestBiliDynamicUpPanelAndKindTabs(t *testing.T) {
 	tt.SetSize(1920, 960)
 	a.switchMode(modeBili)
 	a.biliSelectRoot(biliRootDynamic)
-	waitUntil(t, a, tt, "videos and UPs loaded", func() bool { return tt.HasText("全站新片") && tt.HasText("影视飓风") })
-	for _, want := range []string{"15.2万", "1200", "01:30", "全部动态", "综合", "视频"} {
+	waitUntil(t, a, tt, "videos and UPs loaded", func() bool { return tt.HasText("全站新片") && a.bili.dynamic.upsLoaded })
+	card, _ := tt.Access("全站新片")
+	if card.Bounds.X != homeInset || card.Bounds.Y != homeInset {
+		t.Errorf("the UP picker reserved grid space: %+v", card.Bounds)
+	}
+	tt.Move(card.Bounds.X+card.Bounds.W/2, card.Bounds.Y+card.Bounds.H/2)
+	tt.Frame()
+	for _, want := range []string{"15.2万", "1200", "1:30", "全部动态", "综合", "视频"} {
 		if !tt.HasText(want) {
 			t.Fatalf("动态 is missing %q in %q", want, tt.Texts())
 		}
 	}
-	panel, _ := tt.Access("全部动态")
-	card, _ := tt.Access("全站新片")
-	if card.Bounds.X < panel.Bounds.X+panel.Bounds.W {
-		t.Fatalf("the cards overlap the UP panel: panel %+v, card %+v", panel.Bounds, card.Bounds)
-	}
-
 	if err := tt.Click("综合"); err != nil {
 		t.Fatal(err)
 	}
@@ -246,6 +252,7 @@ func TestBiliDynamicUpPanelAndKindTabs(t *testing.T) {
 		t.Fatalf("the picture post opened %v, player %v", u, a.bili.player != nil)
 	}
 
+	click(t, tt, "关注的 UP 主")
 	if err := tt.Click("影视飓风"); err != nil {
 		t.Fatal(err)
 	}
@@ -253,6 +260,7 @@ func TestBiliDynamicUpPanelAndKindTabs(t *testing.T) {
 	if q := query(); !q.All || q.MID != 99 {
 		t.Fatalf("the UP's 综合 asked %+v", q)
 	}
+	click(t, tt, "关注的 UP 主")
 	if err := tt.Click("全部动态"); err != nil {
 		t.Fatal(err)
 	}
@@ -261,10 +269,11 @@ func TestBiliDynamicUpPanelAndKindTabs(t *testing.T) {
 		t.Fatalf("全部动态 asked %+v", q)
 	}
 
-	// Too narrow for a panel beside the cards: the tabs alone.
+	// The picker stays usable even at widths that used to hide the UP panel.
 	tt.SetSize(900, 800)
 	tt.Frame()
-	if tt.HasText("全部动态") || !tt.HasText("全站新片") {
+	click(t, tt, "关注的 UP 主")
+	if !tt.HasText("影视飓风") || !tt.HasText("全站新片") {
 		t.Fatalf("narrow 动态: %q", tt.Texts())
 	}
 }

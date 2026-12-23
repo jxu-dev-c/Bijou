@@ -13,6 +13,15 @@ var enText = map[string]string{
 	"调音量":              "Adjust volume",
 	"切换哔哩哔哩 / YouTube": "Switch between Bilibili and YouTube",
 
+	"追番与追剧":    "Followed series",
+	"动态类型":     "Post type",
+	"关注的 UP 主": "Following",
+	"个人片库":     "My library",
+	"选择收藏夹":    "Choose folder",
+	"搜索类型":     "Result type",
+	"分区":       "Category",
+	"排行榜分区":    "Ranking category",
+
 	// Unified video library and watch page
 	"%s次观看":   "%s views",
 	"章节":      "Chapters",
@@ -807,7 +816,7 @@ var enText = map[string]string{
 	"复制失败：%s": "Copy failed: %s",
 
 	// ui.go
-	"综合排序":         "Recommended order",
+	"综合排序":         "Relevance",
 	"主播已下播":        "The streamer has ended the live stream",
 	"小窗播放中":        "Playing in mini player",
 	"回到这里播放":       "Play here instead",

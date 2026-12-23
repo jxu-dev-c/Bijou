@@ -1,0 +1,132 @@
+package app
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// The same covers occupy the same columns on Home and in either channel.
+// Scrolling the feed must move the covers without moving its controls.
+func TestChannelFloatingNavigation(t *testing.T) {
+	for _, mode := range []appMode{modeBili, modeYouTube} {
+		t.Run(mode.String(), func(t *testing.T) {
+			a, tt := homeApp(t)
+			tt.SetSize(1224, 620)
+			tt.Frame()
+			home, _ := tt.AccessByRole(ui.RoleButton, a.bili.homeList(0).items[0].Title)
+			title, tabs := a.bili.homeList(0).items[0].Title, []string{"动态", "热门", "排行榜", "番剧", "直播", "我的", "首页"}
+			if mode == modeYouTube {
+				title, tabs = a.yt.home.items[0].Title, []string{"探索", "订阅", "直播", "我的", "首页"}
+			}
+			a.openChannel(mode)
+			tt.Frame()
+			tt.Frame()
+			first, ok := tt.AccessByRole(ui.RoleButton, title)
+			r, base := first.Bounds, home.Bounds
+			if !ok || r.X != base.X || r.Y != base.Y || r.W != base.W || r.W == 0 {
+				t.Fatalf("first cover: %+v, home: %+v", r, base)
+			}
+			places := map[string]ui.Rect{}
+			for _, label := range append(tabs, "更多", "搜索", "AI 对话") {
+				b, ok := tt.Access(label)
+				if !ok || b.Bounds.W != watchRailW || b.Bounds.H != watchRailW {
+					t.Fatalf("floating button %s: %+v", label, b.Bounds)
+				}
+				places[label] = b.Bounds
+			}
+			tt.Scroll(600, 400, 0, 320)
+			tt.Frame()
+			tt.Frame()
+			if scrolled, ok := tt.AccessByRole(ui.RoleButton, title); ok && scrolled.Bounds == r {
+				t.Fatal("the feed did not scroll")
+			}
+			for label, old := range places {
+				if b, ok := tt.Access(label); !ok || b.Bounds != old {
+					t.Fatalf("%s moved from %+v to %+v", label, old, b.Bounds)
+				}
+			}
+			for _, label := range tabs {
+				click(t, tt, label)
+				tt.Frame()
+				if b, ok := tt.AccessByRole(ui.RoleTab, label); !ok || !b.Selected || a.sidebarExpanded() {
+					t.Fatalf("could not navigate to %s: %+v", label, b)
+				}
+			}
+			click(t, tt, "主页")
+			if !a.videoRoot() {
+				t.Fatal("home button did not return to the mixed library")
+			}
+		})
+	}
+}
+
+// A submitted query is its own search button. Editing and cancelling the
+// draft should leave both the displayed query and the results in place.
+func TestChannelSearchAndBack(t *testing.T) {
+	for _, mode := range []appMode{modeBili, modeYouTube} {
+		t.Run(mode.String(), func(t *testing.T) {
+			a, tt := homeApp(t)
+			a.openChannel(mode)
+			tt.Frame()
+			click(t, tt, "搜索")
+			tt.Advance(time.Second)
+			tt.Type("航拍")
+			tt.Frame()
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			check := func() {
+				t.Helper()
+				tt.Frame()
+				button, ok := tt.AccessByRole(ui.RoleButton, "搜索")
+				if !ok || button.Value != "航拍" || tt.HasText("在所有来源中搜索「航拍」") || !tt.HasText("返回") {
+					t.Fatalf("submitted search: %+v, %q", button, tt.Texts())
+				}
+			}
+			check()
+			click(t, tt, "搜索")
+			tt.Advance(time.Second)
+			if !tt.Focused(onOff(mode == modeBili, "搜索", "搜索 YouTube")) {
+				t.Fatal("query button did not refocus the field")
+			}
+			tt.Type("剪辑")
+			tt.Key(0, ui.KeyEscape)
+			check()
+			click(t, tt, "返回")
+			if a.channelNested() || a.mode != mode || a.homeTab() != homeChannel {
+				t.Fatal("Back left the native channel")
+			}
+		})
+	}
+}
+
+func TestChannelCompactFilters(t *testing.T) {
+	a, tt := homeApp(t)
+	setUILang(langEnglish)
+	defer setUILang("")
+	a.splitSources = true
+	a.openChannel(modeBili)
+	a.upd.found = &release{Version: "9.9.9"}
+	a.biliSearch("An intentionally long query about coastal landscapes")
+	tt.SetSize(960, 620)
+	tt.SetTitleBar(ui.TitleBar{Right: 138})
+	check := func(labels ...string) {
+		t.Helper()
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+		var right float32
+		for _, label := range labels {
+			b, ok := tt.Access(tl(label))
+			r := b.Bounds
+			if !ok || r.X < right || r.X+r.W > 960-138 || r.W < 26 || (label == "搜索类型" || label == "排序") && r.W < 80 {
+				t.Fatalf("%s at %+v after %v: %q", label, r, right, tt.Texts())
+			}
+			right = r.X + r.W
+		}
+	}
+	check("返回", "继续观看", "切换到 哔哩哔哩", "切换到 YouTube", "搜索类型", "排序", "有新版本 v9.9.9", "历史", "登录", "设置", "搜索")
+	click(t, tt, tl("搜索"))
+	check("搜索类型", "排序", "有新版本 v9.9.9", "搜索", "搜索来源", "收起搜索")
+}

@@ -78,7 +78,7 @@ type settings struct {
 
 	ChatPicks map[string]map[string]string `json:"chatPicks,omitempty"` // the model and such chosen for each agent
 
-	BiliGridDensity string `json:"biliGridDensity,omitempty"` // MyBili feed card density: "", "medium", or "compact"
+	BiliGridDensity string `json:"biliGridDensity,omitempty"` // optional Bilibili card size override
 	BiliWatchLayout string `json:"biliWatchLayout,omitempty"` // MyBili watch page layout: "" (classic wide) or "immersive"
 
 	// 空降助手 (#278): off with no server until the user fills one in, and

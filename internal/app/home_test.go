@@ -111,7 +111,7 @@ func TestHomeMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.mode != modeYouTube || a.homeTab() != homeNone || !tt.HasText("订阅") {
+	if a.mode != modeYouTube || a.homeTab() != homeChannel || !tt.HasText("订阅") {
 		t.Fatalf("YouTube's own pages did not open: %q", tt.Texts())
 	}
 	click(t, tt, "主页")

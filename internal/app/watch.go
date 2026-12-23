@@ -122,12 +122,14 @@ const (
 	watchEdge    float32 = 28 // from the window's edge to the picture
 	watchRailW   float32 = 44 // a button of the rail
 	watchRailGap float32 = 14 // from it to the window's edge
-	watchWide    float32 = watchRailW + watchRailGap + 10
 	watchInfoGap float32 = 40
 	watchInfoH   float32 = 118 // the title, who made it and a line about it
-	watchBriefH  float32 = 52  // only who made it
+	watchTitleH  float32 = 32
+	watchBylineH float32 = 40
+	watchRowGap  float32 = 8
+	watchBriefH  float32 = 52 // only who made it
 
-	watchMinPanelW float32 = 136 // room for the rail and a short heading
+	watchMinPanelW float32 = 136 // room for a short heading
 	watchMaxPanelW float32 = 408
 
 	// watchTitleShade is how much of the shade there is for text that the title
@@ -169,8 +171,8 @@ func (m *watchIndexWidth[T]) measure(c *ui.Context, items []T, labels func(T) (s
 	if m.first == &items[0] && m.count == len(items) && m.english == english {
 		return m.width
 	}
-	// The list and each row have their own padding. Keep text clear of the rail.
-	const padding = 2*(panelPad+8) + watchRailW + watchRailGap
+	// The list and each row have their own padding.
+	const padding = 2 * (panelPad + 8)
 	width := watchMinPanelW
 	for _, item := range items {
 		title, stamp := labels(item)
@@ -198,13 +200,12 @@ type watchPlace struct {
 // shape, as large as its column and what is under it leave room for, infoH of
 // that what is told about the video. open is how far the panel beside it is
 // out, info how far that shows and more how far it is unfolded, from 0 to 1.
-func placeWatch(w, h, shape, infoH, panelW, open, info, more float32, rail bool) watchPlace {
+func placeWatch(w, h, shape, infoH, panelW, open, info, more float32) watchPlace {
 	mix := func(from, to, t float32) float32 { return from + (to-from)*t }
-	edge := onOff(rail, watchWide, watchEdge)
-	right := mix(edge, panelW+4, open)
-	p := watchPlace{left: float32(math.Round(float64(mix(edge, watchEdge, max(open, info)))))}
+	right := mix(watchEdge, panelW+4, open)
+	p := watchPlace{left: watchEdge}
 	p.w = float32(math.Round(float64(w - p.left - right)))
-	under := mix(24, watchInfoGap+mix(infoH, max(infoH, h*0.42), more), info)
+	under := mix(watchTop, watchInfoGap+mix(infoH, max(infoH, h*0.42), more), info)
 	room := max(120, h-watchTop-under)
 	pw := float32(math.Round(float64(min(p.w, room*shape))))
 	ph := float32(math.Round(float64(pw / shape)))
@@ -219,7 +220,10 @@ func placeWatch(w, h, shape, infoH, panelW, open, info, more float32, rail bool)
 // pw×ph, so that the controls and the bullet comments of a narrow video have
 // the room of a 16:9 one's.
 func pictureInset(w, pw, ph float32) float32 {
-	return float32(math.Round(float64(max(0, min(w, ph*16/9)-pw) / 2)))
+	// Rounding each side separately would shift the controls by a point as
+	// a portrait video's width changes between even and odd during animation.
+	stageW := min(w, float32(math.Round(float64(ph*16/9))))
+	return max(0, stageW-pw) / 2
 }
 
 // watchPicture is where the picture is in its stage, whose controls are the
@@ -276,7 +280,13 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 	more := move("more", onOff[float32](details && *v.expanded && !below, 1, 0))
 	// Over a panel there may be room for no more than a line of it.
 	brief := below && h < 620
-	at := placeWatch(w, h, move("shape", a.watchShape(v.player)), onOff(brief, watchBriefH, watchInfoH), panelW, open, info, more, panel != nil)
+	// Keep the title and action buttons accessible in a short window.
+	// The description scrolls all the way to the edge, under the tabs.
+	infoH := onOff(brief, watchBriefH, watchInfoH)
+	if !below && panel != nil {
+		infoH = watchTitleH + watchRowGap + watchBylineH + watchInfoPad + watchRailW + watchRailGap
+	}
+	at := placeWatch(w, h, move("shape", a.watchShape(v.player)), infoH, panelW, open, info, more)
 	root.Children(func() {
 		if a.watchStrip(c, v, at, w, onOff(brief, 1, 1-info), beside, details) {
 			return
@@ -288,14 +298,18 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 			a.mainVideo.ambient.show(v.key, picture, v.player, v.playing && !a.pipOn, [4]float32{1: watchTitleShade * onOff(brief, 1, 1-info), 2: open, 3: info}, v.cover)
 		}
 		stage.Children(v.stage)
+		// On a native surface the glass needs the ambient pixels painted
+		// behind the text. Painting them on top would erase it in each lens.
+		if !below && panel != nil {
+			ui.Box(c.Key("watch-under-glass")).Fill().Absolute().Top(0).Left(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
+				a.mainVideo.ambient.paintUnder(p, r, a.mainVideo.turns, a.railGlass, a.railShown)
+			})
+		}
 		if details {
 			a.watchInfo(c, v, at, h-at.info, info, brief)
 		}
 		a.followRail(c, root, v.key, *v.open)
 		if !below && panel != nil {
-			ui.Box(c.Key("watch-under-glass")).Fill().Absolute().Top(0).Left(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
-				a.mainVideo.ambient.paintUnder(p, r, a.mainVideo.turns, a.railGlass, a.railShown)
-			})
 			panel()
 		}
 	})
@@ -334,54 +348,21 @@ func (a *app) watchStrip(c *ui.Context, v watchPage, at watchPlace, w, title flo
 			a.videoSearchField(search, c, searchW)
 			floatGlass(c, search.Height(panelBarH).Radius(panelBarH/2).Padding(0, 8)).Border(0, ui.Transparent)
 		}
-		floatGlass(c, ui.Row(c.Key("watch-links")).Height(panelBarH).Radius(panelBarH/2).PaddingX(4).Gap(2).Shrink(0).AlignItems(ui.Center)).Children(func() {
-			if iconButton(c.Key("watch-history"), iconHistory, iconLG, pal.text, "历史").Tooltip(tl("观看历史")).Clicked() {
-				a.openHubHistory()
-			}
-			a.watchAccount(c)
-			if iconButton(c.Key("watch-settings"), iconSettings, iconLG, pal.text, "设置").Tooltip(tl("设置")).Clicked() {
-				a.pushPage(pageSettings)
-			}
-		})
+		a.watchLinks(c)
 	})
 	return leftPage
 }
 
-// watchBarButton is an icon button of the watch bar: an iconLG glyph and its padding.
-const watchBarButton = iconLG + 16
-
-// watchToolbar is the bar over a creator's page, as what is over a video has.
-// It returns true when navigation dismissed the page.
-func (a *app) watchToolbar(c *ui.Context, title string) bool {
-	leftPage := false
-	right := 18 + windowTitleBarRight(c)
-	left := brandBarLeft()
-	w, _ := c.Size()
-	// The search docks against the buttons at the right (at most four) and
-	// leaves the title at least 240 points, else it gives way.
-	searchW := videoSearchWidth(w - left - right - 2*(watchBarButton+6) - 240 - 4*(watchBarButton+6) - 12)
-	ui.Row(c.Key("watch-toolbar")).Height(topBarHeight).Padding(0, right, 0, left).Gap(6).AlignItems(ui.Center).DragWindow().Children(func() {
-		if iconButton(c.Key("watch-back"), iconBack, iconLG, pal.strong, "返回").Tooltip(tl("返回")).Clicked() {
-			a.videoBack(false)
-			leftPage = true
-			return
-		}
-		a.playerHomeButton(c, pal.strong)
-		rawText(c, title).FontSize(15).FontWeight(700).TextColor(pal.strong).
-			SingleLine().Shrink(1).MinWidth(0).Tooltip(rawStr(title))
-		ui.Spacer(c)
-		if searchW > 0 {
-			a.videoSearchField(ui.Row(c.Key("video-search")).Shrink(0).Margin(0, 6, 0, 12), c, searchW)
-		}
-		if iconButton(c.Key("watch-history"), iconHistory, iconLG, pal.muted, "历史").Tooltip(tl("观看历史")).Clicked() {
+func (a *app) watchLinks(c *ui.Context) {
+	floatGlass(c, ui.Row(c.Key("watch-links")).Height(panelBarH).Radius(panelBarH/2).PaddingX(4).Gap(2).Shrink(0).AlignItems(ui.Center)).Children(func() {
+		if iconButton(c.Key("watch-history"), iconHistory, iconLG, pal.text, "历史").Tooltip(tl("观看历史")).FocusRing(true).Clicked() {
 			a.openHubHistory()
 		}
 		a.watchAccount(c)
-		if iconButton(c.Key("watch-settings"), iconSettings, iconLG, pal.muted, "设置").Tooltip(tl("设置")).Clicked() {
+		if iconButton(c.Key("watch-settings"), iconSettings, iconLG, pal.text, "设置").Tooltip(tl("设置")).FocusRing(true).Clicked() {
 			a.pushPage(pageSettings)
 		}
 	})
-	return leftPage
 }
 
 // Keep the active account reachable without adding a second navigation rail.
@@ -401,7 +382,7 @@ func (a *app) watchAccount(c *ui.Context) {
 		return
 	}
 	label := onOff(signedIn, cmp.Or(name, "已登录"), "登录")
-	if iconButton(c.Key("watch-account"), iconUser, iconLG, pal.text, label).Tooltip(tl(label)).Clicked() {
+	if iconButton(c.Key("watch-account"), iconUser, iconLG, pal.text, label).Tooltip(tl(label)).FocusRing(true).Clicked() {
 		if signedIn {
 			a.pushPage(account)
 		} else {
@@ -413,14 +394,14 @@ func (a *app) watchAccount(c *ui.Context) {
 // watchInfo is what is told about the video, under its controls: h of it shows.
 func (a *app) watchInfo(c *ui.Context, v watchPage, at watchPlace, h, alpha float32, brief bool) {
 	foot := ui.Scroll(c.Key("watch-info:"+v.key)).Absolute().Left(at.left-watchInfoPad).Top(at.info-2).Width(at.w+2*watchInfoPad).Height(max(0, h+2)).
-		TrackScroll(v.scroll).Padding(2, watchInfoPad, 14, watchInfoPad).Gap(8).AlignItems(ui.Stretch).Opacity(alpha)
+		TrackScroll(v.scroll).Padding(2, watchInfoPad, watchRailGap, watchInfoPad).Gap(watchRowGap).AlignItems(ui.Stretch).Opacity(alpha)
 	narrow := at.w < 575
 	foot.Children(func() {
 		if brief {
 			a.watchByline(c, v, narrow)
 			return
 		}
-		ui.Row(c.Key("watch-title")).Gap(16).AlignItems(ui.Center).MinHeight(32).Children(func() {
+		ui.Row(c.Key("watch-title")).Gap(16).AlignItems(ui.Center).MinHeight(watchTitleH).Children(func() {
 			rawText(c, v.title).FontSize(onOff[float32](narrow, 18, 21)).FontWeight(600).TextColor(pal.strong).TextShadow(0, 1, 8, watchTextShadow).
 				SingleLine().Grow(1).Shrink(1).MinWidth(0).Tooltip(rawStr(v.title)).Selectable()
 		})
@@ -437,7 +418,7 @@ func (a *app) watchByline(c *ui.Context, v watchPage, narrow bool) {
 	if v.creator == "" && v.actions == nil && v.follow == nil {
 		return
 	}
-	row := ui.Row(c.Key("watch-byline")).Gap(10).MinHeight(40).AlignItems(ui.Center)
+	row := ui.Row(c.Key("watch-byline")).Gap(10).MinHeight(watchBylineH).AlignItems(ui.Center)
 	if narrow {
 		row.Wrap()
 	}
@@ -503,7 +484,8 @@ func (a *app) watchDesc(c *ui.Context, v watchPage) {
 				ui.Text(c, tl(v.meta)).FontSize(13).LineHeight(1.6).FontWeight(600).TextColor(pal.text).SingleLine()
 			}
 			a.descRuns(c, desc, 0)
-			toggle().AlignSelf(ui.Start).Margin(0, 0, 0, -8)
+			// At the end the last line can scroll fully above the glass.
+			toggle().AlignSelf(ui.Start).Height(watchRailW).Margin(0, 0, 0, -8)
 			return
 		}
 		ui.Row(c.Key("watch-summary")).Gap(14).MinHeight(24).AlignItems(ui.Center).Children(func() {
@@ -567,20 +549,20 @@ func watchCount(count string) string {
 
 // watchPanel is the panel of a watch page. Beside the video it has no frame of
 // its own: its list lies on what is around the picture, from the window's top
-// to its bottom, and its tabs are the rail over it, which stays when the panel
-// is closed. Under the video, and in a window the video fills, it is a
+// to its bottom. Its tabs float at the bottom of the window, even when the
+// panel is closed. Under the video, and in a window the video fills, it is a
 // floatPanel. The selected tab can disappear when an episode or its metadata
 // changes.
 func (a *app) watchPanel(c *ui.Context, width float32, v watchPage, tabs []watchTab, at int) {
 	open, selected := v.open, v.selected
 	defer func() { a.chat.open = *open && *selected == chatTabID }()
-	w, h := c.Size()
+	w, _ := c.Size()
 	if *open && at >= 0 && (a.theater || a.commentsBelow) {
 		tab := tabs[at]
 		a.floatPanel(c, floatPanel{
 			key: "watch-panel", width: width,
 			over:       a.theater && !a.commentsBelow && !panelBeside(w, width),
-			head:       func() { panelTabs(c, tabs, selected) },
+			head:       func() { panelTabs(c.Key("watch-tabs"), tabs, selected) },
 			closeLabel: "收起侧栏",
 			close:      func() { *open = false },
 			body:       tab.body,
@@ -604,7 +586,7 @@ func (a *app) watchPanel(c *ui.Context, width float32, v watchPage, tabs []watch
 			}
 			ui.Column(c.Key(tab.id)).Fill().MinHeight(0).AlignItems(ui.Stretch).Children(func() { tab.body(in) })
 			if tab.foot != nil {
-				foot := ui.Column(c.Key("panel-foot")).Absolute().Left(0).Right(0).Bottom(0).Padding(panelPad, 14, 14, panelPad).AlignItems(ui.Center).PassThrough()
+				foot := ui.Column(c.Key("panel-foot")).Absolute().Left(0).Right(0).Bottom(0).Padding(panelPad, watchRailGap, watchRailGap, panelPad).AlignItems(ui.Center).PassThrough()
 				foot.Children(tab.foot)
 				if h := foot.Bounds().H; h > 0 {
 					measured(c, footH, h)
@@ -612,7 +594,7 @@ func (a *app) watchPanel(c *ui.Context, width float32, v watchPage, tabs []watch
 			}
 		})
 	}
-	a.watchRail(c, h, tabs, open, selected)
+	a.watchRail(c, width, tabs, v)
 }
 
 const (
@@ -624,20 +606,17 @@ const (
 	watchRailStays = 500 * time.Millisecond
 	watchRailCalls = 12
 
-	watchRailGapY float32 = 10
+	railButtonGap float32 = 10
 	watchLabelMax float32 = 400 // more than a tab's name takes
 )
 
-// watchRail is the panel's tabs as round buttons of glass at the window's right
-// edge, over what the panel lists,
-// each unfolding to its name under the pointer. The chosen one closes the
-// panel, any other opens it. With the panel closed it comes and goes with the
-// controls (followRail).
-func (a *app) watchRail(c *ui.Context, h float32, tabs []watchTab, open *bool, selected *int) {
-	n := float32(len(tabs))
-	height := n*watchRailW + (n-1)*watchRailGapY
-	top := max(watchTop, min(h*0.43-height/2, h-height-120))
-	rail := ui.Column(c.Key("watch-rail")).Role(ui.RoleTabList).Absolute().Right(watchRailGap).Top(top).Gap(watchRailGapY).AlignItems(ui.End).ZIndex(35)
+// watchRail centers the tabs at the bottom of the window. Clicking the
+// selected tab closes the panel, at which point the tabs hide with the
+// playback controls (followRail).
+func (a *app) watchRail(c *ui.Context, panelW float32, tabs []watchTab, v watchPage) {
+	open, selected := v.open, v.selected
+	rail := ui.Row(c.Key("watch-rail")).Role(ui.RoleTabList).Orientation(ui.Horizontal).
+		Absolute().Bottom(watchRailGap).Gap(railButtonGap).ZIndex(35).PassThrough()
 	away := !*open && a.railIdle
 	if left := a.railScroll.away.Sub(a.clockNow()); *open && left > 0 {
 		away = true
@@ -646,21 +625,40 @@ func (a *app) watchRail(c *ui.Context, h float32, tabs []watchTab, open *bool, s
 	shown := rail.AnimateTo("shown", onOff[float32](away, 0, 1), ui.Animation{Duration: 160 * time.Millisecond})
 	rail.Opacity(shown)
 	if !c.Preferences().ReduceMotion {
-		rail.Translate(28*(1-shown), 0)
-	}
-	if away {
-		rail.PassThrough() // and its buttons: what is scrolled is under them
-	} else if *open {
-		rail.HandleInput(func(ev ui.InputEvent) bool { return a.railScroll.on(ev, a.clockNow()) })
+		rail.Translate(0, watchRailGap*(1-shown))
 	}
 	a.railShown, a.railGlass = shown, a.railGlass[:0]
+	// A click belongs to the button, a wheel gesture to the description
+	// underneath it, just as in the gaps between the buttons.
+	if scroll := v.scroll; *open && scroll != nil && scroll.MaxY > 0 {
+		rail.HandleInput(func(ev ui.InputEvent) bool {
+			if ev.Kind != ui.InputScroll || ev.DY == 0 || ev.Mods&ui.Shift != 0 {
+				return false
+			}
+			scroll.Y = min(scroll.MaxY, max(0, scroll.Y+ev.DY))
+			return true
+		})
+	}
 	held := rail.Hovered()
+	w, _ := c.Size()
+	right := w - watchRailGap - onOff(*open, panelW, 0)
+	var width, minLeft float32
+	maxLeft := w
 	rail.Children(func() {
-		for _, tab := range tabs {
-			b := railButton(c.Key(tab.id), tab, *open && *selected == tab.id, railEnd)
+		for i, tab := range tabs {
+			if i > 0 {
+				width += railButtonGap
+			}
+			b, bw := railButtonSized(c.Key(tab.id), tab, *open && *selected == tab.id, railStart)
 			if away {
 				b.PassThrough()
+			} else if b.Hovered() {
+				// Keep the previous hit area inside the expanding button.
+				// Otherwise a longer neighbor folding can steal the hover.
+				r := b.Bounds()
+				minLeft, maxLeft = r.X+r.W-width-bw, r.X-width
 			}
+			width += bw
 			held = held || b.FocusVisible()
 			a.railGlass = append(a.railGlass, b)
 			if b.Clicked() {
@@ -676,15 +674,23 @@ func (a *app) watchRail(c *ui.Context, h float32, tabs []watchTab, open *bool, s
 			}
 		}
 	})
+	center := (w - width) / 2
+	// Ease back to center when the pointer leaves a displaced button.
+	left := max(minLeft, min(maxLeft, center))
+	if left != center {
+		rail.Jump("offset", left-center)
+	} else {
+		left += rail.AnimateTo("offset", 0, snappy)
+	}
+	rail.Left(max(watchRailGap, min(right-width, left)))
 	if a.railHUD.overlayHovered && !held {
 		c.After(controlsHideAfter)
 	}
 	a.railHUD.overlayHovered = held
 }
 
-// railScroll has the rail make way for what is scrolled under it: not at once,
-// as who scrolls a little may be about to press a button, and no longer once
-// the pointer goes for one, though what was scrolled may still glide.
+// railScroll fades the tabs during sustained scrolling in the panel and
+// brings them back when the pointer moves, even if the list is still gliding.
 type railScroll struct {
 	since, last time.Time // of the scrolling: when it began and went on
 	away        time.Time // until when the rail is
@@ -692,7 +698,7 @@ type railScroll struct {
 	placed      bool      // it is known
 }
 
-// under is told of the input to what is under the rail.
+// under tracks input to the panel's list.
 func (s *railScroll) under(ev ui.InputEvent, now time.Time) {
 	if ev.Kind != ui.InputScroll || ev.DY == 0 {
 		return
@@ -704,19 +710,6 @@ func (s *railScroll) under(ev ui.InputEvent, now time.Time) {
 	if now.Sub(s.since) >= watchRailStays {
 		s.away = now.Add(watchRailBack)
 	}
-}
-
-// on is told of the input to the rail, and whether it is to have it: scrolled
-// from there, what is under it is meant, which has the rest once the rail is
-// away, but for the glide of what was scrolled before the pointer came.
-func (s *railScroll) on(ev ui.InputEvent, now time.Time) bool {
-	if ev.Kind != ui.InputScroll || ev.DY == 0 {
-		return false
-	}
-	if !ev.Momentum {
-		*s = railScroll{since: now.Add(-watchRailStays), last: now, away: now.Add(watchRailBack)}
-	}
-	return true
 }
 
 // follow has the rail back as the pointer moves, while there is scrolling.
@@ -751,18 +744,24 @@ func (a *app) followRail(c *ui.Context, page ui.Element, key string, open bool) 
 	a.railIdle = !show
 }
 
-// railSide is the edge of the window that a rail is at. Its buttons unfold away
-// from it.
+// railSide is the end of the button that holds its icon.
 type railSide uint8
 
 const (
 	railEnd railSide = iota
 	railStart
+	railStacked
 )
 
-// railButton is a round button of glass over what a page lists, beside a video
-// and on the home page. It unfolds to its name under the pointer.
+// railButton is a round button of glass. It unfolds to its name under the
+// pointer or the keyboard's focus.
 func railButton(c *ui.Context, tab watchTab, on bool, side railSide) ui.Element {
+	b, _ := railButtonSized(c, tab, on, side)
+	return b
+}
+
+// The bottom row needs this frame's animated widths to center the buttons.
+func railButtonSized(c *ui.Context, tab watchTab, on bool, side railSide) (ui.Element, float32) {
 	b := ui.ButtonBase(c).Role(ui.RoleTab).AccessSelected(on).Label(tl(tab.name())).FocusRing(true).
 		Row().Height(watchRailW).MinWidth(watchRailW).Radius(watchRailW / 2).Justify(onOff(side == railEnd, ui.End, ui.Start)).AlignItems(ui.Center)
 	out := b.Hovered() || b.FocusVisible()
@@ -778,10 +777,18 @@ func railButton(c *ui.Context, tab watchTab, on bool, side railSide) ui.Element 
 		b.Material(glass.Glass{Style: glass.Clear, Tint: onOff(on, fill, tint)})
 	}
 	b.Shadow(0, 0, 0, 1, watchGlow.Alpha(0.16)).Shadow(0, 0, 14, 0, watchGlow.Alpha(onOff[float32](out, 0.4, 0.2))).Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.28))
+	if side == railStacked {
+		b.Column().Width(watchRailW).Radius(16).Gap(2).Justify(ui.Center).Children(func() {
+			pressedIcon(c, b, tab.icon, iconMD).TextColor(ink)
+			dockCaption(c, tab.label, on, ink)
+		})
+		return b, watchRailW
+	}
 	labelW := ui.Local(b, "label", func() float32 { return float32(len([]rune(tab.name())))*15 + 4 })
 	room := b.AnimateTo("out", onOff(out, *labelW+18, 0), snappy)
 	name := func() {
 		if room <= 0.5 {
+			room = 0
 			return
 		}
 		ui.Box(c.Key("label")).Width(room).Height(watchRailW).Clip().PassThrough().Children(func() {
@@ -801,7 +808,7 @@ func railButton(c *ui.Context, tab watchTab, on bool, side railSide) ui.Element 
 			})
 		})
 	}
-	return b.Children(func() {
+	b.Children(func() {
 		if side == railEnd {
 			name()
 		}
@@ -816,6 +823,7 @@ func railButton(c *ui.Context, tab watchTab, on bool, side railSide) ui.Element 
 			name()
 		}
 	})
+	return b, watchRailW + room
 }
 
 // watchFlat is el as glass over what the system draws around a picture, which
@@ -829,7 +837,7 @@ var (
 	watchOnFill   = ui.Hex("#f1f3f6")
 	watchOnInk    = ui.Hex("#14161a")
 	watchRailTint = ui.RGBA(26, 28, 38, 0.58)
-	// Clearer: what the panel lists goes on under the rail.
+	// A clearer tint lets the background show through each button.
 	watchRailGlass = ui.RGBA(26, 28, 38, 0.5)
 	watchGlow      = ui.RGB(150, 165, 255)
 )

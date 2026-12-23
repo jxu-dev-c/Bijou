@@ -474,8 +474,14 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 			return false
 		})
 
-	ui.Column(c.Key("brand-menu")).Absolute().Top(50).Left(x).Width(272).Padding(6).Gap(4).Radius(14).
-		Background(pal.popover).Border(1, pal.popoverBd).Shadow(0, 14, 34, -6, pal.cardShadow).ZIndex(75).Children(func() {
+	top := float32(50)
+	if a.homeTab() == homeChannel {
+		x, top = homeLeft(c)+panelBarH+railButtonGap, watchRailGap+watchRailW+6
+		if a.channelNested() {
+			x += panelBarH + railButtonGap
+		}
+	}
+	floatGlass(c, ui.Column(c.Key("brand-menu")).Absolute().Top(top).Left(x).Width(272).Padding(6).Gap(4).Radius(20).ZIndex(75)).Children(func() {
 		for _, m := range a.modes.shown() {
 			active := a.mode == m
 			name, label, subtitle, badge := modeTitle(m), "切换到 "+modeTitle(m), modeAbout[m].sub, modeLogo(m)

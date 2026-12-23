@@ -48,10 +48,14 @@ func TestUpdatePillAndPage(t *testing.T) {
 	if pillRect.Y+pillRect.H > topBarHeight {
 		t.Fatalf("update pill must stay in top bar (<= %d), got %+v", topBarHeight, pillRect)
 	}
+	click(t, tt, "搜索")
+	tt.Advance(time.Second)
+	tt.Frame()
+	pillRect, ok = tt.Find("有新版本 v9.9.9")
 	searchRect, hasSearch := tt.Find("搜索")
 	sourceRect, hasSource := tt.Find("搜索来源")
-	if !hasSearch || !hasSource || searchRect.W <= 0 || searchRect.X+searchRect.W > sourceRect.X || sourceRect.X+sourceRect.W > pillRect.X {
-		t.Fatalf("expected search, source and update pill in order: search=%+v source=%+v pill=%+v", searchRect, sourceRect, pillRect)
+	if !ok || !hasSearch || !hasSource || searchRect.W <= 0 || pillRect.X+pillRect.W > searchRect.X || searchRect.X+searchRect.W > sourceRect.X || sourceRect.X+sourceRect.W > 1100-138 {
+		t.Fatalf("search, source and update must clear each other and window buttons: search=%+v source=%+v pill=%+v", searchRect, sourceRect, pillRect)
 	}
 
 	if err := tt.Click("有新版本 v9.9.9"); err != nil {

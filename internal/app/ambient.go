@@ -838,21 +838,21 @@ func (m *ambient) upload(area image.Rectangle) {
 // might sample a smaller mip level. The inset allows for pixel snapping.
 func (g *ambientGrid) glassArea(at ui.Rect, glass []ui.Element, scale float32) image.Rectangle {
 	area := image.Rect(0, 0, len(g.xs), len(g.ys))
-	col, row := g.cols[4], g.rows[2]
-	start := at.X + col.from/g.w*at.W
-	end := at.X + col.to/g.w*at.W
-	right := (end-start)*scale >= float32(col.last-col.first)
-	middle := at.H*scale >= float32(row.last-row.first)
+	col, row := g.cols[2], g.rows[4]
+	start := at.Y + row.from/g.h*at.H
+	end := at.Y + row.to/g.h*at.H
+	below := (end-start)*scale >= float32(row.last-row.first)
+	middle := at.W*scale >= float32(col.last-col.first)
 	pad := 2 / scale
 	for _, el := range glass {
 		r := el.Bounds()
-		right = right && r.X > start+pad
-		middle = middle && r.Y > at.Y+pad && r.Y+r.H < at.Y+at.H-pad
+		below = below && r.Y > start+pad
+		middle = middle && r.X > at.X+pad && r.X+r.W < at.X+at.W-pad
 	}
-	if right {
-		area.Min.X = col.first
+	if below {
+		area.Min.Y = row.first
 		if middle {
-			area.Min.Y, area.Max.Y = row.first, row.last+1
+			area.Min.X, area.Max.X = col.first, col.last+1
 		}
 	}
 	return area
@@ -878,7 +878,7 @@ func (m *ambient) paintUnder(p *ui.Painter, window ui.Rect, turns int, glass []u
 				m.grid.regions(at, func(from, to ui.Rect) {
 					from.X -= float32(m.crop.Min.X)
 					from.Y -= float32(m.crop.Min.Y)
-					if from.X >= 0 && from.Y >= 0 && from.Y+from.H <= float32(m.crop.Dy()) {
+					if from.X >= 0 && from.Y >= 0 && from.X+from.W <= float32(m.crop.Dx()) {
 						p.ImageRegion(m.bmp, from, to, ui.ImageOptions{Tint: tint})
 					}
 				})

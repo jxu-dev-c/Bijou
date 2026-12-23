@@ -87,13 +87,11 @@ func (a *app) view(c *ui.Context) {
 	defer a.sweepModeImages(a.onPage(pageHub) || a.homeTab() != homeNone || a.favoritesOpen())
 	defer a.saveSettings()
 
-	biliSearchFocused := a.mode == modeBili && a.bili != nil && c.Focused(a.bili.searchBox)
 	biliPlayerInputFocused := a.mode == modeBili && a.bili != nil &&
 		((a.bili.player != nil && (c.Focused(a.bili.player.dmInputBox) || c.Focused(a.bili.player.cmInputBox))) ||
 			(a.bili.live != nil && c.Focused(a.bili.live.chatBox)))
-	ytSearchFocused := a.mode == modeYouTube && a.yt != nil && c.Focused(a.yt.searchBox)
 	ytPlayerInputFocused := a.mode == modeYouTube && a.yt != nil && a.yt.player != nil && c.Focused(a.yt.player.cmInputBox)
-	textFocused := c.Focused(a.chat.field) || biliSearchFocused || biliPlayerInputFocused || ytSearchFocused || ytPlayerInputFocused
+	textFocused := c.Focused(a.chat.field) || c.Focused(a.videos.search) || biliPlayerInputFocused || ytPlayerInputFocused
 	showHome := a.bijouHomeOpen && !a.theater
 	playerBlocked := blocked || textFocused || showHome
 	a.playerKeys(c, playerBlocked) // platform defaults precede window defaults (M)
@@ -158,13 +156,29 @@ func (a *app) view(c *ui.Context) {
 			a.bijouHomeView(c)
 			return
 		}
-		if a.mode == modeBili {
-			a.biliView(c)
-			return
-		}
-		if a.mode == modeYouTube {
-			a.ytView(c)
-			return
+		a.mainVideo.background(c, onOff(a.immersed() && a.fullScreen(), ui.RGB(0, 0, 0), pal.bg))
+		switch a.mode {
+		case modeBili:
+			b := a.ensureBili()
+			a.biliEnsureActiveLoaded()
+			if a.biliLivePlaying() {
+				if a.theater {
+					ui.Row(c.Key("bili-theater-row")).Fill().AlignItems(ui.Stretch).Children(func() { a.biliLivePlayerView(c, b, b.top()) })
+					return
+				}
+				w, _ := c.Size()
+				if !a.watchStrip(c, watchPage{title: b.top().title}, watchPlace{}, w, 0, false, true) {
+					ui.Column(c.Key("bili-live")).Fill().PaddingTop(topBarHeight).Children(func() { a.biliLivePlayerView(c, b, b.top()) })
+				}
+			} else if a.biliPlaying() {
+				a.biliPlayerView(c, b, b.top())
+			}
+		case modeYouTube:
+			y := a.ensureYT()
+			a.ytEnsureActiveLoaded()
+			if a.ytPlaying() {
+				a.ytPlayerView(c, y)
+			}
 		}
 	}
 	root.Children(func() {
@@ -176,12 +190,6 @@ func (a *app) view(c *ui.Context) {
 		content()
 	})
 	if pageTop == 0 {
-		if a.mode == modeBili && a.bili != nil && c.Focused(a.bili.searchBox) {
-			a.biliSearchList(c)
-		}
-		if a.mode == modeYouTube && a.yt != nil && c.Focused(a.yt.searchBox) {
-			a.ytSearchList(c)
-		}
 		a.scopedSuggestions(c)
 		a.brandMenu(c, a.brandMenuLeft())
 		px, _, over := root.PointerPosition()

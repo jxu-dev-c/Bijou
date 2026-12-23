@@ -172,8 +172,8 @@ func TestVideoCreatorSidebarVisibility(t *testing.T) {
 			tt.SetSize(1440, 900)
 			tt.Frame()
 			tt.Frame()
-			if !a.sidebarExpanded() || !tt.HasText("资料库") {
-				t.Fatal("browse page should show the expanded sidebar")
+			if a.sidebarExpanded() || tt.HasText("资料库") || !tt.HasText("首页") {
+				t.Fatal("browse page should show floating channel navigation")
 			}
 			if mode == modeBili {
 				a.biliOpenSpace(42, "Creator", "")
@@ -199,7 +199,7 @@ func TestVideoCreatorSidebarVisibility(t *testing.T) {
 			}
 			tt.Frame()
 			tt.Frame()
-			if !a.sidebarExpanded() || !tt.HasText("资料库") || a.sidebarCollapsed {
+			if a.sidebarExpanded() || tt.HasText("资料库") || a.sidebarCollapsed || !tt.HasText("首页") {
 				t.Fatal("returning to browse should restore the sidebar preference")
 			}
 		})
@@ -230,7 +230,7 @@ func TestVideoCreatorAndBack(t *testing.T) {
 	}
 	waitUntil(t, a, tt, "creator videos", func() bool { return tt.HasText("Behind the scenes") })
 	card, _ := tt.AccessByRole(ui.RoleButton, "Behind the scenes")
-	if _, ok := tt.Access("搜索长视频"); !ok || card.Description != "YouTube" || !tt.HasText("频道主页 · Studio") || tt.HasText(brandName) {
+	if _, ok := tt.Access("搜索"); !ok || card.Description != "YouTube" || !tt.HasText("Studio") || !tt.HasText("+ 订阅") || tt.HasText(brandName) {
 		t.Fatalf("missing shared toolbar or badge: %q", tt.Texts())
 	}
 	if err := tt.Click("返回"); err != nil {
@@ -342,9 +342,12 @@ func TestSharedWatchGeometry(t *testing.T) {
 						text, hasTitle = n.Bounds, true
 					}
 				}
-				panel, hasPanel := tt.Access(tab)
-				if !ok || !hasTitle || countText(tt, title) != 1 || !hasPanel || tt.HasText(label) || text.Y < bar.Y+bar.H || panel.Bounds.X < bar.X+bar.W || text.Y+text.H > float32(size[1]) {
-					t.Fatalf("%v: stage %+v, title %+v, side tab %+v, texts %v", size, bar, text, panel.Bounds, tt.Texts())
+				tabButton, hasTab := tt.Access(tab)
+				comment, hasComment := tt.Find("Hello")
+				if !ok || !hasTitle || countText(tt, title) != 1 || !hasTab || !hasComment || tt.HasText(label) ||
+					text.Y < bar.Y+bar.H || comment.X < bar.X+bar.W || text.Y+text.H > tabButton.Bounds.Y ||
+					tabButton.Bounds.Y+tabButton.Bounds.H != float32(size[1])-watchRailGap {
+					t.Fatalf("%v: stage %+v, title %+v, bottom tab %+v, texts %v", size, bar, text, tabButton.Bounds, tt.Texts())
 				}
 				controls := []string{"播放", "音量"}
 				if m == modeBili {
@@ -355,7 +358,7 @@ func TestSharedWatchGeometry(t *testing.T) {
 				}
 				controls = append(controls, "倍速")
 				if m == modeBili {
-					controls = append(controls, "播放设置")
+					controls = append(controls, "播放设置", "小窗")
 					if _, ok := tt.Access("字幕"); ok {
 						t.Error("captions must be inside playback settings")
 					}
@@ -365,7 +368,7 @@ func TestSharedWatchGeometry(t *testing.T) {
 				for _, control := range controls {
 					button, ok := tt.Access(control)
 					b := button.Bounds
-					if !ok || b.H != watchTarget || b.W < watchTarget || b.X < right || b.X+b.W > panel.Bounds.X {
+					if !ok || b.H != watchTarget || b.W < watchTarget || b.X < right || b.X+b.W > comment.X || b.Y+b.H > tabButton.Bounds.Y {
 						t.Errorf("%v: missing, incorrectly sized or overlapping %s: %+v after x=%v", size, control, b, right)
 					}
 					right = b.X + b.W
@@ -479,52 +482,38 @@ func TestWatchTimeFollowsPointer(t *testing.T) {
 	}
 }
 
-// #11: once 隐藏侧栏 puts the wide sidebar away, every page shows 显示侧栏
-// to bring it back, and so does the shortcut its tooltip
-// names.
+// The channel rail can be hidden without the covers moving. Its single
+// restore control and the sidebar shortcut both bring it back.
 func TestSidebarShowsAgainAfterHiding(t *testing.T) {
-	pages := []struct {
-		name string
-		open func(a *app)
-	}{
-		{"YouTube", func(a *app) { a.switchMode(modeYouTube) }},
+	a, tt := allModesApp(t)
+	tt.SetSize(1280, 820)
+	a.switchMode(modeYouTube)
+	a.yt.home.loaded = true
+	a.yt.home.items = []yt.Video{{ID: "test", Title: "One"}}
+	tt.Frame()
+	first, _ := tt.Access("One")
+	check := func(hidden bool) {
+		t.Helper()
+		tt.Frame()
+		restore, show := tt.Access("显示侧栏")
+		_, subs := tt.Access("订阅")
+		card, ok := tt.Access("One")
+		if show != hidden || subs == hidden || !ok || card.Bounds != first.Bounds || show && restore.Bounds.W < watchRailW {
+			t.Fatalf("hidden=%t restore=%t subscriptions=%t card=%+v", hidden, show, subs, card.Bounds)
+		}
 	}
-	for _, p := range pages {
-		t.Run(p.name, func(t *testing.T) {
-			a, tt := allModesApp(t)
-			tt.SetSize(1280, 820)
-			p.open(a)
-			tt.Frame()
-			tt.Frame()
-			if err := tt.Click("隐藏侧栏"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
-			tt.Frame()
-			if a.sidebarExpanded() || tt.HasText("资料库") {
-				t.Fatal("隐藏侧栏 did not put the sidebar away")
-			}
-			if err := tt.Click("显示侧栏"); err != nil {
-				t.Fatalf("no way back: %v", err)
-			}
-			tt.Frame()
-			tt.Frame()
-			if !a.sidebarExpanded() || !tt.HasText("资料库") {
-				t.Fatal("显示侧栏 did not bring the sidebar back")
-			}
-
-			tt.Key(sidebarShortcut(runtime.GOOS), ui.KeyS)
-			tt.Frame()
-			if a.sidebarExpanded() {
-				t.Fatal("the shortcut did not hide the sidebar")
-			}
-			tt.Key(sidebarShortcut(runtime.GOOS), ui.KeyS)
-			tt.Frame()
-			if !a.sidebarExpanded() {
-				t.Fatal("the shortcut did not show the sidebar")
-			}
-		})
+	check(false)
+	click(t, tt, "更多")
+	if err := tt.ChooseMenuItem("隐藏侧栏"); err != nil {
+		t.Fatal(err)
 	}
+	check(true)
+	click(t, tt, "显示侧栏")
+	check(false)
+	tt.Key(sidebarShortcut(runtime.GOOS), ui.KeyS)
+	check(true)
+	tt.Key(sidebarShortcut(runtime.GOOS), ui.KeyS)
+	check(false)
 }
 
 // #17: a card's source shows as the logo alone in the cover's corner. The

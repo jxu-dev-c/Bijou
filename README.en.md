@@ -39,9 +39,11 @@ This page describes the `main` branch, and published builds may lag behind it. U
 - **Search** both services at once, or limit results to long-form videos or a single channel. Paste a video link to open it directly.
 - **Continue watching and history** resume from where you stopped. Progress is saved on your computer.
 - **Favorites** keeps videos from both services in one local list, with no account needed.
-- **Sidebar sources** combines both services under Videos by default. To list them individually, choose **Separate** under **Settings → Channels & Accounts → Sidebar sources**. You can also reorder the channels or hide one.
+- **Sidebar sources** combines both services under Home by default. To list them individually, choose **Separate** under **Settings → Channels & Accounts → Sidebar sources**. You can also reorder the channels or hide one.
 
 ### Both services
+
+Open **More** in the lower left of Home and choose a service. Both services use the same borderless grid as Home. The floating navigation buttons, filters and search stay in place as you scroll. Select a creator's name to visit their profile or channel.
 
 - **Bilibili:** multi-part videos, collections, series and live rooms. Send danmaku (on-screen comments), adjust their style and filter them by keyword. Comment, like and follow. Optional segment skipping uses community data to jump past sponsors, intros and outros; you supply the SponsorBlock-compatible server.
 - **YouTube:** subscriptions, Shorts and live streams. Switch audio tracks and captions, jump between chapters, and read or post comments. Regular videos can be downloaded as MP4, resumed if interrupted, and saved with their cover and captions.
@@ -49,6 +51,8 @@ This page describes the `main` branch, and published builds may lag behind it. U
 Interactions and some quality levels require signing in to the service.
 
 ### Playback
+
+The floating buttons at the bottom of the standard player open related videos, comments, episodes or chapters, and AI chat when available. Hover or press Tab to expand a button horizontally and see its name. Select the active button again to close the panel. Expanded descriptions scroll beneath the buttons.
 
 - **Mini player:** keep a Bilibili video or live stream in a floating window, danmaku included.
 - **Subtitles:** translate foreign captions into Chinese automatically. For videos without captions, AI live subtitles work with any OpenAI-compatible speech recognition endpoint you configure, whether a cloud service or a local whisper-server.
@@ -89,7 +93,7 @@ bijou control seek chapter:3       # jump to chapter 3
 
 Run `bijou skill install` to detect the agents on your computer and give them a skill for it, then just ask them. It needs Node.js 22.20 or later.
 
-You can also ask in Bijou itself: `⌘J` (`Ctrl+J` on Windows) opens the AI chat, a tab of the side panel next to a video and a box at the bottom of the window elsewhere. Codex, Claude Code or OpenCode on your computer answers, set up in a folder of Bijou's own, without your `AGENTS.md`, `CLAUDE.md`, skills or MCP servers. See [AI chat](docs/ai-chat.md) (in Chinese).
+Press `⌘J` (`Ctrl+J` on Windows) to open AI chat in Bijou. Codex, Claude Code or OpenCode on your computer answers, set up in a folder of Bijou's own, without your `AGENTS.md`, `CLAUDE.md`, skills or MCP servers. See [AI chat](docs/ai-chat.md) (in Chinese).
 
 Reading and control are separate switches under **Settings → General → Local agent**, and **both are off by default**. Cookies, OAuth tokens and API keys never appear in the output. The [CLI reference](docs/agent-cli.md) (in Chinese) covers installation and every command.
 

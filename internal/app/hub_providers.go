@@ -160,21 +160,25 @@ func (p ytHubProvider) Recent(ctx context.Context) ([]hub.Item, error) {
 	return ytHubItems(page.Items), nil
 }
 
+func ytHubItem(v yt.Video) hub.Item {
+	return hub.Item{
+		Source:   hub.YouTube,
+		ID:       v.ID,
+		Title:    v.Title,
+		Author:   v.Author,
+		Cover:    v.Cover,
+		Live:     v.IsLive,
+		Duration: time.Duration(v.DurationSec) * time.Second,
+	}
+}
+
 func ytHubItems(vs []yt.Video) []hub.Item {
 	out := make([]hub.Item, 0, len(vs))
 	for _, v := range vs {
 		if v.ID == "" {
 			continue
 		}
-		out = append(out, hub.Item{
-			Source:   hub.YouTube,
-			ID:       v.ID,
-			Title:    v.Title,
-			Author:   v.Author,
-			Cover:    v.Cover,
-			Live:     v.IsLive,
-			Duration: time.Duration(v.DurationSec) * time.Second,
-		})
+		out = append(out, ytHubItem(v))
 	}
 	return out
 }

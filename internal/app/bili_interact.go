@@ -516,15 +516,13 @@ func (a *app) biliFavDialog(c *ui.Context) {
 			ui.Scroll(c.Key("bili-fav-list")).MaxHeight(246).Shrink(1).MinHeight(0).Gap(6).Children(func() {
 				for _, f := range bp.favFolders {
 					sel := bp.favSelected[f.ID]
-					row := ui.ButtonBase(c.Key(fmt.Sprintf("bfav:%d", f.ID))).Row().FillWidth().Padding(9, 10).Gap(10).Radius(8).
-						AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(tl(f.Title)).
+					row := ui.ButtonBase(c.Key(fmt.Sprintf("bfav:%d", f.ID))).Row().FillWidth().Padding(9, 10).Gap(10).Radius(14).
+						AlignItems(ui.Center).Justify(ui.Start).FocusRing(true).Label(tl(f.Title)).
 						Role(ui.RoleCheckBox).Checked(sel).Disabled(bp.favSaving)
 					if sel {
-						row.Background(pal.accent.Alpha(0.12)).Border(1, pal.accent.Alpha(0.4))
+						row.Background(pal.press)
 					} else if row.Hovered() {
-						row.Background(pal.hover).Border(1, pal.hairline)
-					} else {
-						row.Background(pal.pillBg).Border(1, pal.hairline)
+						row.Background(pal.hover)
 					}
 					row.Children(func() {
 						ui.Box(c).Size(16, 16).Radius(4).Center().
@@ -545,10 +543,10 @@ func (a *app) biliFavDialog(c *ui.Context) {
 		}
 
 		ui.Row(c).Gap(8).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c.Key("bili-fav-cancel"), tl("取消")).Clicked() {
+			if panelPill(c.Key("bili-fav-cancel"), "取消", false).Clicked() {
 				a.dropPage(pageBiliFav)
 			}
-			if ui.Button(c.Key("bili-fav-save"), tl(onOff(bp.favSaving, "保存中…", "确认"))).Disabled(bp.favLoading || bp.favSaving).Clicked() {
+			if panelPill(c.Key("bili-fav-save"), onOff(bp.favSaving, "保存中…", "确认"), false).Disabled(bp.favLoading || bp.favSaving).Clicked() {
 				a.biliSaveFavFolders(bp)
 			}
 		})

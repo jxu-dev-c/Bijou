@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,19 +38,11 @@ type biliDynamicState struct {
 	all bool
 	mid int64
 
-	// The side panel's followed UPs.
+	// Followed creators for the feed filter.
 	ups                   []bili.DynamicUp
 	upsLoaded, upsLoading bool
 	upsGen                int
-	upsScroll             ui.ScrollState
 }
-
-// biliDynUpsW is the width of 动态's UP panel; the window must be
-// biliDynUpsMinWin wide for it to show beside a grid of cards.
-const (
-	biliDynUpsW      = 160
-	biliDynUpsMinWin = 960
-)
 
 func (d *biliDynamicState) videoList() *biliVideoList {
 	if d.vl == nil {
@@ -60,7 +53,6 @@ func (d *biliDynamicState) videoList() *biliVideoList {
 	d.vl.loaded = d.loaded
 	d.vl.loading = d.loading
 	d.vl.err = d.err
-	d.vl.framed = true
 	return d.vl
 }
 
@@ -69,7 +61,6 @@ func (d *biliDynamicState) reset() {
 	d.resetFeed()
 	d.upsGen++
 	d.ups = nil
-	d.upsScroll = ui.ScrollState{}
 	d.upsLoaded = false
 	d.upsLoading = false
 }
@@ -133,7 +124,6 @@ type biliMineState struct {
 	foldersErr     string
 	foldersGen     int
 	activeFolderID int64
-	foldersScroll  ui.ScrollState
 	favLists       map[int64]*biliVideoList
 }
 
@@ -161,7 +151,6 @@ func (m *biliMineState) resetAll() {
 	m.foldersErr = ""
 	m.foldersGen++
 	m.activeFolderID = 0
-	m.foldersScroll = ui.ScrollState{}
 	m.favLists = map[int64]*biliVideoList{}
 }
 
@@ -260,114 +249,49 @@ func (a *app) biliLoadDynamicUps(d *biliDynamicState) {
 	}()
 }
 
-func (a *app) biliLoginRequiredCard(c *ui.Context, key, title, subtitle string) {
-	ui.Column(c.Key("bili-need-login:" + key)).Grow(1).Center().Padding(32).Gap(12).Children(func() {
-		if biliLogo != nil {
-			brandBadge(c, biliLogo, badgeXL)
-		}
-		ui.Text(c, tl(title)).FontSize(16).FontWeight(700).TextColor(pal.strong)
-		ui.Text(c, tl(subtitle)).FontSize(13).TextColor(pal.muted).TextAlign(ui.Center)
-		if ui.Button(c.Key("bili-need-login-btn:"+key), tl("扫码登录 bilibili")).Clicked() {
-			a.biliOpenLogin()
-		}
-	})
-}
-
 func (a *app) biliDynamicView(c *ui.Context, b *biliApp) {
 	if !b.signedIn {
-		a.biliLoginRequiredCard(c, "dynamic", "登录查看关注 UP 主动态", "扫码登录后实时同步你关注的 UP 主最新视频更新")
+		channelLogin(c, biliLogo, "登录查看关注 UP 主动态", "扫码登录后实时同步你关注的 UP 主最新视频更新", "扫码登录 bilibili", a.biliOpenLogin)
 		return
 	}
 	d := b.dynamic
-	if d == nil {
-		d = &biliDynamicState{seen: map[string]bool{}, hasMore: true}
-		b.dynamic = d
-	}
-	winW, _ := c.Size()
-	inset := pageGridInset(a.gridWidth(c))
-	ui.Row(c.Key("bili-dyn-bar")).Height(48).Padding(4, inset+barGutter, 4, inset).Gap(20).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, tl("关注动态")).FontSize(17).FontWeight(700).TextColor(pal.strong)
-		ui.Row(c).Gap(18).AlignItems(ui.Center).Children(func() {
-			if a.biliUnderlineTab(c, "bili-dyn-all", "综合", d.all) && d.filter(true, d.mid) {
-				a.biliLoadDynamic(false)
-			}
-			if a.biliUnderlineTab(c, "bili-dyn-video", "视频", !d.all) && d.filter(false, d.mid) {
-				a.biliLoadDynamic(false)
-			}
-		})
-		ui.Spacer(c)
-		rb := ui.ButtonBase(c.Key("bili-dyn-refresh")).Height(30).PaddingX(12).Gap(5).Radius(6).
-			AlignItems(ui.Center).FocusRing(false).Label(tl("刷新动态"))
-		rb.Background(onOff(rb.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
-		rb.Children(func() {
-			spinningRefresh(c, rb, iconRefresh, 13).TextColor(pal.text)
-			ui.Text(c, tl("刷新")).FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine()
-		})
-		if rb.Clicked() {
-			a.biliLoadDynamic(true)
-		}
-	})
-
-	vl := d.videoList()
-	vl.side = 0
-	ui.Row(c.Key("bili-dyn-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-		if winW >= biliDynUpsMinWin {
-			vl.side = inset + biliDynUpsW
-			a.biliDynamicUps(c, b, d, inset)
-		}
-		ui.Column(c.Key("bili-dyn-feed")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Children(func() {
-			a.biliVideoGrid(c, b, "dynamic", vl, onOff(d.all, "暂无关注 UP 主的新动态", "暂无关注 UP 主的新视频"), func() {
-				a.biliLoadDynamic(false)
-			}, func() {
-				a.biliLoadDynamic(len(d.items) == 0)
-			})
-		})
-	})
+	channelRefresh(c, "刷新动态", func() { a.biliLoadDynamic(true) })
+	a.biliVideoGrid(c, b, "dynamic", d.videoList(), onOff(d.all, "暂无关注 UP 主的新动态", "暂无关注 UP 主的新视频"),
+		func() { a.biliLoadDynamic(false) }, func() { a.biliLoadDynamic(len(d.items) == 0) })
 }
 
-// biliDynamicUps is 动态's left panel: 全部动态, then the followed UPs, a
-// click showing one UP's posts only (#280).
-func (a *app) biliDynamicUps(c *ui.Context, b *biliApp, d *biliDynamicState, inset float32) {
-	item := func(mid int64, name string, updated bool, avatar func()) {
-		active := d.mid == mid
-		btn := ui.ButtonBase(c.Key(fmt.Sprintf("bdyn-up:%d", mid))).Row().Height(40).PaddingX(10).Gap(10).Radius(6).AlignItems(ui.Center).
-			FocusRing(false).Label(tl(name)).Tooltip(tl(name))
-		switch {
-		case active:
-			btn.Background(pal.accent.Alpha(0.12))
-		case btn.Hovered():
-			btn.Background(pal.hover)
+func (a *app) biliDynamicFilters(c *ui.Context, b *biliApp, compact bool) {
+	d := b.dynamic
+	kind := channelTabs(c, "动态类型", onOff(d.all, 0, 1), []string{"综合", "视频"}, compact)
+	active := slices.IndexFunc(d.ups, func(u bili.DynamicUp) bool { return u.MID == d.mid }) + 1
+	next := channelPicker(c, "关注的 UP 主", active, len(d.ups)+1, func(i int) string {
+		if i == 0 {
+			return "全部动态"
 		}
-		btn.Children(func() {
-			avatar()
-			ui.Text(c, tl(name)).FontSize(13).FontWeight(onOff(active, 600, 500)).
-				TextColor(onOff(active, pal.accent, pal.text)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-			if updated {
-				ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(pal.accent)
-			}
-		})
-		if btn.Clicked() && d.filter(d.all, mid) {
-			a.biliLoadDynamic(false)
+		return d.ups[i-1].Name
+	}, func(i int) {
+		if i == 0 {
+			ui.Icon(c, iconFollow).Size(iconSM, iconSM).TextColor(pal.strong)
+			return
 		}
-	}
-	ui.Column(c.Key("bili-dyn-ups")).Width(biliDynUpsW).Shrink(0).Margin(0, 0, 16, inset).Radius(8).Clip().
-		Background(pal.raised).Border(1, pal.cardBorder).Children(func() {
-		ui.Scroll(c.Key("bili-dyn-ups-scroll")).TrackScroll(&d.upsScroll).Grow(1).MinHeight(0).FillWidth().Padding(6).Gap(2).Children(func() {
-			item(0, "全部动态", false, func() {
-				ui.Box(c).Size(28, 28).Shrink(0).Radius(14).Center().Background(pal.accent.Alpha(0.14)).Children(func() {
-					ui.Icon(c, iconFollow).Size(iconMD, iconMD).TextColor(pal.accent)
-				})
-			})
-			for _, u := range d.ups {
-				item(u.MID, u.Name, u.Updated, func() {
-					a.biliAvatar(c, b, u.Avatar, u.Name, 28)
-				})
-			}
-			if d.upsLoading && len(d.ups) == 0 {
-				ui.Text(c, tl("载入中…")).FontSize(12).TextColor(pal.faint).Padding(8, 10)
+		u := d.ups[i-1]
+		ui.Box(c).Size(22, 22).Shrink(0).Children(func() {
+			a.biliAvatar(c, b, u.Avatar, u.Name, 22)
+			if u.Updated {
+				ui.Box(c).Absolute().Top(0).Right(0).Size(6, 6).Radius(3).Background(pal.accent)
 			}
 		})
 	})
+	mid := d.mid
+	if next != active {
+		mid = 0
+		if next > 0 {
+			mid = d.ups[next-1].MID
+		}
+	}
+	if d.filter(kind == 0, mid) {
+		a.biliLoadDynamic(false)
+	}
 }
 
 // --- Mine (History / Bilibili folders) ---
@@ -534,113 +458,79 @@ func (a *app) biliLoadFavFolderVideos(folderID int64, reset bool) {
 
 func (a *app) biliMineView(c *ui.Context, b *biliApp) {
 	if !b.signedIn {
-		a.biliLoginRequiredCard(c, "mine", "登录同步我的 B 站空间", "扫码登录后可查看历史记录与收藏夹")
+		channelLogin(c, biliLogo, "登录同步我的 B 站空间", "扫码登录后可查看历史记录与收藏夹", "扫码登录 bilibili", a.biliOpenLogin)
 		return
 	}
-	if b.mine == nil {
-		b.mine = newBiliMineState()
-	}
 	m := b.mine
-	a.biliEnsureMineLoaded()
-
-	inset := pageGridInset(a.gridWidth(c))
-	ui.Column(c.Key("bili-mine-header")).Padding(8, inset+barGutter, 0, inset).Children(func() {
-		ui.Row(c.Key("bili-mine-bar")).Height(42).Gap(24).AlignItems(ui.Center).Children(func() {
-			if a.biliUnderlineTab(c, "bmine-hist", "历史记录", m.tab == biliMineTabHistory) {
-				m.tab = biliMineTabHistory
-				a.biliEnsureMineLoaded()
+	channelRefresh(c, "刷新", func() {
+		if m.tab == biliMineTabHistory {
+			a.biliLoadHistory(true)
+		} else {
+			a.biliLoadMineFolders()
+			if m.activeFolderID > 0 {
+				a.biliLoadFavFolderVideos(m.activeFolderID, true)
 			}
-			if a.biliUnderlineTab(c, "bmine-fav", "收藏夹", m.tab == biliMineTabFavorites) {
-				m.tab = biliMineTabFavorites
-				a.biliEnsureMineLoaded()
-			}
-			if a.biliUnderlineTab(c, "bmine-pgc", "我的追番", false) { // lives on 番剧, which it opens (#301)
-				a.biliOpenPGCFollows()
-			}
-			ui.Spacer(c)
-			rb := ui.ButtonBase(c.Key("bili-mine-refresh")).Height(30).PaddingX(12).Gap(5).Radius(6).
-				AlignItems(ui.Center).FocusRing(false).Label(tl("刷新"))
-			rb.Background(onOff(rb.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
-			rb.Children(func() {
-				spinningRefresh(c, rb, iconRefresh, 13).TextColor(pal.text)
-				ui.Text(c, tl("刷新")).FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine()
-			})
-			if rb.Clicked() {
-				switch m.tab {
-				case biliMineTabHistory:
-					a.biliLoadHistory(true)
-				case biliMineTabFavorites:
-					m.foldersLoaded = false
-					if m.activeFolderID > 0 {
-						a.biliLoadFavFolderVideos(m.activeFolderID, true)
-					} else {
-						a.biliLoadMineFolders()
-					}
-				}
-			}
-		})
-		ui.Box(c).FillWidth().Height(1).Background(pal.hairline)
+		}
 	})
-
-	switch m.tab {
-	case biliMineTabFavorites:
+	if m.tab == biliMineTabFavorites {
 		a.biliMineFavoritesBody(c, b, m)
-	default:
-		a.biliMineHistoryBody(c, b, m.history)
+	} else {
+		a.biliMineHistoryBody(c, m.history)
 	}
 }
 
-func (a *app) biliMineHistoryBody(c *ui.Context, b *biliApp, h *biliHistoryState) {
-	a.wideGrid(c).feed(c, "bili-hist-list", &h.list, len(h.items), gridFeed{
+func (a *app) biliMineFilters(c *ui.Context, m *biliMineState, compact bool) {
+	tab := channelTabs(c, "个人片库", m.tab, []string{"历史记录", "收藏夹", "我的追番"}, compact)
+	if tab == 2 {
+		a.biliOpenPGCFollows()
+		return
+	}
+	if tab != m.tab {
+		m.tab = tab
+		a.biliEnsureMineLoaded()
+	}
+	if tab != biliMineTabFavorites || len(m.folders) == 0 {
+		return
+	}
+	active := max(0, slices.IndexFunc(m.folders, func(f bili.FavFolder) bool { return f.ID == m.activeFolderID }))
+	idx := channelPicker(c, "选择收藏夹", active, len(m.folders), func(i int) string {
+		f := m.folders[i]
+		return fmt.Sprintf("%s (%d)", f.Title, f.Count)
+	}, nil)
+	if id := m.folders[idx].ID; id != m.activeFolderID {
+		m.activeFolderID = id
+		a.biliEnsureMineLoaded()
+	}
+}
+
+func (a *app) biliMineHistoryBody(c *ui.Context, h *biliHistoryState) {
+	w, _ := c.Size()
+	homeGrid(w).feed(c, "bili-hist-list", &h.list, len(h.items), gridFeed{
 		loading: h.loading, loaded: h.loaded, hasMore: h.hasMore, more: func() { a.biliLoadHistory(false) },
 		err: h.err, empty: "暂无观看历史",
-		showError: func() { a.biliErrorBanner(c, "history", h.err, func() { a.biliLoadHistory(len(h.items) == 0) }) },
+		showError: func() { a.channelError(c, "history", h.err, func() { a.biliLoadHistory(len(h.items) == 0) }) },
 	}, func(i int) ui.Element {
-		return a.biliHistoryCard(c, b, i, h.items[i])
+		return a.biliHistoryCard(c.Key(gridCardKey{i, h.items[i].Video.BVID}), h.items[i])
 	})
 }
 
-// biliHistoryCard is a video of 观看历史: how far into it the user got, on
-// its cover's foot and in words under the title, with when.
-func (a *app) biliHistoryCard(c *ui.Context, b *biliApp, i int, it bili.HistoryItem) ui.Element {
+// The cloud's history has its own position, including -1 for completed
+// items, and may refer to an episode rather than a video.
+func (a *app) biliHistoryCard(c *ui.Context, it bili.HistoryItem) ui.Element {
 	v := it.Video
-	progText := "尚未播放"
+	card := biliFavorite(v)
+	card.Progress = it.Progress
+	progress := "尚未播放"
 	switch {
 	case it.Progress < 0:
-		progText = "已看完"
+		card.Progress = card.Duration
+		progress = "已看完"
 	case it.Progress > 0:
-		progText = "看到 " + biliClock(it.Progress)
+		progress = "看到 " + biliClock(it.Progress)
 	}
-	if when := ago(it.ViewAt, time.Now()); when != "" {
-		progText += " · " + when
-	}
-	return a.biliWideCardView(c, b, biliWideCard{
-		key: fmt.Sprintf("bhist:%d:%s", i, v.BVID), title: v.Title, cover: v.Cover, dur: v.Duration,
-		mark: func() {
-			if v.Duration <= 0 || it.Progress == 0 {
-				return
-			}
-			frac := float32(1)
-			if it.Progress > 0 {
-				frac = min(1, float32(it.Progress)/float32(v.Duration))
-			}
-			ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(4).Background(ui.RGBA(255, 255, 255, 0.25)).Children(func() {
-				ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).Width(248 * frac).Background(pal.accent)
-			})
-		},
-		foot: func() {
-			if it.Business == "pgc" {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					biliTag(c, biliFirstNonEmpty(v.Owner.Name, "番剧"), pal.accent, pal.accent.Alpha(0.16))
-					if it.PartTitle != "" {
-						ui.Text(c, tl(it.PartTitle)).FontSize(13.5).TextColor(pal.faint).SingleLine().Shrink(1).MinWidth(0)
-					}
-				})
-			} else {
-				biliUPLine(c, v.Owner.Name, it.PartTitle)
-			}
-			ui.Text(c, tl(progText)).FontSize(13.5).TextColor(onOff(it.Progress > 0, pal.accent.Alpha(0.85), pal.faint)).SingleLine()
-		},
+	card.Author = joinMeta(v.Owner.Name, it.PartTitle)
+	return a.channelCard(c, channelVideo{
+		item: card, end: progress, tip: ago(it.ViewAt, time.Now()),
 		open: func() {
 			if it.Business == "pgc" && (it.SeasonID > 0 || it.EPID > 0) {
 				a.biliOpenPGCAt(it.SeasonID, it.EPID, v.Title, v.Cover, max(0, it.Progress))
@@ -652,38 +542,17 @@ func (a *app) biliHistoryCard(c *ui.Context, b *biliApp, i int, it bili.HistoryI
 }
 
 func (a *app) biliMineFavoritesBody(c *ui.Context, b *biliApp, m *biliMineState) {
-	inset := pageGridInset(a.gridWidth(c))
-	if m.foldersErr != "" && len(m.folders) == 0 {
-		ui.Column(c).Padding(16, inset).Children(func() {
-			a.biliErrorBanner(c, "mine-fav-folders", m.foldersErr, a.biliLoadMineFolders)
-		})
+	if len(m.folders) == 0 {
+		switch {
+		case m.foldersErr != "":
+			ui.Column(c).Grow(1).Center().Children(func() { a.channelError(c, "mine-fav-folders", m.foldersErr, a.biliLoadMineFolders) })
+		case m.foldersLoading:
+			homeEmpty(c, iconBookmark, "载入收藏夹列表中…", "")
+		case m.foldersLoaded:
+			homeEmpty(c, iconBookmark, "暂无收藏夹", "")
+		}
 		return
 	}
-	if len(m.folders) > 0 {
-		ui.ScrollHorizontal(c.Key("bili-fav-folders-bar")).TrackScroll(&m.foldersScroll).Height(40+barGutter).Padding(8, inset+barGutter, barGutter, inset).Gap(8).AlignItems(ui.Center).Children(func() {
-			for _, f := range m.folders {
-				lbl := fmt.Sprintf("%s (%d)", f.Title, f.Count)
-				if a.biliPill(c, fmt.Sprintf("bfavf:%d", f.ID), lbl, m.activeFolderID == f.ID) {
-					m.activeFolderID = f.ID
-					fl := m.favList(f.ID)
-					if !fl.loaded && !fl.loading {
-						a.biliLoadFavFolderVideos(f.ID, false)
-					}
-				}
-			}
-		})
-	} else if m.foldersLoading {
-		ui.Column(c).Grow(1).Center().Children(func() {
-			ui.Text(c, tl("载入收藏夹列表中…")).FontSize(12.5).TextColor(pal.faint)
-		})
-		return
-	} else if m.foldersLoaded {
-		ui.Column(c).Grow(1).Center().Children(func() {
-			ui.Text(c, tl("暂无收藏夹")).FontSize(12.5).TextColor(pal.faint)
-		})
-		return
-	}
-
 	if m.activeFolderID > 0 {
 		fl := m.favList(m.activeFolderID)
 		a.biliVideoGrid(c, b, fmt.Sprintf("fav:%d", m.activeFolderID), fl, "该收藏夹暂无视频", func() {

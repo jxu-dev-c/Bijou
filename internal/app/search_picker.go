@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -98,8 +99,7 @@ func (a *app) hubSourceSelect(c *ui.Context, label string, selected *hub.Source,
 		ui.Icon(c, iconChevronDown).Size(iconXS, iconXS).TextColor(pal.muted)
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Width(184).Margin(6, 0, 0, 0).Padding(5).Radius(12).
-			Background(pal.popover).Border(1, pal.popoverBd).Shadow(0, 14, 34, -6, pal.cardShadow)
+		floatGlass(c, panel.Width(184).Margin(6, 0, 0, 0).Padding(6).Radius(20))
 		ui.Scroll(c).MaxHeight(320).Children(func() {
 			sources := []hub.Source{""}
 			shown := a.modes.shown()
@@ -111,7 +111,7 @@ func (a *app) hubSourceSelect(c *ui.Context, label string, selected *hub.Source,
 			}
 			for _, src := range sources {
 				title := hubSearchName(src)
-				item := sel.Item(src).Label(tl("选择" + title)).Height(34).PaddingX(9).Gap(8).AlignItems(ui.Center).Radius(7)
+				item := sel.Item(src).Label(tl("选择" + title)).Height(34).PaddingX(9).Gap(8).AlignItems(ui.Center).Radius(14)
 				if item.Highlighted() {
 					item.Background(pal.popoverHover)
 				}
@@ -136,6 +136,10 @@ func (a *app) submitChannelSearch(q string) {
 		a.openScopedSearch(q, src)
 		return
 	}
+	if strings.TrimSpace(q) == "" {
+		return
+	}
+	a.home.search = homeNone
 	switch a.mode {
 	case modeBili:
 		a.biliSearch(q)
@@ -144,19 +148,25 @@ func (a *app) submitChannelSearch(q string) {
 	}
 }
 
-func (a *app) channelSuggestions() bool {
-	s := a.hubUI.picker.selected
-	return s == "" || s == a.currentHubSource()
+// The folded field shows the search that produced the current list, even
+// after editing a different query on another page.
+func (a *app) channelQuery() string {
+	if a.mode == modeBili {
+		if p := a.bili.top(); p != nil && p.kind == biliPageSearch {
+			return p.query
+		}
+	} else if p := a.yt.top(); p != nil && p.kind == ytPageSearch {
+		return p.query
+	}
+	return ""
 }
 
-func (a *app) channelSearchField(c *ui.Context, box *ui.Handle) ui.Element {
-	left, width := a.searchField(c)
-	row := ui.Row(c.Key("channel-search")).Absolute().Top(12).Left(left)
+func (a *app) channelSearchField(c *ui.Context, row ui.Element, width float32) {
 	local := a.currentHubSource()
 	src := a.searchScope(local)
 	previous := a.query
 	in, submitted, changed := a.scopedSearchField(c, row, width, &a.query, src, "搜索来源")
-	in.Bind(box)
+	in.Bind(&a.videos.search)
 	if *src == local {
 		switch local {
 		case hub.Bili:
@@ -168,9 +178,8 @@ func (a *app) channelSearchField(c *ui.Context, box *ui.Handle) ui.Element {
 	if submitted || changed && strings.TrimSpace(a.query) != "" {
 		a.submitChannelSearch(a.query)
 	} else {
-		a.searchHints(*box, in.Changed() || a.query != previous)
+		a.searchHints(a.videos.search, in.Changed() || a.query != previous)
 	}
-	return row
 }
 
 // The home field has its own text. Other main-pane fields share one query.
@@ -203,17 +212,25 @@ func (a *app) searchHints(input ui.Handle, changed bool) {
 	}
 }
 
-// The channel's own dropdown draws its richer hot list in local scope.
-// For a different provider, anchor its suggestions to the focused field.
+// All fields share the same anchored popup. A site's own field also
+// includes recent searches, its hot list and the cross-site shortcut.
 func (a *app) scopedSuggestions(c *ui.Context) {
 	p := &a.hubUI.picker
-	if p.selected == "" || p.selected == hubVideos || p.selected == p.local || !c.Focused(p.input) {
+	if !c.Focused(p.input) || p.selected == hubVideos {
 		return
+	}
+	local := p.local.Supported() && (p.selected == p.local || p.selected == "")
+	src := p.selected
+	if local {
+		if a.home.search != homeChannel {
+			return
+		}
+		src = p.local
 	}
 	query := a.searchText()
 	q := strings.TrimSpace(*query)
 	var words []string
-	switch p.selected {
+	switch src {
 	case hub.Bili:
 		b := a.ensureBili()
 		if q == "" {
@@ -230,31 +247,65 @@ func (a *app) scopedSuggestions(c *ui.Context) {
 			words = y.sugs
 		}
 	}
-	if len(words) == 0 {
+	if len(words) == 0 && !(local && a.hub != nil && (q != "" || len(a.hub.Searches(1)) != 0)) {
 		return
 	}
 	b := c.Resolve(p.input).Bounds()
-	w, _ := c.Size()
+	w, h := c.Size()
 	width := min(w-16, max(b.W, 240))
-	ui.Column(c.Key("source-hints")).Absolute().Top(b.Y+b.H+14).Left(min(b.X, w-width-8)).Width(width).
-		Padding(6).Radius(10).Background(pal.popover).Border(1, pal.popoverBd).Shadow(0, 10, 30, -6, pal.cardShadow).ZIndex(60).Children(func() {
-		for i, word := range words[:min(6, len(words))] {
-			row := ui.Row(c.Key(i)).Height(32).PaddingX(10).Gap(8).Radius(6).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(rawStr(word))
-			if row.Hovered() {
-				row.Background(pal.hover)
-			}
-			row.HandleInput(func(ev ui.InputEvent) bool {
-				if ev.Kind != ui.InputPointerDown || ev.Button != 0 {
-					return false
-				}
-				*query = word
-				a.openScopedSearch(word, p.selected)
-				return true
-			})
-			row.Children(func() {
-				ui.Icon(c, onOff(q == "", iconTrend, iconSearch)).Size(iconSM, iconSM).TextColor(pal.faint)
-				rawText(c, word).FontSize(13).TextColor(pal.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-			})
+	left, top := min(b.X, w-width-8), b.Y+b.H+14
+	if a.homeTab() == homeChannel {
+		anchor := c.Resolve(a.home.searchBox).Bounds()
+		if anchor.W < 180 {
+			return // the field is still unfolding
 		}
+		left, top, width = anchor.X, anchor.Y+anchor.H+6, anchor.W
+	}
+	pick := func(word string) {
+		*query = word
+		if local {
+			a.submitChannelSearch(word)
+		} else {
+			a.openScopedSearch(word, src)
+		}
+	}
+	panel := ui.Column(c.Key("source-hints")).Absolute().Top(top).Left(left).Width(width).Padding(7).Radius(20).ZIndex(60)
+	floatGlass(c, panel).Children(func() {
+		ui.Scroll(c).MaxHeight(h - top - 30).Children(func() {
+			if local && q == "" {
+				a.hubRecentRows(c, pick)
+				if len(words) != 0 {
+					ui.Text(c, tl("bilibili 热搜")).FontSize(12).FontWeight(600).TextColor(pal.muted).Margin(6, 8, 4, 8)
+				}
+			}
+			for i, word := range words[:min(10, len(words))] {
+				name := word
+				if local && q == "" {
+					name = biliFirstNonEmpty(a.bili.hot[i].ShowName, word)
+				}
+				row := ui.Row(c.Key(i)).Height(34).PaddingX(10).Gap(8).Radius(14).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(rawStr(name))
+				if row.Hovered() {
+					row.Background(pal.press)
+				}
+				row.HandleInput(func(ev ui.InputEvent) bool {
+					if ev.Kind != ui.InputPointerDown || ev.Button != 0 {
+						return false
+					}
+					pick(word)
+					return true
+				})
+				row.Children(func() {
+					if q == "" {
+						rawText(c, fmt.Sprint(i+1)).FontSize(12).FontWeight(700).TextColor(onOff(i < 3, pal.accent, pal.muted)).Width(16)
+					} else {
+						ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(pal.muted)
+					}
+					rawText(c, name).FontSize(13).TextColor(pal.strong).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+				})
+			}
+			if local {
+				a.hubEverywhereRow(c, q)
+			}
+		})
 	})
 }

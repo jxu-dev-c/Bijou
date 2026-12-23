@@ -1965,19 +1965,6 @@ func (a *app) descRuns(c *ui.Context, desc string, lines int) ui.Element {
 	return ui.Text(c, tl(desc)).FontSize(13).TextColor(pal.muted).MaxLines(lines).Selectable()
 }
 
-func (a *app) ytActionPill(c *ui.Context, key, label string, active bool) bool {
-	btn := ui.ButtonBase(c.Key(key)).Height(32).PaddingX(12).Radius(16).Center().FocusRing(false).Label(tl(label))
-	if active {
-		btn.Background(pal.accent.Alpha(0.16)).Border(1, pal.accent.Alpha(0.45))
-	} else {
-		btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
-	}
-	btn.Children(func() {
-		ui.Text(c, tl(label)).FontSize(12.5).FontWeight(500).TextColor(onOff(active, pal.accent, pal.text)).SingleLine()
-	})
-	return btn.Clicked()
-}
-
 func (a *app) ytDrawer(c *ui.Context, y *ytApp, yp *ytPlayer, width float32) []watchTab {
 	var tabs []watchTab
 	if len(yp.detail.Related) > 0 {

@@ -35,18 +35,6 @@ func (a *app) sidebarRoom() bool {
 	if a.libraryPage() {
 		return a.winW >= bijouSidebarBreakpoint && !a.theater
 	}
-	if !a.bijouHomeOpen {
-		switch a.mode {
-		case modeBili:
-			if a.bili != nil && a.bili.top() != nil && a.bili.top().kind == biliPageSpace {
-				return false
-			}
-		case modeYouTube:
-			if a.yt != nil && a.yt.top() != nil && a.yt.top().kind == ytPageChannel {
-				return false
-			}
-		}
-	}
 	return a.winW >= bijouSidebarBreakpoint && !a.showsPlayer() && !a.dockAway() && !a.theater
 }
 
@@ -135,35 +123,32 @@ func (a *app) sidebarToggleButton(c *ui.Context, key string) {
 	}
 }
 
-// renderSideNav renders either the full Apple TV macOS-native sidebar (when
-// window width >= 1180 and expanded) or the compact floating icon rail (narrow
-// windows, collapsed state, or dockAway playback).
-func (a *app) renderSideNav(c *ui.Context, key string, winH float32, rows, divs int, railBody func(dockLook), channelRoots func(dockLook)) {
-	if tab := a.homeTab(); tab != homeNone {
-		a.homeNav(c, tab, winH)
+// The separate library still has its wide sidebar. A channel always uses
+// the floating home controls, regardless of the window width.
+func (a *app) libraryNav(c *ui.Context, h float32) {
+	const key = "bijou-home-dock"
+	if a.sidebarExpanded() {
+		a.bijouSidebar(c, key)
 		return
 	}
-	if !a.sidebarExpanded() {
-		dock, look := a.dockFrame(c, key, winH, rows+2, divs) // with Up Next and Favorites
-		dock.Children(func() {
-			if dockRow(c, key+":upnext", a.homeIcon(), a.homeTitle(), !a.libraryPage() && a.bijouHomeOpen && !a.favoritesOpen(), pal.accent, look, "") {
-				a.openHome()
-			}
-			if dockRow(c, key+":favorites", iconBookmark, favoritesTitle(), !a.libraryPage() && a.favoritesOpen(), pal.accent, look, "") {
-				a.openFavorites()
-			}
-			railBody(look)
-		})
-		return
-	}
-	a.bijouSidebar(c, key, channelRoots)
+	dock, look := a.dockFrame(c, key, h)
+	dock.Children(func() {
+		if dockRow(c, key+":upnext", a.homeIcon(), a.homeTitle(), !a.libraryPage() && a.bijouHomeOpen && !a.favoritesOpen(), pal.accent, look) {
+			a.openHome()
+		}
+		if dockRow(c, key+":favorites", iconBookmark, favoritesTitle(), !a.libraryPage() && a.favoritesOpen(), pal.accent, look) {
+			a.openFavorites()
+		}
+		if dockRow(c, "bh-dock:hist", iconHistory, "历史", a.onPage(pageHub) && a.hubUI.mode == hubPanelHistory, pal.strong, look) {
+			a.openHubHistory()
+		}
+		if dockRow(c, "bh-dock:downloads", iconDownload, "下载列表", a.onPage(pageYTDownloads), pal.strong, look) {
+			a.openActiveDownloads()
+		}
+	})
 }
 
-// bijouSidebar draws the full-height translucent Apple TV macOS sidebar:
-// window-drag header clearing traffic lights, Library items (Up Next,
-// Favorites, Watch History, Downloads), Channels list with expandable active-channel roots,
-// context menus, and a clean utility footer.
-func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook)) {
+func (a *app) bijouSidebar(c *ui.Context, key string) {
 	useVibrancy := c.Vibrancy() && !c.Preferences().ReduceTransparency
 	sbBg := onOff(useVibrancy, pal.sidebarTint, pal.sidebarBg)
 	topPad := float32(14)
@@ -214,13 +199,8 @@ func (a *app) bijouSidebar(c *ui.Context, key string, channelRoots func(dockLook
 					sidebarSectionLabel(c, "来源", true)
 					shown := a.modes.shown()
 					for _, m := range shown {
-						a.sidebarChannelRow(c, m, len(shown) > 1, channelRoots)
+						a.sidebarChannelRow(c, m, len(shown) > 1)
 					}
-				} else if !a.inVideoLibrary() && channelRoots != nil {
-					// The home page's menu, or a shortcut, opened a channel with its
-					// own navigation.
-					sidebarSectionLabel(c, sourceLabel(a.mode), true)
-					sidebarChannelRoots(c, a.mode, channelRoots)
 				}
 			})
 
@@ -291,7 +271,21 @@ func sidebarNavButton(c *ui.Context, key string, icon *ui.SVG, label string, act
 	return b
 }
 
-func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelRoots func(dockLook)) {
+func (a *app) channelContext(b ui.Element, m appMode) {
+	b.ContextMenu(func(menu *ui.Menu) {
+		if menu.Item(tl("隐藏此频道")).Chosen() {
+			a.modes.hide(m, true)
+			if a.mode == m {
+				if shown := a.modes.shown(); len(shown) > 0 {
+					a.openChannel(shown[0])
+				}
+			}
+			a.saveSettings()
+		}
+	})
+}
+
+func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool) {
 	active := !a.libraryPage() && !a.bijouHomeOpen && a.mode == m
 	b := ui.ButtonBase(c.Key("sb-ch:" + m.String())).Row().Height(32).PaddingX(8).Gap(9).Radius(8).
 		AlignItems(ui.Center).FocusRing(false).
@@ -306,17 +300,7 @@ func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelR
 	}
 	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
 	if canHide {
-		b.ContextMenu(func(menu *ui.Menu) {
-			if menu.Item(tl("隐藏此频道")).Chosen() {
-				a.modes.hide(m, true)
-				if a.mode == m {
-					if shown := a.modes.shown(); len(shown) > 0 {
-						a.openChannel(shown[0])
-					}
-				}
-				a.saveSettings()
-			}
-		})
+		a.channelContext(b, m)
 	}
 	b.Children(func() {
 		brandBadge(c, modeLogo(m), badgeSM)
@@ -327,41 +311,9 @@ func (a *app) sidebarChannelRow(c *ui.Context, m appMode, canHide bool, channelR
 		a.bijouHomeOpen = false
 		a.openChannel(m)
 	}
-	if active && channelRoots != nil {
-		sidebarChannelRoots(c, m, channelRoots)
-	}
 }
 
-func sidebarChannelRoots(c *ui.Context, m appMode, channelRoots func(dockLook)) {
-	ui.Column(c.Key("sb-roots-"+m.String())).Padding(2, 0, 6, 16).Gap(1).Children(func() {
-		channelRoots(dockLook{sidebar: true})
-	})
-}
-
-// sidebarSubRow draws one active-channel root inside the expanded Apple TV sidebar.
-func sidebarSubRow(c *ui.Context, key string, icon *ui.SVG, label string, on bool, dot string) bool {
-	b := ui.ButtonBase(c.Key(key)).Row().Height(28).PaddingX(8).Gap(8).Radius(7).
-		AlignItems(ui.Center).FocusRing(false).Label(tl(label))
-	bg := ui.Transparent
-	switch {
-	case on:
-		bg = pal.sidebarActive
-	case b.Hovered():
-		bg = pal.sidebarHover
-	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
-	b.Children(func() {
-		ui.Icon(c, icon).Size(iconSM, iconSM).TextColor(onOff(on, pal.accent, pal.muted))
-		ui.Text(c, tl(label)).FontSize(12.5).FontWeight(onOff(on, 600, 400)).
-			TextColor(onOff(on, pal.strong, pal.muted)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-		if dot != "" {
-			ui.Box(c.Key(key+"-dot")).Size(7, 7).Radius(4).Background(pal.accent).Label(tl(dot))
-		}
-	})
-	return b.Clicked()
-}
-
-// bijouPageTitleBar renders a clean macOS top-left header in expanded sidebar
+// channelHeaderControl renders a clean macOS top-left header in expanded sidebar
 // mode (when brandSwitcher is replaced by the sidebar's channel list), showing
 // the current channel name, or rail-mode brandSwitcher + sidebar toggle when narrow.
 func (a *app) channelHeaderControl(c *ui.Context) {

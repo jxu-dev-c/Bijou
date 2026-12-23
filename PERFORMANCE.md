@@ -59,7 +59,7 @@ go test -run '^Test(Ambient|MiniProgress|LayerMasksOnlyWhenCropped)' -count=1 ./
 | 768×768、60 fps 的分形图，每半秒反色 | 3.04 ms | 2.31 ms |
 | 1280×720、30 fps 的 FFmpeg testsrc2 | 1.62 ms | 1.24 ms |
 
-`TestAmbientGlassTexture` 对比了玻璃按钮下方的完整纹理和裁剪纹理。横屏、竖屏、方形分别从 244×165、240×227、285×235 缩到 31×91、64×161、56×161，像素相同。按钮横跨分区时会恢复所需范围。这只衡量这张纹理的像素量，不能用来推算 GPU 执行时间。
+`TestAmbientGlassTexture` 对比了底部玻璃按钮下方的完整纹理和裁剪纹理。横屏、竖屏、方形分别从 244×165、240×227、285×235 缩到 161×22、91×14、161×22，像素相同。按钮横跨分区时会恢复所需范围。这只衡量这张纹理的像素量，不能用来推算 GPU 执行时间。
 
 ### macOS 窗口实播
 

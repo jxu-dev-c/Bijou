@@ -179,29 +179,11 @@ func (a *app) pgcLocalProgress(season int64) string {
 
 // biliPGCFollowsBody is 我的追番: 追番 and 追剧 one tap apart, each a poster
 // grid that opens a season where it was left.
-func (a *app) biliPGCFollowsBody(c *ui.Context, b *biliApp, inset float32) {
+func (a *app) biliPGCFollowsBody(c *ui.Context, b *biliApp) {
 	if !b.signedIn {
-		a.biliLoginRequiredCard(c, "pgc-follows", "登录后查看我的追番", "扫码登录后，这里列出你在 B 站追的番剧和影视，点开接着上次看")
+		channelLogin(c, biliLogo, "登录后查看我的追番", "扫码登录后，这里列出你在 B 站追的番剧和影视，点开接着上次看", "扫码登录 bilibili", a.biliOpenLogin)
 		return
 	}
-	ui.Row(c.Key("bili-pgc-follow-lists")).Padding(12, inset+barGutter, 0, inset).Gap(8).AlignItems(ui.Center).Children(func() {
-		for _, k := range []struct {
-			list int
-			name string
-		}{{bili.PGCFollowAnime, "追番"}, {bili.PGCFollowShows, "追剧"}} {
-			on := b.pgcFollowList == k.list
-			btn := ui.ButtonBase(c.Key(fmt.Sprintf("bpgcf:%d", k.list))).Height(28).PaddingX(14).Radius(14).Center().
-				FocusRing(false).AccessSelected(on).Label(tl(k.name))
-			btn.Background(onOff(on, pal.accent.Alpha(0.14), onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg))).
-				Border(1, onOff(on, pal.accent.Alpha(0.5), pal.pillBorder))
-			btn.Children(func() {
-				ui.Text(c, tl(k.name)).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(onOff(on, pal.accent, pal.text)).SingleLine()
-			})
-			if btn.Clicked() && !on {
-				a.biliSelectPGCFollowList(k.list)
-			}
-		}
-	})
 	list := b.pgcFollowList
 	l := b.pgcFollowsOf(list)
 	empty := onOff(list == bili.PGCFollowAnime, "还没有追番，在番剧播放页点「+ 追番」就会出现在这里", "还没有追剧，在影视播放页点「+ 追剧」就会出现在这里")
@@ -679,31 +661,40 @@ func (a *app) biliPlayPGCEpisodeAt(idx int, resume time.Duration) {
 	}
 }
 
-func (a *app) biliPGCView(c *ui.Context, b *biliApp) {
-	if b.pgcType == 0 {
-		b.pgcType = 1
+func (a *app) biliPGCFilters(c *ui.Context, b *biliApp, compact bool) {
+	cats := bili.PGCCategories
+	names := make([]string, 0, len(cats)+1)
+	idx := len(cats)
+	for i, cat := range cats {
+		names = append(names, cat.Name)
+		if cat.ID == b.pgcType {
+			idx = i
+		}
 	}
-	inset := pageGridInset(a.gridWidth(c))
-	ui.Column(c.Key("bili-pgc-header")).Padding(8, inset+barGutter, 0, inset).Children(func() {
-		ui.Row(c.Key("bili-pgc-cats")).Height(42).Gap(22).AlignItems(ui.Center).Children(func() {
-			for _, pc := range bili.PGCCategories {
-				if a.biliUnderlineTab(c, fmt.Sprintf("bpgc:%d", pc.ID), pc.Name, b.pgcType == pc.ID) {
-					a.biliSelectPGCType(pc.ID)
-				}
-			}
-			ui.Spacer(c)
-			if a.biliUnderlineTab(c, "bpgc:mine", "我的追番", b.pgcType == biliPGCMine) {
-				a.biliSelectPGCType(biliPGCMine)
-			}
-			ui.Text(c, tl("番剧影视索引")).FontSize(12).TextColor(pal.faint).SingleLine()
-		})
-		ui.Box(c).FillWidth().Height(1).Background(pal.hairline)
-	})
+	names = append(names, "我的追番")
+	if next := channelTabs(c, "番剧影视索引", idx, names, compact || uiEnglish.Load() || b.pgcType == biliPGCMine); next != idx {
+		kind := biliPGCMine
+		if next < len(cats) {
+			kind = cats[next].ID
+		}
+		a.biliSelectPGCType(kind)
+	}
+	if b.pgcType == biliPGCMine && b.signedIn {
+		active := onOff(b.pgcFollowList == bili.PGCFollowShows, 1, 0)
+		if next := channelTabs(c, "追番与追剧", active, []string{"追番", "追剧"}, false); next != active {
+			a.biliSelectPGCFollowList(onOff(next == 0, bili.PGCFollowAnime, bili.PGCFollowShows))
+		}
+	}
+}
+
+func (a *app) biliPGCView(c *ui.Context, b *biliApp) {
+	if b.pgcType != biliPGCMine || b.signedIn {
+		channelRefresh(c, "刷新", func() { a.biliLoadPGCActive(true) })
+	}
 	if b.pgcType == biliPGCMine {
-		a.biliPGCFollowsBody(c, b, inset)
+		a.biliPGCFollowsBody(c, b)
 		return
 	}
-
 	l := b.pgcList(b.pgcType)
 	a.biliPGCGrid(c, b, fmt.Sprintf("pgc:%d", b.pgcType), l, "暂无番剧影视内容", func() {
 		a.biliLoadPGCIndex(b.pgcType, false)
@@ -717,47 +708,28 @@ func (a *app) biliPGCGrid(c *ui.Context, b *biliApp, key string, l *biliPGCList,
 	if l == nil {
 		return
 	}
-	a.posterGrid(c).feed(c, "bili-pgc-grid:"+key, &l.list, len(l.items), gridFeed{
-		loading: l.loading, loaded: l.loaded, hasMore: l.hasMore, more: onMore,
-		err: l.err, empty: emptyText, showError: func() { a.biliErrorBanner(c, key, l.err, onRetry) },
+	w, _ := c.Size()
+	homeGridSize(w, 168, 7).feed(c, "bili-pgc-grid:"+key, &l.list, len(l.items), gridFeed{
+		poster: true, loading: l.loading, loaded: l.loaded, hasMore: l.hasMore, more: onMore,
+		err: l.err, empty: emptyText, showError: func() { a.channelError(c, key, l.err, onRetry) },
 	}, func(i int) ui.Element {
 		return a.biliPGCCard(c.Key(l.items[i].SeasonID), b, l.items[i])
 	})
 }
 
 func (a *app) biliPGCCard(c *ui.Context, b *biliApp, s bili.PGCSeason) ui.Element {
-	card := ui.ButtonBase(c).Column().AlignItems(ui.Stretch).Justify(ui.Start).Gap(7).FocusRing(false).Label(tl(s.Title))
+	card := homeCardButton(c, s.Title)
 	card.Children(func() {
-		poster := ui.Box(c).AspectRatio(3.0/4.0).Radius(6).Clip().Background(pal.well).
-			Border(1, onOff(card.Hovered(), pal.cardHoverBd, pal.cardBorder))
-		poster.Children(func() {
+		homePicture(c, card, 3.0/4.0).Children(func() {
 			if bmp := b.img.getSized(bili.ResizeImageURL(s.Cover, 360, 480), coverEdge); bmp != nil {
-				ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).Transition(coverFade)
+				ui.Image(c, bmp).Fill().Fit(ui.Cover).Transition(coverFade)
 			}
 			if s.Badge != "" {
-				ui.Box(c).Absolute().Top(6).Right(6).Padding(2, 6).Radius(4).Background(pal.accent).Children(func() {
-					ui.Text(c, tl(s.Badge)).FontSize(10).FontWeight(700).TextColor(white).SingleLine()
-				})
+				ui.Box(c).Absolute().Bottom(8).Right(8).PassThrough().Children(func() { biliPayBadge(c, s.Badge) })
 			}
-			ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Padding(20, 8, 6, 8).Gap(6).AlignItems(ui.Center).
-				Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.78), 180).Children(func() {
-				if s.IndexShow != "" {
-					ui.Text(c, tl(s.IndexShow)).FontSize(11).FontWeight(500).TextColor(white).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-				} else {
-					ui.Spacer(c)
-				}
-				if s.Score != "" {
-					ui.Text(c, tl(s.Score)).FontSize(12).FontWeight(800).TextColor(ui.Hex("#ffb020")).SingleLine()
-				}
-			})
 		})
-		ui.Text(c, tl(s.Title)).FontSize(14).FontWeight(500).
-			TextColor(onOff(card.Hovered(), pal.accent, pal.strong)).MaxLines(2)
-		if s.Progress != "" { // 我的追番: where it was left, which a click picks up at
-			ui.Text(c, tl(s.Progress)).FontSize(12).TextColor(pal.accent.Alpha(0.85)).SingleLine()
-		} else if sub := biliFirstNonEmpty(s.SeasonType, s.Areas); sub != "" {
-			ui.Text(c, tl(sub)).FontSize(12).TextColor(pal.faint).SingleLine()
-		}
+		sub := biliFirstNonEmpty(s.IndexShow, s.SeasonType, s.Areas)
+		homeCardText(c, s.Title, joinMeta(s.Progress, sub), s.Score)
 	})
 	if card.Clicked() {
 		a.biliOpenPGC(s.SeasonID, 0, s.Title, s.Cover)

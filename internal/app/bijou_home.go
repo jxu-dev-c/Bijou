@@ -364,14 +364,3 @@ func (a *app) bijouChannelsShelf(c *ui.Context) {
 		})
 	})
 }
-
-func (a *app) libraryNav(c *ui.Context, h float32) {
-	a.renderSideNav(c, "bijou-home-dock", h, 2, 0, func(look dockLook) {
-		if dockRow(c, "bh-dock:hist", iconHistory, "历史", a.onPage(pageHub) && a.hubUI.mode == hubPanelHistory, pal.strong, look, "") {
-			a.openHubHistory()
-		}
-		if dockRow(c, "bh-dock:downloads", iconDownload, "下载列表", a.onPage(pageYTDownloads), pal.strong, look, "") {
-			a.openActiveDownloads()
-		}
-	}, nil)
-}

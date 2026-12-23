@@ -9,13 +9,17 @@ type videoLocation struct {
 	home, videos       bool
 	search             *hubSearchResults
 	history, favorites bool
+	downloads          bool
 	filter             hub.Source
 	unfinished         bool
 	historyQuery       string
 }
 
 func (a *app) videoLocation() videoLocation {
-	from := videoLocation{mode: a.mode, home: a.bijouHomeOpen, favorites: a.favoritesOpen(), videos: a.videos.active}
+	from := videoLocation{
+		mode: a.mode, home: a.bijouHomeOpen, videos: a.videos.active,
+		favorites: a.favoritesOpen(), downloads: a.onPage(pageYTDownloads),
+	}
 	if a.onPage(pageHub) {
 		if a.hubUI.mode == hubPanelSearch {
 			from.search = a.hubUI.hubSearchResults
@@ -52,6 +56,8 @@ func (a *app) restoreVideoOrigin(from *videoOrigin) {
 	a.videos.parent = from.parent
 	a.hubUI.favorites.open = from.favorites
 	switch {
+	case from.downloads:
+		a.pushPage(pageYTDownloads)
 	case from.search != nil:
 		a.hubUI.mode, a.hubUI.hubSearchResults = hubPanelSearch, from.search
 		a.pushPage(pageHub)
@@ -67,7 +73,7 @@ func (a *app) restoreVideoOrigin(from *videoOrigin) {
 // or playback sources replaces the player at that level.
 func (a *app) openVideoDestination(m appMode, open func()) {
 	from := a.videoOrigin()
-	a.dropPage(pageHub)
+	a.leaveLibraryPage()
 	a.switchMode(m)
 	a.videos.active = from.videos || from.mode != m || from.home
 	a.videos.opening = from

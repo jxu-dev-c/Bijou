@@ -13,8 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/jxu-dev-c/Bijou/internal/media"
 	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
@@ -310,33 +308,4 @@ func (j *ytDownloadJob) state() string {
 		return "下载失败：" + j.Error
 	}
 	return ytFirstNonEmpty(j.status, onOff(j.Completed, "已完成", "待续传"))
-}
-
-func (a *app) ytDownloadsPage(c *ui.Context) {
-	y := a.yt
-	a.pageBody(c, "yt-downloads", "下载列表", 880, func(panel ui.Element) {
-		panel.Padding(20).Gap(10)
-		if len(y.downloads) == 0 {
-			ui.Text(c, tl("还没有下载任务")).TextColor(pal.muted)
-		}
-		ui.Scroll(c.Key("yt-downloads-list")).Grow(1).MinHeight(0).Children(func() {
-			for i := len(y.downloads) - 1; i >= 0; i-- {
-				j := y.downloads[i]
-				ui.Row(c.Key(j.Dst)).Gap(10).Padding(10, 0).AlignItems(ui.Center).Children(func() {
-					ui.Column(c.Key("info")).Grow(1).MinWidth(0).Gap(4).Children(func() {
-						ui.Text(c, tl(j.Title)).TextColor(pal.strong).SingleLine()
-						ui.Text(c, tl(filepath.Base(j.Dst))).TextColor(pal.muted).FontSize(12).SingleLine()
-						ui.Text(c, tl(j.state())).TextColor(pal.muted).FontSize(12).MaxLines(2)
-					})
-					if j.cancel != nil {
-						if ui.Button(c.Key(j.Dst+":pause"), tl("暂停")).Clicked() {
-							j.cancel()
-						}
-					} else if !j.Completed && ui.Button(c.Key(j.Dst+":resume"), tl("继续下载")).Clicked() {
-						a.ytRunDownload(j, nil)
-					}
-				})
-			}
-		})
-	})
 }

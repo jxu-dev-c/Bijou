@@ -245,17 +245,18 @@ func (a *app) videoSearchBody(c *ui.Context, width float32) {
 		batch.more = append(batch.more, load)
 		batch.retry = load
 	}
-	a.videoGrid(c, batch, &r.videoList, width)
+	a.videoGridIn(c, batch, &r.videoList, homeGrid(width))
 }
 
-// Both providers share a horizontal shelf that opens per-source previews.
-func (a *app) hubVideoShelf(c *ui.Context, r *hubSearchResults) bool {
+// Both providers share a grid that opens per-source previews.
+func (a *app) hubVideoShelf(c *ui.Context, r *hubSearchResults, width float32) bool {
 	batch := a.videoMatches(r)
 	if len(batch.items) == 0 && !batch.loading && !batch.failed {
 		return false
 	}
-	ui.Column(c.Key("hub-videos")).Padding(6, 20).Gap(8).Children(func() {
-		ui.Row(c).Height(32).AlignItems(ui.Center).Gap(8).Children(func() {
+	g := homeGrid(width)
+	ui.Column(c.Key("hub-videos")).Gap(8).Children(func() {
+		ui.Row(c).Height(panelBarH).PaddingX(g.inset).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, tl("长视频")).FontSize(14).FontWeight(700).TextColor(pal.strong)
 			if batch.loading {
 				ui.Text(c, tl("搜索中…")).FontSize(12).TextColor(pal.muted)
@@ -263,7 +264,7 @@ func (a *app) hubVideoShelf(c *ui.Context, r *hubSearchResults) bool {
 			ui.Spacer(c)
 			retry := batch.failed && len(batch.items) == 0
 			label := onOff(retry, "重试", "全部视频")
-			if hubTextButton(c, "hub-video-more", label, label) {
+			if panelPill(c.Key("hub-video-more"), label, true).Clicked() {
 				if retry {
 					for _, sec := range r.sections {
 						if sec.Err != "" && longVideoMode(hubSourceMode(sec.Source)) {
@@ -276,36 +277,36 @@ func (a *app) hubVideoShelf(c *ui.Context, r *hubSearchResults) bool {
 			}
 		})
 		if len(batch.items) > 0 {
-			ui.ScrollHorizontal(c.Key("hub-video-row")).TrackScroll(&r.videoScroll).Gap(14).Padding(0, 0, 10, 0).Children(func() {
-				for _, it := range batch.items {
-					ui.Row(c.Key(it.Key())).Width(235).AlignItems(ui.Start).Children(func() { a.videoCard(c, it) })
-				}
+			g.rows(c, "hub-video-row", len(batch.items), func(i int) ui.Element {
+				it := batch.items[i]
+				return a.homeCard(c.Key(it.Key()), it)
 			})
 		}
 	})
 	return len(batch.items) > 0
 }
 
-func (a *app) videoGrid(c *ui.Context, batch videoBatch, list *ui.ListState, width float32) {
-	a.videoGridIn(c, batch, list, videoPageGrid(width), a.videoCard)
-}
-
-func (a *app) videoGridIn(c *ui.Context, batch videoBatch, list *ui.ListState, g pageGrid, card func(*ui.Context, hub.Item) ui.Element) {
+func (a *app) videoGridIn(c *ui.Context, batch videoBatch, list *ui.ListState, g pageGrid) {
 	items, loading, failed := batch.items, batch.loading, batch.failed
 	results := a.hubUI.hubSearchResults != nil && list == &a.hubUI.videoList
 	if len(items) == 0 {
+		if loading {
+			g.loading(c, 16.0/9.0)
+			return
+		}
+		if g.head != nil {
+			g.head()
+		}
 		ui.Column(c.Key("video-empty")).Grow(1).Gap(14).Center().Children(func() {
 			text := "暂无推荐视频"
 			if results {
 				text = "没有结果"
 			}
-			if loading {
-				text = "正在载入…"
-			} else if failed {
+			if failed {
 				text = "加载失败"
 			}
 			ui.Text(c, tl(text)).FontSize(14).TextColor(pal.muted)
-			if failed && !loading && ui.Button(c.Key("video-retry"), tl("重试")).Clicked() {
+			if failed && panelPill(c.Key("video-retry"), "重试", true).Clicked() {
 				if batch.retry != nil {
 					batch.retry()
 				} else if results {
@@ -330,15 +331,16 @@ func (a *app) videoGridIn(c *ui.Context, batch videoBatch, list *ui.ListState, g
 		}
 	}
 	g.list(c, onOff(results, "video-results", "video-grid"), list, len(items), func(i int) ui.Element {
-		return card(c.Key(gridCardKey{i, items[i].Key()}), items[i])
+		return a.homeCard(c.Key(gridCardKey{i, items[i].Key()}), items[i])
 	}, nil, footer)
 }
 
 // videoCardSource is the logo alone in the cover's corner; the card tells
 // assistive technology the source's name, and the logo shows it on hover.
-func videoCardSource(c *ui.Context, m appMode, name string) {
-	brandBadge(c.Key("video-card-source"), modeLogo(m), badgeSM).Absolute().Top(10).Left(10).ZIndex(15).
-		Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.35)).Tooltip(tl(name))
+func videoCardSource(c *ui.Context, src hub.Source) {
+	m := hubSourceMode(src)
+	brandBadge(c.Key("video-card-source"), modeLogo(m), badgeSM).Absolute().Top(8).Left(8).
+		Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.35)).Tooltip(tl(sourceLabel(m)))
 }
 
 // withProgress is it with how far it was watched, and where to go on.
@@ -352,45 +354,8 @@ func (a *app) withProgress(it hub.Item) hub.Item {
 	return it
 }
 
-func (a *app) videoCard(c *ui.Context, it hub.Item) ui.Element {
-	m := hubSourceMode(it.Source)
-	it = a.withProgress(it)
-	title := hubItemTitle(it)
-	btn := ui.ButtonBase(c).Column().Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch).Gap(8).Label(rawStr(title))
-	source := sourceLabel(m)
-	btn.Description(tl(source))
-	if btn.Hovered() && it.Source == hub.Bili && !it.Live {
-		a.bili.hoverVideo(c, it.ID, it.Ref)
-	}
-	btn.Children(func() {
-		ui.Box(c).AspectRatio(16.0/9.0).Radius(13).Clip().Background(pal.well).AnimatePose(bijouCardPose(c, btn.Hovered(), btn.Pressed()), snappy).Children(func() {
-			bmp := a.hubCover(it.Source, it.Cover, coverEdge)
-			if bmp != nil {
-				ui.Image(c, bmp).Fill().Fit(ui.Cover)
-			}
-			videoCardSource(c, m, source)
-			if it.Duration > 0 || it.Live {
-				ui.Box(c).Absolute().Right(9).Bottom(9).Padding(3, 6).Radius(5).Background(ui.RGBA(0, 0, 0, 0.72)).Children(func() {
-					ui.Text(c, tl(onOff(it.Live, "直播", formatClock(it.Duration)))).FontSize(11.5).FontWeight(600).TextColor(white)
-				})
-			}
-			bijouProgressHairline(c, hubItemProgressFrac(it))
-		})
-		ui.Column(c).Gap(4).Children(func() {
-			rawText(c, title).FontSize(14).FontWeight(600).TextColor(pal.strong).MaxLines(2)
-			if it.Author != "" {
-				rawText(c, it.Author).FontSize(12).TextColor(pal.muted).SingleLine()
-			}
-		})
-	})
-	if btn.Clicked() {
-		a.hubOpenItem(it)
-	}
-	return btn
-}
-
-// A creator opens over the watch page, keeping the same search field, back
-// button, card layout and source tags. The provider still owns subscriptions.
+// The profile scrolls away with its first row. The provider owns follow
+// state, and the channel navigation stays over the list.
 type videoCreator struct {
 	name, meta, description string
 	avatar, follow          func()
@@ -400,13 +365,9 @@ type videoCreator struct {
 
 func (a *app) videoCreatorView(c *ui.Context, v videoCreator) {
 	w, _ := c.Size()
-	ui.Column(c.Key("video-creator")).Fill().Children(func() {
-		title := joinMeta(tl(onOff(a.mode == modeYouTube, "频道主页", "作者主页")), v.name)
-		if a.watchToolbar(c, title) {
-			return
-		}
-		inset := pageGridInset(w)
-		ui.Row(c).Padding(18, inset+barGutter, 24, inset).Gap(16).AlignItems(ui.Center).Children(func() {
+	g := homeGrid(w)
+	g.head = func() {
+		ui.Row(c.Key("video-creator")).Padding(homeRoom-20, g.inset, 24, g.inset).Gap(16).AlignItems(ui.Center).Children(func() {
 			v.avatar()
 			ui.Column(c).Gap(4).Grow(1).MinWidth(0).Children(func() {
 				rawText(c, v.name).FontSize(22).FontWeight(700).TextColor(pal.strong).SingleLine()
@@ -414,11 +375,11 @@ func (a *app) videoCreatorView(c *ui.Context, v videoCreator) {
 					ui.Text(c, tl(v.meta)).FontSize(13).TextColor(pal.muted).SingleLine()
 				}
 				if v.description != "" {
-					rawText(c, v.description).FontSize(13).TextColor(pal.muted).MaxLines(2)
+					rawText(c, strings.Join(strings.Fields(v.description), " ")).FontSize(13).TextColor(pal.muted).MaxLines(2).Tooltip(rawStr(v.description))
 				}
 			})
 			v.follow()
 		})
-		a.videoGrid(c, v.batch, v.list, w)
-	})
+	}
+	a.videoGridIn(c, v.batch, v.list, g)
 }

@@ -75,9 +75,6 @@ type biliVideoList struct {
 	err     string
 	list    ui.ListState
 	gen     int
-
-	framed bool    // cards in bordered boxes, stats in pills (动态)
-	side   float32 // the width a panel beside the grid takes from it
 }
 
 func newBiliVideoList() *biliVideoList {
@@ -190,10 +187,9 @@ type biliApp struct {
 
 	// Original Bilibili homepage: active partition (0 = 推荐, >0 = v2 tid)
 	// and per-partition video lists.
-	partitionID      int
-	homeLists        map[int]*biliVideoList
-	homeBatch        int // monotonic fresh_idx across "换一换" clicks for 推荐
-	channelsExpanded bool
+	partitionID int
+	homeLists   map[int]*biliVideoList
+	homeBatch   int // monotonic fresh_idx across "换一换" clicks for 推荐
 
 	// Dynamic feed (followed uploaders)
 	dynamic *biliDynamicState
@@ -204,7 +200,6 @@ type biliApp struct {
 	// Partition ranking lists (rid -> list)
 	rankRID   int
 	rankLists map[int]*biliVideoList
-	rankTabs  ui.ScrollState
 
 	// Bangumi / PGC index (season_type -> list), or biliPGCMine: 我的追番,
 	// its 追番 or 追剧 (pgcFollowList) list showing (#301)
@@ -221,17 +216,15 @@ type biliApp struct {
 	mine *biliMineState
 
 	// Search & suggest & hot words
-	searchBox     ui.Handle
-	searchFieldEl ui.Element
-	shortLinkSeq  int
-	sugs          []string
-	sugFor        string
-	sugSeq        int
-	suggestDelay  time.Duration
-	hot           []bili.HotWord
-	hotLoaded     bool
-	hotLoading    bool
-	hotFailed     bool // waits for a root re-click, not the next frame
+	shortLinkSeq int
+	sugs         []string
+	sugFor       string
+	sugSeq       int
+	suggestDelay time.Duration
+	hot          []bili.HotWord
+	hotLoaded    bool
+	hotLoading   bool
+	hotFailed    bool // waits for a root re-click, not the next frame
 
 	// Active 16:9 video / PGC player controller
 	player *biliPlayer

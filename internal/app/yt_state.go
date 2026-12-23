@@ -135,14 +135,11 @@ type ytApp struct {
 	live        *ytVideoList
 	mineTab     int // 0=历史 1=赞过
 	mineLists   map[int]*ytVideoList
-	exploreTabs ui.ScrollState
 
-	searchBox     ui.Handle
-	searchFieldEl ui.Element
-	sugs          []string
-	sugFor        string
-	sugSeq        int
-	suggestDelay  time.Duration
+	sugs         []string
+	sugFor       string
+	sugSeq       int
+	suggestDelay time.Duration
 
 	player   *ytPlayer
 	prefetch ytWatchPrefetch

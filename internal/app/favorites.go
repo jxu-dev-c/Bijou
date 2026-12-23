@@ -126,7 +126,7 @@ func (a *app) favoritesBody(c *ui.Context, w float32) {
 			it := rows[indices[i]].Item
 			a.hubEnsure(it.Source)
 			return ui.Row(c.Key(it.Key())).AlignItems(ui.Start).Children(func() {
-				a.videoCard(c.Key("card"), it)
+				a.homeCard(c.Key("card"), it)
 				remove := iconButton(c.Key("remove"), iconClose, iconSM, white, "取消收藏").
 					Absolute().Top(8).Right(8).Radius(16).Tooltip(tl("取消收藏"))
 				remove.Background(onOff(remove.Hovered(), pal.accent, ui.RGBA(0, 0, 0, 0.64)))

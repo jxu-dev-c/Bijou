@@ -282,14 +282,14 @@ func (a *app) biliLoginDialog(c *ui.Context) {
 
 			// Crisp QR code box with pure white quiet zone for instant mobile scanning.
 			ui.Box(c.Key("bili-qr-frame")).Size(216, 216).Padding(12).Radius(14).
-				Background(white).Border(1, pal.hairline).Center().Children(func() {
+				Background(white).Center().Children(func() {
 				switch {
 				case b.qrLoading:
 					ui.Text(c, tl("正在生成二维码…")).FontSize(12.5).TextColor(ui.Hex("#555a66"))
 				case b.qrErr != "":
 					ui.Column(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, tl(b.qrErr)).FontSize(12).TextColor(biliAccent).TextAlign(ui.Center).MaxLines(3)
-						if ui.Button(c.Key("bili-qr-retry"), tl("重新获取")).Clicked() {
+						if panelPill(c.Key("bili-qr-retry"), "重新获取", false).Clicked() {
 							a.biliStartQR()
 						}
 					})
@@ -299,7 +299,7 @@ func (a *app) biliLoginDialog(c *ui.Context) {
 						ui.Column(c.Key("bili-qr-expired")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 							Background(ui.RGBA(0, 0, 0, 0.74)).Center().Gap(10).Children(func() {
 							ui.Text(c, tl("二维码已过期")).FontSize(13).FontWeight(600).TextColor(white)
-							if ui.Button(c.Key("bili-qr-refresh"), tl("点击刷新")).Clicked() {
+							if panelPill(c.Key("bili-qr-refresh"), "点击刷新", false).Clicked() {
 								a.biliStartQR()
 							}
 						})
@@ -323,10 +323,10 @@ func (a *app) biliLoginDialog(c *ui.Context) {
 			}
 
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c.Key("bili-qr-reload"), tl("刷新二维码")).Disabled(b.qrLoading).Clicked() {
+				if panelPill(c.Key("bili-qr-reload"), "刷新二维码", false).Disabled(b.qrLoading).Clicked() {
 					a.biliStartQR()
 				}
-				if ui.Button(c.Key("bili-qr-cancel"), tl("取消")).Clicked() {
+				if panelPill(c.Key("bili-qr-cancel"), "取消", false).Clicked() {
 					a.biliCloseLogin()
 				}
 			})
@@ -363,8 +363,6 @@ func (a *app) biliAccountDialog(c *ui.Context) {
 				})
 			})
 
-			ui.Box(c).Height(1).Background(pal.hairline)
-
 			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, fmt.Sprintf("UID %d", acc.MID)).FontSize(12).TextColor(pal.faint)
 				ui.Spacer(c)
@@ -372,7 +370,7 @@ func (a *app) biliAccountDialog(c *ui.Context) {
 			})
 
 			ui.Row(c).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c.Key("bili-acc-logout"), tl(onOff(b.logoutBusy, "退出中…", "退出登录"))).Disabled(b.logoutBusy).Clicked() {
+				if panelPill(c.Key("bili-acc-logout"), onOff(b.logoutBusy, "退出中…", "退出登录"), false).Disabled(b.logoutBusy).Clicked() {
 					a.biliLogout()
 				}
 			})

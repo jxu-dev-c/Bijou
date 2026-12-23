@@ -197,14 +197,14 @@ type hubUIState struct {
 // Search responses and scroll positions belong to the request, not the window.
 // A collapsed shelf can finish loading while its full results are in front.
 type hubSearchResults struct {
-	query, draft              string
-	searchSource              hub.Source
-	biliOrder                 bili.SearchOrder
-	sections                  []hub.Section
-	pending                   map[hub.Source]bool
-	searchScroll, videoScroll ui.ScrollState
-	videoList                 ui.ListState
-	parent                    *hubSearchResults
+	query, draft string
+	searchSource hub.Source
+	biliOrder    bili.SearchOrder
+	sections     []hub.Section
+	pending      map[hub.Source]bool
+	searchScroll ui.ScrollState
+	videoList    ui.ListState
+	parent       *hubSearchResults
 }
 
 // Only a search across several sources needs a short preview of each.
@@ -539,16 +539,7 @@ func (a *app) hubPage(c *ui.Context) {
 			libraryFilterField(c, row, &a.hubUI.historyQuery, "搜索观看历史")
 		}
 	} else {
-		toolbar = func() {
-			r := a.hubUI.hubSearchResults
-			row := ui.Row(c.Key("hub-search-field"))
-			_, submitted, changed := a.scopedSearchField(c, row, min(searchMaxW, w/2), &r.draft, &r.searchSource, "结果来源")
-			if changed {
-				a.openScopedSearch(r.query, r.searchSource)
-			} else if submitted {
-				a.openScopedSearch(r.draft, r.searchSource)
-			}
-		}
+		toolbar = func() { a.hubResultField(c, min(searchMaxW, w/2)) }
 		title = "在全部来源中搜索「" + a.hubUI.query + "」"
 		if a.hubUI.searchSource != "" {
 			title = "搜索「" + a.hubUI.query + "」"
@@ -569,24 +560,44 @@ func (a *app) hubPage(c *ui.Context) {
 			a.hubHistoryBody(c, panelW, cols)
 			return
 		}
-		if r := a.hubUI.hubSearchResults; r.videoGrid() && r.sections[0].Source == hub.Bili {
-			ui.Row(c.Key("hub-head")).Height(48).Padding(0, pageGridInset(panelW)).AlignItems(ui.Center).Children(func() {
-				if order := biliSearchOrderBar(c, r.biliOrder); order != r.biliOrder {
-					// Keep the back path, but let outstanding pages finish on the old results.
-					a.hubUI.hubSearchResults = &hubSearchResults{
-						query: r.query, draft: r.draft, searchSource: r.searchSource, parent: r.parent,
-						biliOrder: order, pending: map[hub.Source]bool{},
-					}
-					a.searchHubSource(hub.Bili)
-				}
-			})
-		}
-		if a.hubUI.videoGrid() {
-			a.videoSearchBody(c, panelW)
-		} else {
-			a.hubSearchBody(c, panelW, cols)
-		}
+		a.hubOrder(c)
+		a.hubResults(c, panelW)
 	})
+}
+
+func (a *app) hubResultField(c *ui.Context, w float32) {
+	r := a.hubUI.hubSearchResults
+	field := ui.Row(c.Key("hub-search-field")).Shrink(0)
+	_, submitted, changed := a.scopedSearchField(c, field, w, &r.draft, &r.searchSource, "结果来源")
+	floatGlass(c, field.Height(watchRailW).Radius(watchRailW/2).PaddingX(8)).Border(0, ui.Transparent)
+	if changed {
+		a.openScopedSearch(r.query, r.searchSource)
+	} else if submitted {
+		a.openScopedSearch(r.draft, r.searchSource)
+	}
+}
+
+func (a *app) hubOrder(c *ui.Context) {
+	r := a.hubUI.hubSearchResults
+	if r == nil || !r.videoGrid() || r.sections[0].Source != hub.Bili {
+		return
+	}
+	if order := biliSearchOrderBar(c, r.biliOrder); order != r.biliOrder {
+		// Keep the back path, but let outstanding pages finish on the old results.
+		a.hubUI.hubSearchResults = &hubSearchResults{
+			query: r.query, draft: r.draft, searchSource: r.searchSource, parent: r.parent,
+			biliOrder: order, pending: map[hub.Source]bool{},
+		}
+		a.searchHubSource(hub.Bili)
+	}
+}
+
+func (a *app) hubResults(c *ui.Context, w float32) {
+	if a.hubUI.videoGrid() {
+		a.videoSearchBody(c, w)
+	} else {
+		a.hubSearchBody(c, w, onOff(w >= hubTwoColMinW, 2, 1))
+	}
 }
 
 // hubClearControl is 清空 in the panel's head, which asks once: it clears
@@ -923,17 +934,15 @@ func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 	r := a.hubUI.hubSearchResults
 	colW := hubColW(panelW, cols)
 	noWhen := func(hub.Item) string { return "" }
-	ui.Scroll(c.Key("hub-search")).TrackScroll(&r.searchScroll).Grow(1).Padding(0, 0, 14, 0).Children(func() {
-		inset := float32(22)
-		if r.searchSource == hubVideos {
-			inset = pageGridInset(panelW)
-		}
+	top := onOff[float32](a.homeTab() == homeResults, watchRailGap+watchRailW+10, 0)
+	homeList(ui.Scroll(c.Key("hub-search")).TrackScroll(&r.searchScroll), top).Children(func() {
+		inset := homeGrid(panelW).inset
 		found, videosShown := false, false
 		for _, sec := range r.sections {
 			if r.searchSource == "" && r.grouped() && longVideoMode(hubSourceMode(sec.Source)) {
 				if !videosShown {
 					videosShown = true
-					if a.hubVideoShelf(c, r) {
+					if a.hubVideoShelf(c, r, panelW) {
 						found = true
 					}
 				}
@@ -958,7 +967,7 @@ func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 				src := sec.Source
 				switch {
 				case !pending && sec.Err != "":
-					if hubTextButton(c, "hub-retry:"+string(src), "重试", "重试"+src.Label()) {
+					if panelPill(c.Key("hub-retry:"+string(src)), "重试", true).Label(tl("重试" + src.Label())).Clicked() {
 						if sec.Next != nil {
 							a.loadHubPage(sec)
 						} else {
@@ -966,14 +975,20 @@ func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 						}
 					}
 				case len(sec.Items) > 0 && r.grouped():
-					if hubTextButton(c, "hub-more:"+string(src), "在"+src.Label()+"查看全部", "在"+src.Label()+"查看全部") {
+					if panelPill(c.Key("hub-more:"+string(src)), "在"+src.Label()+"查看全部", true).Clicked() {
 						a.expandHubSearch(src)
 					}
 				}
 			})
 			if r.searchSource == hubVideos {
-				videoPageGrid(panelW).rows(c, "hub-hits:"+string(sec.Source), len(sec.Items), func(i int) ui.Element {
-					return a.videoCard(c.Key(gridCardKey{i, sec.Items[i].Key()}), sec.Items[i])
+				g := homeGrid(panelW)
+				// A six-result preview fits in one row in a regular window.
+				// Avoid leaving just one cover on the next line.
+				if n := len(sec.Items); n == g.cols+1 {
+					g = homeGridSize(panelW, 180, n)
+				}
+				g.rows(c, "hub-hits:"+string(sec.Source), len(sec.Items), func(i int) ui.Element {
+					return a.homeCard(c.Key(gridCardKey{i, sec.Items[i].Key()}), sec.Items[i])
 				})
 				continue
 			}
@@ -996,18 +1011,6 @@ func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 			})
 		}
 	})
-}
-
-// hubTextButton is a small accent-colored text button, as a section's 查看全部.
-func hubTextButton(c *ui.Context, key, text, label string) bool {
-	b := ui.ButtonBase(c.Key(key)).Height(26).PaddingX(10).Radius(13).FocusRing(false).Label(tl(label))
-	if b.Hovered() {
-		b.Background(pal.hover)
-	}
-	b.Children(func() {
-		ui.Text(c, tl(text)).FontSize(12).TextColor(pal.accent).SingleLine()
-	})
-	return b.Clicked()
 }
 
 const (
