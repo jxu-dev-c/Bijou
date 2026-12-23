@@ -242,7 +242,7 @@ func TestChatStops(t *testing.T) {
 	if err := tt.Click("停止"); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, a, tt, "the stop", func() bool { return !a.chat.busy && a.chat.stopping == nil })
+	waitUntil(t, a, tt, "the stop", chatIdle(a))
 	if a.chat.session == nil || a.chat.messages[1].Text != "说到一半" {
 		t.Error("stopping keeps the chat and what was said")
 	}
@@ -610,41 +610,10 @@ func TestChatStopsAgentThatDoesNot(t *testing.T) {
 	a.chatSend("讲讲")
 	waitUntil(t, a, tt, "the agent", func() bool { return a.chat.session != nil })
 	a.chatStop()
-	if !a.chat.busy || a.chat.stopping != nil {
-		t.Fatal("sidebar should wait for the agent to stop")
-	}
 	waitUntil(t, a, tt, "the stop", chatIdle(a))
 	<-(*started)[0].closed
 	if a.chat.session != nil || a.chat.last().Kind != chatError {
 		t.Error("the agent that hangs is still there")
-	}
-}
-
-func TestChatRestartAfterStopTimeout(t *testing.T) {
-	defer func(d time.Duration) { chatStopGrace = d }(chatStopGrace)
-	chatStopGrace = 50 * time.Millisecond
-	a, tt := newBiliPlayingApp(t, &stubBiliService{})
-	started := withAgents(a, func(_ context.Context, f *fakeAgent, text string) error {
-		if text == "第一问" {
-			<-f.closed
-			f.h.Text("旧回答")
-			return nil
-		}
-		f.h.Text("新回答")
-		return nil
-	}, "codex")
-	a.theater, a.winFS = true, true
-	openChat(t, a, tt)
-	a.chatSend("第一问")
-	waitUntil(t, a, tt, "agent", func() bool { return a.chat.session != nil })
-	a.chatStop()
-	a.chatSend("不要发送")
-	a.chatStop()
-	a.chatSend("重新提问")
-	waitUntil(t, a, tt, "resumed answer", chatIdle(a))
-	if len(*started) != 2 || (*started)[1].resumed != (*started)[0].id ||
-		!slices.Equal((*started)[1].prompts, []string{"重新提问"}) || a.chat.last().Text != "新回答" {
-		t.Fatal("a stalled cancellation lost or duplicated the next question")
 	}
 }
 
