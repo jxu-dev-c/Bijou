@@ -63,8 +63,8 @@ func (a *app) channelNav(c *ui.Context, h float32) {
 
 // The source and filters can shrink when search unfolds or a window update
 // appears. Neither the window buttons nor the grid take part in that layout.
-func (a *app) channelTools(c *ui.Context, room float32) {
-	compact := room < 900 || a.showUpdatePill() || a.homeSearching(homeChannel) && room < 1050
+func (a *app) channelTools(c *ui.Context, tab homeTab, room float32) {
+	compact := tab == homeFeed || room < 900 || a.showUpdatePill() || a.homeSearching(homeChannel) && room < 1050
 	if a.splitSources {
 		shown := a.modes.shown()
 		floatGlass(c, ui.Row(c.Key("sources")).Height(panelBarH).Padding(3).Gap(2).Radius(panelBarH/2).AlignItems(ui.Center).Shrink(0)).Children(func() {
@@ -85,10 +85,14 @@ func (a *app) channelTools(c *ui.Context, room float32) {
 			}
 		})
 	} else {
+		badge, tip := a.brandLogo(), sourceLabel(a.mode)
+		if tab == homeFeed {
+			badge, tip = logo, "切换模式"
+		}
 		b := ui.ButtonBase(c.Key("source")).Bind(&a.home.source).Row().Height(panelBarH).PaddingX(10).Gap(6).Radius(panelBarH / 2).AlignItems(ui.Center).
-			FocusRing(true).Label(tl("切换模式")).Tooltip(tl(sourceLabel(a.mode))).Shrink(0)
+			FocusRing(true).Label(tl("切换模式")).Tooltip(tl(tip)).Shrink(0)
 		floatGlass(c, b).Children(func() {
-			brandBadge(c, a.brandLogo(), badgeSM)
+			brandBadge(c, badge, badgeSM)
 			if !compact && !a.channelNested() {
 				ui.Text(c, tl(a.navigationTitle())).FontSize(13).FontWeight(600).TextColor(pal.strong).SingleLine()
 			}
@@ -97,6 +101,9 @@ func (a *app) channelTools(c *ui.Context, room float32) {
 		if b.Clicked() {
 			a.brandMenuOpen = !a.brandMenuOpen
 		}
+	}
+	if tab == homeFeed {
+		return
 	}
 	if a.mode == modeBili {
 		a.biliFilters(c, a.bili, compact)

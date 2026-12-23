@@ -475,7 +475,8 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 		})
 
 	top := float32(50)
-	if a.homeTab() == homeChannel {
+	tab := a.homeTab()
+	if tab == homeFeed || tab == homeChannel {
 		b := c.Resolve(a.home.source).Bounds()
 		x, top = b.X, b.Y+b.H+10
 	}
@@ -483,7 +484,7 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 	const itemRadius = radius - inset // Keep the highlights concentric with the glass.
 	floatGlass(c, ui.Column(c.Key("brand-menu")).Absolute().Top(top).Left(x).Width(272).Padding(inset).Gap(4).Radius(radius).ZIndex(75)).Children(func() {
 		for _, m := range a.modes.shown() {
-			active := a.mode == m
+			active := tab != homeFeed && a.mode == m
 			name, label, subtitle, badge := modeTitle(m), "切换到 "+modeTitle(m), modeAbout[m].sub, modeLogo(m)
 			b := ui.ButtonBase(c.Key("mode:"+m.String())).Row().Padding(9, 10).Gap(10).Radius(itemRadius).
 				AlignItems(ui.Center).FocusRing(false).Label(tl(label))
@@ -513,7 +514,7 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 				a.openChannel(m)
 			}
 		}
-		if a.splitSources {
+		if a.splitSources || tab == homeFeed {
 			return
 		}
 		ui.Box(c).Height(1).Margin(2, 6).Background(pal.hairline)
