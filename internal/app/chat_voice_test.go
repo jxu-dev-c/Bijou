@@ -115,6 +115,15 @@ func TestChatFullScreenVoicePointer(t *testing.T) {
 		tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
 		settle()
 	}
+	checkCentered := func(label string) {
+		t.Helper()
+		shell, found := tt.Access("AI 对话")
+		button, ok := tt.Access(label)
+		center := func(r ui.Rect) float32 { return r.Y + r.H/2 }
+		if dy := center(button.Bounds) - center(shell.Bounds); !found || !ok || dy < -0.5 || dy > 0.5 {
+			t.Fatalf("%s offset %g from capsule center: %v vs %v", label, dy, button.Bounds, shell.Bounds)
+		}
+	}
 	// Invalid settings let the test click the gem without opening a real microphone.
 	click("按下录音，再按发送")
 	if !tt.HasText("请先在设置的 AI 字幕中配置语音识别") {
@@ -192,6 +201,7 @@ func TestChatFullScreenVoicePointer(t *testing.T) {
 			settle()
 			clickAgain()
 			chatShoot(t, tt, "voice-answering")
+			checkCentered("停止回答")
 			if !tt.HasText("这段在讲如何搭帐篷") || !a.chat.busy {
 				t.Fatal("reply should stay visible while streaming")
 			}
@@ -214,9 +224,7 @@ func TestChatFullScreenVoicePointer(t *testing.T) {
 		if len(*agents) != 1 || len((*agents)[0].prompts) != turn || (*agents)[0].prompts[turn-1] != "这段在讲什么？" || a.chat.input != "未发送的草稿" || a.chat.open {
 			t.Fatal("voice must send once in the same session and preserve the draft")
 		}
-		if _, ok := tt.Access("按下录音，再按发送"); !ok {
-			t.Fatal("no follow-up after the reply")
-		}
+		checkCentered("按下录音，再按发送")
 	}
 }
 

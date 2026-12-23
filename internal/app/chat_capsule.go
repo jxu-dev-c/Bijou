@@ -195,7 +195,7 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 
 	content := max(0, width-2*chatCapsuleEdge-controls)
 	shell.Children(func() {
-		box := ui.Row(c.Key("inside")).FillWidth().MinHeight(chatCapsuleH).Radius(chatCapsuleH / 2).Clip().AlignItems(ui.Start)
+		box := ui.Row(c.Key("inside")).FillWidth().MinHeight(chatCapsuleH).Radius(chatCapsuleH / 2).Clip().AlignItems(ui.Center).Justify(ui.End)
 		if !quiet {
 			box.Background(chatCapsuleFill).HandleInput(func(ev ui.InputEvent) bool { // Leave clicks to the field and its buttons.
 				return ev.Kind == ui.InputScroll
@@ -232,7 +232,7 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 					})
 				}
 			})
-			if s.busy && roundButton(c.Key("stop-answer"), iconStop, "停止回答", false, true).Absolute().Top(5).Right(chatCapsuleH+5).Clicked() {
+			if s.busy && roundButton(c.Key("stop-answer"), iconStop, "停止回答", false, true).MarginX((chatCapsuleH-roundSize)/2).Clicked() {
 				a.chatStop()
 			}
 			a.chatCapsuleGem(c, phase, over)
@@ -245,7 +245,7 @@ func (a *app) chatCapsuleGem(c *ui.Context, phase capsulePhase, over bool) {
 	s := &a.chat
 	// Repeated clicks in the send position must never cancel a turn.
 	if s.busy || s.voice != nil && s.voice.stop == nil {
-		ui.Box(c.Key("progress")).Absolute().Top(0).Right(0).Size(chatCapsuleH, chatCapsuleH).Center().
+		ui.Box(c.Key("progress")).Size(chatCapsuleH, chatCapsuleH).Shrink(0).Center().
 			HandleInput(func(ev ui.InputEvent) bool {
 				return ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputPointerUp
 			}).Children(func() {
@@ -263,7 +263,7 @@ func (a *app) chatCapsuleGem(c *ui.Context, phase capsulePhase, over bool) {
 	case voice:
 		label = "按下录音，再按发送"
 	}
-	b := ui.ButtonBase(c.Key("gem-button")).Absolute().Top(0).Right(0).Size(chatCapsuleH, chatCapsuleH).Radius(chatCapsuleH / 2).Center().Shrink(0).FocusRing(true).Label(tl(label))
+	b := ui.ButtonBase(c.Key("gem-button")).Size(chatCapsuleH, chatCapsuleH).Radius(chatCapsuleH / 2).Center().Shrink(0).FocusRing(true).Label(tl(label))
 	if voice && phase != capsuleAsking && phase != capsuleTyping {
 		b.Tooltip(tl(label))
 	} else if phase == capsuleIdle || phase == capsuleFolded {
@@ -325,7 +325,7 @@ func (a *app) chatCapsuleAnswer(c *ui.Context, m *chatMessage, w, winH float32) 
 	if m == nil {
 		return
 	}
-	ui.Scroll(c.Key("answer")).Width(w).MaxHeight(max(120, winH*0.5)).Shrink(0).Padding(12, 6, 14, 20).AlignItems(ui.Stretch).Children(func() {
+	ui.Scroll(c.Key("answer")).Width(w).MaxHeight(max(120, winH*0.5)).Shrink(0).Padding(13, 6, 13, 20).AlignItems(ui.Stretch).Children(func() {
 		if m.Kind == chatError {
 			ui.Text(c, tl(m.Text)).FontSize(14.5).LineHeight(1.55).TextColor(vid.text).Selectable()
 			return
