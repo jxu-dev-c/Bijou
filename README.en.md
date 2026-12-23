@@ -43,7 +43,7 @@ This page describes the `main` branch, and published builds may lag behind it. U
 
 ### Both services
 
-On Home, open the dropdown next to the Bijou icon at the top left and select **Bilibili** or **YouTube**. Select the house icon to return to the combined feed. Both services use the same borderless grid as Home. The floating navigation buttons, filters and search stay in place as you scroll. Select a creator's name to visit their profile or channel.
+On Home, open the dropdown next to the Bijou icon at the top left and select **Bilibili** or **YouTube**. From either service, use the same menu to switch to the other service or return to Home. Both services use the same borderless grid as Home. The floating navigation buttons, filters and search stay in place as you scroll. Select a creator's name to visit their profile or channel.
 
 - **Bilibili:** multi-part videos, collections, series and live rooms. Send danmaku (on-screen comments), adjust their style and filter them by keyword. Comment, like and follow. Optional segment skipping uses community data to jump past sponsors, intros and outros; you supply the SponsorBlock-compatible server.
 - **YouTube:** subscriptions, Shorts and live streams. Switch audio tracks and captions, jump between chapters, and read or post comments. Regular videos can be downloaded as MP4, resumed if interrupted, and saved with their cover and captions.

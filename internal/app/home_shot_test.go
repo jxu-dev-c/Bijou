@@ -69,6 +69,16 @@ func TestHomeShots(t *testing.T) {
 		snap("sources")
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
+		for _, mode := range []appMode{modeBili, modeYouTube} {
+			a.openChannel(mode)
+			tt.Frame()
+			click(t, tt, "切换模式")
+			tt.Move(700, 300)
+			snap(mode.String() + "-sources")
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			click(t, tt, "主页")
+		}
 		tt.Move(40, 400)
 		snap("hover")
 		tt.Move(700, 300)

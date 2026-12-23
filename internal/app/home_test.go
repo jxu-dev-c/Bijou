@@ -104,7 +104,7 @@ func TestHomeSourceMenu(t *testing.T) {
 	bili, bOK := tt.AccessByRole(ui.RoleButton, "切换到 哔哩哔哩")
 	yt, yOK := tt.AccessByRole(ui.RoleButton, "切换到 YouTube")
 	trigger, _ := tt.AccessByRole(ui.RoleButton, "切换模式")
-	if !bOK || !yOK || yt.Bounds.Y < trigger.Bounds.Y+trigger.Bounds.H || yt.Bounds.Y+yt.Bounds.H > bili.Bounds.Y {
+	if !bOK || !yOK || tt.HasText("影片与剧集") || yt.Bounds.Y < trigger.Bounds.Y+trigger.Bounds.H || yt.Bounds.Y+yt.Bounds.H > bili.Bounds.Y {
 		t.Fatalf("unexpected menu layout: trigger %+v, YouTube %+v, Bilibili %+v", trigger.Bounds, yt.Bounds, bili.Bounds)
 	}
 	tt.Key(0, ui.KeyEscape)
