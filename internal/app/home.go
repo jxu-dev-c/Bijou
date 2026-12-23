@@ -444,11 +444,7 @@ func (g pageGrid) loading(c *ui.Context, ratio float32) {
 		}
 		for row := range int(h/160) + 1 {
 			g.row(c, row*g.cols, (row+1)*g.cols, func(i int) ui.Element {
-				return ui.Column(c.Key(i)).AlignItems(ui.Stretch).Gap(9).Children(func() {
-					ui.Box(c).AspectRatio(ratio).Radius(12).Background(pal.well)
-					ui.Box(c).Height(9).Radius(4).Background(pal.well)
-					ui.Box(c).Height(9).Radius(4).Background(pal.well).WidthPercent(58)
-				})
+				return gridSkeleton(c.Key(i), ratio)
 			})
 		}
 	})

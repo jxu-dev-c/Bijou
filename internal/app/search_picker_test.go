@@ -65,13 +65,12 @@ func TestVideoSearchPickerAndPaging(t *testing.T) {
 		tt.Frame()
 	}
 	wait()
-	if biliCalls.Load() != 1 || ytCalls.Load() != 0 || !tt.HasText("gpt6.3 #7") || tt.HasText("在B站查看全部") || a.mode != modeYouTube {
+	if biliCalls.Load() != 2 || ytCalls.Load() != 0 || !tt.HasText("gpt6.3 #7") || tt.HasText("在B站查看全部") || a.mode != modeYouTube {
 		t.Fatalf("expected full results without changing channels: %q", tt.Texts())
 	}
 	shot(t, tt, "search-bili.png")
-	click(t, tt, "加载更多")
-	wait()
-	if !tt.HasText("gpt6.3 #7") || !tt.HasText("重试") {
+	postFrames(a, tt, 3)
+	if !tt.HasText("gpt6.3 #7") || !tt.HasText("重试") || biliCalls.Load() != 2 {
 		t.Fatalf("failed page displaced loaded results: %q", tt.Texts())
 	}
 	click(t, tt, "重试")
@@ -106,7 +105,7 @@ func TestVideoSearchPickerAndPaging(t *testing.T) {
 	}
 	click(t, tt, "在B站查看全部")
 	wait()
-	if a.hubUI.searchSource != hub.Bili || !tt.HasText("gpt6.3 #7") || !tt.HasText("加载更多") ||
+	if a.hubUI.searchSource != hub.Bili || !tt.HasText("gpt6.3 #14") || !tt.HasText("没有更多了") ||
 		tt.HasText("gpt6.3 on YouTube") || ytCalls.Load() != 2 {
 		t.Fatalf("expected only the full Bilibili page: %q", tt.Texts())
 	}
@@ -129,6 +128,45 @@ func TestVideoSearchPickerAndPaging(t *testing.T) {
 	wait()
 	if a.hubUI.query != "gpt6.3" || a.hubUI.searchSource != hub.YouTube || ytCalls.Load() != 3 {
 		t.Fatalf("selection did not immediately rerun query: %q", tt.Texts())
+	}
+}
+
+func TestVideoSearchScrollLoadsNextPage(t *testing.T) {
+	a, tt := allModesApp(t)
+	var calls atomic.Int32
+	next := make(chan struct{}, 1)
+	defer close(next)
+	a.ensureYT().svc.(*stubYTService).searchFn = func(_ context.Context, q, cursor string) (yt.FeedPage, error) {
+		calls.Add(1)
+		if cursor == "next" {
+			<-next
+			return yt.FeedPage{Items: []yt.Video{{ID: "last", Title: "Last video"}}}, nil
+		}
+		page := yt.FeedPage{HasMore: true, Continuation: "next"}
+		for i := range 47 {
+			page.Items = append(page.Items, yt.Video{ID: fmt.Sprint(i), Title: fmt.Sprintf("%s %d", q, i)})
+		}
+		return page, nil
+	}
+	a.openScopedSearch("Video", hub.YouTube)
+	waitUntil(t, a, tt, "first page", func() bool { return tt.HasText("Video 0") })
+	postFrames(a, tt, 3)
+	if calls.Load() != 1 || tt.HasText("Last video") {
+		t.Fatal("requested another page before scrolling near the end")
+	}
+	tt.Scroll(600, 400, 0, 10000)
+	postFrames(a, tt, 4)
+	last, ok := tt.Access("Video 46")
+	placeholder, loading := tt.AccessByRole(ui.RoleStatus, "正在载入…")
+	if !ok || !loading || placeholder.Bounds.Y != last.Bounds.Y ||
+		placeholder.Bounds.X <= last.Bounds.X || placeholder.Bounds.W != last.Bounds.W ||
+		placeholder.Bounds.H < last.Bounds.H || tt.HasText("没有更多了") {
+		t.Fatalf("next slot is not a card-sized placeholder: last=%v status=%v", last.Bounds, placeholder.Bounds)
+	}
+	next <- struct{}{}
+	waitUntil(t, a, tt, "next page", func() bool { return tt.HasText("Last video") })
+	if _, loading := tt.AccessByRole(ui.RoleStatus, "正在载入…"); loading || calls.Load() != 2 || !tt.HasText("Video 46") || !tt.HasText("没有更多了") {
+		t.Fatalf("expected both pages at the bottom, calls=%d: %q", calls.Load(), tt.Texts())
 	}
 }
 
@@ -162,7 +200,6 @@ func TestHubBiliSearchOrder(t *testing.T) {
 	}
 	click(t, tt, "重试")
 	waitUntil(t, a, tt, "sorted retry", func() bool { return tt.HasText("星球/dm/1") })
-	click(t, tt, "加载更多")
 	waitUntil(t, a, tt, "sorted second page", func() bool { return tt.HasText("星球/dm/2") })
 	click(t, tt, "返回")
 	if a.hubUI.hubSearchResults != parent {
@@ -221,7 +258,7 @@ func TestHubSearchOneVisibleProviderSkipsPreview(t *testing.T) {
 	tt.Frame()
 	waitUntil(t, a, tt, "full Bili page", func() bool { return len(a.hubUI.pending) == 0 })
 	tt.Frame()
-	if !tt.HasText("Full 7") || tt.HasText("全部视频") || !tt.HasText("加载更多") {
+	if !tt.HasText("Full 7") || tt.HasText("全部视频") || !tt.HasText("没有更多了") {
 		t.Fatalf("single enabled provider still clipped: %v", tt.Texts())
 	}
 	click(t, tt, "Full 0")
@@ -239,7 +276,7 @@ func TestHubSearchOneVisibleProviderSkipsPreview(t *testing.T) {
 	a.openScopedSearch("猫", hubVideos)
 	waitUntil(t, a, tt, "only enabled video provider", func() bool { return len(a.hubUI.pending) == 0 })
 	tt.Frame()
-	if !tt.HasText("Full 7") || tt.HasText("在B站查看全部") || !tt.HasText("加载更多") {
+	if !tt.HasText("Full 7") || tt.HasText("在B站查看全部") || !tt.HasText("没有更多了") {
 		t.Fatalf("single video provider still clipped: %v", tt.Texts())
 	}
 }

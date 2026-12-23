@@ -498,7 +498,7 @@ func (a *app) biliLoadHome(tid int, reset bool) {
 			if tid == 0 && b.homeBatch < reqPage {
 				b.homeBatch = reqPage
 			}
-			l.hasMore = hasMore && (added > 0 || len(items) > 0)
+			l.hasMore = hasMore && added > 0
 		})
 	}()
 }
