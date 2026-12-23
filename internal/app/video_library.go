@@ -14,6 +14,7 @@ import (
 // pagination and player, including while another source is being watched.
 type videoLibrary struct {
 	active  bool
+	refresh bool         // the feed is to load again
 	opening *videoOrigin // only while pushing a selection from shared UI
 	parent  *videoOrigin // channel beneath the library
 	search  ui.Handle
@@ -151,15 +152,6 @@ func videoSearchWidth(room float32) float32 {
 	return min(420, room)
 }
 
-// videoSearch centers the search field at center.
-func (a *app) videoSearch(c *ui.Context, center, w float32) {
-	if w == 0 {
-		return
-	}
-	row := ui.Row(c.Key("video-search")).Absolute().Left(center - w/2).Top(12)
-	a.videoSearchField(row, c, w)
-}
-
 func (a *app) videoSearchField(row ui.Element, c *ui.Context, w float32) {
 	src := a.searchScope(hubVideos)
 	in, submitted, changed := a.scopedSearchField(c, row, w, &a.query, src, "搜索来源")
@@ -231,42 +223,6 @@ func (a *app) videoSearchProviders() []hub.Provider {
 	return providers
 }
 
-func (a *app) videoLibraryView(c *ui.Context) {
-	w, h := c.Size()
-	a.mainVideo.background(c, pal.bg)
-	a.renderSideNav(c, "video-nav", h, 2, 0, func(look dockLook) {
-		if dockRow(c, "video-history", iconHistory, "历史", false, pal.accent, look, "") {
-			a.openHubHistory()
-		}
-		if dockRow(c, "video-settings", iconSettings, "设置", false, pal.accent, look, "") {
-			a.pushPage(pageSettings)
-		}
-	}, nil)
-	left := a.contentBarLeft()
-	room := w - left
-	ui.Column(c.Key("videos")).Fill().Children(func() {
-		refresh := false
-		ui.Row(c.Key("video-toolbar")).Height(topBarHeight).Padding(0, 18+windowTitleBarRight(c), 0, left).AlignItems(ui.Center).Gap(6).DragWindow().Children(func() {
-			if !a.sidebarExpanded() {
-				if a.sidebarHidden() {
-					a.sidebarToggleButton(c, "tb-sidebar-show")
-				}
-				ui.Text(c, tl("长视频")).FontSize(18).FontWeight(700).TextColor(pal.strong)
-			}
-			a.videoSearch(c, left+room/2, videoSearchWidth(room-2*(110+windowTitleBarRight(c))))
-			ui.Spacer(c)
-			if refreshIconButton(c.Key("videos-refresh"), iconMD, pal.muted, "刷新").Clicked() {
-				refresh = true
-				a.videos.list = ui.ListState{}
-			}
-		})
-		batch := a.videoFeed(refresh)
-		ui.Column(c).Grow(1).MinHeight(0).PaddingStart(a.pageLeft()).Children(func() {
-			a.videoGrid(c, batch, &a.videos.list, w-a.pageLeft())
-		})
-	})
-}
-
 func (a *app) videoMatches(r *hubSearchResults) videoBatch {
 	var groups [][]hub.Item
 	failed, loading := false, false
@@ -331,6 +287,10 @@ func (a *app) hubVideoShelf(c *ui.Context, r *hubSearchResults) bool {
 }
 
 func (a *app) videoGrid(c *ui.Context, batch videoBatch, list *ui.ListState, width float32) {
+	a.videoGridIn(c, batch, list, videoPageGrid(width), a.videoCard)
+}
+
+func (a *app) videoGridIn(c *ui.Context, batch videoBatch, list *ui.ListState, g pageGrid, card func(*ui.Context, hub.Item) ui.Element) {
 	items, loading, failed := batch.items, batch.loading, batch.failed
 	results := a.hubUI.hubSearchResults != nil && list == &a.hubUI.videoList
 	if len(items) == 0 {
@@ -369,8 +329,8 @@ func (a *app) videoGrid(c *ui.Context, batch videoBatch, list *ui.ListState, wid
 			}
 		}
 	}
-	videoPageGrid(width).list(c, onOff(results, "video-results", "video-grid"), list, len(items), func(i int) ui.Element {
-		return a.videoCard(c.Key(gridCardKey{i, items[i].Key()}), items[i])
+	g.list(c, onOff(results, "video-results", "video-grid"), list, len(items), func(i int) ui.Element {
+		return card(c.Key(gridCardKey{i, items[i].Key()}), items[i])
 	}, nil, footer)
 }
 
@@ -381,14 +341,20 @@ func videoCardSource(c *ui.Context, m appMode, name string) {
 		Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.35)).Tooltip(tl(name))
 }
 
-func (a *app) videoCard(c *ui.Context, it hub.Item) ui.Element {
-	m := hubSourceMode(it.Source)
+// withProgress is it with how far it was watched, and where to go on.
+func (a *app) withProgress(it hub.Item) hub.Item {
 	if saved, ok := a.hub.Get(it.Source, it.ID); ok && saved.Unfinished() && !it.Live {
 		it.Progress, it.Duration = saved.Progress, saved.Duration
 		if saved.Ref != 0 || saved.Episode != 0 {
 			it.Episode, it.Ref = saved.Episode, saved.Ref
 		}
 	}
+	return it
+}
+
+func (a *app) videoCard(c *ui.Context, it hub.Item) ui.Element {
+	m := hubSourceMode(it.Source)
+	it = a.withProgress(it)
 	title := hubItemTitle(it)
 	btn := ui.ButtonBase(c).Column().Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch).Gap(8).Label(rawStr(title))
 	source := sourceLabel(m)

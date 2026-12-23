@@ -62,6 +62,44 @@ func (a *app) favoritesOpen() bool {
 	return a.bijouHomeOpen && a.hubUI.favorites.open
 }
 
+// match finds the rows that the query and the chosen source leave.
+func (v *favoritesView) match(rows []hub.Favorite) []int {
+	query := strings.TrimSpace(v.query)
+	if v.indexed != query {
+		v.indexed, v.indices, v.list = query, nil, ui.ListState{}
+	}
+	if v.indices == nil {
+		v.indices = map[hub.Source][]int{}
+		terms := strings.Fields(strings.ToLower(query))
+		for i := range rows {
+			if !hubItemMatches(rows[i].Item, terms) {
+				continue
+			}
+			src := rows[i].Source
+			v.indices[""] = append(v.indices[""], i)
+			v.indices[src] = append(v.indices[src], i)
+		}
+		if query == "" && len(v.indices[v.filter]) == 0 {
+			v.filter, v.list = "", ui.ListState{}
+		}
+	}
+	// A search covers every favorite; the source chips are for browsing.
+	return v.indices[onOff(query == "", v.filter, "")]
+}
+
+func (v *favoritesView) chips(c *ui.Context) {
+	for _, src := range append([]hub.Source{""}, hub.Sources()...) {
+		if v.indexed != "" || len(v.indices[src]) == 0 {
+			continue
+		}
+		hubFilterChip(c, string(src), onOff(src == "", "全部", src.Label()), v.filter == src, len(v.indices[src]), func() {
+			v.filter, v.list = src, ui.ListState{}
+		})
+	}
+	ui.Spacer(c)
+	ui.Text(c, tl("最近收藏")).FontSize(12).TextColor(pal.muted).SingleLine()
+}
+
 func (a *app) favoritesBody(c *ui.Context, w float32) {
 	ui.Column(c.Key("favorites")).Grow(1).MinHeight(0).PaddingStart(a.pageLeft()).Children(func() {
 		rows, err := a.favorites.List()
@@ -76,39 +114,10 @@ func (a *app) favoritesBody(c *ui.Context, w float32) {
 			return
 		}
 		v := &a.hubUI.favorites
-		query := strings.TrimSpace(v.query)
-		if v.indexed != query {
-			v.indexed, v.indices, v.list = query, nil, ui.ListState{}
-		}
-		if v.indices == nil {
-			v.indices = map[hub.Source][]int{}
-			terms := strings.Fields(strings.ToLower(query))
-			for i := range rows {
-				if !hubItemMatches(rows[i].Item, terms) {
-					continue
-				}
-				src := rows[i].Source
-				v.indices[""] = append(v.indices[""], i)
-				v.indices[src] = append(v.indices[src], i)
-			}
-			if query == "" && len(v.indices[v.filter]) == 0 {
-				v.filter, v.list = "", ui.ListState{}
-			}
-		}
+		indices := v.match(rows)
 		ui.Row(c.Key("favorites-filters")).Height(56).PaddingX(pageGridInset(w)).Gap(6).AlignItems(ui.Center).Children(func() {
-			for _, src := range append([]hub.Source{""}, hub.Sources()...) {
-				if query != "" || len(v.indices[src]) == 0 {
-					continue
-				}
-				hubFilterChip(c, string(src), onOff(src == "", "全部", src.Label()), v.filter == src, len(v.indices[src]), func() {
-					v.filter, v.list = src, ui.ListState{}
-				})
-			}
-			ui.Spacer(c)
-			ui.Text(c, tl("最近收藏")).FontSize(12).TextColor(pal.muted).SingleLine()
+			v.chips(c)
 		})
-		// A search covers every favorite; the source chips are for browsing.
-		indices := v.indices[onOff(query == "", v.filter, "")]
 		if len(indices) == 0 {
 			ui.Text(c, tl("没有匹配的收藏")).FontSize(14).FontWeight(600).TextColor(pal.muted).Padding(20, pageGridInset(w))
 			return

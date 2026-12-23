@@ -657,7 +657,7 @@ func (a *app) watchRail(c *ui.Context, h float32, tabs []watchTab, open *bool, s
 	held := rail.Hovered()
 	rail.Children(func() {
 		for _, tab := range tabs {
-			b := railButton(c.Key(tab.id), tab, *open && *selected == tab.id)
+			b := railButton(c.Key(tab.id), tab, *open && *selected == tab.id, railEnd)
 			if away {
 				b.PassThrough()
 			}
@@ -751,31 +751,59 @@ func (a *app) followRail(c *ui.Context, page ui.Element, key string, open bool) 
 	a.railIdle = !show
 }
 
-func railButton(c *ui.Context, tab watchTab, on bool) ui.Element {
+// railSide is the edge of the window that a rail is at. Its buttons unfold away
+// from it.
+type railSide uint8
+
+const (
+	railEnd railSide = iota
+	railStart
+)
+
+// railButton is a round button of glass over what a page lists, beside a video
+// and on the home page. It unfolds to its name under the pointer.
+func railButton(c *ui.Context, tab watchTab, on bool, side railSide) ui.Element {
 	b := ui.ButtonBase(c).Role(ui.RoleTab).AccessSelected(on).Label(tl(tab.name())).FocusRing(true).
-		Row().Height(watchRailW).MinWidth(watchRailW).Radius(watchRailW / 2).Justify(ui.End).AlignItems(ui.Center)
+		Row().Height(watchRailW).MinWidth(watchRailW).Radius(watchRailW / 2).Justify(onOff(side == railEnd, ui.End, ui.Start)).AlignItems(ui.Center)
 	out := b.Hovered() || b.FocusVisible()
+	fill, tint := watchOnFill, watchRailGlass
 	ink := onOff(on, watchOnInk, pal.strong)
+	if !pal.dark { // the home page's: a video's page is always dark
+		fill, tint = pal.strong, pal.floatTint
+		ink = onOff(on, pal.bg, pal.strong)
+	}
 	if c.Preferences().ReduceTransparency {
-		b.Background(onOff(on, watchOnFill, pal.popover))
+		b.Background(onOff(on, fill, pal.popover))
 	} else {
-		b.Material(glass.Glass{Style: glass.Clear, Tint: onOff(on, watchOnFill, watchRailGlass)})
+		b.Material(glass.Glass{Style: glass.Clear, Tint: onOff(on, fill, tint)})
 	}
 	b.Shadow(0, 0, 0, 1, watchGlow.Alpha(0.16)).Shadow(0, 0, 14, 0, watchGlow.Alpha(onOff[float32](out, 0.4, 0.2))).Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.28))
 	labelW := ui.Local(b, "label", func() float32 { return float32(len([]rune(tab.name())))*15 + 4 })
 	room := b.AnimateTo("out", onOff(out, *labelW+18, 0), snappy)
-	return b.Children(func() {
-		if room > 0.5 {
-			ui.Box(c.Key("label")).Width(room).Height(watchRailW).Clip().PassThrough().Children(func() {
-				// Whole in a room of its own: cut to what is unfolded so far, its
-				// width would hold back what the button unfolds to.
-				ui.Row(c.Key("whole")).Absolute().Right(0).Top(0).Width(watchLabelMax).Justify(ui.End).PassThrough().Children(func() {
-					text := ui.Text(c, tl(tab.name())).Shrink(0).Height(watchRailW).LineHeight(watchRailW / 14).FontSize(14).FontWeight(600).TextColor(ink).SingleLine().Opacity(min(1, room / *labelW))
-					if w := text.Bounds().W; w > 0 {
-						measured(c, labelW, w)
-					}
-				})
+	name := func() {
+		if room <= 0.5 {
+			return
+		}
+		ui.Box(c.Key("label")).Width(room).Height(watchRailW).Clip().PassThrough().Children(func() {
+			// Whole in a room of its own: cut to what is unfolded so far, its
+			// width would hold back what the button unfolds to.
+			whole := ui.Row(c.Key("whole")).Absolute().Top(0).Width(watchLabelMax).PassThrough()
+			if side == railEnd {
+				whole.Right(0).Justify(ui.End)
+			} else {
+				whole.Left(0)
+			}
+			whole.Children(func() {
+				text := ui.Text(c, tl(tab.name())).Shrink(0).Height(watchRailW).LineHeight(watchRailW / 14).FontSize(14).FontWeight(600).TextColor(ink).SingleLine().Opacity(min(1, room / *labelW))
+				if w := text.Bounds().W; w > 0 {
+					measured(c, labelW, w)
+				}
 			})
+		})
+	}
+	return b.Children(func() {
+		if side == railEnd {
+			name()
 		}
 		ui.Box(c.Key("icon")).Size(watchRailW, watchRailW).Shrink(0).Center().PassThrough().Children(func() {
 			if tab.gem {
@@ -784,6 +812,9 @@ func railButton(c *ui.Context, tab watchTab, on bool) ui.Element {
 			}
 			pressedIcon(c, b, tab.icon, iconRail).TextColor(ink)
 		})
+		if side == railStart {
+			name()
+		}
 	})
 }
 

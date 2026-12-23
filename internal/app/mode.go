@@ -522,7 +522,7 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 			})
 			return b.Clicked()
 		}
-		if !a.splitSources && action("videos", iconPlayNow, "长视频", "影片与剧集") {
+		if !a.splitSources && action("videos", iconHome, "主页", "影片与剧集") {
 			a.openVideos(a.mode)
 		}
 		// Quit (#261): the frameless window has no close button of its own.

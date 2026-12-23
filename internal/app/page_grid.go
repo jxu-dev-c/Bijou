@@ -8,6 +8,7 @@ type pageGrid struct {
 	cols    int
 	inset   float32
 	stretch bool
+	full    bool // it fills the window, under what floats over it (home.go)
 }
 
 // A feed can repeat an ID in one row. Include the item as well as its
@@ -50,7 +51,11 @@ func (a *app) wideGrid(c *ui.Context) pageGrid {
 }
 
 func (g pageGrid) row(c *ui.Context, start, count int, card func(int) ui.Element) {
-	ui.Row(c).Padding(0, g.inset+barGutter, gridGap, g.inset).Gap(gridGap).
+	right, below := g.inset+barGutter, float32(gridGap)
+	if g.full {
+		right, below = g.inset, 22
+	}
+	ui.Row(c).Padding(0, right, below, g.inset).Gap(gridGap).
 		AlignItems(onOff(g.stretch, ui.Stretch, ui.Start)).Children(func() {
 		for j := range g.cols {
 			if i := start + j; i < count {
@@ -83,7 +88,7 @@ func (g pageGrid) list(c *ui.Context, key string, state *ui.ListState, count int
 		}
 		return [2]int{g.cols, row}
 	}
-	ui.List(c.Key(key), state, rows, func(row int) {
+	list := ui.List(c.Key(key), state, rows, func(row int) {
 		if row >= n-2 && more != nil {
 			more()
 			more = nil
@@ -93,7 +98,12 @@ func (g pageGrid) list(c *ui.Context, key string, state *ui.ListState, count int
 			return
 		}
 		g.row(c, row*g.cols, count, card)
-	}).Grow(1).MinHeight(0).Padding(8, 0, chatRoom, 0)
+	})
+	if g.full {
+		homeList(list, homeInset)
+		return
+	}
+	list.Grow(1).MinHeight(0).Padding(8, 0, chatRoom, 0)
 }
 
 // Native feeds fetch ahead. Their error actions (login, proxy, retry) stay

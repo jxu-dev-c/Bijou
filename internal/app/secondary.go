@@ -124,6 +124,10 @@ func (a *app) hideVideo() bool {
 }
 
 func (a *app) secondaryView(c *ui.Context, p secondaryPage) {
+	if tab := a.homeTab(); tab == homeHistory || tab == homeDownloads {
+		a.homeView(c, tab)
+		return
+	}
 	switch p {
 	case pageSettings:
 		a.settingsView(c)

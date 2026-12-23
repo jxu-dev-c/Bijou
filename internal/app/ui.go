@@ -18,6 +18,8 @@ const (
 	// keep this much clear themselves needs none.
 	barGutter    = 12
 	topBarHeight = 56
+	// trafficLights is from macOS's window buttons to the window's edges.
+	trafficLights = 20
 )
 
 // pal is the window's colors, light or dark as the user chose (a.view sets
@@ -81,7 +83,7 @@ func (a *app) view(c *ui.Context) {
 	t.Selection = pal.accent.Alpha(0.35)
 	t.Font = appFont
 	c.SetTheme(&t)
-	defer a.sweepModeImages(a.onPage(pageHub) || a.videoRoot() || a.favoritesOpen())
+	defer a.sweepModeImages(a.onPage(pageHub) || a.homeTab() != homeNone || a.favoritesOpen())
 	defer a.saveSettings()
 
 	biliSearchFocused := a.mode == modeBili && a.bili != nil && c.Focused(a.bili.searchBox)
@@ -147,12 +149,12 @@ func (a *app) view(c *ui.Context) {
 		}
 	}
 	content := func() {
-		if showHome {
-			a.bijouHomeView(c)
+		if tab := a.homeTab(); tab != homeNone && !a.theater {
+			a.homeView(c, tab)
 			return
 		}
-		if a.videoRoot() {
-			a.videoLibraryView(c)
+		if showHome {
+			a.bijouHomeView(c)
 			return
 		}
 		if a.mode == modeBili {

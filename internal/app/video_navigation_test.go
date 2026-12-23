@@ -76,9 +76,9 @@ func TestVideoLibraryBackThroughUpNext(t *testing.T) {
 	tt.SetSize(1440, 900)
 	tt.Frame()
 	tt.Frame()
-	click(t, tt, "继续观看")
+	a.openBijouHome()
 	tt.Frame()
-	click(t, tt, "长视频")
+	a.openVideos(modeBili)
 	if !a.videoRoot() {
 		t.Fatal("did not reopen the library")
 	}
@@ -193,7 +193,7 @@ func TestVideoHistoryOverPlayerAndUpNext(t *testing.T) {
 	}
 	click(t, tt, "返回")
 	tt.Frame()
-	click(t, tt, "继续观看")
+	a.openBijouHome()
 	tt.Frame()
 	click(t, tt, "继续播放")
 	tt.Frame()
@@ -275,7 +275,7 @@ func TestVideoGridMatchesSearchAndCreator(t *testing.T) {
 	l.items, l.loaded, l.hasMore, l.loading = vs, true, false, false
 	for _, w := range []int{840, 1440, 2800} {
 		// Compare grids at equal content widths. Creators use the whole window.
-		left := onOff(float32(w) >= bijouSidebarBreakpoint, float32(bijouSidebarPageLeft), contentLeft)
+		left := contentLeft
 		tt.SetSize(w-int(left), 900)
 		tt.Frame()
 		tt.Frame()

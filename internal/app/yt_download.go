@@ -305,6 +305,13 @@ func ytSRTTime(t time.Duration) string {
 	return fmt.Sprintf("%02d:%02d:%02d,%03d", ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
 }
 
+func (j *ytDownloadJob) state() string {
+	if j.cancel == nil && j.Error != "" {
+		return "下载失败：" + j.Error
+	}
+	return ytFirstNonEmpty(j.status, onOff(j.Completed, "已完成", "待续传"))
+}
+
 func (a *app) ytDownloadsPage(c *ui.Context) {
 	y := a.yt
 	a.pageBody(c, "yt-downloads", "下载列表", 880, func(panel ui.Element) {
@@ -319,11 +326,7 @@ func (a *app) ytDownloadsPage(c *ui.Context) {
 					ui.Column(c.Key("info")).Grow(1).MinWidth(0).Gap(4).Children(func() {
 						ui.Text(c, tl(j.Title)).TextColor(pal.strong).SingleLine()
 						ui.Text(c, tl(filepath.Base(j.Dst))).TextColor(pal.muted).FontSize(12).SingleLine()
-						status := ytFirstNonEmpty(j.status, onOff(j.Completed, "已完成", "待续传"))
-						if j.cancel == nil && j.Error != "" {
-							status = "下载失败：" + j.Error
-						}
-						ui.Text(c, tl(status)).TextColor(pal.muted).FontSize(12).MaxLines(2)
+						ui.Text(c, tl(j.state())).TextColor(pal.muted).FontSize(12).MaxLines(2)
 					})
 					if j.cancel != nil {
 						if ui.Button(c.Key(j.Dst+":pause"), tl("暂停")).Clicked() {
