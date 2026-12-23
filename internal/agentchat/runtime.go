@@ -56,7 +56,7 @@ func userError(format string, args ...any) error { return UserError(fmt.Sprintf(
 type launch struct {
 	args []string
 	env  environ
-	meta map[string]any // of session/new
+	meta map[string]any // for new and resumed sessions
 	mode string         // the mode to put the session in, "" to leave it
 }
 
@@ -139,7 +139,7 @@ func (h Home) claude(ctx context.Context, env environ, bin string, progress func
 			"settings":        h.path("claude", "settings.json"),
 			"plugins":         []map[string]any{{"type": "local", "path": h.path("claude", "plugin")}},
 			"strictMcpConfig": true,
-			"persistSession":  false,
+			"persistSession":  true,
 			// The adapter itself reads the user's settings, whatever
 			// settingSources says: these and settings.json go before them, and
 			// the mode is set as the session starts.

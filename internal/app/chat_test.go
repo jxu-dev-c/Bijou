@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +19,8 @@ import (
 
 // fakeAgent answers each prompt with say.
 type fakeAgent struct {
+	id      string
+	resumed string
 	h       agentchat.Handler
 	say     func(ctx context.Context, f *fakeAgent, text string) error
 	prompts []string
@@ -28,6 +31,7 @@ type fakeAgent struct {
 	cancel  chan struct{}
 }
 
+func (f *fakeAgent) ID() string { return f.id }
 func (f *fakeAgent) Prompt(ctx context.Context, text string) error {
 	f.prompts = append(f.prompts, text)
 	return f.say(ctx, f, text)
@@ -67,8 +71,11 @@ func withAgents(a *app, say func(ctx context.Context, f *fakeAgent, text string)
 		}
 		return out
 	}
-	a.chat.start = func(_ context.Context, _ agentchat.Runtime, h agentchat.Handler, _ func(string)) (chatAgent, error) {
-		f := &fakeAgent{h: h, say: say, done: make(chan struct{}), closed: make(chan struct{}), cancel: make(chan struct{})}
+	a.chat.start = func(_ context.Context, rt agentchat.Runtime, id string, h agentchat.Handler, _ func(string)) (chatAgent, error) {
+		f := &fakeAgent{resumed: id, id: id, h: h, say: say, done: make(chan struct{}), closed: make(chan struct{}), cancel: make(chan struct{})}
+		if id == "" {
+			f.id = fmt.Sprintf("%s-%d", rt.ID, len(started)+1)
+		}
 		started = append(started, f)
 		h.Options([]agentchat.Option{fakeModel("big"), {ID: "effort", Name: "Effort", Value: "m", Choices: []agentchat.Choice{{Value: "m", Name: "Medium"}}}})
 		return f, nil
@@ -125,18 +132,18 @@ func TestChatAnswers(t *testing.T) {
 
 	var kinds []chatKind
 	for _, m := range a.chat.messages {
-		kinds = append(kinds, m.kind)
+		kinds = append(kinds, m.Kind)
 		if !m.done {
-			t.Errorf("%q is not done", m.text)
+			t.Errorf("%q is not done", m.Text)
 		}
 	}
-	if len(kinds) != 3 || kinds[0] != chatMine || kinds[1] != chatTool || kinds[2] != chatAnswer {
+	if len(kinds) != 3 || kinds[0] != chatMine || kinds[1] != chatTrace || kinds[2] != chatAnswer {
 		t.Fatalf("messages %v", kinds)
 	}
-	if got := a.chat.messages[0].text; got != "总结这个视频" {
+	if got := a.chat.messages[0].Text; got != "总结这个视频" {
 		t.Errorf("sent %q", got)
 	}
-	if got := a.chat.messages[2].text; got != chatSample {
+	if got := a.chat.messages[2].Text; got != chatSample {
 		t.Errorf("answer %q", got)
 	}
 
@@ -236,7 +243,7 @@ func TestChatStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitUntil(t, a, tt, "the stop", chatIdle(a))
-	if a.chat.session == nil || a.chat.messages[1].text != "说到一半" {
+	if a.chat.session == nil || a.chat.messages[1].Text != "说到一半" {
 		t.Error("stopping keeps the chat and what was said")
 	}
 }
@@ -268,7 +275,7 @@ func TestChatWithoutAnswer(t *testing.T) {
 	fail = errors.New("boom")
 	a.chatSend("你好")
 	waitUntil(t, a, tt, "the end", chatIdle(a))
-	if m := a.chat.last(); m.kind != chatError || a.chat.login {
+	if m := a.chat.last(); m.Kind != chatError || a.chat.login {
 		t.Errorf("last message %+v", m)
 	}
 }
@@ -315,7 +322,7 @@ func TestChatFloatsOverLive(t *testing.T) {
 		t.Errorf("typed %q", a.chat.input)
 	}
 	tt.Key(0, ui.KeyEnter)
-	if a.chat.input != "" || a.chat.messages[len(a.chat.messages)-1].text != "k m" {
+	if a.chat.input != "" || a.chat.messages[len(a.chat.messages)-1].Text != "k m" {
 		t.Errorf("Enter leaves %q", a.chat.input)
 	}
 	waitUntil(t, a, tt, "the answer", chatIdle(a))
@@ -326,7 +333,7 @@ func TestChatFloatsOverLive(t *testing.T) {
 }
 
 // Beside a video the chat is a tab, which the next video's panel opens at
-// too, and away from the page the same chat floats.
+// too. Away from the page a separate chat floats.
 func TestChatTab(t *testing.T) {
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})
 	tt.SetSize(1280, 800)
@@ -369,8 +376,74 @@ func TestChatTab(t *testing.T) {
 	a.openBijouHome()
 	tt.Frame()
 	chatShoot(t, tt, "home-open")
-	if !a.chatFloats() || !a.chat.open || !tt.HasText("讲讲") {
-		t.Error("the chat is gone with the page")
+	if !a.chatFloats() || !a.chat.open || tt.HasText("讲讲") || len(a.chat.messages) != 0 {
+		t.Error("the home chat should open without the video history")
+	}
+}
+
+func TestChatSeparateSessions(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	hold := make(chan struct{})
+	started := withAgents(a, func(ctx context.Context, f *fakeAgent, text string) error {
+		if text == "视频" {
+			select {
+			case <-hold:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		f.h.Text("回答" + text)
+		return nil
+	}, "codex")
+	defer a.chatClose()
+	openChat(t, a, tt)
+	a.chatSend("视频")
+	waitUntil(t, a, tt, "video session", func() bool { return a.chat.session != nil })
+	a.chat.input = "视频草稿"
+	a.openBijouHome()
+	tt.Frame()
+	if a.chat.busy || a.chat.input != "" || len(a.chat.messages) != 0 {
+		t.Fatal("video prompt or draft leaked into home")
+	}
+	a.chatSend("首页")
+	waitUntil(t, a, tt, "home answer", chatIdle(a))
+	close(hold)
+	waitUntil(t, a, tt, "background video answer", func() bool { return !a.chat.player.busy })
+	if len(a.chat.messages) != 2 || a.chat.last().Text != "回答首页" {
+		t.Fatal("the background answer went to home")
+	}
+	a.chat.input = "首页草稿"
+	a.bijouHomeOpen = false
+	tt.Frame()
+	if len(a.chat.messages) != 2 || a.chat.last().Text != "回答视频" || a.chat.input != "视频草稿" {
+		t.Fatal("returning to the video lost its answer or draft")
+	}
+	a.chatSend("追问")
+	waitUntil(t, a, tt, "video follow-up", chatIdle(a))
+	if len(*started) != 2 || !slices.Equal((*started)[0].prompts, []string{"视频", "追问"}) || !slices.Equal((*started)[1].prompts, []string{"首页"}) {
+		t.Fatal("prompts went to the wrong agent session")
+	}
+	a.bili.player.video.BVID = "BV1next"
+	tt.Frame()
+	if len(a.chat.messages) != 0 || a.chat.input != "" || a.chat.session != nil {
+		t.Fatal("next video inherited the previous session")
+	}
+	a.openBijouHome()
+	tt.Frame()
+	if a.chat.session != (*started)[1] || len(a.chat.messages) != 2 || a.chat.last().Text != "回答首页" || a.chat.input != "首页草稿" {
+		t.Fatal("switching videos changed the home conversation")
+	}
+	a.bijouHomeOpen = false
+	tt.Frame()
+	a.chatSend("新视频")
+	waitUntil(t, a, tt, "next video answer", chatIdle(a))
+	a.openBijouHome()
+	tt.Frame()
+	a.chatNew()
+	a.bijouHomeOpen = false
+	tt.Frame()
+	if len(a.chat.messages) != 2 || a.chat.last().Text != "回答新视频" {
+		t.Fatal("new chat at home cleared the player")
 	}
 }
 
@@ -539,7 +612,7 @@ func TestChatStopsAgentThatDoesNot(t *testing.T) {
 	a.chatStop()
 	waitUntil(t, a, tt, "the stop", chatIdle(a))
 	<-(*started)[0].closed
-	if a.chat.session != nil || a.chat.last().kind != chatError {
+	if a.chat.session != nil || a.chat.last().Kind != chatError {
 		t.Error("the agent that hangs is still there")
 	}
 }
@@ -691,7 +764,7 @@ func TestChatFloatsOnOneLine(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	waitUntil(t, a, tt, "the answer", func() bool { return !a.chat.busy && len(a.chat.messages) == 2 })
-	if got := a.chat.messages[0].text; got != "在吗" {
+	if got := a.chat.messages[0].Text; got != "在吗" {
 		t.Errorf("sent %q", got)
 	}
 
@@ -702,7 +775,7 @@ func TestChatFloatsOnOneLine(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	waitUntil(t, a, tt, "the answer", func() bool { return !a.chat.busy && len(a.chat.messages) == 2 })
-	if got := a.chat.messages[0].text; got != "我最近在看什么？" {
+	if got := a.chat.messages[0].Text; got != "我最近在看什么？" {
 		t.Errorf("sent %q", got)
 	}
 	// Not once there are messages.

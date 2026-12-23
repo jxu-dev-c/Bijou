@@ -1,8 +1,14 @@
 # AI 对话
 
-`⌘J` / `Ctrl+J` 打开和收起。播放页在右侧面板的「AI」标签里，首页、列表、历史和直播间在窗口底部的悬浮对话框里。各处是同一段对话。
+`⌘J` / `Ctrl+J` 打开和收起。播放页在右侧面板的「AI」标签里，首页、列表、历史和直播间在窗口底部的悬浮对话框里。
 
-允许读取后，新对话的输入框会显示第一条推荐问题，例如「总结这个视频」。按回车或点发送箭头就能问，直接打字可以换成自己的问题。要重新开始，点「想知道什么？」旁的「新对话」按钮。
+首页、列表和历史共用一段对话。每个视频、分 P、剧集和直播间各有一段对话，都能使用相同的工具和 skill。切换视频或重启 Bijou 后，再打开原视频就能看到之前的问答和草稿。
+
+各个 Agent 的记录也分开保存。例如从 Codex 切到 Claude Code，Bijou 会显示 Claude Code 在当前页面的对话。切回 Codex 后，可以接着原来的话题聊。
+
+回答完成后，工具调用和中间说明会自动收起。点击调用次数可以展开查看，再点一次收起。
+
+允许读取后，新对话的输入框会显示第一条推荐问题，例如「总结这个视频」。按回车或点发送箭头就能问，直接打字可以换成自己的问题。点「想知道什么？」旁的「新对话」只会清空当前对话。关闭 AI 对话会停止运行中的 Agent，保留记录。
 
 Bijou 使用这台电脑上已经装好的 Codex、Claude Code 或 OpenCode 回答。在「设置 → AI 对话」里可以选择 Agent、模型和思考强度，也可以关闭 AI 对话。
 
@@ -20,10 +26,11 @@ Bijou 通过 [ACP](https://agentclientprotocol.com) 和它们对话。OpenCode �
 
 ## 它有什么，没有什么
 
-配置在 Bijou 的设置文件夹下的 `agent/` 里（macOS 是 `~/Library/Application Support` 下 Bijou 的文件夹），每次启动时重写：
+Bijou 把配置和对话记录放在设置文件夹下的 `agent/` 里。macOS 上的设置文件夹位于 `~/Library/Application Support` 下。每次启动 Agent 时，Bijou 会更新它的配置。
 
 ```
 agent/
+  history/     按 Agent 和播放内容保存的对话记录、草稿和会话 ID
   workspace/   Agent 工作的文件夹，它写的文件在这里
   codex/       CODEX_HOME：config.toml、AGENTS.md、rules/、skills/bijou/
   claude/      settings.json、plugin/skills/bijou/
@@ -37,4 +44,8 @@ agent/
 
 它能读到什么、能不能控制播放，由「允许本机 Agent 读取」和「允许本机 Agent 控制播放」决定，两个开关默认都关。
 
-对话框里的内容只在内存里，新对话或退出 Bijou 后就没有了。Agent 自己可能留下记录：Codex 在 `agent/codex/sessions/`，OpenCode 在它自己的数据库里。
+## 本机对话记录
+
+切换播放内容、切换 Agent、关闭 AI 对话或正常退出时，Bijou 把问答、工具调用标题、草稿和会话 ID 写入本机的 `agent/history/`。记录以明文 JSON 保存。追问时由原来的 Agent 恢复上下文。如果会话已失效或 Agent 不支持恢复，仍可查看记录，可以重试或点「新对话」。
+
+在「设置 → AI 对话 → 本机对话记录」点「清空记录」，再点「确认清空」，可清除 Bijou 中所有 Agent 的对话和草稿。「新对话」和「清空记录」都不会删除 Agent 自己保留的会话文件。

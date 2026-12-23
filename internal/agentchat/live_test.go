@@ -34,7 +34,7 @@ func TestLive(t *testing.T) {
 			defer cancel()
 			start := time.Now()
 			var answer strings.Builder
-			s, err := h.Open(ctx, rt, Handler{
+			s, err := h.Open(ctx, rt, "", Handler{
 				Text: func(s string) { answer.WriteString(s) },
 				Tool: func(tool Tool) { t.Logf("tool %+v", tool) },
 				Ask: func(_ context.Context, q Question) string {
