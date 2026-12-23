@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/jxu-dev-c/Bijou/internal/aisub"
 	"github.com/jxu-dev-c/Bijou/internal/media"
 )
@@ -77,7 +79,20 @@ func TestChatFullScreenVoicePointer(t *testing.T) {
 	}
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})
 	tt.SetSize(1280, 800)
-	agents := withAgents(a, func(_ context.Context, f *fakeAgent, _ string) error { f.h.Text("收到"); return nil }, "codex")
+	reply, finish := make(chan struct{}), make(chan struct{})
+	agents := withAgents(a, func(_ context.Context, f *fakeAgent, _ string) error {
+		select {
+		case <-reply:
+			f.h.Text("收到")
+		case <-t.Context().Done():
+			return nil
+		}
+		select {
+		case <-finish:
+		case <-t.Context().Done():
+		}
+		return nil
+	}, "codex")
 	a.bili.player.drawerOpen = false
 	a.theater, a.winFS = true, true
 	tt.Frame()
@@ -110,8 +125,7 @@ func TestChatFullScreenVoicePointer(t *testing.T) {
 	for turn := 0; turn < 3; turn++ {
 		ctx, cancel := context.WithCancel(t.Context())
 		capture, stop := context.WithCancel(ctx)
-		a.chat.open = true
-		a.chat.voice = &chatVoice{autoSend: true, cancel: cancel, stop: stop}
+		a.beginVoice(true, cancel, stop)
 		settle()
 		if _, ok := tt.Access("AI 对话输入框"); ok {
 			t.Fatal("recording should replace the field")
@@ -125,7 +139,23 @@ func TestChatFullScreenVoicePointer(t *testing.T) {
 			stop()
 			continue
 		}
+		chatShoot(t, tt, "voice-recording")
+		send, _ := tt.Access("结束录音并发送")
+		b := send.Bounds
+		clickAgain := func() {
+			t.Helper()
+			tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+			settle()
+			if _, ok := tt.Access("按下录音，再按发送"); ok {
+				t.Fatal("recording enabled before the answer finished")
+			}
+		}
 		click("结束录音并发送")
+		clickAgain()
+		chatShoot(t, tt, "voice-transcribing")
+		if !tt.HasText("正在转写…") || a.chat.voice == nil {
+			t.Fatal("repeated click discarded transcription")
+		}
 		if capture.Err() == nil || ctx.Err() != nil {
 			t.Fatal("stop must end capture without cancelling transcription")
 		}
@@ -134,6 +164,39 @@ func TestChatFullScreenVoicePointer(t *testing.T) {
 			samples[i] = int16(i%1000 - 500)
 		}
 		go a.transcribeVoice(ctx, a.chat.chatThread, a.chat.voice, a.aiSub.cfg, samples)
+		if turn == 1 {
+			waitUntil(t, a, tt, "voice sent", func() bool { return a.chat.busy && a.chat.session != nil })
+			settle()
+			clickAgain()
+			tt.Key(ui.Cmd, ui.KeyJ)
+			settle()
+			chatShoot(t, tt, "voice-thinking")
+			if _, sent := tt.Access("已发送"); a.chat.open || !sent || !tt.HasText("思考中…") {
+				t.Fatalf("missing send confirmation: %q", tt.Texts())
+			}
+			if stop, ok := tt.Access("停止回答"); !ok || stop.Bounds.X+stop.Bounds.W > b.X {
+				t.Fatal("stop must be separate from send")
+			}
+			a.chat.add(chatTool, "读取字幕")
+			settle()
+			if !tt.HasText("思考中…") {
+				t.Fatal("a tool call displaced the voice confirmation")
+			}
+			close(reply)
+			waitUntil(t, a, tt, "partial reply", func() bool { return a.chat.lastAnswer() != nil })
+			settle()
+			clickAgain()
+			chatShoot(t, tt, "voice-answering")
+			if !tt.HasText("收到") || !a.chat.busy {
+				t.Fatal("reply should stay visible while streaming")
+			}
+			select {
+			case <-(*agents)[0].cancel:
+				t.Fatal("clicking the former send button stopped the agent")
+			default:
+			}
+			close(finish)
+		}
 		waitUntil(t, a, tt, "automatic voice answer", func() bool { return a.chat.voice == nil && !a.chat.busy })
 		cancel()
 		stop()
@@ -145,4 +208,40 @@ func TestChatFullScreenVoicePointer(t *testing.T) {
 			t.Fatal("no follow-up after the reply")
 		}
 	}
+}
+
+func TestChatVoicePlaybackVolume(t *testing.T) {
+	bili, live, yt := &fakeVideoPlayer{playing: true}, &fakeVideoPlayer{playing: true}, &fakeVideoPlayer{playing: true}
+	a := &app{
+		bili: &biliApp{player: &biliPlayer{pl: players{vp: bili}}, live: &biliLivePlayer{pl: players{vp: live}}},
+		yt:   &ytApp{player: &ytPlayer{pl: players{vp: yt}}},
+	}
+	a.chat.chatThread = &a.chat.player
+	check := func(gain float64, muted bool) {
+		t.Helper()
+		for _, p := range []*fakeVideoPlayer{bili, live, yt} {
+			if p.volume != gain || p.muted != muted || !p.playing {
+				t.Fatalf("playing %t, gain %g, muted %t, want %g, %t", p.playing, p.volume, p.muted, gain, muted)
+			}
+		}
+	}
+	a.setVolume(0.7, false)
+	v := a.beginVoice(true, func() {}, func() {})
+	check(0, true)
+	if a.muted || a.volume != 0.7 {
+		t.Fatal("recording changed saved sound settings")
+	}
+	a.setVolume(0.4, false)
+	a.bili.player.playMedia(a.playbackVolume())
+	check(0, true)
+	v.finishCapture()
+	check(0.4, false)
+	a.dismissVoice(a.chat.chatThread)
+	a.beginVoice(true, func() {}, func() {})
+	a.chat.reset()
+	check(0.4, false)
+	a.setVolume(0.6, true)
+	a.beginVoice(false, func() {}, func() {})
+	a.chat.cancelVoice()
+	check(0, true)
 }

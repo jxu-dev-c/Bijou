@@ -296,7 +296,7 @@ func (a *app) biliSponsorTick(bp *biliPlayer, at, dur time.Duration) bool {
 	}
 	if st.mute != sp.muted {
 		sp.muted = st.mute
-		bp.applyVolume(a.loudness(), a.muted)
+		bp.applyVolume(a.playbackVolume())
 	}
 	sp.offer = st.offer
 	if st.skipTo <= 0 {
@@ -330,7 +330,7 @@ func (a *app) biliSponsorUndo(bp *biliPlayer) {
 	a.biliSeek(bp, back)
 	if wasDone {
 		bp.paused = false
-		bp.playMedia(a.loudness(), a.muted)
+		bp.playMedia(a.playbackVolume())
 	}
 }
 

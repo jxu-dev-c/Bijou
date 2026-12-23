@@ -28,8 +28,32 @@ type chatVoice struct {
 func (s *chatThread) cancelVoice() {
 	if s.voice != nil {
 		s.voice.cancel()
+		s.voice.finishCapture()
 		s.voice = nil
 	}
+}
+
+// Stop listening and restore playback before waiting for the transcript.
+// A manual stop and the capture timeout can both reach here on the UI thread.
+func (v *chatVoice) finishCapture() {
+	if stop := v.stop; stop != nil {
+		v.stop = nil
+		stop()
+	}
+}
+
+func (a *app) beginVoice(autoSend bool, cancel, stop context.CancelFunc) *chatVoice {
+	v := &chatVoice{cancel: cancel, autoSend: autoSend}
+	v.stop = func() {
+		stop()
+		a.refreshVolume()
+	}
+	if autoSend {
+		a.chat.open = true
+	}
+	a.chat.voice = v
+	a.refreshVolume()
+	return v
 }
 
 func (a *app) voiceButton(c *ui.Context) {
@@ -43,6 +67,10 @@ func (a *app) voiceButton(c *ui.Context) {
 }
 
 func (a *app) startVoice(autoSend bool) {
+	s := a.chat.chatThread
+	if s.busy || s.voice != nil {
+		return
+	}
 	cfg := a.aiSub.cfg.Normalized()
 	cfg.TranslateMode = aisub.TranslateOff
 	if !cfg.Ready() {
@@ -61,14 +89,9 @@ func (a *app) startVoice(autoSend bool) {
 		a.toast = "语音输入需要安装 FFmpeg"
 		return
 	}
-	s := a.chat.chatThread
 	ctx, cancel := context.WithCancel(context.Background())
 	capture, stop := context.WithTimeout(ctx, time.Minute)
-	v := &chatVoice{cancel: cancel, stop: stop, autoSend: autoSend}
-	if autoSend {
-		a.chat.open = true
-	}
-	s.voice = v
+	v := a.beginVoice(autoSend, cancel, stop)
 	go func() {
 		defer cancel()
 		defer stop()
@@ -145,7 +168,7 @@ func (a *app) dismissVoice(s *chatThread) {
 func (a *app) transcribeVoice(ctx context.Context, s *chatThread, v *chatVoice, cfg aisub.Config, pcm []int16) {
 	a.post(func() {
 		if s.voice == v {
-			v.stop = nil
+			v.finishCapture()
 		}
 	})
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
@@ -182,8 +205,10 @@ func (a *app) voiceControls(c *ui.Context) {
 			return
 		}
 		if v.stop == nil {
-			ui.Spinner(c).Size(iconMD, iconMD)
-			ui.Text(c, tl("正在转写…")).TextColor(onOff(v.autoSend, vid.text, pal.text))
+			if !v.autoSend {
+				ui.Spinner(c).Size(iconMD, iconMD)
+			}
+			ui.Text(c, tl("正在转写…")).Role(ui.RoleStatus).TextColor(onOff(v.autoSend, vid.text, pal.text))
 			return
 		}
 		ui.Row(c.Key("wave")).Height(roundSize).Grow(1).Shrink(1).MinWidth(0).Gap(2).AlignItems(ui.Center).Label(tl("录音中…")).Children(func() {
@@ -193,8 +218,7 @@ func (a *app) voiceControls(c *ui.Context) {
 			}
 		})
 		if !v.autoSend && roundButton(c.Key("finish"), iconStop, "结束录音", true, true).Clicked() {
-			v.stop()
-			v.stop = nil
+			v.finishCapture()
 		}
 	})
 }

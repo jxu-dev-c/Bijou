@@ -79,12 +79,12 @@ func (a *app) capsulePhase(now time.Time, over bool) capsulePhase {
 	switch {
 	case s.ask != nil || s.login:
 		return capsuleAsking
-	case s.open:
-		return capsuleTyping
 	case s.busy && answer != nil && s.last() == answer:
 		return capsuleAnswering
 	case s.busy:
 		return capsuleThinking
+	case s.open:
+		return capsuleTyping
 	case answer == nil:
 		return capsuleIdle
 	case over || now.Before(s.capsule.until):
@@ -148,14 +148,31 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 	if stage.bounds.W > 0 {
 		room = min(room, stage.bounds.W-40)
 	}
-	width := map[capsulePhase]float32{capsuleTyping: 320, capsuleThinking: 128, capsuleAnswering: 446, capsuleAsking: 446}[phase]
+	controls := chatCapsuleH
+	if s.busy {
+		controls += chatCapsuleH // a separate stop button beside the progress indicator
+	}
+	width := map[capsulePhase]float32{capsuleTyping: 320, capsuleAnswering: 446, capsuleAsking: 446}[phase]
 	status := onOff(s.progress != "", s.progress, "正在看…")
+	var transcript string
 	if phase == capsuleThinking {
-		if m := s.last(); m != nil && (m.spoken || m.Kind == chatTool && !m.done) {
+		if m := s.last(); m != nil && m.Kind == chatTool && !m.done {
 			status = m.Text
 		}
+		// Keep the voice confirmation in place through intermediate tool calls.
+		for _, m := range slices.Backward(s.messages) {
+			if m.Kind == chatMine {
+				if m.spoken {
+					status, transcript = "思考中…", m.Text
+				}
+				break
+			}
+		}
 		textW, _ := c.MeasureText(0, ui.Span{Text: tl(status), Size: 14.5})
-		width = min(446, 80+textW)
+		width = controls + 40 + textW
+		if transcript != "" {
+			width += iconSM + 8
+		}
 	}
 	if phase == capsuleTyping {
 		switch {
@@ -176,7 +193,7 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 		shell.Background(ui.RGB(78, 80, 86)).Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.35))
 	}
 
-	inner := width - 2*chatCapsuleEdge
+	content := max(0, width-2*chatCapsuleEdge-controls)
 	shell.Children(func() {
 		box := ui.Row(c.Key("inside")).FillWidth().MinHeight(chatCapsuleH).Radius(chatCapsuleH / 2).Clip().AlignItems(ui.Start)
 		if !quiet {
@@ -185,22 +202,28 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 			})
 		}
 		box.Children(func() {
-			ui.Row(c.Key("content")).Width(max(0, shown-2*chatCapsuleEdge-chatCapsuleH)).Shrink(0).Clip().AlignItems(ui.Start).Children(func() {
+			ui.Row(c.Key("content")).Width(max(0, shown-2*chatCapsuleEdge-controls)).Shrink(0).Clip().AlignItems(ui.Start).Children(func() {
 				// As wide as it will be, so that nothing wraps on the way.
 				line := func(key string) ui.Element {
-					return ui.Row(c.Key(key)).Width(inner-chatCapsuleH).Height(chatCapsuleH).Shrink(0).Padding(0, 0, 0, 18).Gap(8).AlignItems(ui.Center)
+					return ui.Row(c.Key(key)).Width(content).Height(chatCapsuleH).Shrink(0).Padding(0, 0, 0, 18).Gap(8).AlignItems(ui.Center)
 				}
 				switch phase {
 				case capsuleTyping:
 					line("typing").Children(func() { a.chatCapsuleField(c, none) })
 				case capsuleThinking:
 					line("thinking").Children(func() {
-						ui.Text(c, tl(status)).Role(ui.RoleStatus).FontSize(14.5).TextColor(vid.text).SingleLine().Shrink(1).MinWidth(0)
+						if transcript != "" {
+							ui.Icon(c, iconCheck).Size(iconSM, iconSM).TextColor(vid.text).Label(tl("已发送"))
+						}
+						label := ui.Text(c, tl(status)).Role(ui.RoleStatus).FontSize(14.5).TextColor(vid.text).SingleLine().Shrink(1).MinWidth(0)
+						if transcript != "" {
+							label.Tooltip(rawStr(transcript))
+						}
 					})
 				case capsuleAnswering:
-					a.chatCapsuleAnswer(c, s.lastAnswer(), inner-chatCapsuleH, h)
+					a.chatCapsuleAnswer(c, s.lastAnswer(), content, h)
 				case capsuleAsking:
-					ui.Column(c.Key("asking")).Width(inner-chatCapsuleH).Shrink(0).Padding(6, 0, 10, 8).AlignItems(ui.Stretch).Children(func() {
+					ui.Column(c.Key("asking")).Width(content).Shrink(0).Padding(6, 0, 10, 8).AlignItems(ui.Stretch).Children(func() {
 						if s.ask != nil {
 							a.chatAskCard(c, s.ask)
 						} else if rt, ok := s.runtime(); ok {
@@ -209,6 +232,9 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 					})
 				}
 			})
+			if s.busy && roundButton(c.Key("stop-answer"), iconStop, "停止回答", false, true).Absolute().Top(5).Right(chatCapsuleH+5).Clicked() {
+				a.chatStop()
+			}
 			a.chatCapsuleGem(c, phase, over)
 		})
 	})
@@ -217,20 +243,28 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 // Keep the same target for speaking, sending, and asking a follow-up.
 func (a *app) chatCapsuleGem(c *ui.Context, phase capsulePhase, over bool) {
 	s := &a.chat
+	// Repeated clicks in the send position must never cancel a turn.
+	if s.busy || s.voice != nil && s.voice.stop == nil {
+		ui.Box(c.Key("progress")).Absolute().Top(0).Right(0).Size(chatCapsuleH, chatCapsuleH).Center().
+			HandleInput(func(ev ui.InputEvent) bool {
+				return ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputPointerUp
+			}).Children(func() {
+			ui.Spinner(c).Size(iconMD, iconMD).TextColor(white).PassThrough()
+		})
+		return
+	}
 	voice := voiceSupported && a.aiSub.cfg.BaseURL != "" && (!s.looked || len(s.found) > 0)
 	label := "AI 对话"
 	switch {
 	case s.voice != nil:
-		label = onOff(s.voice.stop != nil, "结束录音并发送", "取消语音输入")
-	case s.busy:
-		label = "停止"
+		label = "结束录音并发送"
 	case phase == capsuleTyping || phase == capsuleAsking:
 		label = "收起"
 	case voice:
 		label = "按下录音，再按发送"
 	}
 	b := ui.ButtonBase(c.Key("gem-button")).Absolute().Top(0).Right(0).Size(chatCapsuleH, chatCapsuleH).Radius(chatCapsuleH / 2).Center().Shrink(0).FocusRing(true).Label(tl(label))
-	if voice && !s.busy && phase != capsuleAsking && phase != capsuleTyping {
+	if voice && phase != capsuleAsking && phase != capsuleTyping {
 		b.Tooltip(tl(label))
 	} else if phase == capsuleIdle || phase == capsuleFolded {
 		b.Tooltip(tl("AI 对话（" + chatKeyName + "）"))
@@ -238,10 +272,10 @@ func (a *app) chatCapsuleGem(c *ui.Context, phase capsulePhase, over bool) {
 	hot := over || b.FocusVisible()
 	b.Opacity(b.AnimateTo("lit", onOff[float32](phase == capsuleIdle && !hot, 0.6, 1), snappy))
 	b.Children(func() {
-		if s.voice != nil && s.voice.stop != nil {
-			ui.Box(c).Size(30, 30).Radius(15).Background(ui.Hex("#fa586b")).Center().Children(func() { ui.Box(c).Size(11, 11).Radius(2).Background(white) })
+		if s.voice != nil {
+			ui.Box(c).Size(30, 30).Radius(15).Background(ui.Hex("#fa586b")).Center().Children(func() { ui.Icon(c, iconSend).Size(iconMD, iconMD).TextColor(white) })
 		} else {
-			gem(c, iconDock, hot || phase == capsuleTyping, s.busy && s.ask == nil)
+			gem(c, iconDock, hot || phase == capsuleTyping, false)
 		}
 	})
 	if !b.Clicked() {
@@ -249,14 +283,7 @@ func (a *app) chatCapsuleGem(c *ui.Context, phase capsulePhase, over bool) {
 	}
 	switch {
 	case s.voice != nil:
-		if s.voice.stop != nil {
-			s.voice.stop()
-			s.voice.stop = nil
-		} else {
-			a.dismissVoice(s.chatThread)
-		}
-	case s.busy:
-		a.chatStop()
+		s.voice.finishCapture()
 	case phase == capsuleAsking:
 		s.login = false
 	case voice && phase != capsuleTyping:

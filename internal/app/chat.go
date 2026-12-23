@@ -213,7 +213,7 @@ func (s *chatState) runtime() (agentchat.Runtime, bool) {
 
 func (a *app) toggleChat() {
 	s := &a.chat
-	if s.hidden {
+	if s.hidden || a.chatInCapsule() && s.chatThread != nil && s.busy {
 		return
 	}
 	if open, tab := a.chatDock(); open != nil {
@@ -330,7 +330,7 @@ func (a *app) chatSend(text string) {
 
 func (s *chatThread) send(a *app, text string, spoken bool) {
 	text = strings.TrimSpace(text)
-	if _, ok := a.chat.runtime(); text == "" || s.busy || !ok {
+	if _, ok := a.chat.runtime(); text == "" || s.busy || s.voice != nil || !ok {
 		return
 	}
 	s.add(chatMine, text).spoken = spoken

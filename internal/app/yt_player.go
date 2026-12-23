@@ -648,7 +648,7 @@ func (a *app) ytTogglePlay() {
 			yp.jump(0)
 		}
 		yp.paused = false
-		yp.playMedia(a.loudness(), a.muted)
+		yp.playMedia(a.playbackVolume())
 	} else {
 		yp.paused = true
 		yp.pauseMedia()
@@ -986,13 +986,14 @@ func (a *app) ytLoadPlayback(yp *ytPlayer, resume time.Duration, rejectedItag in
 			if resume > 0 {
 				yp.seekMedia(resume)
 			}
-			volumeNow.Store(a.loudness())
+			gain, muted := a.playbackVolume()
+			volumeNow.Store(gain)
 			yp.paused = keepPaused || pauseOnOpen()
 			if yp.paused {
-				yp.applyVolume(a.loudness(), a.muted)
+				yp.applyVolume(gain, muted)
 				yp.pauseMedia()
 			} else {
-				yp.playMedia(a.loudness(), a.muted)
+				yp.playMedia(gain, muted)
 			}
 		})
 	}()
