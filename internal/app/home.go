@@ -173,17 +173,17 @@ func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
 	homeWindow(c)
 	right := watchRailGap + windowTitleBarRight(c)
 	left := homeLeft(c)
-	if tab == homeFeed {
+	if tab == homeFeed || tab == homeSaved || tab == homeHistory {
 		// Keep the first cover's source badge clickable without traffic lights.
 		left = max(left, homeGrid(w).inset+8+badgeSM+railButtonGap)
 	}
 	// At large zoom the row would extend above the window. Fit it to the
 	// native controls, keeping both ends anchored and the focus ring visible.
 	line := homeLine(c)
-	scale := min(1, (line-2/c.Zoom())/(watchRailW/2))
+	scale := min(1, (line-2/c.Zoom())/(panelBarH/2))
 	room := (w - left - right) / scale
 	tight := a.showUpdatePill() && room < 900
-	ui.Row(c.Key("home-top")).Absolute().Top(line-watchRailW/2).Left(left).Width(room).Height(watchRailW).
+	ui.Row(c.Key("home-top")).Absolute().Top(line-panelBarH/2).Left(left).Width(room).Height(panelBarH).
 		TransformOrigin(0, 0.5).Scale(scale, scale).Gap(railButtonGap).
 		AlignItems(ui.Center).ZIndex(35).PassThrough().Children(func() {
 		if tab == homeResults || tab == homeChannel && a.channelNested() || tab != homeChannel && a.homeOverPlayer() {
@@ -203,13 +203,22 @@ func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
 			a.openHome()
 			return
 		}
-		if tab == homeFeed || tab == homeChannel {
+		switch tab {
+		case homeFeed, homeChannel:
 			a.channelTools(c, tab, room)
-		}
-		if tab == homeResults {
+		case homeResults:
 			a.hubOrder(c)
+		case homeSaved:
+			a.hubUI.favorites.sourceTabs(c)
+		case homeHistory:
+			a.homeHistoryTools(c)
 		}
 		ui.Spacer(c)
+		if tab == homeHistory && a.hubUI.loading {
+			homeStatus(c).Children(func() {
+				ui.Text(c, tl("正在同步各站历史…")).FontSize(12).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0)
+			})
+		}
 		if a.showUpdatePill() {
 			floatGlass(c, ui.Box(c.Key("home-update")).Radius(16).Shrink(0)).Children(func() { a.updatePill(c) })
 		}
@@ -219,7 +228,7 @@ func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
 			a.hubResultField(c, min(homeSearchW, room*0.52))
 		case a.homeSearching(tab):
 			width := min(homeSearchW, room)
-			if tab == homeChannel {
+			if tab == homeChannel || tab == homeHistory {
 				width = min(width, room*onOff[float32](tight, 0.31, 0.40))
 			}
 			a.homeSearch(c, tab, width)
@@ -233,7 +242,7 @@ func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
 					return
 				}
 			}
-			if railButton(c.Key("home-search-button"), watchTab{icon: iconSearch, label: "搜索"}, false, railEnd).Role(ui.RoleButton).Shrink(0).Clicked() {
+			if roundGlass(c.Key("home-search-button"), iconSearch, "搜索").Clicked() {
 				a.home.search, a.home.focus = tab, true
 			}
 		}
@@ -282,7 +291,7 @@ func (a *app) homeOverPlayer() bool { return a.longVideoPlaying() || a.biliLiveP
 func (a *app) homeSearch(c *ui.Context, tab homeTab, width float32) {
 	row := floatingSearch(c.Key("home-search")).Clip().Bind(&a.home.searchBox)
 	if a.home.focus && row.Bounds().W == 0 {
-		row.Jump("w", watchRailW)
+		row.Jump("w", panelBarH)
 	}
 	row.Width(row.AnimateTo("w", width, snappy))
 	const closeW = iconSM + 16 + 4 // button and gap
@@ -567,39 +576,21 @@ func (a *app) homeRemovable(c *ui.Context, it hub.Item, sub, label, tip string, 
 	wrap := ui.Row(c).AlignItems(ui.Start)
 	return wrap.Children(func() {
 		a.homeCardSaying(c.Key("card"), it, sub)
-		x := iconButton(c.Key("remove"), iconClose, iconSM, white, label).Absolute().Top(8).Right(8).FocusRing(true).Tooltip(tl(tip))
-		x.Background(ui.RGBA(0, 0, 0, onOff[float32](x.Hovered(), 0.86, 0.64))).
-			Opacity(onOff[float32](wrap.Hovered() || x.FocusVisible(), 1, 0))
-		if x.Clicked() {
-			remove(it)
-		}
+		// Keep the action below the floating toolbar even on the first row.
+		ui.Box(c.Key("actions")).Absolute().Top(0).Left(0).Right(0).AspectRatio(16.0 / 9.0).PassThrough().Children(func() {
+			x := iconButton(c.Key("remove"), iconClose, iconSM, white, label).Absolute().Bottom(8).Right(8).FocusRing(true).Tooltip(tl(tip))
+			x.Background(ui.RGBA(0, 0, 0, onOff[float32](x.Hovered(), 0.86, 0.64))).
+				Opacity(onOff[float32](wrap.Hovered() || x.FocusVisible(), 1, 0))
+			if x.Clicked() {
+				remove(it)
+			}
+		})
 	})
 }
 
-// homeHead is the line at the top of a list, between the window's buttons and
-// the search button, that scrolls away with it.
-func (a *app) homeHead(c *ui.Context, children func()) {
-	left := homeLeft(c)
-	if a.homeOverPlayer() {
-		left += panelBarH + railButtonGap
-	}
-	below := 2 * (watchRailGap + watchRailW/2 - homeLine(c)) // to be in line with the window's buttons
-	ui.Row(c.Key("home-head")).Height(watchRailW).Padding(0, windowTitleBarRight(c)+watchRailGap+watchRailW+railButtonGap, below, left).
-		Gap(6).AlignItems(ui.Center).DragWindow().Children(children)
-}
-
-// homeNothing is a list without a row, under its head.
-func (a *app) homeNothing(c *ui.Context, head func(), icon *ui.SVG, title, hint string) {
-	ui.Column(c.Key("home-nothing")).Fill().Padding(watchRailGap, 0, 0, 0).Children(func() {
-		a.homeHead(c, head)
-		homeEmpty(c, icon, title, hint)
-	})
-}
-
-// homeRows is a list of g's rows under a line of controls.
-func (a *app) homeRows(c *ui.Context, key string, list *ui.ListState, g pageGrid, count int, head func(), card func(int) ui.Element) {
-	g.head = func() { a.homeHead(c, head) }
-	g.list(c, key, list, count, card, nil, nil)
+func homeStatus(c *ui.Context) ui.Element {
+	return floatGlass(c, ui.Row(c.Key("home-status")).Height(panelBarH).Radius(panelBarH/2).
+		PaddingX(12).Gap(6).AlignItems(ui.Center).Shrink(1).MinWidth(0))
 }
 
 func homeEmpty(c *ui.Context, icon *ui.SVG, title, hint string) {
@@ -620,30 +611,41 @@ func (a *app) homeSavedList(c *ui.Context, w float32) {
 	}
 	v := &a.hubUI.favorites
 	indices := v.match(rows)
-	head := func() { v.tabs(c) }
 	if len(indices) == 0 {
-		a.homeNothing(c, head, iconSearch, "没有匹配的收藏", "")
+		homeEmpty(c, iconSearch, "没有匹配的收藏", "")
 		return
 	}
-	a.homeRows(c, "home-saved", &v.list, homeGrid(w), len(indices), head, func(i int) ui.Element {
+	homeGrid(w).list(c, "home-saved", &v.list, len(indices), func(i int) ui.Element {
 		it := rows[indices[i]].Item
 		a.hubEnsure(it.Source)
 		return a.homeRemovable(c.Key(it.Key()), it, hubItemSub(it), "取消收藏", "取消收藏", func(it hub.Item) { a.setFavorite(it, false) })
-	})
+	}, nil, nil)
+}
+
+func (a *app) homeHistoryTools(c *ui.Context) {
+	u := &a.hubUI
+	canClear := u.canClearHistory()
+	// Leave room for the full confirmation, even with search open.
+	if !canClear {
+		u.clearAsk = false
+	} else if u.clearAsk && u.clearFor == u.filter {
+		homeStatus(c).Children(func() { a.hubConfirmClear(c) })
+		return
+	}
+	filter, unfinished := u.filter, u.unfinished
+	a.hubSourceTabs(c)
+	a.hubUnfinishedToggle(c)
+	if filter != u.filter || unfinished != u.unfinished {
+		u.list.ScrollTo(0, ui.Start)
+	}
+	if canClear && panelPill(c.Key("hub-clear"), "清空", true).Height(panelBarH).Label(tl("清空观看历史")).Clicked() {
+		u.clearAsk, u.clearFor = true, u.filter
+	}
 }
 
 func (a *app) homeHistoryList(c *ui.Context, w float32) {
 	u := &a.hubUI
 	a.hubMatchHistory()
-	head := func() {
-		a.hubSourceTabs(c)
-		a.hubUnfinishedToggle(c)
-		ui.Spacer(c)
-		if u.loading {
-			ui.Text(c, tl("正在同步各站历史…")).FontSize(12).TextColor(pal.faint).SingleLine().Shrink(1).MinWidth(0)
-		}
-		a.hubClearControl(c)
-	}
 	var items []hub.Item
 	for _, it := range u.matches.items {
 		if (u.filter == "" || it.Source == u.filter) && (!u.unfinished || it.Unfinished()) {
@@ -652,15 +654,15 @@ func (a *app) homeHistoryList(c *ui.Context, w float32) {
 	}
 	if len(items) == 0 {
 		title, hint := a.hubHistoryNote()
-		a.homeNothing(c, head, iconHistory, title, hint)
+		homeEmpty(c, iconHistory, title, hint)
 		return
 	}
 	now := time.Now()
-	a.homeRows(c, "home-history", &u.list, homeGrid(w), len(items), head, func(i int) ui.Element {
+	homeGrid(w).list(c, "home-history", &u.list, len(items), func(i int) ui.Element {
 		it := items[i]
 		return a.homeRemovable(c.Key(gridCardKey{i, it.Key()}), it, joinMeta(hubItemSub(it), hubWatchedDay(it.WatchedAt, now)),
 			"删除 "+hubItemTitle(it), "从观看历史删除", a.forgetHubItem)
-	})
+	}, nil, nil)
 }
 
 // hubWatchedDay is the day a card of the history says it was watched on.
