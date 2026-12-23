@@ -536,7 +536,8 @@ func (a *app) hubPage(c *ui.Context) {
 	if a.hubUI.mode == hubPanelHistory {
 		toolbar = func() {
 			row := ui.Row(c.Key("history-search")).Width(min(searchMaxW, w/2))
-			libraryFilterField(c, row, &a.hubUI.historyQuery, "搜索观看历史")
+			in := libraryFilterField(c, row, &a.hubUI.historyQuery, "搜索观看历史")
+			insetSearch(row, in, 10)
 		}
 	} else {
 		toolbar = func() { a.hubResultField(c, min(searchMaxW, w/2)) }
@@ -567,9 +568,8 @@ func (a *app) hubPage(c *ui.Context) {
 
 func (a *app) hubResultField(c *ui.Context, w float32) {
 	r := a.hubUI.hubSearchResults
-	field := ui.Row(c.Key("hub-search-field")).Shrink(0)
+	field := floatingSearch(c.Key("hub-search-field")).Width(w)
 	_, submitted, changed := a.scopedSearchField(c, field, w, &r.draft, &r.searchSource, "结果来源")
-	floatGlass(c, field.Height(watchRailW).Radius(watchRailW/2).PaddingX(8)).Border(0, ui.Transparent)
 	if changed {
 		a.openScopedSearch(r.query, r.searchSource)
 	} else if submitted {
@@ -645,13 +645,10 @@ type hubHistoryMatches struct {
 // libraryFilterField narrows a list already on this computer, as typed. It
 // has no source picker or suggestions: those belong to searches of the sites.
 func libraryFilterField(c *ui.Context, row ui.Element, q *string, label string) (in ui.Element) {
-	row.Height(32).Radius(8).PaddingX(10).Gap(8).AlignItems(ui.Center).Children(func() {
+	row.Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, iconSearch).Size(iconSM, iconSM).TextColor(pal.faint)
 		in = ui.TextInputBase(c.Key("filter-query"), q).Grow(1).Shrink(1).MinWidth(0).
 			Placeholder(tl("搜索标题或上传者")).FontSize(13).Label(tl(label))
-		focused := in.Focused()
-		row.Background(onOff(focused, pal.searchFocus, pal.searchTint)).
-			Border(1, onOff(focused, pal.focusBorder, pal.searchBorder))
 		if *q != "" && iconButton(c.Key("filter-clear"), iconClose, iconXS, pal.muted, "清空搜索").Clicked() {
 			*q = ""
 		}

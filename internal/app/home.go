@@ -276,35 +276,34 @@ func (a *app) homeOverPlayer() bool { return a.longVideoPlaying() || a.biliLiveP
 // homeSearch is the field that the search button unfolds into, to the left:
 // the feed's asks the sites, any other tab's narrows its list.
 func (a *app) homeSearch(c *ui.Context, tab homeTab, width float32) {
-	shell := ui.Row(c.Key("home-search")).Shrink(0).Height(watchRailW).Radius(watchRailW/2).Clip().Padding(0, 6).AlignItems(ui.Center)
-	if a.home.focus && shell.Bounds().W == 0 {
-		shell.Jump("w", watchRailW)
+	row := floatingSearch(c.Key("home-search")).Clip().Bind(&a.home.searchBox)
+	if a.home.focus && row.Bounds().W == 0 {
+		row.Jump("w", watchRailW)
 	}
-	floatGlass(c, shell.Width(shell.AnimateTo("w", width, snappy))).Children(func() {
-		const closeW = iconMD + 16
-		row, input := ui.Row(c.Key("field")).Shrink(1), &a.videos.search
-		if q := a.homeQuery(tab); q != nil {
-			input = &a.home.filter
-			was := *q
-			libraryFilterField(c, row.Width(width-12-closeW), q, onOff(tab == homeSaved, "搜索收藏", "搜索观看历史")).Bind(input)
-			if was != "" && *q == "" {
-				a.home.search = tab // emptied, it stays for what is typed next
-			}
-		} else if tab == homeChannel {
-			shell.Bind(&a.home.searchBox)
-			a.channelSearchField(c, row, width-12-closeW)
-		} else {
-			a.videoSearchField(row, c, width-12-closeW)
+	row.Width(row.AnimateTo("w", width, snappy))
+	const closeW = iconSM + 16 + 4 // button and gap
+	input := &a.videos.search
+	if q := a.homeQuery(tab); q != nil {
+		input = &a.home.filter
+		was := *q
+		libraryFilterField(c, row, q, onOff(tab == homeSaved, "搜索收藏", "搜索观看历史")).Bind(input)
+		if was != "" && *q == "" {
+			a.home.search = tab // emptied, it stays for what is typed next
 		}
-		row.Background(ui.Transparent).Border(0, ui.Transparent)
-		if iconButton(c.Key("home-search-close"), iconNext, iconMD, pal.muted, "收起搜索").Shrink(0).FocusRing(true).Tooltip(tl("收起搜索")).Clicked() {
+	} else if tab == homeChannel {
+		a.channelSearchField(c, row, width-closeW)
+	} else {
+		a.videoSearchField(row, c, width-closeW)
+	}
+	row.Children(func() {
+		if iconButton(c.Key("home-search-close"), iconNext, iconSM, pal.muted, "收起搜索").Shrink(0).FocusRing(true).Tooltip(tl("收起搜索")).Clicked() {
 			a.homeCloseSearch(tab)
 		}
-		if a.home.focus {
-			a.home.focus = false
-			c.Resolve(*input).Focus()
-		}
 	})
+	if a.home.focus {
+		a.home.focus = false
+		c.Resolve(*input).Focus()
+	}
 }
 
 // homeRail leaves the gaps between buttons open to the covers underneath.
