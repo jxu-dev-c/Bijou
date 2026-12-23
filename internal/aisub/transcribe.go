@@ -126,6 +126,11 @@ func rms(pcm []int16) float64 {
 	return math.Sqrt(max(0, squares/float64(len(pcm))-mean*mean))
 }
 
+// VoiceLevel maps -60 to -24 dBFS to the microphone meter's 0..1 range.
+func VoiceLevel(pcm []int16) float32 {
+	return float32(min(1, max(0, (20*math.Log10(rms(pcm))+60)/36)))
+}
+
 func hasSpeechEnergy(pcm []int16) bool {
 	const frame = media.SubtitleSampleRate / 20
 	var audible int
