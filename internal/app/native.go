@@ -28,6 +28,7 @@ type nativeSurface struct {
 	sidebarW          float32 // left strip left transparent for macOS VibrancySidebar
 	root, frame, clip ui.Rect // last painted geometry, valid outside the build pass
 	ambient           ambient // around the picture
+	posterAlpha       float32 // opacity of the thumbnail covering the video this frame
 }
 
 func (s *nativeSurface) hide() {
@@ -42,6 +43,7 @@ func (s *nativeSurface) hide() {
 
 func (s *nativeSurface) begin(w *mygo.Window) {
 	s.ambient.begin()
+	s.posterAlpha = 0
 	if s.player != nil {
 		s.prevWindow, s.prevPlayer = s.window, s.player
 	}

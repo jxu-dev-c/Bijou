@@ -33,6 +33,7 @@ func TestBijouWindowTitleAndBrandIdentity(t *testing.T) {
 func TestBijouSidebarBreakpointAndToggleShortcut(t *testing.T) {
 	t.Parallel()
 	a := testApp(&app{splitSources: true})
+	a.openBijouHome()
 
 	tt := newTester(a)
 
@@ -56,12 +57,12 @@ func TestBijouSidebarBreakpointAndToggleShortcut(t *testing.T) {
 	if got := a.pageLeft(); got != bijouSidebarPageLeft {
 		t.Fatalf("pageLeft at 1440 = %v, want %v", got, bijouSidebarPageLeft)
 	}
-	for _, want := range []string{"首页", "资料库", "继续观看", "来源", "YouTube", "哔哩哔哩"} {
+	for _, want := range []string{"资料库", "继续观看", "来源", "YouTube", "哔哩哔哩"} {
 		if !tt.HasText(want) {
 			t.Errorf("expanded sidebar missing %q; texts=%q", want, tt.Texts())
 		}
 	}
-	if title, ok := tt.Find("首页"); !ok || title.X >= bijouSidebarWidth || title.Y >= 90 || tt.HasText(brandName) {
+	if title, ok := tt.Find("继续观看"); !ok || title.X >= bijouSidebarWidth || title.Y >= 90 {
 		t.Fatalf("expected the current page above the sidebar navigation, got %+v, %q", title, tt.Texts())
 	}
 

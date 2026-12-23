@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -52,4 +53,66 @@ func TestNativeBackgroundMasksWebPageAndScrollCorners(t *testing.T) {
 	if got := tt.Image().RGBAAt(80, 70); got != hidden {
 		t.Fatalf("hidden video left the page exposed: %v", got)
 	}
+}
+
+// A late cover must never obscure an already visible video. A seek on that
+// stream should leave it visible too, even if the buffer needs refilling.
+func TestWatchPosterFollowsTheFirstPicture(t *testing.T) {
+	raw, err := fakeCover("wide:#ff0000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bmp, err := ui.DecodeBitmap(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := &picture{bmp: bmp, encoded: raw}
+	var available *picture
+	var s nativeSurface
+	stream := &streamPlayer{bitmap: bmp}
+	pl := &players{vp: stream}
+	tt := ui.NewTester(func(c *ui.Context) {
+		s.begin(nil)
+		defer s.end()
+		ui.Box(c).Fill().Children(func() {
+			s.background(c, ui.RGB(0, 0, 0))
+			stage := ui.Box(c).Absolute().Left(20).Top(20).Size(160, 90).Background(ui.RGB(0, 0, 255))
+			s.ambient.show("clip", stage, pl.vp, false, [4]float32{})
+			stage.Children(func() { s.poster(c, pl, func() *picture { return available }) })
+		})
+	}, 200, 130)
+	check := func(red bool) {
+		t.Helper()
+		tt.Frame()
+		got := tt.Image().RGBAAt(100, 65)
+		if red && got.R < 140 || !red && got.B != 255 {
+			t.Fatalf("red poster=%v, got %v", red, got)
+		}
+	}
+	check(false)
+	available = card
+	tt.Advance(50 * time.Millisecond)
+	check(false)
+	// Reopening the same ID starts from this card, including the blur.
+	pl = &players{}
+	check(true)
+	if got := tt.Image().RGBAAt(10, 65); got.R < 80 {
+		t.Fatalf("missing blur after reopening: %v", got)
+	}
+	stream = &streamPlayer{bitmap: bmp, playOnPicture: true}
+	pl.vp = stream
+	tt.Advance(time.Second)
+	check(true)
+	stream.playOnPicture = false
+	check(true)
+	tt.Advance(ambientFade)
+	check(false)
+	stream.playOnPicture = true
+	check(false)
+
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	pl = &players{}
+	check(true)
+	pl.vp = &fakeVideoPlayer{}
+	check(false)
 }

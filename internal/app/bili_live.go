@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image"
 	"io"
 	"math"
 	"slices"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/jxu-dev-c/Bijou/internal/aisub"
 	"github.com/jxu-dev-c/Bijou/internal/bili"
+	"github.com/jxu-dev-c/Bijou/internal/hub"
 	"github.com/jxu-dev-c/Bijou/internal/media"
 )
 
@@ -613,89 +613,37 @@ func (a *app) biliLiveLobbyView(c *ui.Context, b *biliApp) {
 		b.liveLobby = newBiliLiveList()
 	}
 	l := b.liveLobby
-	inset := pageGridInset(a.gridWidth(c))
-	ui.Row(c.Key("bili-live-bar")).Height(48).Padding(4, inset+barGutter, 4, inset).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, tl("bilibili 直播")).FontSize(17).FontWeight(700).TextColor(pal.strong)
-		ui.Text(c, tl("原生 HLS 直播流与实时弹幕互动")).FontSize(12.5).TextColor(pal.faint).Grow(1).SingleLine()
-		rb := ui.ButtonBase(c.Key("bili-live-refresh")).Height(30).PaddingX(12).Gap(5).Radius(6).
-			AlignItems(ui.Center).FocusRing(false).Label(tl("换一换"))
-		rb.Background(onOff(rb.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
-		rb.Children(func() {
-			spinningRefresh(c, rb, iconRefresh, 13).TextColor(onOff(rb.Hovered(), pal.accent, pal.text))
-			ui.Text(c, tl("换一换")).FontSize(12.5).FontWeight(500).TextColor(onOff(rb.Hovered(), pal.accent, pal.text)).SingleLine()
-		})
-		if rb.Clicked() {
-			a.biliLoadLiveLobby(true)
-		}
-	})
-	a.biliLiveRoomGrid(c, b, "live-lobby", l, "暂无正在直播的房间", func() {
+	channelRefresh(c, "换一换", func() { a.biliLoadLiveLobby(true) })
+	a.biliLiveRoomGrid(c, "live-lobby", l, "暂无正在直播的房间", func() {
 		a.biliLoadLiveLobby(false)
 	}, func() {
 		a.biliLoadLiveLobby(len(l.items) == 0)
 	})
 }
 
-func (a *app) biliLiveRoomGrid(c *ui.Context, b *biliApp, key string, l *biliLiveList, emptyText string, onMore, onRetry func()) {
+func (a *app) biliLiveRoomGrid(c *ui.Context, key string, l *biliLiveList, emptyText string, onMore, onRetry func()) {
 	if l == nil {
 		return
 	}
-	videoPageGrid(a.gridWidth(c)).feed(c, "bili-live-grid:"+key, &l.list, len(l.items), gridFeed{
+	w, _ := c.Size()
+	homeGrid(w).feed(c, "bili-live-grid:"+key, &l.list, len(l.items), gridFeed{
 		loading: l.loading, loaded: l.loaded, hasMore: l.hasMore, more: onMore,
-		err: l.err, empty: emptyText, showError: func() { a.biliErrorBanner(c, key, l.err, onRetry) },
+		err: l.err, empty: emptyText, showError: func() { a.channelError(c, key, l.err, onRetry) },
 	}, func(i int) ui.Element {
-		return a.biliLiveCard(c.Key(l.items[i].RoomID), b, l.items[i])
+		return a.biliLiveCard(c.Key(l.items[i].RoomID), l.items[i])
 	})
 }
 
-func (a *app) biliLiveCard(c *ui.Context, b *biliApp, r bili.LiveRoom) ui.Element {
-	return ui.Column(c).AlignItems(ui.Stretch).Gap(6).Children(func() {
-		mainBtn := ui.ButtonBase(c.Key("blive-main")).Column().AlignItems(ui.Stretch).Justify(ui.Start).Gap(8).FocusRing(false).Label(tl(r.Title))
-		mainBtn.Children(func() {
-			cover := ui.Box(c).AspectRatio(16.0/9.0).Radius(6).Clip().Background(pal.well).
-				Border(1, onOff(mainBtn.Hovered(), pal.cardHoverBd, pal.cardBorder))
-			cover.Children(func() {
-				if bmp := b.img.getSized(bili.ResizeImageURL(r.Cover, 640, 360), coverEdge); bmp != nil {
-					ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).Transition(coverFade)
-				}
-				// Top-left LIVE pill
-				ui.Row(c).Absolute().Top(6).Left(6).Padding(2, 6).Gap(4).Radius(4).AlignItems(ui.Center).Background(pal.accent).Children(func() {
-					ui.Box(c).Size(5, 5).Radius(3).Background(white)
-					ui.Text(c, "LIVE").FontSize(9.5).FontWeight(800).TextColor(white).SingleLine()
-				})
-				ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Padding(22, 8, 6, 8).Gap(8).AlignItems(ui.Center).
-					Gradient(ui.RGBA(0, 0, 0, 0), ui.RGBA(0, 0, 0, 0.72), 180).Children(func() {
-					if r.AreaName != "" {
-						ui.Text(c, tl(r.AreaName)).FontSize(11).FontWeight(500).TextColor(white).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-					} else {
-						ui.Spacer(c)
-					}
-					if r.Online > 0 {
-						ui.Text(c, tl("人气 "+biliCount(r.Online))).FontSize(11).FontWeight(600).TextColor(white).SingleLine()
-					}
-				})
-			})
-			ui.Box(c).Height(38).Children(func() {
-				ui.Text(c, tl(r.Title)).FontSize(14).FontWeight(500).
-					TextColor(onOff(mainBtn.Hovered(), pal.accent, pal.strong)).MaxLines(2)
-			})
-		})
-		if mainBtn.Clicked() {
-			a.biliOpenLive(r)
-		}
-
-		upBtn := ui.ButtonBase(c.Key("blive-up")).Row().Gap(6).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(tl(r.UName))
-		upBtn.Children(func() {
-			a.biliAvatar(c, b, r.Face, r.UName, 18)
-			ui.Text(c, tl(r.UName)).FontSize(12).TextColor(onOff(upBtn.Hovered(), pal.accent, pal.faint)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-		})
-		if upBtn.Clicked() {
-			if r.UID > 0 {
-				a.biliOpenSpace(r.UID, r.UName, r.Face)
-			} else {
-				a.biliOpenLive(r)
-			}
-		}
-	})
+func (a *app) biliLiveCard(c *ui.Context, r bili.LiveRoom) ui.Element {
+	it := hub.Item{Source: hub.Bili, Title: r.Title, Author: r.UName, Cover: r.Cover, Live: true}
+	tile := channelVideo{item: it, end: "直播", tip: joinMeta(r.UName, r.AreaName), open: func() { a.biliOpenLive(r) }}
+	if r.Online > 0 {
+		tile.tip = joinMeta(tile.tip, tl("人气 "+biliCount(r.Online)))
+	}
+	if r.UID > 0 {
+		tile.creator = func() { a.biliOpenSpace(r.UID, r.UName, r.Face) }
+	}
+	return a.channelCard(c, tile)
 }
 
 // --- Authentic live.bilibili.com Two-Column Live Room ---
@@ -757,9 +705,7 @@ func (a *app) biliLivePlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 				a.pictureInset = onOff(size.W > 0, inset, 0)
 				if !a.fullScreen() && size.W > 0 {
 					picture := ui.Box(c.Key("bili-live-ambient")).Absolute().Left(left).Top(0).Size(pw, ph).PassThrough()
-					a.mainVideo.ambient.show(fmt.Sprintf("live:%d", lp.room.RoomID), picture, lp.pl.vp, !lp.paused && !a.pipOn, [4]float32{1: 1, 2: onOff[float32](lp.drawerOpen && !below, 1, 0)}, func() *image.RGBA {
-						return b.img.getSmall(bili.ResizeImageURL(lp.room.Cover, 384, 216))
-					})
+					a.mainVideo.ambient.show(fmt.Sprintf("live:%d", lp.room.RoomID), picture, lp.pl.vp, !lp.paused && !a.pipOn, [4]float32{1: 1, 2: onOff[float32](lp.drawerOpen && !below, 1, 0)})
 				}
 				at.Children(func() { a.biliLiveStage(c, b, lp) })
 			})
@@ -878,16 +824,16 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 		box.Background(ui.RGB(0, 0, 0))
 	}
 	box.Children(func() {
-		picture := ui.Box(c.Key("bili-live-pic")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
+		viewport := ui.Box(c.Key("bili-live-pic")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
 		if !a.pipOn {
-			picture.HandleInput(a.videoInput(a.biliToggleLivePlay))
+			viewport.HandleInput(a.videoInput(a.biliToggleLivePlay))
 		}
 
 		bounds := box.Bounds()
 		now := c.Now()
 		px, py, over := box.PointerPosition()
 		overBar := over && bounds.H > 0 && (py >= bounds.H-64 || a.overVideoRotation(px, py, bounds, rotationLiveBottom))
-		pinned := lp.paused || lp.loading || lp.errMsg != "" || lp.qualityOpen || lp.volumeOpen || lp.subtitleOpen || lp.dmSettingsOpen || overBar
+		pinned := lp.paused || lp.errMsg != "" || lp.qualityOpen || lp.volumeOpen || lp.subtitleOpen || lp.dmSettingsOpen || overBar
 		wantControls, hideIn := lp.hud.want(fmt.Sprintf("live:%d", lp.room.RoomID), now, px, py, over, pinned)
 		if hideIn > 0 {
 			c.After(hideIn)
@@ -895,28 +841,8 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 		alpha := box.AnimateTo("bili-live-ctrl-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
 		a.chat.stage = chatStage{bounds, 64, pictureTop(lp.pl.vp, bounds), alpha}
 
-		picture.Children(func() {
-			if a.pipOn { // playing in 小窗 (#297)
-				var cover *ui.Bitmap
-				if b != nil && b.img != nil && lp.room.Cover != "" {
-					cover = b.img.get(bili.ResizeImageURL(lp.room.Cover, 960, 540))
-				}
-				a.inPip(c, cover)
-				return
-			}
-			a.watchPicture(c, lp.pl.vp).Children(func() {
-				if lp.pl.vp != nil {
-					cover := a.watchCovers(lp.pl.vp)
-					a.mainVideo.video(c, lp.pl.vp, cover, ui.Element{}, radius).Fill().Fit(onOff(cover, ui.Cover, ui.Contain))
-				}
-				if !videoPictureReady(lp.pl.vp) && b != nil && b.img != nil && lp.room.Cover != "" {
-					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGB(0, 0, 0)).PassThrough().Children(func() {
-						if bmp := b.img.get(bili.ResizeImageURL(lp.room.Cover, 960, 540)); bmp != nil {
-							ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
-						}
-					})
-				}
-			})
+		viewport.Children(func() {
+			a.watchPicture(c, &lp.pl, radius, func() *picture { return b.poster(lp.room.Cover) })
 		})
 
 		// Real-time GPU flying danmaku overlay from live WebSocket; 小窗 flies them meanwhile.
@@ -932,21 +858,16 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 			c.After(500 * time.Millisecond)
 		}
 
-		// Error / loading overlay
+		// Playback errors keep their retry action.
 		errMsg := lp.errMsg
 		if errMsg == "" && lp.pl.vp != nil && lp.pl.vp.Err() != nil && !errors.Is(lp.pl.vp.Err(), io.EOF) {
 			errMsg = lp.pl.vp.Err().Error()
 		}
 		if errMsg != "" {
 			ui.Column(c.Key("bili-live-err")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Padding(24).Children(func() {
-				a.biliErrorBanner(c, "live-player", errMsg, func() { a.biliLoadLiveStream(lp) })
+				a.channelError(c, "live-player", errMsg, func() { a.biliLoadLiveStream(lp) })
 			})
-		} else if lp.loading {
-			ui.Column(c.Key("bili-live-loading")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
-				ui.Row(c).Padding(10, 16).Radius(10).Background(ui.RGBA(0, 0, 0, 0.62)).PassThrough().Children(func() {
-					ui.Text(c, tl("正在连接 B 站直播流…")).FontSize(13).TextColor(white).PassThrough()
-				})
-			})
+
 		}
 
 		// 网页全屏 draws no top bar: the stage's top edge moves the window,

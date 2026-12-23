@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image"
 	"io"
 	"log"
 	"net/url"
@@ -1520,9 +1519,6 @@ func (a *app) biliPlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 		selected: &bp.drawerTab,
 		tabs:     func(width float32) []watchTab { return a.biliDrawer(c, b, bp, width) },
 	}
-	if bp.video.Cover != "" {
-		v.cover = func() *image.RGBA { return b.img.getSmall(bili.ResizeImageURL(bp.video.Cover, 384, 216)) }
-	}
 	if bp.pgc != nil {
 		ep, _ := bp.currentPGCEpisode()
 		v.creator = pgcEpisodeLabel(ep)
@@ -1623,9 +1619,9 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 		box.Background(ui.RGB(0, 0, 0))
 	}
 	box.Children(func() {
-		picture := ui.Box(c.Key("bili-picture")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
+		viewport := ui.Box(c.Key("bili-picture")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
 		if !a.pipOn {
-			picture.HandleInput(a.videoInput(a.biliTogglePlay))
+			viewport.HandleInput(a.videoInput(a.biliTogglePlay))
 		}
 
 		bounds := box.Bounds()
@@ -1633,7 +1629,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 		px, py, over := box.PointerPosition()
 		overBar := over && bounds.H > 0 && py >= bounds.H-watchBarInset
 		overOverlay := over && !a.clear && bp.hud.overlayHovered
-		pinned := bp.paused || bp.dragging || (bp.loading && !a.clear) || bp.errMsg != "" ||
+		pinned := bp.paused || bp.dragging || bp.errMsg != "" ||
 			c.Focused(bp.dmInputBox) || bp.watchMenuOpen() || overBar || overOverlay ||
 			bp.sponsor.menuOpen || bp.sponsor.hovered
 		wantControls, hideIn := bp.hud.wantClear(bp.stageKey(), now, px, py, over, pinned, a.clear) // 清屏: the next part shows no bars (#330)
@@ -1644,31 +1640,11 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 		a.chat.stage = chatStage{bounds, watchBarInset, pictureTop(bp.pl.vp, bounds), alpha}
 		if !wantControls {
 			box.Cursor(ui.CursorNone)
-			picture.Cursor(ui.CursorNone)
+			viewport.Cursor(ui.CursorNone)
 		}
 
-		picture.Children(func() {
-			if a.pipOn { // playing in 小窗 (#297): a player shows in one place at a time
-				var cover *ui.Bitmap
-				if b != nil && b.img != nil && bp.video.Cover != "" {
-					cover = b.img.get(bili.ResizeImageURL(bp.video.Cover, 960, 540))
-				}
-				a.inPip(c, cover)
-				return
-			}
-			a.watchPicture(c, bp.pl.vp).Children(func() {
-				if bp.pl.vp != nil {
-					cover := a.watchCovers(bp.pl.vp)
-					a.mainVideo.video(c, bp.pl.vp, cover, ui.Element{}, radius).Fill().Fit(onOff(cover, ui.Cover, ui.Contain))
-				}
-				if !videoPictureReady(bp.pl.vp) && b != nil && b.img != nil && bp.video.Cover != "" {
-					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGB(0, 0, 0)).PassThrough().Children(func() {
-						if bmp := b.img.get(bili.ResizeImageURL(bp.video.Cover, 960, 540)); bmp != nil {
-							ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
-						}
-					})
-				}
-			})
+		viewport.Children(func() {
+			a.watchPicture(c, &bp.pl, radius, func() *picture { return b.poster(bp.video.Cover) })
 		})
 
 		at := bp.at()
@@ -1749,21 +1725,6 @@ func biliPipTitle(bp *biliPlayer) string {
 	return title
 }
 
-// biliPipWaiting is 小窗 while its B 站 picture is yet to show, the next part
-// loading: the cover, dimmed, and msg over it.
-func (a *app) biliPipWaiting(c *ui.Context, cover, msg string) {
-	ui.Box(c.Key("bili-pip-wait")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGB(0, 0, 0)).PassThrough().Children(func() {
-		if a.bili != nil && a.bili.img != nil && cover != "" {
-			if bmp := a.bili.img.get(bili.ResizeImageURL(cover, 960, 540)); bmp != nil {
-				ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).Opacity(0.45).PassThrough()
-			}
-		}
-		ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
-			ui.Text(c, tl(msg)).FontSize(12.5).TextColor(white).PassThrough()
-		})
-	})
-}
-
 func (a *app) biliStageStatusOverlay(c *ui.Context, bp *biliPlayer) {
 	errMsg := bp.errMsg
 	if errMsg == "" && bp.pl.vp != nil && bp.pl.vp.Err() != nil && !errors.Is(bp.pl.vp.Err(), io.EOF) {
@@ -1775,7 +1736,7 @@ func (a *app) biliStageStatusOverlay(c *ui.Context, bp *biliPlayer) {
 	bp.pl.logShown("bilibili", bp.video.BVID, errMsg)
 	if errMsg != "" {
 		ui.Column(c.Key("bili-player-err")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Padding(24).Children(func() {
-			a.biliErrorBanner(c, "player", errMsg, func() {
+			a.channelError(c, "player", errMsg, func() {
 				bp.errMsg = ""
 				if cid := bp.currentCID(); cid > 0 {
 					a.biliLoadStream(bp, cid, bp.resume)
@@ -1795,13 +1756,6 @@ func (a *app) biliStageStatusOverlay(c *ui.Context, bp *biliPlayer) {
 	if a.biliStallOverlay(c, bp) && !seekSpins {
 		seekSpinner(c, "bili-stall-wait")
 	}
-	if bp.loading || (bp.detailLoading && bp.pl.vp == nil) {
-		ui.Column(c.Key("bili-player-loading")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
-			ui.Row(c).Padding(10, 16).Radius(10).Background(ui.RGBA(0, 0, 0, 0.62)).PassThrough().Children(func() {
-				ui.Text(c, tl(onOff(bp.fastRates && bp.pb.DASH != nil, "正在准备 2 倍以上倍速…", "正在解析 B 站播放流…"))).FontSize(13).TextColor(white).PassThrough()
-			})
-		})
-	}
 }
 
 // biliStallOverlay watches a playing video that stands still (#14) and
@@ -1813,25 +1767,22 @@ func (a *app) biliStallOverlay(c *ui.Context, bp *biliPlayer) bool {
 	at := bp.at()
 	playing := bp.pl.vp != nil && !bp.paused && !bp.finished && !bp.loading && !(bp.seeking && bp.isSeeking())
 	// Do not seek away the data we're deliberately loading before play.
-	if sp, ok := bp.pl.vp.(*streamPlayer); ok && sp.playOnPicture && !sp.bufferSince.IsZero() {
+	sp, _ := bp.pl.vp.(*streamPlayer)
+	starting := sp != nil && (sp.playOnPicture || !videoPictureReady(sp))
+	if starting && !sp.bufferSince.IsZero() {
 		bp.stall.stood(c, false, at)
-		return true
+		return false
 	}
 	stood := bp.stall.stood(c, playing, at)
 	if stood < stallKickAfter {
-		// Keep the loading indication between resolving the stream and
-		// showing its first picture, including a seek to a saved position.
-		if sp, ok := bp.pl.vp.(*streamPlayer); ok && sp.playOnPicture {
-			return true
-		}
-		return playing && (bp.stall.kicked || stood >= stallSpinnerAfter)
+		return playing && !starting && (bp.stall.kicked || stood >= stallSpinnerAfter)
 	}
 	if !bp.stall.kicked {
 		log.Printf("bilibili: %s stood %v at %v while playing (%s, %s), seeking where it stands",
 			bp.video.BVID, stood.Round(time.Millisecond), at.Round(time.Millisecond), bp.streamDiag(), stallState(bp.pl))
 		bp.stall.kick(c.Now())
 		bp.seekMedia(at)
-		return true
+		return !starting
 	}
 	if !bp.stall.told {
 		bp.stall.told = true
@@ -2219,7 +2170,7 @@ func (a *app) biliCommentsDrawerBody(c *ui.Context, b *biliApp, bp *biliPlayer, 
 				panelNote(c, "正在加载评论…", "", true)
 			case f.err != "":
 				ui.Column(c.Key("bcm-foot")).Padding(12, 14).Children(func() {
-					a.biliErrorBanner(c, "comments-more", f.err, func() { a.biliLoadComments(f, false) })
+					a.channelError(c, "comments-more", f.err, func() { a.biliLoadComments(f, false) })
 				})
 			case f.guestLimited && !b.signedIn:
 				ui.Column(c.Key("bcm-foot")).Padding(12, 14).Gap(8).AlignItems(ui.Center).Children(func() {

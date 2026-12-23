@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,8 +57,8 @@ func countText(tt interface{ Texts() []string }, want string) int {
 	return n
 }
 
-// Tabs and close stay on one line on the narrowest panel.
-func TestBiliWatchTabsFitThePanel(t *testing.T) {
+// The four controls float over the description in one row, clear of the composer.
+func TestBiliWatchTabsFloatAtBottom(t *testing.T) {
 	t.Parallel()
 	svc := &stubBiliService{}
 	a, tt := newBiliPlayingApp(t, svc)
@@ -67,23 +68,54 @@ func TestBiliWatchTabsFitThePanel(t *testing.T) {
 	}
 	a.biliLoadDetail(a.bili.player)
 	waitUntil(t, a, tt, "parts loaded", func() bool { return len(a.bili.player.detail.Pages) == 2 })
-	a.bili.player.comments.total = 12345
-	a.biliWatchLayout = "immersive"
-	tt.SetSize(1100, 760)
-	tt.Frame()
-	tt.Frame()
 	bp := a.bili.player
-	line, bottom := float32(1100-watchRailGap), float32(0)
-	for _, name := range []string{"相关推荐", "评论 1.2万", "选集", "AI"} { // the rail, from the top
-		tab, ok := tt.Access(name)
-		if !ok {
-			t.Fatalf("%s missing from the watch tabs: %q", name, tt.Texts())
+	bp.comments.total = 12345
+	bp.paused = true
+	bp.video.Desc = strings.Repeat("这一期有上下两集。展开简介，按钮应当浮在文字上方。", 135)
+	names := []string{"相关推荐", "评论 1.2万", "选集", "AI"}
+	for _, size := range [][2]int{{960, 620}, {1680, 1000}, {1100, 760}} {
+		tt.SetSize(size[0], size[1])
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+		w, h := float32(size[0]), float32(size[1])
+		var left, right float32
+		for i, name := range names {
+			tab, ok := tt.Access(name)
+			if !ok {
+				t.Fatalf("%s missing from the watch tabs: %q", name, tt.Texts())
+			}
+			b := tab.Bounds
+			if b.Y+b.H != h-watchRailGap || b.W != watchRailW || b.H != watchRailW || b.X <= right {
+				t.Fatalf("%v: %s at %+v after x=%v", size, name, b, right)
+			}
+			if i == 0 {
+				left = b.X
+			}
+			right = b.X + b.W
 		}
-		b := tab.Bounds
-		if b.X+b.W != line || b.W != watchRailW || b.H != watchRailW || b.Y < bottom || b.Y+b.H > 760 {
-			t.Fatalf("%s at %+v, after y=%v", name, b, bottom)
+		foot, ok := tt.Access("评论输入框")
+		if !ok || abs32(left+right-w) > 1 || right >= foot.Bounds.X {
+			t.Fatalf("%v: tabs from %v to %v, composer at %+v", size, left, right, foot.Bounds)
 		}
-		bottom = b.Y + b.H
+		if !bp.descOpen {
+			click(t, tt, "展开")
+			tt.Advance(time.Second)
+			tt.Frame()
+		}
+		desc, ok := tt.Access("简介")
+		if !ok || desc.Bounds.Y >= h-watchRailGap-watchRailW || desc.Bounds.Y+desc.Bounds.H < h-1 {
+			t.Fatalf("%v: description should reach the bottom behind the tabs: %+v", size, desc.Bounds)
+		}
+		tab, _ := tt.Access("评论 1.2万")
+		y := bp.footScroll.Y
+		tt.Scroll(tab.Bounds.X+watchRailW/2, h-36, 0, 90)
+		tt.Frame()
+		if next, _ := tt.Access("评论 1.2万"); bp.footScroll.Y <= y || next.Bounds.Y != h-watchRailGap-watchRailW {
+			t.Fatalf("%v: scroll %v, floating tabs at %+v", size, bp.footScroll.Y, next.Bounds)
+		}
+		tt.Move(180, 300)
+		tt.Advance(time.Second)
 	}
 	if err := tt.Click("选集"); err != nil {
 		t.Fatal(err)
@@ -284,7 +316,7 @@ func TestBiliPipPlaysTheVideo(t *testing.T) {
 	if a.bili.player.partIdx != 1 || !a.pipOn {
 		t.Fatalf("下一集: part %d, 小窗 %v", a.bili.player.partIdx, a.pipOn)
 	}
-	if a.bili.player.pl.vp == nil && !pt.HasText("正在解析 B 站播放流…") {
+	if pt.HasText("正在解析 B 站播放流…") || pt.HasText("在主窗口里选一个视频播放") {
 		t.Fatalf("小窗 loading P2: %q", pt.Texts())
 	}
 	waitUntil(t, a, tt, "P2 streams", func() bool { return a.bili.player.pl.vp != nil && !a.bili.player.loading })
@@ -719,41 +751,75 @@ func TestWatchWideHidesToolsAndRail(t *testing.T) {
 	}
 }
 
-// A button of the rail is out to its name at once: the width it unfolds to is
-// the whole name's, not that of the part there is room for so far.
-func TestWatchRailUnfoldsAtOnce(t *testing.T) {
-	a, tt := newBiliPlayingApp(t, &stubBiliService{})
-	a.bili.player.paused = true
-	tt.SetSize(1280, 800)
-	tt.Frame()
-	width := func() float32 {
+// Switching from a long comment count to a short neighbor must leave the
+// pointer on the same button throughout the horizontal expansion.
+func TestWatchRailExpandsUnderPointer(t *testing.T) {
+	tabs := []watchTab{
+		{id: 0, icon: iconWatchRelated, label: "Related"},
+		{id: 1, icon: iconWatchComments, label: "Comments", count: "88,888,888"},
+		{id: 2, icon: iconWatchChapters, label: "Chapters"},
+		{id: 3, gem: true, label: "AI"},
+	}
+	const w, h = 960, 620
+	a := &app{}
+	open, selected := true, 1
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Children(func() {
+			a.watchRail(c, watchPanelW(w), tabs, watchPage{open: &open, selected: &selected})
+		})
+	}, w, h)
+	button := func(i int) ui.Rect {
 		t.Helper()
-		tab, ok := tt.Access("相关推荐")
+		b, ok := tt.AccessByRole(ui.RoleTab, tabs[i].name())
 		if !ok {
-			t.Fatalf("no rail: %q", tt.Texts())
+			t.Fatalf("missing %s: %q", tabs[i].name(), tt.Texts())
 		}
-		return tab.Bounds.W
+		return b.Bounds
 	}
-	tab, _ := tt.Access("相关推荐")
-	tt.Move(tab.Bounds.X+tab.Bounds.W/2, tab.Bounds.Y+tab.Bounds.H/2)
-	run := func(d time.Duration) {
-		for ; d > 0; d -= time.Second / 60 {
-			tt.Frame()
-			tt.Advance(time.Second / 60)
-		}
+	for _, reduced := range []bool{false, true} {
+		tt.SetPreferences(ui.Preferences{ReduceMotion: reduced})
+		tt.Move(100, 300)
+		tt.Advance(time.Second)
 		tt.Frame()
+		first := button(0)
+		for _, i := range []int{0, 1, 2, 3, 2, 1, 0} {
+			r := button(i)
+			x := r.X + r.W/2
+			tt.Move(x, r.Y+r.H/2)
+			for range 12 {
+				tt.Advance(time.Second / 60)
+				r = button(i)
+				if x < r.X || x > r.X+r.W || r.H != watchRailW || r.Y != first.Y {
+					t.Fatalf("pointer at %v lost %s at %+v", x, tabs[i].name(), r)
+				}
+				if last := button(3); last.X+last.W > w-watchPanelW(w) {
+					t.Fatalf("%s pushes the rail over the panel: %+v", tabs[i].name(), last)
+				}
+			}
+			if r.W <= watchRailW || countText(tt, tabs[i].name()) < 2 {
+				t.Fatalf("%s did not expand: %+v, %q", tabs[i].name(), r, tt.Texts())
+			}
+		}
+		tt.Move(100, 300)
+		tt.Advance(time.Second)
+		tt.Frame()
+		if got := button(0); got != first {
+			t.Errorf("rail didn't recenter: %+v, want %+v", got, first)
+		}
 	}
-	run(150 * time.Millisecond)
-	soon := width()
-	run(2 * time.Second)
-	if whole := width(); whole < watchRailW+40 || soon < watchRailW+0.9*(whole-watchRailW) {
-		t.Fatalf("150 ms on the button is %v wide, of %v", soon, whole)
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	if !tt.Focused("Related") || button(0).W <= watchRailW {
+		t.Fatal("keyboard focus did not reveal the tab name")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !open || selected != 0 {
+		t.Fatal("Enter did not open the focused tab")
 	}
 }
 
-// The rail lies over what the panel lists: it goes once that has been scrolled
-// for a while, at once from on the rail, and is back as the scrolling ends or
-// the pointer moves to press it.
+// The rail fades while scrolling in the panel and returns on pointer movement.
 func TestWatchRailGoesWhileThePanelScrolls(t *testing.T) {
 	svc := &stubBiliService{}
 	svc.commentsFn = func(context.Context, int64, string, int) (bili.CommentPage, error) {
@@ -781,8 +847,8 @@ func TestWatchRailGoesWhileThePanelScrolls(t *testing.T) {
 	if !ok || !seen || a.railShown != 1 {
 		t.Fatalf("rail %v, comments %v, shown %v", ok, seen, a.railShown)
 	}
-	if first.X+first.W > 1280 || rail.Bounds.X < 1280-watchPanelW(1280) {
-		t.Fatalf("the rail at %+v is not over the panel", rail.Bounds)
+	if first.X+first.W > 1280 || rail.Bounds.X+rail.Bounds.W >= first.X {
+		t.Fatalf("the rail at %+v covers the panel", rail.Bounds)
 	}
 	scroll := func(x, y float32, n int) {
 		for range n {
@@ -818,11 +884,7 @@ func TestWatchRailGoesWhileThePanelScrolls(t *testing.T) {
 
 	from = row()
 	scroll(rail.Bounds.X+20, rail.Bounds.Y+20, 6)
-	if row() == from || a.railShown > 0.1 {
-		t.Errorf("scrolling from on the rail: the list from %v to %v, the rail shows %v", from, row(), a.railShown)
-	}
-	run(time.Second)
-	if a.railShown != 1 {
-		t.Errorf("after that: the rail shows %v", a.railShown)
+	if row() != from || a.railShown != 1 {
+		t.Errorf("scrolling outside the panel moved its list from %v to %v, the rail shows %v", from, row(), a.railShown)
 	}
 }

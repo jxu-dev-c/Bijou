@@ -152,6 +152,7 @@ func TestHubBiliSearchOrder(t *testing.T) {
 	tt.Frame()
 	old := a.hubUI.hubSearchResults
 	// Change order before consuming the initial response.
+	click(t, tt, "排序")
 	click(t, tt, "最多弹幕")
 	waitUntil(t, a, tt, "sorted request failed", func() bool {
 		return len(old.pending) == 0 && len(a.hubUI.pending) == 0
@@ -176,6 +177,9 @@ func TestChannelSearchPickerUsesSelectedSource(t *testing.T) {
 			a.switchMode(mode)
 			a.query = "猫"
 			tt.Frame()
+			tt.Frame()
+			click(t, tt, "搜索")
+			tt.Advance(time.Second)
 			tt.Frame()
 			if picker, ok := tt.Access("搜索来源"); !ok || picker.Value != sourceLabel(mode) {
 				t.Fatalf("channel default: %+v %q", picker, tt.Texts())

@@ -144,3 +144,37 @@ func TestImagesFullUsesHigherResolutionThanThumbnail(t *testing.T) {
 		t.Fatalf("full size %dx%d, want 1200x900", w, h)
 	}
 }
+
+// A card may already have released its CPU pixels when playback starts.
+// Its disk-cache hit must still supply both images without another request.
+func TestBiliPosterReusesVisibleCard(t *testing.T) {
+	const url = "https://i0.hdslb.com/bfs/archive/cover.jpg"
+	raw, err := fakeCover("wide:#ff0000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"@672w_378h_1c.jpg", "@384w_216h_1c.jpg", "@360w_480h_1c.jpg"} {
+		t.Run(suffix, func(t *testing.T) {
+			done := make(chan func(), 1)
+			im := newImages(func(string) ([]byte, error) {
+				return nil, errors.New("offline")
+			}, func(fn func()) { done <- fn })
+			im.cacheDir, im.releasePixels = t.TempDir(), true
+			key := url + suffix
+			writeCoverCache(im.cacheDir, key, coverEdge, raw)
+			im.getSized(key, coverEdge)
+			(<-done)()
+			card := im.getSized(key, coverEdge)
+			im.sweep()
+			im.sweep()
+			b := &biliApp{img: im}
+			p := b.poster(url)
+			if p == nil || p.bmp == nil || p.bmp != card || len(im.m) != 1 {
+				t.Fatal("did not reuse the visible Bilibili thumbnail")
+			}
+			if small := p.ambientPixels(); small == nil || small.RGBAAt(10, 10).R < 100 {
+				t.Fatal("the cached card lost its ambient color after GPU upload")
+			}
+		})
+	}
+}

@@ -102,6 +102,8 @@ func TestSeeThroughMenuAndSlider(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "settings.json")
 	a := testApp(&app{})
 	a.loadSettings(file)
+	a.splitSources = true
+	a.openBijouHome()
 	tt := newTester(a)
 	if err := tt.RightClick("窗口置顶"); err != nil {
 		t.Fatal(err)

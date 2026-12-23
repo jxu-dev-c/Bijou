@@ -1,19 +1,19 @@
 package app
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/jxu-dev-c/Bijou/internal/bili"
 	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
-// The home page while sources are combined: covers from edge to edge of the
-// window, and over them only the round buttons of glass that a video has beside
-// it (railButton). The feed, favorites, history and downloads are its tabs.
-// Separate sources keep the sidebar and Up Next.
+// The library and each site's own pages lay their lists under the same
+// floating controls. Only the provider owns its navigation stack and feeds.
 
 const (
 	homeInset   float32 = 20 // from the window's edges to the covers
@@ -31,20 +31,26 @@ const (
 	homeSaved
 	homeHistory
 	homeDownloads
-	homeResults // a search's, which keeps its own toolbar
+	homeResults
+	homeChannel // a site's own feeds, search and creators
 )
 
 // homeState is of the home page's own controls. Each tab's list and query are
 // with what they show.
 type homeState struct {
-	search    bool // the search button is unfolded
-	focus     bool // its field takes the focus
+	search    homeTab // the tab whose search button is unfolded
+	focus     bool    // its field takes the focus
 	filter    ui.Handle
+	source    ui.Handle // anchor for the platform menu
+	searchBox ui.Handle // outside of the unfolded field, for its suggestions
 	downloads ui.ListState
 }
 
 // homeTab is the tab on show, homeNone away from the home page.
 func (a *app) homeTab() homeTab {
+	if a.contentPage() == 0 && !a.bijouHomeOpen && !a.videoRoot() && !a.showsPlayer() && !a.theater {
+		return homeChannel
+	}
 	if a.splitSources {
 		return homeNone
 	}
@@ -109,11 +115,11 @@ func (a *app) homeQuery(tab homeTab) *string {
 // always says by what.
 func (a *app) homeSearching(tab homeTab) bool {
 	q := a.homeQuery(tab)
-	return a.home.search || q != nil && *q != ""
+	return a.home.search == tab || q != nil && *q != ""
 }
 
 func (a *app) homeCloseSearch(tab homeTab) {
-	a.home.search = false
+	a.home.search = homeNone
 	q := &a.query // of the feed's, which a video's page would show too
 	if local := a.homeQuery(tab); local != nil {
 		q = local
@@ -126,8 +132,16 @@ func (a *app) homeView(c *ui.Context, tab homeTab) {
 	a.mainVideo.background(c, pal.bg)
 	ui.Column(c.Key("home")).Fill().Background(pal.bg).Children(func() {
 		switch tab {
+		case homeChannel:
+			if a.mode == modeBili {
+				a.biliBrowse(c, a.ensureBili())
+			} else {
+				a.ytBrowse(c, a.ensureYT())
+			}
+		case homeResults:
+			a.hubResults(c, w)
 		case homeFeed:
-			a.homeFeedList(c, w, h)
+			a.homeFeedList(c, w)
 		case homeSaved:
 			a.homeSavedList(c, w)
 		case homeHistory:
@@ -136,67 +150,121 @@ func (a *app) homeView(c *ui.Context, tab homeTab) {
 			a.homeDownloadsList(c, w)
 		}
 	})
+	// A card can already have left the list and released its search state.
+	if a.homeTab() != tab {
+		return
+	}
 	a.homeTop(c, tab, w)
-	a.homeNav(c, tab, h)
+	if a.homeTab() == tab {
+		a.homeNav(c, tab, h)
+	}
 }
 
-// homeTop is what floats along the window's top edge.
-func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
+func homeWindow(c *ui.Context) {
 	// The covers reach the top edge: a strip of it still moves the window.
 	ui.Box(c.Key("home-drag")).Absolute().Top(0).Left(0).Right(0).Height(watchRailGap).ZIndex(33).DragWindow()
 	if at := homeLights(c); at.W > 0 {
 		floatGlass(c, ui.Box(c.Key("home-lights")).Absolute().Left(at.X).Top(at.Y).Width(at.W).Height(at.H).Radius(at.H/2).ZIndex(33).DragWindow())
 	}
-	if a.homeOverPlayer() {
-		back := roundGlass(c.Key("home-back"), iconBack, "返回").Absolute().Left(homeLeft(c)).Top(homeLine(c) - panelBarH/2).ZIndex(35)
-		if back.Clicked() {
-			if a.currentPage() != 0 {
-				a.backPage()
-			} else {
-				a.closeFavorites()
+}
+
+// homeTop is what floats along the window's top edge.
+func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
+	homeWindow(c)
+	right := watchRailGap + windowTitleBarRight(c)
+	left := homeLeft(c)
+	// At large zoom the row would extend above the window. Fit it to the
+	// native controls, keeping both ends anchored and the focus ring visible.
+	line := homeLine(c)
+	scale := min(1, (line-2/c.Zoom())/(watchRailW/2))
+	room := (w - left - right) / scale
+	tight := a.showUpdatePill() && room < 900
+	ui.Row(c.Key("home-top")).Absolute().Top(line-watchRailW/2).Left(left).Width(room).Height(watchRailW).
+		TransformOrigin(0, 0.5).Scale(scale, scale).Gap(railButtonGap).
+		AlignItems(ui.Center).ZIndex(35).PassThrough().Children(func() {
+		if tab == homeResults || tab == homeChannel && a.channelNested() || tab != homeChannel && a.homeOverPlayer() {
+			if roundGlass(c.Key("home-back"), iconBack, "返回").Clicked() {
+				switch {
+				case tab == homeChannel:
+					a.videoBack(false)
+				case a.currentPage() != 0:
+					a.backPage()
+				default:
+					a.closeFavorites()
+				}
+				return
 			}
 		}
-	}
-	right := watchRailGap + windowTitleBarRight(c)
-	ui.Row(c.Key("home-top")).Absolute().Top(watchRailGap).Right(right).Gap(watchRailGapY).
-		AlignItems(ui.Center).ZIndex(35).PassThrough().Children(func() {
+		if tab == homeChannel {
+			if roundGlass(c.Key("channel-home"), a.homeIcon(), a.homeTitle()).Clicked() {
+				a.openHome()
+				return
+			}
+			a.channelTools(c, room)
+		}
+		if tab == homeResults {
+			a.hubOrder(c)
+		}
+		ui.Spacer(c)
 		if a.showUpdatePill() {
-			floatGlass(c, ui.Box(c.Key("home-update")).Radius(16)).Children(func() { a.updatePill(c) })
+			floatGlass(c, ui.Box(c.Key("home-update")).Radius(16).Shrink(0)).Children(func() { a.updatePill(c) })
 		}
 		switch {
 		case tab == homeDownloads:
+		case tab == homeResults:
+			a.hubResultField(c, min(homeSearchW, room*0.52))
 		case a.homeSearching(tab):
-			a.homeSearch(c, tab, min(homeSearchW, w-watchRailGap-right))
-		case railButton(c.Key("home-search-button"), watchTab{icon: iconSearch, label: "搜索"}, false, railEnd).Clicked():
-			a.home.search, a.home.focus = true, true
+			width := min(homeSearchW, room)
+			if tab == homeChannel {
+				width = min(width, room*onOff[float32](tight, 0.31, 0.40))
+			}
+			a.homeSearch(c, tab, width)
+		default:
+			if tab == homeChannel {
+				a.watchLinks(c)
+				if q := a.channelQuery(); q != "" {
+					if channelQueryButton(c, q, onOff[float32](tight, 120, 200)).Clicked() {
+						a.query, a.home.search, a.home.focus = q, tab, true
+					}
+					return
+				}
+			}
+			if railButton(c.Key("home-search-button"), watchTab{icon: iconSearch, label: "搜索"}, false, railEnd).Role(ui.RoleButton).Shrink(0).Clicked() {
+				a.home.search, a.home.focus = tab, true
+			}
 		}
 	})
 }
 
-// homeLights is the glass under macOS's window buttons: as far from them on
-// every side, and as far from the window's edges as the other buttons are.
-// Empty where the window's buttons are not at its left.
+// AppKit insets the 14-point traffic lights equally from the top and
+// left. The controls and the sharing badge keep their size at any zoom.
 func homeLights(c *ui.Context) ui.Rect {
 	bar := c.TitleBar()
-	if bar.Left <= 0 {
+	diameter, pad := 14/c.Zoom(), 6/c.Zoom()
+	if bar.Left <= 0 || bar.Bottom < diameter {
 		return ui.Rect{}
 	}
-	const pad = trafficLights - watchRailGap
-	return ui.Rect{X: watchRailGap, Y: watchRailGap, W: bar.Left - trafficLights + 2*pad, H: bar.Bottom - trafficLights + 2*pad}
+	inset := bar.Bottom - diameter - pad
+	return ui.Rect{X: inset, Y: inset, W: bar.Left + pad - inset, H: diameter + 2*pad}
 }
 
-// homeLine is the middle of what is beside the window's buttons.
-func homeLine(c *ui.Context) float32 {
+// A row starting at the window's top centers on the native buttons.
+// In full screen and with right-hand caption buttons keep its usual height.
+func windowBarHeight(c *ui.Context, fallback float32) float32 {
 	if at := homeLights(c); at.W > 0 {
-		return at.Y + at.H/2
+		return 2*at.Y + at.H
 	}
-	return watchRailGap + watchRailW/2
+	return fallback
+}
+
+func homeLine(c *ui.Context) float32 {
+	return windowBarHeight(c, 2*watchRailGap+watchRailW) / 2
 }
 
 // homeLeft is where the window's top edge is free, right of its buttons.
 func homeLeft(c *ui.Context) float32 {
 	if at := homeLights(c); at.W > 0 {
-		return at.X + at.W + watchRailGapY
+		return at.X + at.W + railButtonGap
 	}
 	return homeInset
 }
@@ -220,8 +288,11 @@ func (a *app) homeSearch(c *ui.Context, tab homeTab, width float32) {
 			was := *q
 			libraryFilterField(c, row.Width(width-12-closeW), q, onOff(tab == homeSaved, "搜索收藏", "搜索观看历史")).Bind(input)
 			if was != "" && *q == "" {
-				a.home.search = true // emptied, it stays for what is typed next
+				a.home.search = tab // emptied, it stays for what is typed next
 			}
+		} else if tab == homeChannel {
+			shell.Bind(&a.home.searchBox)
+			a.channelSearchField(c, row, width-12-closeW)
 		} else {
 			a.videoSearchField(row, c, width-12-closeW)
 		}
@@ -236,35 +307,44 @@ func (a *app) homeSearch(c *ui.Context, tab homeTab, width float32) {
 	})
 }
 
-// homeNav is the tabs, and under them what the page has no other place for.
+// homeRail leaves the gaps between buttons open to the covers underneath.
+func homeRail(c *ui.Context, h float32, count int, buttons func()) {
+	n := float32(count)
+	gap := min(railButtonGap, max(2, (h-2*homeRoom-n*watchRailW)/max(1, n-1)))
+	height := n*watchRailW + (n-1)*gap
+	ui.Column(c).Role(ui.RoleTabList).Absolute().Left(watchRailGap).Top((h - height) / 2).Gap(gap).
+		AlignItems(ui.Start).ZIndex(35).PassThrough().Children(buttons)
+}
+
 func (a *app) homeNav(c *ui.Context, tab homeTab, h float32) {
-	tabs := []struct {
-		tab   homeTab
-		icon  *ui.SVG
-		label string
-		open  func()
-	}{
-		{homeFeed, iconHome, "主页", a.openHome},
-		{homeSaved, iconBookmark, favoritesTitle(), a.openFavorites},
-		{homeHistory, iconHistory, "历史", a.openHubHistory},
-		{homeDownloads, iconDownload, onOff(uiEnglish.Load(), "Downloads", "下载"), a.openActiveDownloads},
-	}
-	n := float32(len(tabs))
-	height := n*watchRailW + (n-1)*watchRailGapY
-	ui.Column(c.Key("home-nav")).Role(ui.RoleTabList).Absolute().Left(watchRailGap).Top((h - height) / 2).Gap(watchRailGapY).
-		AlignItems(ui.Start).ZIndex(35).PassThrough().Children(func() {
-		for i, t := range tabs {
-			if !railButton(c.Key(i), watchTab{icon: t.icon, label: t.label}, tab == t.tab, railStart).Clicked() {
-				continue
-			}
-			if tab == t.tab {
-				a.homeAgain(tab)
-				continue
-			}
-			a.home.search = false
-			t.open()
+	if tab == homeChannel {
+		a.channelNav(c, h)
+	} else {
+		tabs := []struct {
+			tab   homeTab
+			icon  *ui.SVG
+			label string
+			open  func()
+		}{
+			{homeFeed, iconHome, "主页", a.openHome},
+			{homeSaved, iconBookmark, favoritesTitle(), a.openFavorites},
+			{homeHistory, iconHistory, "历史", a.openHubHistory},
+			{homeDownloads, iconDownload, onOff(uiEnglish.Load(), "Downloads", "下载"), a.openActiveDownloads},
 		}
-	})
+		homeRail(c.Key("home-nav"), h, len(tabs), func() {
+			for i, t := range tabs {
+				if !railButton(c.Key(i), watchTab{icon: t.icon, label: t.label}, tab == t.tab, railStart).Clicked() {
+					continue
+				}
+				if tab == t.tab {
+					a.homeAgain(tab)
+					continue
+				}
+				a.home.search = homeNone
+				t.open()
+			}
+		})
+	}
 	more := railButton(c.Key("home-more"), watchTab{icon: iconMore, label: "更多"}, false, railStart).Role(ui.RoleButton).
 		Absolute().Left(watchRailGap).Bottom(homeBottom).ZIndex(35)
 	more.Menu(func(m *ui.Menu) { a.homeMenu(m, tab) })
@@ -290,6 +370,17 @@ func (a *app) homeAgain(tab homeTab) {
 
 func (a *app) homeMenu(m *ui.Menu, tab homeTab) {
 	switch tab {
+	case homeChannel:
+		if m.Item(tl(favoritesTitle())).Chosen() {
+			a.openFavorites()
+		}
+		if m.Item(tl("下载列表")).Chosen() {
+			a.openActiveDownloads()
+		}
+		if m.Item(tl(onOff(a.sidebarCollapsed, "显示侧栏", "隐藏侧栏"))).Chosen() {
+			a.toggleSidebar()
+		}
+		m.Separator()
 	case homeFeed:
 		if m.Item(tl("刷新")).Chosen() {
 			a.homeAgain(homeFeed)
@@ -314,6 +405,7 @@ func (a *app) homeMenu(m *ui.Menu, tab homeTab) {
 	if m.Item(tl(onOff(a.alwaysOnTop, "取消置顶", "窗口置顶"))).Chosen() {
 		a.toggleAlwaysOnTop()
 	}
+	m.Submenu(tl("窗口透明度"), a.opacityMenu)
 	if m.Item(tl("设置")).Chosen() {
 		a.pushPage(pageSettings)
 	}
@@ -321,9 +413,13 @@ func (a *app) homeMenu(m *ui.Menu, tab homeTab) {
 
 // homeGrid is the covers' columns, five in a window of the default width.
 func homeGrid(width float32) pageGrid {
+	return homeGridSize(width, 212, 8)
+}
+
+func homeGridSize(width, minCard float32, limit int) pageGrid {
 	inset := max(homeInset, (width-2400)/2)
-	cols := int((width - 2*inset + gridGap) / (212 + gridGap))
-	return pageGrid{cols: max(1, min(8, cols)), inset: inset, full: true}
+	cols := int((width - 2*inset + gridGap) / (minCard + gridGap))
+	return pageGrid{cols: max(1, min(limit, cols)), inset: inset, full: true}
 }
 
 // homeList is a list that fills the window, under all that floats over it.
@@ -331,28 +427,31 @@ func homeList(l ui.Element, top float32) ui.Element {
 	return l.Grow(1).MinHeight(0).Padding(top, 0, homeRoom, 0).ScrollbarInsets(watchRailGap+watchRailW, 0, homeRoom, 0)
 }
 
-func (a *app) homeFeedList(c *ui.Context, w, h float32) {
+func (a *app) homeFeedList(c *ui.Context, w float32) {
 	refresh := a.videos.refresh
 	a.videos.refresh = false
 	batch := a.videoFeed(refresh)
 	g := homeGrid(w)
-	if len(batch.items) == 0 && batch.loading {
-		// Where the covers will be, rather than an empty window.
-		ui.Column(c.Key("home-loading")).Fill().Clip().Padding(homeInset, 0, 0, 0).Role(ui.RoleStatus).Label(tl("正在载入…")).Children(func() {
-			for row := range int(h/160) + 1 {
-				g.row(c, row*g.cols, (row+1)*g.cols, func(i int) ui.Element { return homeBlankCard(c.Key(i)) })
-			}
-		})
-		return
-	}
-	a.videoGridIn(c, batch, &a.videos.list, g, a.homeCard)
+	a.videoGridIn(c, batch, &a.videos.list, g)
 }
 
-func homeBlankCard(c *ui.Context) ui.Element {
-	return ui.Column(c).AlignItems(ui.Stretch).Gap(9).Children(func() {
-		ui.Box(c).AspectRatio(16.0 / 9.0).Radius(12).Background(pal.well)
-		ui.Box(c).Height(9).Radius(4).Background(pal.well)
-		ui.Box(c).Height(9).Radius(4).Background(pal.well).WidthPercent(58)
+// Keep the same rows in place while the first page is loading.
+func (g pageGrid) loading(c *ui.Context, ratio float32) {
+	_, h := c.Size()
+	top := onOff(g.head == nil, homeInset, watchRailGap)
+	ui.Column(c.Key("home-loading")).Grow(1).MinHeight(0).Clip().Padding(top, 0, 0, 0).Role(ui.RoleStatus).Label(tl("正在载入…")).Children(func() {
+		if g.head != nil {
+			g.head()
+		}
+		for row := range int(h/160) + 1 {
+			g.row(c, row*g.cols, (row+1)*g.cols, func(i int) ui.Element {
+				return ui.Column(c.Key(i)).AlignItems(ui.Stretch).Gap(9).Children(func() {
+					ui.Box(c).AspectRatio(ratio).Radius(12).Background(pal.well)
+					ui.Box(c).Height(9).Radius(4).Background(pal.well)
+					ui.Box(c).Height(9).Radius(4).Background(pal.well).WidthPercent(58)
+				})
+			})
+		}
 	})
 }
 
@@ -364,25 +463,14 @@ func (a *app) homeCard(c *ui.Context, it hub.Item) ui.Element {
 
 func (a *app) homeCardSaying(c *ui.Context, it hub.Item, sub string) ui.Element {
 	it = a.withProgress(it)
-	m := hubSourceMode(it.Source)
-	title, source := hubItemTitle(it), sourceLabel(m)
-	length := ""
-	switch {
-	case it.Live:
-		length = "直播"
-	case it.Duration > 0:
-		length = formatClock(it.Duration)
-	}
-	b := homeCardButton(c, title).Description(tl(source))
+	title := hubItemTitle(it)
+	b := homeCardButton(c, title).Description(tl(sourceLabel(hubSourceMode(it.Source))))
 	if b.Hovered() && it.Source == hub.Bili && !it.Live && a.bili != nil {
 		a.bili.hoverVideo(c, it.ID, it.Ref)
 	}
 	b.Children(func() {
-		a.homeCover(c, b, it, func() {
-			brandBadge(c.Key("video-card-source"), modeLogo(m), badgeSM).Absolute().Top(8).Left(8).
-				Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.35)).Tooltip(tl(source))
-		})
-		homeCardText(c, title, sub, length)
+		a.homeCover(c, b, it, false, func() { videoCardSource(c, it.Source) })
+		homeCardText(c, title, sub, cardDuration(it))
 	})
 	if b.Clicked() {
 		a.hubOpenItem(it)
@@ -390,14 +478,57 @@ func (a *app) homeCardSaying(c *ui.Context, it hub.Item, sub string) ui.Element 
 	return b
 }
 
+func cardDuration(it hub.Item) string {
+	if it.Live {
+		return "直播"
+	}
+	if it.Duration > 0 {
+		return formatClock(it.Duration)
+	}
+	return ""
+}
+
 func homeCardButton(c *ui.Context, title string) ui.Element {
 	return ui.ButtonBase(c).Column().Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch).Gap(9).Radius(12).FocusRing(true).Label(rawStr(title))
 }
 
-func (a *app) homeCover(c *ui.Context, b ui.Element, it hub.Item, over func()) {
-	ui.Box(c.Key("cover")).AspectRatio(16.0/9.0).Radius(12).Clip().Background(pal.well).AnimatePose(bijouCardPose(c, b.Hovered(), b.Pressed()), snappy).Children(func() {
-		if bmp := a.hubCover(it.Source, it.Cover, coverEdge); bmp != nil {
-			ui.Image(c, bmp).Fill().Fit(ui.Cover).Transition(coverFade)
+func homePicture(c *ui.Context, b ui.Element, ratio float32) ui.Element {
+	return ui.Box(c.Key("cover")).AspectRatio(ratio).Radius(12).Clip().Background(pal.well).
+		AnimatePose(bijouCardPose(c, b.Hovered(), b.Pressed()), snappy)
+}
+
+func homeCoverURL(src hub.Source, url string) string {
+	if src == hub.Bili {
+		return bili.ResizeImageURL(url, 672, 378)
+	}
+	return url
+}
+
+// A related video or season may already be on screen in a different size.
+func (b *biliApp) poster(url string) *picture {
+	if b == nil || b.img == nil || url == "" {
+		return nil
+	}
+	card := homeCoverURL(hub.Bili, url)
+	for _, key := range []string{card, url, bili.ResizeImageURL(url, 384, 216), bili.ResizeImageURL(url, 360, 480)} {
+		if p := b.img.m[key]; p != nil && p.bmp != nil {
+			return b.img.picture(key, key, coverEdge, false)
+		}
+	}
+	return b.img.picture(card, card, coverEdge, false)
+}
+
+func (a *app) homeCover(c *ui.Context, b ui.Element, it hub.Item, short bool, over func()) {
+	cover := homePicture(c, b, 16.0/9.0)
+	if short {
+		cover.Background(ui.RGB(0, 0, 0))
+	}
+	cover.Children(func() {
+		// Use the same thumbnail when a video moves between Home, its
+		// channel and search. Keep the original URL on the playback item.
+		url := homeCoverURL(it.Source, it.Cover)
+		if bmp := a.hubCover(it.Source, url, coverEdge); bmp != nil {
+			ui.Image(c, bmp).Fill().Fit(onOff(short, ui.Contain, ui.Cover)).Transition(coverFade)
 		}
 		over()
 		if seen := hubItemProgressFrac(it); seen > 0 && !it.Live {
@@ -413,14 +544,21 @@ func (a *app) homeCover(c *ui.Context, b ui.Element, it hub.Item, over func()) {
 
 func homeCardText(c *ui.Context, title, sub, end string) {
 	ui.Column(c.Key("text")).Gap(3).AlignItems(ui.Stretch).Children(func() {
-		rawText(c, title).FontSize(13).LineHeight(18.0 / 13).FontWeight(600).TextColor(pal.strong).MaxLines(2)
-		if sub == "" && end == "" {
-			return
+		homeCardTitle(c, title)
+		if sub != "" || end != "" {
+			homeCardMeta(c, sub, end, pal.muted)
 		}
-		ui.Row(c).Gap(8).MinHeight(18).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tl(sub)).FontSize(12).TextColor(pal.muted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-			ui.Text(c, tl(end)).FontSize(12).FontFeatures("tnum").TextColor(pal.muted).SingleLine().Shrink(0)
-		})
+	})
+}
+
+func homeCardTitle(c *ui.Context, title string) {
+	rawText(c, title).FontSize(13).LineHeight(18.0 / 13).FontWeight(600).TextColor(pal.strong).MaxLines(2)
+}
+
+func homeCardMeta(c *ui.Context, sub, end string, ink ui.Color) {
+	ui.Row(c).Gap(8).MinHeight(18).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, tl(sub)).FontSize(12).TextColor(ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+		ui.Text(c, tl(end)).FontSize(12).FontFeatures("tnum").TextColor(pal.muted).SingleLine().Shrink(0)
 	})
 }
 
@@ -444,10 +582,10 @@ func (a *app) homeRemovable(c *ui.Context, it hub.Item, sub, label, tip string, 
 func (a *app) homeHead(c *ui.Context, children func()) {
 	left := homeLeft(c)
 	if a.homeOverPlayer() {
-		left += panelBarH + watchRailGapY
+		left += panelBarH + railButtonGap
 	}
 	below := 2 * (watchRailGap + watchRailW/2 - homeLine(c)) // to be in line with the window's buttons
-	ui.Row(c.Key("home-head")).Height(watchRailW).Padding(0, windowTitleBarRight(c)+watchRailGap+watchRailW+watchRailGapY, below, left).
+	ui.Row(c.Key("home-head")).Height(watchRailW).Padding(0, windowTitleBarRight(c)+watchRailGap+watchRailW+railButtonGap, below, left).
 		Gap(6).AlignItems(ui.Center).DragWindow().Children(children)
 }
 
@@ -461,15 +599,8 @@ func (a *app) homeNothing(c *ui.Context, head func(), icon *ui.SVG, title, hint 
 
 // homeRows is a list of g's rows under a line of controls.
 func (a *app) homeRows(c *ui.Context, key string, list *ui.ListState, g pageGrid, count int, head func(), card func(int) ui.Element) {
-	list.KeepOffset = true
-	list.Key = func(i int) any { return [2]int{g.cols, i} }
-	homeList(ui.List(c.Key(key), list, (count+g.cols-1)/g.cols+1, func(i int) {
-		if i == 0 {
-			a.homeHead(c, head)
-			return
-		}
-		g.row(c, (i-1)*g.cols, count, card)
-	}), watchRailGap)
+	g.head = func() { a.homeHead(c, head) }
+	g.list(c, key, list, count, card, nil, nil)
 }
 
 func homeEmpty(c *ui.Context, icon *ui.SVG, title, hint string) {
@@ -549,17 +680,19 @@ func (a *app) homeDownloadsList(c *ui.Context, w float32) {
 		homeEmpty(c, iconDownload, "还没有下载任务", "")
 		return
 	}
-	a.homeRows(c, "home-downloads", &a.home.downloads, homeGrid(w), len(jobs), func() {}, func(i int) ui.Element { return a.homeDownload(c.Key(jobs[i].Dst), jobs[i]) })
+	homeGrid(w).list(c, "home-downloads", &a.home.downloads, len(jobs), func(i int) ui.Element {
+		return a.homeDownload(c.Key(jobs[i].Dst), jobs[i])
+	}, nil, nil)
 }
 
 func (a *app) homeDownload(c *ui.Context, j *ytDownloadJob) ui.Element {
-	it := hub.Item{Source: hub.YouTube, ID: j.VideoID, Title: j.Title, Cover: "https://i.ytimg.com/vi/" + j.VideoID + "/hqdefault.jpg"}
+	it := hub.Item{Source: hub.YouTube, ID: j.VideoID, Title: j.Title, Cover: ytCoverURL(j.VideoID)}
 	return ui.Column(c).AlignItems(ui.Stretch).Gap(6).Children(func() {
 		ui.Row(c.Key("video")).Children(func() {
 			b := homeCardButton(c.Key("card"), j.Title)
 			b.Children(func() {
-				a.homeCover(c, b, it, func() {})
-				homeCardText(c, j.Title, "", "")
+				a.homeCover(c, b, it, false, func() {})
+				homeCardText(c, j.Title, filepath.Base(j.Dst), "")
 			})
 			if b.Clicked() {
 				a.hubOpenItem(it)

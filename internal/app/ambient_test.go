@@ -40,6 +40,23 @@ func ambientOf(img *image.RGBA, turns int) *ambient {
 	return m
 }
 
+// A landscape player crops the black bars out of a 4:3 thumbnail. The
+// field along the top of the picture must start at the same visible row.
+func TestAmbientUsesVisibleThumbnailEdges(t *testing.T) {
+	cover := image.NewRGBA(image.Rect(0, 0, 320, 240))
+	for y := 30; y < 210; y++ {
+		for x := 0; x < 320; x++ {
+			cover.SetRGBA(x, y, color.RGBA{G: 230, A: 255})
+		}
+	}
+	m := &ambient{source: cover, fresh: true, covered: true}
+	m.work(ui.Rect{W: 960, H: 620}, ui.Rect{X: 80, Y: 62, W: 800, H: 450}, 0)
+	g := m.grid
+	if edge := m.field.RGBAAt((g.cols[2].first+g.cols[2].last)/2, g.rows[2].first); edge.G < 200 {
+		t.Fatalf("black bar leaked into the field: %v", edge)
+	}
+}
+
 // Where the field meets the picture it has the picture's own colors, whichever
 // way that is turned.
 func TestAmbientMeetsThePicture(t *testing.T) {
@@ -116,13 +133,13 @@ func BenchmarkAmbientMasks(b *testing.B) {
 // The parts of the page neither overlap nor leave the window, whatever its
 // size and the video's shape.
 func TestPlaceWatch(t *testing.T) {
-	for _, size := range [][2]float32{{960, 620}, {1224, 756}, {1680, 1000}, {2560, 1400}} {
+	for _, size := range [][2]float32{{960, 620}, {1100, 760}, {1224, 756}, {1680, 1000}, {2560, 1400}} {
 		for _, shape := range []float32{9. / 16, 1, 16. / 9, 2.4} {
 			for _, open := range []float32{0, 0.5, 1} {
 				w, h := size[0], size[1]
-				p := placeWatch(w, h, shape, watchInfoH, watchPanelW(w), open, open, 0, true)
+				p := placeWatch(w, h, shape, watchInfoH, watchPanelW(w), open, open, 0)
 				r := p.stage
-				if r.X < p.left-1 || r.X+r.W > p.left+p.w+1 || r.Y < watchTop || r.Y+r.H > p.info || r.Y+r.H > h {
+				if r.X < p.left || r.X+r.W > p.left+p.w || r.Y < watchTop || r.Y+r.H > p.info || r.Y+r.H > h {
 					t.Errorf("%v, %.2f, open %v: %+v", size, shape, open, p)
 				}
 				if want := min(p.w, r.H*16/9); r.W < want-2 {
@@ -134,8 +151,8 @@ func TestPlaceWatch(t *testing.T) {
 				if open == 1 && (p.info < r.Y+r.H+watchInfoGap || p.left+p.w > w-watchPanelW(w) || p.info+100 > h) {
 					t.Errorf("%v, %.2f: with the panel %+v", size, shape, p)
 				}
-				if open == 0 && p.left+p.w > w-watchRailW-watchRailGap {
-					t.Errorf("%v: under the rail: %+v", size, p)
+				if open == 0 && abs32(r.X-(w-r.W)/2) > 1 {
+					t.Errorf("%v: picture not centered: %+v", size, p)
 				}
 			}
 		}
@@ -239,12 +256,12 @@ func TestAmbientGlassTexture(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := &ambient{on: true, source: testPicture(tc.source.X, tc.source.Y), fresh: true}
 			m.system.since = time.Now()
-			left := float32(1218)
+			top := 820 - watchRailGap - watchRailW
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Box(c).Fill().Children(func() {
 					at := tc.picture
 					m.stage = ui.Box(c).Absolute().Left(at.X).Top(at.Y).Size(at.W, at.H)
-					button := ui.Box(c).Absolute().Left(left).Top(300).Size(44, 44)
+					button := ui.Box(c).Absolute().Left(640-watchRailW/2).Top(top).Size(watchRailW, watchRailW)
 					ui.Box(c).Fill().Draw(func(p *ui.Painter, window ui.Rect) {
 						m.paintUnder(p, window, 0, []ui.Element{button}, 1)
 					})
@@ -258,7 +275,7 @@ func TestAmbientGlassTexture(t *testing.T) {
 				t.Fatalf("glass uses %dx%d of %v", w, h, m.field.Bounds())
 			}
 			t.Logf("glass %dx%d of %v", w, h, m.field.Bounds())
-			if tt.Image().RGBAAt(int(1240*tc.scale), int(322*tc.scale)).A == 0 {
+			if tt.Image().RGBAAt(int(640*tc.scale), int((top+watchRailW/2)*tc.scale)).A == 0 {
 				t.Fatal("missing background behind glass")
 			}
 			cropped := bytes.Clone(tt.Image().Pix)
@@ -272,7 +289,7 @@ func TestAmbientGlassTexture(t *testing.T) {
 			if m.crop == m.field.Bounds() {
 				t.Fatal("still uploading the entire field")
 			}
-			left = tc.picture.X + tc.picture.W + 10
+			top = tc.picture.Y + tc.picture.H + 10
 			tt.Frame()
 			if m.crop != m.field.Bounds() {
 				t.Fatal("missing adjacent span after moving the button")

@@ -111,7 +111,7 @@ func TestHomeMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.mode != modeYouTube || a.homeTab() != homeNone || !tt.HasText("订阅") {
+	if a.mode != modeYouTube || a.homeTab() != homeChannel || !tt.HasText("订阅") {
 		t.Fatalf("YouTube's own pages did not open: %q", tt.Texts())
 	}
 	click(t, tt, "主页")
@@ -136,5 +136,71 @@ func TestHomeAskGrowsFromTheGem(t *testing.T) {
 	tt.Frame()
 	if gem, _ := tt.Access("AI 对话"); a.chat.open || gem.Bounds.W != watchRailW {
 		t.Fatalf("Escape should leave the gem: %+v", gem.Bounds)
+	}
+}
+
+// The system's sharing badge replaces the inset traffic lights at the
+// same center. Neither moves when the content is zoomed.
+func TestHomeWindowControlsStayCentered(t *testing.T) {
+	var glass ui.Rect
+	zoom := float32(1)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetZoom(zoom)
+		glass = homeLights(c)
+	}, 1280, 820)
+	tt.SetTitleBar(ui.TitleBar{Height: 66, Left: 79, Bottom: 33})
+	for _, zoom = range []float32{1, 0.8, 1.25} {
+		tt.Frame()
+		x, y := (glass.X+glass.W/2)*zoom, (glass.Y+glass.H/2)*zoom
+		if abs32(x-49) > 0.5 || abs32(y-26) > 0.5 || glass.W*zoom < 66 || glass.H*zoom < 20 {
+			t.Errorf("at %v zoom the glass is %+v, centered at %v, %v", zoom, glass, x, y)
+		}
+	}
+	tt.SetTitleBar(ui.TitleBar{})
+	if glass != (ui.Rect{}) {
+		t.Errorf("glass left in full screen: %+v", glass)
+	}
+}
+
+func TestToolbarFollowsWindowControls(t *testing.T) {
+	a, tt := homeApp(t)
+	tt.SetSize(1800, 1080)
+	check := func(want float32, labels ...string) {
+		t.Helper()
+		tt.Frame()
+		tt.Frame()
+		for _, label := range labels {
+			button, ok := tt.AccessByRole(ui.RoleButton, label)
+			r := button.Bounds
+			if !ok || r.Y < 0 || r.H <= 0 || abs32(r.Y+r.H/2-want) > 0.5 {
+				t.Errorf("%s at zoom %v: bounds %+v, want center y=%v", label, a.zoomScale(), r, want)
+			}
+		}
+	}
+	checkZoom := func(labels ...string) {
+		t.Helper()
+		for _, zoom := range uiScales {
+			a.uiScale = zoom
+			check(26, labels...)
+		}
+		a.uiScale = 1
+	}
+	check(26, "搜索")
+	click(t, tt, "收藏")
+	checkZoom("全部", "搜索")
+	for _, mode := range []appMode{modeBili, modeYouTube} {
+		a.openChannel(mode)
+		checkZoom("主页", "切换模式", "历史", "设置", "搜索")
+	}
+	for _, page := range []secondaryPage{pageYTLogin, pageSettings} {
+		a.pushPage(page)
+		check(26, "返回")
+		a.dropPage(page)
+	}
+	tt.SetTitleBar(ui.TitleBar{Left: 80, Bottom: 35, Height: 66})
+	check(28, "切换模式", "搜索")
+	for _, bar := range []ui.TitleBar{{}, {Right: 138, Bottom: 56}} {
+		tt.SetTitleBar(bar)
+		check(watchRailGap+watchRailW/2, "切换模式", "搜索")
 	}
 }

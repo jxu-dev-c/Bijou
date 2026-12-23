@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image"
 	"io"
 	"log"
 	"math"
@@ -297,7 +296,6 @@ type ytPlayer struct {
 	stream   extStream // what pl plays, as 外部播放 hands it over
 	extShown bool      // 外部播放 fit in the controls row as last laid out
 	loading  bool
-	status   string
 	cancel   context.CancelFunc
 	loadGen  int
 	errMsg   string
@@ -311,11 +309,6 @@ type ytPlayer struct {
 	finished bool
 	dragging bool
 	dragAt   float32
-
-	// SABR tells us when to retry, without necessarily identifying why.
-	// Count down from the first frame showing the wait (#129).
-	startWait     time.Duration
-	startWaitFrom time.Time
 
 	hud          stageHUD
 	qualityOpen  bool
@@ -352,6 +345,14 @@ type ytPlayer struct {
 
 	// Local hub timeline reporting (throttled on per-frame ticks)
 	lastHubWall time.Time
+}
+
+// A pasted link or a download has an ID before it has watch metadata.
+func ytCoverURL(id string) string {
+	if id == "" || yt.ExtractVideoID(id) != id {
+		return ""
+	}
+	return "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg"
 }
 
 func (yp *ytPlayer) isLive() bool {
@@ -751,12 +752,9 @@ func (a *app) ytLoadPlayback(yp *ytPlayer, resume time.Duration, rejectedItag in
 	ctx, cancel := context.WithCancel(context.Background())
 	yp.cancel = cancel
 	yp.loading = true
-	yp.startWait, yp.startWaitFrom = 0, time.Time{}
-	yp.status = "正在获取视频信息…"
 	var retrySession *yt.WatchSession
 	if rejectedItag != 0 {
 		retrySession = yp.session
-		yp.status = "当前显示输出不支持此视频轨，正在切换到 SDR…"
 	}
 	yp.loadGen++
 	yp.errMsg = ""
@@ -838,7 +836,6 @@ func (a *app) ytLoadPlayback(yp *ytPlayer, resume time.Duration, rejectedItag in
 			}
 			yp.heights = yt.AvailableHeights(ws.Formats, allowAV1)
 			yp.subtitles = ws.Subtitles
-			yp.status = "正在准备原生播放流…"
 			// Reloading the stream (e.g. a quality change) keeps the same
 			// video's comments, including posts absent from the public feed.
 			if ws.Detail.CommentsToken != "" && (yp.comments.token == "" || yp.comments.err != "") {
@@ -938,14 +935,7 @@ func (a *app) ytLoadPlayback(yp *ytPlayer, resume time.Duration, rejectedItag in
 					solvedURL, poToken, err = prepFn(ctx, svc, ws)
 					signed = time.Since(start) - watched
 					if err == nil {
-						sabrSrc := a.ytSABRSource(svc, ws, vFmt, aFmt, solvedURL, poToken, prepFn, func(wait time.Duration) {
-							a.post(func() {
-								if a.yt != y || y.player != yp || yp.loadGen != gen {
-									return
-								}
-								yp.startWait, yp.startWaitFrom = wait, time.Time{}
-							})
-						})
+						sabrSrc := a.ytSABRSource(svc, ws, vFmt, aFmt, solvedURL, poToken, prepFn, nil)
 						opts := media.StreamOptions{
 							Headers:  svc.MediaHeaders(),
 							Client:   svc.MediaClient(),
@@ -972,7 +962,6 @@ func (a *app) ytLoadPlayback(yp *ytPlayer, resume time.Duration, rejectedItag in
 				return
 			}
 			yp.loading = false
-			yp.startWait, yp.startWaitFrom = 0, time.Time{}
 			yp.cancel = nil
 			cancel()
 			if err != nil {
@@ -1587,7 +1576,6 @@ func (a *app) ytPlayerView(c *ui.Context, y *ytApp) {
 		avatar: func() { a.ytAvatar(c, y, avatar, name, 38) },
 		open:   &yp.drawerOpen, initialized: &yp.drawerInit, full: &yp.drawerFull, expanded: &yp.descOpen, scroll: &yp.belowScroll,
 		player: yp.pl.vp, playing: !yp.paused,
-		cover:    func() *image.RGBA { return y.img.getSmall(yp.video.Cover) },
 		stage:    func() { a.ytStage(c, y, yp) },
 		selected: &yp.drawerTab,
 		tabs:     func(width float32) []watchTab { return a.ytDrawer(c, y, yp, width) },
@@ -1619,14 +1607,14 @@ func (a *app) ytPlayerView(c *ui.Context, y *ytApp) {
 func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 	box, radius := a.watchStage(c, "yt-stage", yp.pl.vp, yp.drawerOpen)
 	box.Children(func() {
-		picture := ui.Box(c.Key("yt-picture")).Absolute().Top(0).Left(0).Right(0).Bottom(0).HandleInput(a.videoInput(a.ytTogglePlay))
+		viewport := ui.Box(c.Key("yt-picture")).Absolute().Top(0).Left(0).Right(0).Bottom(0).HandleInput(a.videoInput(a.ytTogglePlay))
 
 		bounds := box.Bounds()
 		now := c.Now()
 		px, py, over := box.PointerPosition()
 		overBar := over && bounds.H > 0 && py >= bounds.H-watchBarInset
 		overOverlay := over && !a.clear && yp.hud.overlayHovered
-		pinned := yp.paused || yp.dragging || yp.loading || yp.errMsg != "" ||
+		pinned := yp.paused || yp.dragging || yp.errMsg != "" ||
 			yp.qualityOpen || yp.speedOpen || yp.volumeOpen || yp.subtitleOpen || overBar || overOverlay
 		wantControls, hideIn := yp.hud.want(yp.stageKey(), now, px, py, over, pinned)
 		if hideIn > 0 {
@@ -1636,22 +1624,16 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 		a.chat.stage = chatStage{bounds, watchBarInset, pictureTop(yp.pl.vp, bounds), alpha}
 		if !wantControls {
 			box.Cursor(ui.CursorNone)
-			picture.Cursor(ui.CursorNone)
+			viewport.Cursor(ui.CursorNone)
 		}
 
-		picture.Children(func() {
-			a.watchPicture(c, yp.pl.vp).Children(func() {
-				if yp.pl.vp != nil {
-					cover := a.watchCovers(yp.pl.vp)
-					a.mainVideo.video(c, yp.pl.vp, cover, ui.Element{}, radius).Fill().Fit(onOff(cover, ui.Cover, ui.Contain))
+		viewport.Children(func() {
+			a.watchPicture(c, &yp.pl, radius, func() *picture {
+				url := ytFirstNonEmpty(yp.video.Cover, yp.detail.Cover)
+				if url == "" {
+					url = ytCoverURL(yp.video.ID)
 				}
-				if !videoPictureReady(yp.pl.vp) && y != nil && y.img != nil && yp.video.Cover != "" {
-					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGB(0, 0, 0)).PassThrough().Children(func() {
-						if bmp := y.img.get(yp.video.Cover); bmp != nil {
-							ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
-						}
-					})
-				}
+				return y.img.picture(url, url, coverEdge, false)
 			})
 		})
 
@@ -1696,33 +1678,11 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 			}
 		}
 
-		// Loading / Error overlay.
-		sp, _ := yp.pl.vp.(*streamPlayer)
-		if yp.seekWait.spinning(c, yp.pl.vp != nil && !yp.paused && !yp.finished, at) || sp != nil && sp.playOnPicture {
+		if yp.seekWait.spinning(c, yp.pl.vp != nil && !yp.paused && !yp.finished, at) {
 			seekSpinner(c, "yt-seek-wait")
 		}
 		yp.pl.logShown("youtube", yp.video.ID, yp.errMsg)
-		if yp.loading {
-			ui.Column(c.Key("yt-loading")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Gap(8).
-				Background(ui.RGBA(0, 0, 0, 0.45)).ZIndex(14).Children(func() {
-				if yp.startWait > 0 && yp.startWaitFrom.IsZero() {
-					yp.startWaitFrom = now
-				}
-				left := yp.startWait - now.Sub(yp.startWaitFrom)
-				if yp.startWait <= 0 || left <= 0 {
-					ui.Text(c, tl(ytFirstNonEmpty(yp.status, "正在载入…"))).FontSize(13.5).FontWeight(500).TextColor(white)
-					return
-				}
-				secs := int(math.Ceil(left.Seconds()))
-				c.After(left - time.Duration(secs-1)*time.Second) // the next whole second
-				ui.Text(c, tl(fmt.Sprintf("YouTube 暂未返回视频，%d 秒后重试", secs))).FontSize(13.5).FontWeight(500).TextColor(white)
-				const trackW = float32(220)
-				done := float32(yp.startWait-left) / float32(yp.startWait)
-				ui.Box(c.Key("yt-start-wait")).Width(trackW).Height(4).Radius(2).Clip().Background(ui.RGBA(255, 255, 255, 0.22)).Children(func() {
-					ui.Box(c).Width(trackW * min(1, max(0, done))).Height(4).Radius(2).Background(pal.accent)
-				})
-			})
-		} else if yp.errMsg != "" {
+		if yp.errMsg != "" {
 			ui.Column(c.Key("yt-err")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Gap(12).PaddingX(24).
 				Background(ui.RGBA(0, 0, 0, 0.72)).ZIndex(14).Children(func() {
 				ui.Text(c, tl(yp.errMsg)).FontSize(13.5).TextColor(white).MaxLines(4)
@@ -1963,19 +1923,6 @@ func (a *app) descRuns(c *ui.Context, desc string, lines int) ui.Element {
 		return a.biliCommentRuns(c, nil, bili.Comment{Content: desc}, 13, lines)
 	}
 	return ui.Text(c, tl(desc)).FontSize(13).TextColor(pal.muted).MaxLines(lines).Selectable()
-}
-
-func (a *app) ytActionPill(c *ui.Context, key, label string, active bool) bool {
-	btn := ui.ButtonBase(c.Key(key)).Height(32).PaddingX(12).Radius(16).Center().FocusRing(false).Label(tl(label))
-	if active {
-		btn.Background(pal.accent.Alpha(0.16)).Border(1, pal.accent.Alpha(0.45))
-	} else {
-		btn.Background(onOff(btn.Hovered(), pal.pillHoverBg, pal.pillBg)).Border(1, pal.pillBorder)
-	}
-	btn.Children(func() {
-		ui.Text(c, tl(label)).FontSize(12.5).FontWeight(500).TextColor(onOff(active, pal.accent, pal.text)).SingleLine()
-	})
-	return btn.Clicked()
 }
 
 func (a *app) ytDrawer(c *ui.Context, y *ytApp, yp *ytPlayer, width float32) []watchTab {

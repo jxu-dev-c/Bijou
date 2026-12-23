@@ -25,7 +25,7 @@ func TestBiliHoverReusesPlaybackWithoutWaitingForDetail(t *testing.T) {
 	a, tt, opened := newBiliTestApp(t, svc)
 	a.switchMode(modeBili)
 	item := videoBiliItems([]bili.Video{{BVID: "BVtest", CID: 42, Title: "Test"}})[0]
-	grid := ui.NewTester(func(c *ui.Context) { a.videoCard(c, item) }, 320, 240)
+	grid := ui.NewTester(func(c *ui.Context) { a.homeCard(c, item) }, 320, 240)
 	grid.Frame()
 	grid.Move(40, 40)
 	grid.Advance(100 * time.Millisecond)

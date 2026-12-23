@@ -41,12 +41,16 @@ brew install --cask jxu-dev-c/tap/bijou
 
 ### 两个平台
 
+从「主页」左下角的「更多」进入任一平台。两站的视频封面都像主页一样平铺，左侧悬浮按钮切换栏目，顶部分区和搜索控件在滚动时保持原位。点作者名可以打开个人空间或频道。
+
 - **哔哩哔哩**：分 P、合集、番剧和直播；发送弹幕，调节样式，按关键词屏蔽；评论、点赞和关注。可选的空降助手按社区标注跳过广告和片头片尾，需要自己填写兼容 SponsorBlock 的服务器。
 - **YouTube**：订阅、Shorts 和直播；切换音轨和字幕，按章节跳转；查看和发布评论。普通视频可以下载为 MP4，中断后能继续，封面和字幕可以一起保存。
 
 互动功能和部分画质需要登录对应平台的账号。
 
 ### 播放
+
+在常规播放页，窗口底部的悬浮按钮可以打开相关推荐、评论、选集或章节，以及 AI 对话。悬停或用 Tab 键聚焦，按钮会横向展开显示名称。再次点击选中的按钮即可收起面板。展开长简介后，文字可以从按钮下方滚过。
 
 - **小窗**：哔哩哔哩的视频和直播可以放进置顶小窗，弹幕照常显示。
 - **字幕**：外语字幕可以自动译成中文。没有字幕的视频可以用 AI 实时字幕，接口由你自己填写，兼容 OpenAI 语音识别的云端服务或本机 whisper-server 都行。
@@ -87,7 +91,7 @@ bijou control seek chapter:3       # 跳到第 3 章
 
 运行 `bijou skill install`，检测本机的 Agent 并给它们装上 skill，之后直接问它们就行。需要 Node.js 22.20 以上。
 
-也可以直接在 Bijou 里问：按 `⌘J`（Windows 是 `Ctrl+J`）打开 AI 对话，播放页在右侧面板的「AI」标签里，其他页面在窗口底部。它用这台电脑上的 Codex、Claude Code 或 OpenCode 回答，配置放在 Bijou 自己的文件夹里，不读你自己的 `AGENTS.md`、`CLAUDE.md`、skill 和 MCP。详见 [AI 对话](docs/ai-chat.md)。
+在 Bijou 里按 `⌘J`（Windows 是 `Ctrl+J`）也能打开 AI 对话。它用这台电脑上的 Codex、Claude Code 或 OpenCode 回答，配置放在 Bijou 自己的文件夹里，不读你自己的 `AGENTS.md`、`CLAUDE.md`、skill 和 MCP。详见 [AI 对话](docs/ai-chat.md)。
 
 读取和控制是「设置 → 通用 → 本机 Agent」里的两个开关，**默认都关闭**。Cookie、OAuth 令牌和 API 密钥不会出现在输出里。安装方式和全部命令见 [CLI 文档](docs/agent-cli.md)。
 

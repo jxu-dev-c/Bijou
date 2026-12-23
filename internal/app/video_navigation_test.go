@@ -14,6 +14,30 @@ import (
 	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
+func TestVideoOriginFromDownloads(t *testing.T) {
+	for _, split := range []bool{false, true} {
+		t.Run(onOff(split, "split", "mixed"), func(t *testing.T) {
+			a, tt := homeApp(t)
+			a.splitSources = split
+			a.openChannel(modeYouTube)
+			a.yt.downloads = []*ytDownloadJob{{VideoID: "JZnewVideo1", Title: "Coastline", Dst: "coast.mp4", Completed: true}}
+			a.openActiveDownloads()
+			tt.Frame()
+			tt.Frame()
+			click(t, tt, "Coastline")
+			if !a.ytPlaying() || a.currentPage() != 0 {
+				t.Fatal("the download list covered the player")
+			}
+			tt.Frame()
+			click(t, tt, "返回")
+			tt.Frame()
+			if !a.onPage(pageYTDownloads) || !tt.HasText("Coastline") || !tt.HasText("coast.mp4") {
+				t.Fatalf("did not get back to downloads: %q", tt.Texts())
+			}
+		})
+	}
+}
+
 func TestVideoOriginAcrossSources(t *testing.T) {
 	for _, src := range []hub.Source{hub.Bili, hub.YouTube} {
 		t.Run(string(src), func(t *testing.T) {
@@ -274,9 +298,8 @@ func TestVideoGridMatchesSearchAndCreator(t *testing.T) {
 	l := b.top().space.videos
 	l.items, l.loaded, l.hasMore, l.loading = vs, true, false, false
 	for _, w := range []int{840, 1440, 2800} {
-		// Compare grids at equal content widths. Creators use the whole window.
-		left := contentLeft
-		tt.SetSize(w-int(left), 900)
+		// The profile and both search presentations use the full window.
+		tt.SetSize(w, 900)
 		tt.Frame()
 		tt.Frame()
 		card := func(i int) ui.Rect {
@@ -288,7 +311,7 @@ func TestVideoGridMatchesSearchAndCreator(t *testing.T) {
 			return got.Bounds
 		}
 		first, last := card(0), card(len(vs)-1)
-		if math.Abs(float64(first.W-last.W)) > 0.01 || last.X+last.W > float32(w)-left {
+		if math.Abs(float64(first.W-last.W)) > 0.01 || last.X+last.W > float32(w) {
 			t.Fatalf("last row at %d: %+v vs %+v", w, first, last)
 		}
 		tt.SetSize(w, 900)
@@ -304,7 +327,7 @@ func TestVideoGridMatchesSearchAndCreator(t *testing.T) {
 			a.hubUI.hubSearchResults = r
 			tt.Frame()
 			tt.Frame()
-			if got := card(0); got.X != first.X+left || math.Abs(float64(got.W-first.W)) > 0.01 || math.Abs(float64(got.H-first.H)) > 0.01 {
+			if got := card(0); got.X != first.X || math.Abs(float64(got.W-first.W)) > 0.01 || math.Abs(float64(got.H-first.H)) > 0.01 {
 				t.Errorf("width %d grouped=%t: creator %+v vs search %+v", w, group, first, got)
 			}
 		}

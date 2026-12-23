@@ -136,7 +136,7 @@ func roundGlass(c *ui.Context, icon *ui.SVG, label string) ui.Element {
 // arrows go on seeking the video after a click on one.
 func panelTabs(c *ui.Context, tabs []watchTab, selected *int) {
 	const pad = 4
-	bar := ui.Row(c.Key("watch-tabs")).Role(ui.RoleTabList).Height(panelBarH).Padding(pad).Radius(panelBarH / 2).
+	bar := ui.Row(c).Role(ui.RoleTabList).Height(panelBarH).Padding(pad).Radius(panelBarH / 2).
 		AlignItems(ui.Center).Shrink(1).MinWidth(0)
 	floatGlass(c, bar)
 	tight := uiEnglish.Load() && len(tabs) > 3 // its words are longer
@@ -161,7 +161,7 @@ func panelTabs(c *ui.Context, tabs []watchTab, selected *int) {
 				}
 			})
 			if on {
-				if r, out := b.Bounds(), bar.Bounds(); r.W > 0 {
+				if r, out := b.LayoutBounds(), bar.LayoutBounds(); r.W > 0 {
 					measured(c, &thumb.X, r.X-out.X)
 					measured(c, &thumb.W, r.W)
 				}

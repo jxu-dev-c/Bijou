@@ -124,7 +124,7 @@ func (a *app) hideVideo() bool {
 }
 
 func (a *app) secondaryView(c *ui.Context, p secondaryPage) {
-	if tab := a.homeTab(); tab == homeHistory || tab == homeDownloads {
+	if tab := a.homeTab(); tab == homeHistory || tab == homeDownloads || tab == homeResults {
 		a.homeView(c, tab)
 		return
 	}
@@ -140,7 +140,11 @@ func (a *app) secondaryView(c *ui.Context, p secondaryPage) {
 	case pageYTVerify:
 		a.ytVerifyPage(c)
 	case pageYTDownloads:
-		a.ytDownloadsPage(c)
+		w, _ := c.Size()
+		w -= a.pageLeft()
+		a.pageBody(c, "yt-downloads", "下载列表", w, func(ui.Element) {
+			a.homeDownloadsList(c, w)
+		})
 	}
 }
 
@@ -190,7 +194,7 @@ func (a *app) pageBodyWithToolbar(c *ui.Context, key, title string, maxWidth flo
 	theme.Background = pal.popover
 	ui.Themed(c.Key(key), &theme).Fill().Background(pal.bg).PaddingStart(left).AlignItems(ui.Center).Children(func() {
 		back := false
-		ui.Row(c.Key(key+"-bar")).FillWidth().Height(max(float32(topBarHeight), bar.Bottom)).
+		ui.Row(c.Key(key+"-bar")).FillWidth().Height(windowBarHeight(c, max(topBarHeight, bar.Bottom))).
 			Padding(0, 16+windowTitleBarRight(c), 0, max(float32(16), bar.Left+8-left)).Gap(8).AlignItems(ui.Center).DragWindow().Children(func() {
 			if left > 0 && a.sidebarHidden() {
 				a.sidebarToggleButton(c, "library-expand")
@@ -236,16 +240,15 @@ func (a *app) actionDialog(c *ui.Context, key, title string, width float32, body
 	w, h := c.Size()
 	a.dialog(c, key, func(back, panel ui.Element) {
 		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(min(width, w-32)).MaxHeight(h-32).Padding(18, 20).Gap(12).Radius(16).
-			AlignItems(ui.Stretch).Background(pal.popover).Border(1, pal.popoverBd).
-			Shadow(0, 18, 44, -10, pal.cardShadow).Label(tl(title))
+		panel.Width(min(width, w-32)).MaxHeight(h-32).Padding(18, 20).Gap(12).Radius(panelRadius).
+			AlignItems(ui.Stretch).Label(tl(title))
+		floating(c, panel, a.showsPlayer())
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tl(title)).FontSize(15).FontWeight(700).TextColor(pal.strong).Grow(1).Shrink(1).MinWidth(0).SingleLine()
 			if iconButton(c.Key(key+"-close"), iconClose, iconMD, pal.muted, "关闭").Clicked() {
 				a.backPage()
 			}
 		})
-		ui.Box(c).Height(1).Background(pal.hairline)
 		body()
 	})
 }

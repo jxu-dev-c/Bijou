@@ -789,30 +789,34 @@ func TestBiliSearchOrder(t *testing.T) {
 		t.Helper()
 		waitUntil(t, a, tt, label, func() bool { return p.results.loaded && !p.results.hasMore })
 		tt.Frame()
-		if btn, ok := tt.Access(label); !ok || !btn.Checked || len(p.results.items) != count || p.results.items[0].Title != first {
-			t.Fatalf("%s: selected=%t, results=%+v, texts=%q", label, btn.Checked, p.results.items, tt.Texts())
+		if btn, ok := tt.Access("排序"); !ok || btn.Value != label || len(p.results.items) != count || p.results.items[0].Title != first {
+			t.Fatalf("%s: selected=%s, results=%+v, texts=%q", label, btn.Value, p.results.items, tt.Texts())
 		}
 	}
 	check("综合排序", "星球//1", 1)
 	shot(t, tt, "bili-search-order.png")
+	click(t, tt, "排序")
 	click(t, tt, "最多播放")
 	check("最多播放", "星球/click/1", 2)
 	if p.results.items[1].Title != "星球/click/2" {
 		t.Fatalf("lost order while paging: %+v", p.results.items)
 	}
 	gen := p.results.gen
+	click(t, tt, "排序")
 	click(t, tt, "最多播放")
 	if p.results.gen != gen {
 		t.Fatal("selecting the current order restarted search")
 	}
+	click(t, tt, "排序")
 	click(t, tt, "最新发布")
 	check("最新发布", "星球/pubdate/1", 1)
 	click(t, tt, "番剧/影视")
-	if tt.HasText("最多播放") {
+	if _, ok := tt.Access("排序"); ok {
 		t.Fatal("video sort shown on the season tab")
 	}
 	click(t, tt, "视频")
 	check("最新发布", "星球/pubdate/1", 1)
+	click(t, tt, "排序")
 	click(t, tt, "最多弹幕")
 	check("最多弹幕", "星球/dm/1", 1)
 	a.biliSearch("宇宙")
@@ -873,6 +877,9 @@ func TestBiliOriginalHomepagePartitionsRefreshPopularRankSearch(t *testing.T) {
 		return a.bili != nil && a.bili.hotLoaded && a.bili.homeList(0).loaded
 	})
 
+	first, _ := tt.Access("Go 原生桌面客户端实录")
+	tt.Move(first.Bounds.X+first.Bounds.W/2, first.Bounds.Y+first.Bounds.H/2)
+	tt.Frame()
 	if !tt.HasText("Go 原生桌面客户端实录") || !tt.HasText("12.5万") || !tt.HasText("12:34") || !tt.HasText("硬核UP") {
 		t.Fatalf("homepage card missing expected fields: %q", tt.Texts())
 	}
@@ -889,6 +896,7 @@ func TestBiliOriginalHomepagePartitionsRefreshPopularRankSearch(t *testing.T) {
 	}
 
 	// Switch to 美食 partition (v2 tid 1020).
+	click(t, tt, "分区")
 	if err := tt.Click("美食"); err != nil {
 		t.Fatal(err)
 	}
@@ -913,6 +921,7 @@ func TestBiliOriginalHomepagePartitionsRefreshPopularRankSearch(t *testing.T) {
 	if !tt.HasText("全站排行榜冠军") {
 		t.Fatalf("rank item missing: %q", tt.Texts())
 	}
+	click(t, tt, "排行榜分区")
 	if err := tt.Click("知识"); err != nil {
 		t.Fatal(err)
 	}
@@ -1933,9 +1942,8 @@ func TestBiliWatchPlayerFitsWindow(t *testing.T) {
 	}
 }
 
-// 排行榜 lays its videos two across where the window has room, and in one
-// column where it has not.
-func TestBiliRankTwoColumns(t *testing.T) {
+// The chart uses the full home grid, down to a single column.
+func TestBiliRankUsesFullGrid(t *testing.T) {
 	t.Parallel()
 	svc := &stubBiliService{rankingFn: func(context.Context, int) ([]bili.Video, error) {
 		return []bili.Video{{AID: 1, BVID: "BV1rk0000001", Title: "榜一的视频"}, {AID: 2, BVID: "BV1rk0000002", Title: "榜二的视频"}}, nil
@@ -1948,7 +1956,7 @@ func TestBiliRankTwoColumns(t *testing.T) {
 	for _, c := range []struct {
 		w       int
 		sideway bool
-	}{{1620, true}, {900, false}} {
+	}{{1620, true}, {900, true}, {450, false}} {
 		tt.SetSize(c.w, 800)
 		tt.Frame()
 		tt.Frame()
@@ -2004,9 +2012,9 @@ func TestBiliCommentFoldsOnlyWhenCut(t *testing.T) {
 	}
 }
 
-// 观看历史 lays its videos two across, as 排行榜, and a click resumes one
+// 观看历史 uses the same cover grid as 排行榜, and a click resumes one
 // where the user left it.
-func TestBiliHistoryTwoColumnsResumes(t *testing.T) {
+func TestBiliHistoryGridResumes(t *testing.T) {
 	t.Parallel()
 	items := []bili.HistoryItem{
 		{Video: bili.Video{AID: 1, BVID: "BV1hs0000001", CID: 11, Title: "看到一半的视频", Duration: 10 * time.Minute}, Progress: 4 * time.Minute, Business: "archive"},
@@ -2147,8 +2155,16 @@ func TestBiliLongDescScrollsUnderStage(t *testing.T) {
 	if r, ok := tt.Find("简介"); !ok || r.Y < 300 || r.Y > 760 {
 		t.Fatalf("the 简介 at %+v: the stage above it was crushed, or it left the window", r)
 	}
+	tt.Advance(time.Second)
+	tt.Frame()
 	bp.footScroll.Y = bp.footScroll.MaxY
 	tt.Frame()
+	desc, text := tt.Find(bp.video.Desc)
+	fold, button := tt.Find("收起")
+	tabs, floating := tt.AccessByRole(ui.RoleTab, "AI")
+	if !text || !button || !floating || desc.Y+desc.H > tabs.Bounds.Y || fold.Y+fold.H < tabs.Bounds.Y {
+		t.Fatalf("last line should clear the tabs, with 收起 beside them: text %+v, fold %+v, tabs %+v", desc, fold, tabs.Bounds)
+	}
 	if err := tt.Click("收起"); err != nil {
 		t.Fatal(err)
 	}

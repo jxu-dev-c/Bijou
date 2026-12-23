@@ -315,11 +315,6 @@ func (a *app) ytHandoff() {
 		return
 	}
 	s := yp.stream
-	if s.opts.SABR != nil {
-		sabr := *s.opts.SABR
-		sabr.OnBackoff = nil // the built-in player's countdown, not this one's
-		s.opts.SABR = &sabr
-	}
 	s.title, s.at = ytFirstNonEmpty(yp.video.Title, yp.video.ID), yp.at()
 	a.extHandoff(s, func() {
 		if !yp.paused {
