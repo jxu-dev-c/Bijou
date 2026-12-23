@@ -616,7 +616,7 @@ func (a *app) homeSavedList(c *ui.Context, w float32) {
 	}
 	v := &a.hubUI.favorites
 	indices := v.match(rows)
-	head := func() { v.chips(c) }
+	head := func() { v.tabs(c) }
 	if len(indices) == 0 {
 		a.homeNothing(c, head, iconSearch, "没有匹配的收藏", "")
 		return
@@ -632,8 +632,8 @@ func (a *app) homeHistoryList(c *ui.Context, w float32) {
 	u := &a.hubUI
 	a.hubMatchHistory()
 	head := func() {
-		a.hubSourceChips(c)
-		a.hubUnfinishedChip(c)
+		a.hubSourceTabs(c)
+		a.hubUnfinishedToggle(c)
 		ui.Spacer(c)
 		if u.loading {
 			ui.Text(c, tl("正在同步各站历史…")).FontSize(12).TextColor(pal.faint).SingleLine().Shrink(1).MinWidth(0)

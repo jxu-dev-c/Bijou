@@ -173,7 +173,7 @@ func TestToolbarFollowsWindowControls(t *testing.T) {
 		tt.Frame()
 		tt.Frame()
 		for _, label := range labels {
-			button, ok := tt.AccessByRole(ui.RoleButton, label)
+			button, ok := tt.Access(label)
 			r := button.Bounds
 			if !ok || r.Y < 0 || r.H <= 0 || abs32(r.Y+r.H/2-want) > 0.5 {
 				t.Errorf("%s at zoom %v: bounds %+v, want center y=%v", label, a.zoomScale(), r, want)
@@ -190,7 +190,7 @@ func TestToolbarFollowsWindowControls(t *testing.T) {
 	}
 	check(26, "搜索")
 	click(t, tt, "收藏")
-	checkZoom("全部", "搜索")
+	checkZoom("全部 4", "搜索")
 	for _, mode := range []appMode{modeBili, modeYouTube} {
 		a.openChannel(mode)
 		checkZoom("主页", "切换模式", "历史", "设置", "搜索")

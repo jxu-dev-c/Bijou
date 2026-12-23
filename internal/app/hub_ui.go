@@ -189,7 +189,7 @@ type hubUIState struct {
 	gen       int
 	loaded    time.Time
 	loadedRev int // a.hubRev as of that load
-	// clearAsk shows the 清空 confirmation, for the chip clearFor.
+	// clearAsk shows the 清空 confirmation, for the source clearFor.
 	clearAsk bool
 	clearFor hub.Source
 }
@@ -601,7 +601,7 @@ func (a *app) hubResults(c *ui.Context, w float32) {
 }
 
 // hubClearControl is 清空 in the panel's head, which asks once: it clears
-// the chip's source, or every source under 全部.
+// the selected source, or every source under 全部.
 func (a *app) hubClearControl(c *ui.Context) {
 	u := &a.hubUI
 	if strings.TrimSpace(u.historyQuery) != "" {
@@ -668,7 +668,7 @@ func hubItemMatches(it hub.Item, terms []string) bool {
 }
 
 // hubMatchHistory finds what of the timeline the query matches, and counts it
-// by source, for the chips.
+// by source, for the tabs.
 func (a *app) hubMatchHistory() {
 	u := &a.hubUI
 	query := strings.TrimSpace(u.historyQuery)
@@ -703,55 +703,54 @@ func (a *app) hubMatchHistory() {
 	}
 }
 
-// hubFilters is the source row: 全部 and one per mode, with how many each has,
-// plus the 继续观看 toggle chip that narrows to unfinished items.
 func (a *app) hubFilters(c *ui.Context) {
 	a.hubMatchHistory()
 	ui.Row(c.Key("hub-filters")).Height(40).Padding(0, 16, 4, 20).Gap(6).AlignItems(ui.Center).Children(func() {
-		a.hubSourceChips(c)
+		a.hubSourceTabs(c)
 		ui.Spacer(c)
-		a.hubUnfinishedChip(c)
+		a.hubUnfinishedToggle(c)
 	})
 }
 
-func (a *app) hubSourceChips(c *ui.Context) {
+func (a *app) hubSourceTabs(c *ui.Context) {
 	u := &a.hubUI
 	counts := onOff(u.unfinished, u.matches.unfinished, u.matches.all)
-	hubFilterChip(c, "all", "全部", u.filter == "", counts[""], func() { u.filter = "" })
+	u.filter = librarySourceTabs(c, u.filter, func(src hub.Source) int { return counts[src] })
+}
+
+func librarySourceTabs(c *ui.Context, filter hub.Source, count func(hub.Source) int) hub.Source {
+	sources := []hub.Source{""}
+	names := []string{libraryCount("全部", count(""))}
+	current := 0
 	for _, src := range hub.Sources() {
-		s := src
-		if counts[s] > 0 || u.filter == s {
-			hubFilterChip(c, string(s), s.Label(), u.filter == s, counts[s], func() { u.filter = s })
+		n := count(src)
+		if src == filter {
+			current = len(sources)
+		} else if n == 0 {
+			continue
 		}
+		sources = append(sources, src)
+		names = append(names, libraryCount(src.Label(), n))
 	}
+	return sources[channelTabs(c, "来源", current, names, false)]
 }
 
-func (a *app) hubUnfinishedChip(c *ui.Context) {
+func libraryCount(label string, n int) string {
+	if n == 0 {
+		return tl(label)
+	}
+	return fmt.Sprintf("%s %d", tl(label), n)
+}
+
+// Continue watching can narrow any source, including All.
+func (a *app) hubUnfinishedToggle(c *ui.Context) {
 	u := &a.hubUI
-	hubFilterChip(c, "unfinished", "继续观看", u.unfinished, u.matches.unfinished[u.filter], func() { u.unfinished = !u.unfinished })
-}
-
-func hubFilterChip(c *ui.Context, key, label string, on bool, n int, act func()) {
-	b := ui.ButtonBase(c.Key("hub-filter:" + key)).Height(28).PaddingX(12).Radius(14).Center().
-		FocusRing(false).Label(tl(label))
-	bg, tc := ui.Transparent, pal.muted
-	switch {
-	case on:
-		bg, tc = pal.tabActiveBg, pal.text
-		b.Border(1, pal.tabActiveBd)
-	case b.Hovered():
-		bg, tc = pal.tabHoverBg, pal.text
+	label := libraryCount("继续观看", u.matches.unfinished[u.filter])
+	if u.unfinished {
+		label = "✓ " + label
 	}
-	b.Background(bg)
-	b.Children(func() {
-		suffix := ""
-		if n > 0 {
-			suffix = fmt.Sprintf(" %d", n)
-		}
-		ui.Text(c, fmt.Sprintf("%s%s", tl(label), suffix)).FontSize(12.5).FontWeight(onOff(on, 600, 500)).TextColor(tc).SingleLine()
-	})
-	if b.Clicked() {
-		act()
+	if panelPill(c.Key("unfinished"), label, true).Label(tl("继续观看")).AccessSelected(u.unfinished).Clicked() {
+		u.unfinished = !u.unfinished
 	}
 }
 
