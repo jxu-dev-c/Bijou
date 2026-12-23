@@ -83,12 +83,13 @@ func TestChatFullScreenVoicePointer(t *testing.T) {
 	agents := withAgents(a, func(_ context.Context, f *fakeAgent, _ string) error {
 		select {
 		case <-reply:
-			f.h.Text("收到")
+			f.h.Text("这段在讲如何搭帐篷")
 		case <-t.Context().Done():
 			return nil
 		}
 		select {
 		case <-finish:
+			f.h.Text("，先固定四角。")
 		case <-t.Context().Done():
 		}
 		return nil
@@ -119,13 +120,17 @@ func TestChatFullScreenVoicePointer(t *testing.T) {
 	if !tt.HasText("请先在设置的 AI 字幕中配置语音识别") {
 		t.Fatal("the capsule swallowed the gem click")
 	}
-	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"text":"语音问题"}`)) }))
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"text":"这段在讲什么？"}`)) }))
 	defer endpoint.Close()
 	a.aiSub.cfg.BaseURL = endpoint.URL
 	for turn := 0; turn < 3; turn++ {
 		ctx, cancel := context.WithCancel(t.Context())
 		capture, stop := context.WithCancel(ctx)
-		a.beginVoice(true, cancel, stop)
+		v := a.beginVoice(true, cancel, stop)
+		v.levels = [40]float32{
+			0, .1, .2, .3, .15, .05, .3, .6, .9, .6, .4, .2, .1, 0, .1, .15, .4, .3, .1, .05,
+			.15, .3, .65, .8, .5, .35, .15, .1, .2, .4, .6, .4, .25, .1, .3, .4, .2, .1, .05, 0,
+		}
 		settle()
 		if _, ok := tt.Access("AI 对话输入框"); ok {
 			t.Fatal("recording should replace the field")
@@ -187,7 +192,7 @@ func TestChatFullScreenVoicePointer(t *testing.T) {
 			settle()
 			clickAgain()
 			chatShoot(t, tt, "voice-answering")
-			if !tt.HasText("收到") || !a.chat.busy {
+			if !tt.HasText("这段在讲如何搭帐篷") || !a.chat.busy {
 				t.Fatal("reply should stay visible while streaming")
 			}
 			select {
@@ -200,8 +205,13 @@ func TestChatFullScreenVoicePointer(t *testing.T) {
 		waitUntil(t, a, tt, "automatic voice answer", func() bool { return a.chat.voice == nil && !a.chat.busy })
 		cancel()
 		stop()
+		tt.Move(640, 400)
 		settle()
-		if len(*agents) != 1 || len((*agents)[0].prompts) != turn || (*agents)[0].prompts[turn-1] != "语音问题" || a.chat.input != "未发送的草稿" || a.chat.open {
+		chatShoot(t, tt, "voice-ready")
+		if !tt.HasText("这段在讲如何搭帐篷，先固定四角。") {
+			t.Fatal("the complete answer should remain visible for follow-up")
+		}
+		if len(*agents) != 1 || len((*agents)[0].prompts) != turn || (*agents)[0].prompts[turn-1] != "这段在讲什么？" || a.chat.input != "未发送的草稿" || a.chat.open {
 			t.Fatal("voice must send once in the same session and preserve the draft")
 		}
 		if _, ok := tt.Access("按下录音，再按发送"); !ok {
