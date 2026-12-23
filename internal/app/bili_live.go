@@ -428,9 +428,10 @@ func (a *app) biliLoadLiveStream(lp *biliLivePlayer) {
 				lp.pl.pause()
 				return
 			}
-			volumeNow.Store(a.loudness())
+			gain, muted := a.playbackVolume()
+			volumeNow.Store(gain)
 			lp.pl.vp.Play()
-			lp.applyVolume(a.loudness(), a.muted)
+			lp.applyVolume(gain, muted)
 			if lp.pl.live != nil {
 				lp.pl.live.Play()
 			}
@@ -581,9 +582,10 @@ func (a *app) biliToggleLivePlay() {
 			lp.pl.live.Pause()
 		}
 	} else {
-		volumeNow.Store(a.loudness())
+		gain, muted := a.playbackVolume()
+		volumeNow.Store(gain)
 		lp.pl.vp.Play()
-		lp.applyVolume(a.loudness(), a.muted)
+		lp.applyVolume(gain, muted)
 		if lp.pl.live != nil {
 			lp.pl.live.Play()
 		}
@@ -1074,7 +1076,6 @@ func (a *app) biliLiveVolumeButton(c *ui.Context, lp *biliLivePlayer) {
 			AlignSelf(ui.Center).FocusRing(false).Label(tl("音量大小"))
 		if sl.Changed() {
 			a.setVolume(v, false)
-			lp.applyVolume(a.loudness(), a.muted)
 		}
 		accent := pal.accent
 		sl.Draw(func(p *ui.Painter, r ui.Rect) {

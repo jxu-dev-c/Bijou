@@ -230,7 +230,7 @@ type atomicFloat struct{ bits atomic.Uint64 }
 func (f *atomicFloat) Load() float64   { return math.Float64frombits(f.bits.Load()) }
 func (f *atomicFloat) Store(v float64) { f.bits.Store(math.Float64bits(v)) }
 
-// loudness is the gain the sound plays at: the volume, or none when muted.
+// loudness is the user’s volume setting, or zero when muted.
 func (a *app) loudness() float64 {
 	if a.muted {
 		return 0
@@ -241,17 +241,30 @@ func (a *app) loudness() float64 {
 // setVolume sets the sound of every video, muted or at v from 0 to 1.
 func (a *app) setVolume(v float64, muted bool) {
 	a.volume, a.muted = max(0, min(1, v)), muted
-	g := a.loudness()
-	volumeNow.Store(g)
-	a.biliApplyVolume(g, a.muted)
-	a.ytApplyVolume(g, a.muted)
+	a.refreshVolume()
+}
+
+// Keep temporary microphone muting out of saved settings and volume adjustments.
+// Players that start or resume during capture must also stay silent.
+func (a *app) playbackVolume() (gain float64, muted bool) {
+	if a.chat.chatThread != nil && a.chat.voice != nil && a.chat.voice.autoSend && a.chat.voice.stop != nil {
+		return 0, true
+	}
+	return a.loudness(), a.muted
+}
+
+func (a *app) refreshVolume() {
+	gain, muted := a.playbackVolume()
+	volumeNow.Store(gain)
+	a.biliApplyVolume(gain, muted)
+	a.ytApplyVolume(gain, muted)
 }
 
 // setLoudnessNorm turns 音量均衡 on or off for every stream, open or not.
 func (a *app) setLoudnessNorm(on bool) {
 	a.loudnessNorm = on
 	loudnessNormNow.Store(on)
-	a.setVolume(a.volume, a.muted) // each player sets its sound with loudnessNormNow
+	a.refreshVolume() // each player sets its sound with loudnessNormNow
 }
 
 // sanitizeWindowStateFile clears any persisted full-screen or maximized flags

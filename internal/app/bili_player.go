@@ -998,12 +998,13 @@ func (a *app) biliLoadStream(bp *biliPlayer, cid int64, resume time.Duration) {
 				bp.lastAt = 0
 				bp.resume = 0
 			}
-			volumeNow.Store(a.loudness())
+			gain, muted := a.playbackVolume()
+			volumeNow.Store(gain)
 			bp.paused = pauseOnOpen()
 			if bp.paused {
 				bp.pauseMedia()
 			} else {
-				bp.playMedia(a.loudness(), a.muted)
+				bp.playMedia(gain, muted)
 			}
 		})
 	}()
@@ -1122,7 +1123,7 @@ func (a *app) biliTogglePlay() {
 		bp.finished = false
 		a.biliSeek(bp, 0)
 		bp.paused = false
-		bp.playMedia(a.loudness(), a.muted)
+		bp.playMedia(a.playbackVolume())
 		return
 	}
 	bp.paused = !bp.paused
@@ -1130,8 +1131,9 @@ func (a *app) biliTogglePlay() {
 		a.biliReportProgress(bp, bp.currentPos(), true)
 		bp.pauseMedia()
 	} else {
-		volumeNow.Store(a.loudness())
-		bp.playMedia(a.loudness(), a.muted)
+		gain, muted := a.playbackVolume()
+		volumeNow.Store(gain)
+		bp.playMedia(gain, muted)
 	}
 }
 
@@ -1475,12 +1477,13 @@ func (a *app) biliTryFallbackDASH(bp *biliPlayer) {
 			if resume > 0 {
 				bp.seekMedia(resume)
 			}
-			volumeNow.Store(a.loudness())
+			gain, muted := a.playbackVolume()
+			volumeNow.Store(gain)
 			bp.paused = pauseOnOpen()
 			if bp.paused {
 				bp.pauseMedia()
 			} else {
-				bp.playMedia(a.loudness(), a.muted)
+				bp.playMedia(gain, muted)
 			}
 		})
 	}()
