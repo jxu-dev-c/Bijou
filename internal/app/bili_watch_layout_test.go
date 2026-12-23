@@ -671,9 +671,7 @@ func TestWatchSpeedHover(t *testing.T) {
 	}
 }
 
-// With the panel closed the page has no search or links over the picture, and
-// its rail hides with the pointer at rest, wherever on the page that is.
-func TestWatchWideHidesToolsAndRail(t *testing.T) {
+func TestWatchWideHidesToolsButKeepsRail(t *testing.T) {
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})
 	bp := a.bili.player
 	waitUntil(t, a, tt, "playing", func() bool { return bp.pl.vp != nil && !bp.loading })
@@ -698,9 +696,14 @@ func TestWatchWideHidesToolsAndRail(t *testing.T) {
 		t.Fatalf("no links beside an open panel: %q", tt.Texts())
 	}
 	rest()
-	if a.railIdle {
-		t.Fatal("the rail of an open panel hid")
+	checkRail := func() {
+		t.Helper()
+		tab, ok := tt.AccessByRole(ui.RoleTab, "评论")
+		if !ok || tab.Bounds.Y+tab.Bounds.H != 800-watchRailGap {
+			t.Fatalf("comments tab missing or displaced at rest: %+v", tab.Bounds)
+		}
 	}
+	checkRail()
 
 	bp.drawerOpen = false
 	tt.Move(40, 400) // off the picture
@@ -715,39 +718,11 @@ func TestWatchWideHidesToolsAndRail(t *testing.T) {
 			t.Errorf("no %s with the panel closed", name)
 		}
 	}
-	if a.railIdle {
-		t.Fatal("the rail hid as the pointer moved")
-	}
 	rest()
-	if !a.railIdle {
-		t.Fatal("the rail stays with the pointer at rest")
-	}
-	tt.Move(60, 420)
-	tt.Frame()
-	if a.railIdle {
-		t.Fatal("the rail did not come back as the pointer moved")
-	}
-
-	tab, ok := tt.Access("评论")
-	if !ok {
-		t.Fatalf("no rail: %q", tt.Texts())
-	}
-	tt.Move(tab.Bounds.X+tab.Bounds.W/2, tab.Bounds.Y+tab.Bounds.H/2)
-	settle()
-	rest()
-	if a.railIdle {
-		t.Fatal("the rail hid under the pointer")
-	}
-	tt.Move(60, 420)
-	settle()
-	rest()
-	if !a.railIdle {
-		t.Fatal("the rail stays after the pointer left it")
-	}
-	bp.paused = true
-	settle()
-	if a.railIdle {
-		t.Fatal("the rail is hidden while paused, when the controls show")
+	checkRail()
+	click(t, tt, "评论")
+	if !bp.drawerOpen || bp.drawerTab != biliDrawerTabComments {
+		t.Fatal("could not reopen comments after the pointer rested")
 	}
 }
 
@@ -819,8 +794,7 @@ func TestWatchRailExpandsUnderPointer(t *testing.T) {
 	}
 }
 
-// The rail fades while scrolling in the panel and returns on pointer movement.
-func TestWatchRailGoesWhileThePanelScrolls(t *testing.T) {
+func TestWatchRailStaysWhileThePanelScrolls(t *testing.T) {
 	svc := &stubBiliService{}
 	svc.commentsFn = func(context.Context, int64, string, int) (bili.CommentPage, error) {
 		var all []bili.Comment
@@ -844,8 +818,8 @@ func TestWatchRailGoesWhileThePanelScrolls(t *testing.T) {
 	run(time.Second)
 	rail, ok := tt.Access("AI")
 	first, seen := tt.Find("第 1 条")
-	if !ok || !seen || a.railShown != 1 {
-		t.Fatalf("rail %v, comments %v, shown %v", ok, seen, a.railShown)
+	if !ok || !seen {
+		t.Fatalf("rail %v, comments %v", ok, seen)
 	}
 	if first.X+first.W > 1280 || rail.Bounds.X+rail.Bounds.W >= first.X {
 		t.Fatalf("the rail at %+v covers the panel", rail.Bounds)
@@ -854,37 +828,22 @@ func TestWatchRailGoesWhileThePanelScrolls(t *testing.T) {
 		for range n {
 			tt.Scroll(x, y, 0, 6)
 			run(50 * time.Millisecond)
+			if tab, ok := tt.AccessByRole(ui.RoleTab, "AI"); !ok || tab.Bounds.Y != rail.Bounds.Y {
+				t.Fatalf("AI tab moved or disappeared during scroll: %+v, was %+v", tab.Bounds, rail.Bounds)
+			}
 		}
 	}
 	row := func() float32 { r, _ := tt.Find("第 6 条"); return r.Y }
 
 	from := row()
-	scroll(first.X, 400, 6)
+	scroll(first.X, 400, 20)
 	if row() == from {
-		t.Error("the list did not scroll")
-	}
-	if a.railShown != 1 {
-		t.Errorf("a short scroll: the rail shows %v", a.railShown)
-	}
-	scroll(first.X, 400, 9)
-	if a.railShown > 0.1 {
-		t.Errorf("a longer one: the rail shows %v", a.railShown)
-	}
-	// The pointer goes for a button while the list goes on.
-	tt.Move(first.X+40, 380)
-	scroll(first.X+40, 380, 5)
-	if a.railShown != 1 {
-		t.Errorf("the pointer moved: the rail shows %v", a.railShown)
-	}
-	scroll(first.X+40, 380, 12)
-	run(time.Second)
-	if a.railShown != 1 {
-		t.Errorf("after scrolling: the rail shows %v", a.railShown)
+		t.Fatal("the list did not scroll")
 	}
 
 	from = row()
 	scroll(rail.Bounds.X+20, rail.Bounds.Y+20, 6)
-	if row() != from || a.railShown != 1 {
-		t.Errorf("scrolling outside the panel moved its list from %v to %v, the rail shows %v", from, row(), a.railShown)
+	if row() != from {
+		t.Errorf("scrolling outside the panel moved its list from %v to %v", from, row())
 	}
 }

@@ -890,17 +890,13 @@ func (g *ambientGrid) glassArea(at ui.Rect, glass []ui.Element, scale float32) i
 // paintUnder draws the field where glass of these shapes, round at their ends,
 // is to lie on it. Glass shows what the window has painted under it, which is
 // nothing where the system draws the field: it would be black there.
-func (m *ambient) paintUnder(p *ui.Painter, window ui.Rect, turns int, glass []ui.Element, alpha float32) {
+func (m *ambient) paintUnder(p *ui.Painter, window ui.Rect, turns int, glass []ui.Element) {
 	at := m.stage.Bounds()
-	if !m.on || m.system.since.IsZero() || m.source == nil || at.W < 1 || at.H < 1 || alpha <= 0 {
+	if !m.on || m.system.since.IsZero() || m.source == nil || at.W < 1 || at.H < 1 {
 		return
 	}
 	m.work(window, at, turns)
 	m.upload(m.grid.glassArea(at, glass, p.Scale()))
-	tint := ui.Color{}
-	if alpha < 1 {
-		tint = ui.RGBA(255, 255, 255, alpha)
-	}
 	for _, el := range glass {
 		if r := el.Bounds(); r.W > 0 && r.H > 0 {
 			p.Clip(r, r.H/2, func() {
@@ -908,7 +904,7 @@ func (m *ambient) paintUnder(p *ui.Painter, window ui.Rect, turns int, glass []u
 					from.X -= float32(m.crop.Min.X)
 					from.Y -= float32(m.crop.Min.Y)
 					if from.X >= 0 && from.Y >= 0 && from.X+from.W <= float32(m.crop.Dx()) {
-						p.ImageRegion(m.bmp, from, to, ui.ImageOptions{Tint: tint})
+						p.ImageRegion(m.bmp, from, to, ui.ImageOptions{})
 					}
 				})
 			})

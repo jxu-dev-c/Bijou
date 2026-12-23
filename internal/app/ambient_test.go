@@ -263,7 +263,7 @@ func TestAmbientGlassTexture(t *testing.T) {
 					m.stage = ui.Box(c).Absolute().Left(at.X).Top(at.Y).Size(at.W, at.H)
 					button := ui.Box(c).Absolute().Left(640-watchRailW/2).Top(top).Size(watchRailW, watchRailW)
 					ui.Box(c).Fill().Draw(func(p *ui.Painter, window ui.Rect) {
-						m.paintUnder(p, window, 0, []ui.Element{button}, 1)
+						m.paintUnder(p, window, 0, []ui.Element{button})
 					})
 				})
 			}, 1280, 820)
