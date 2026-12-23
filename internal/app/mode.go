@@ -596,10 +596,9 @@ func (a *app) edgeDock(c *ui.Context, px float32, over, offered bool) {
 		if !d.open {
 			return
 		}
-		dockPanel := ui.Scroll(c.Key("mode-dock")).MaxHeight(h-16).Padding(6).Gap(4).Radius(14).
-			Shadow(0, 12, 32, -8, pal.cardShadow).
+		dockPanel := ui.Scroll(c.Key("mode-dock")).MaxHeight(h - 16).Padding(6).Gap(4).Radius(14).
 			Transition(dockMotion).Label(tl("切换模式"))
-		bijouApplyGlass(c, dockPanel, pal.dark)
+		floatGlass(c, dockPanel)
 		dockPanel.Children(func() {
 			for _, m := range a.modes.shown() {
 				a.dockItem(c, m)

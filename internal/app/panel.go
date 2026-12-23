@@ -25,31 +25,52 @@ const (
 	panelPartsHead float32 = 36 // the line over 正片选集
 )
 
-// floatGlass has el float: glass and a soft shadow, without a line around it.
-// The glass is frosted more than bijouApplyGlass's, as text scrolls under it.
 func floatGlass(c *ui.Context, el ui.Element) ui.Element {
 	return floating(c, el, false)
 }
 
-// floating is floatGlass, or solid where a native picture may be underneath,
-// of which glass shows nothing.
 func floating(c *ui.Context, el ui.Element, solid bool) ui.Element {
-	solid = solid || c.Preferences().ReduceTransparency
-	switch {
-	case solid:
-		el.Background(pal.popover)
-	case pal.flat:
-		watchFlat(el)
-	default:
-		el.Material(glass.Glass{Tint: pal.floatTint})
-	}
-	switch {
-	case c.Preferences().HighContrast:
+	if c.Preferences().HighContrast {
 		el.Border(1, pal.muted)
-	case !solid && !pal.dark: // the glass's rim is dark at its sides, as a line
-		el.InsetShadow(0, 0, 0, 1.5, white.Alpha(0.9))
 	}
-	return el.Shadow(0, 12, 32, -10, pal.floatShadow).Shadow(0, 1, 4, 0, pal.floatEdge)
+	if solid {
+		return el.Background(pal.popover).Shadow(0, 12, 32, -10, pal.floatShadow).Shadow(0, 1, 4, 0, pal.floatEdge)
+	}
+	if pal.flat && !c.Preferences().ReduceTransparency {
+		// Only the rail paints a copy of the native video backdrop for glass to sample.
+		el.Background(pal.floatTint).InsetShadow(0, 1, 1, 0, white.Alpha(0.3)).InsetShadow(0, 0, 0, 1, white.Alpha(0.1))
+		return railShadow(el)
+	}
+	return railGlass(c, el, false)
+}
+
+// railGlass gives floating controls the same clear material as the navigation rail.
+func railGlass(c *ui.Context, el ui.Element, selected bool) ui.Element {
+	tint := pal.floatTint
+	if selected {
+		tint = onOff(pal.dark, watchOnFill, pal.strong)
+	}
+	if c.Preferences().ReduceTransparency {
+		el.Background(onOff(selected, tint, pal.popover))
+	} else {
+		el.Material(railMaterial{tint})
+	}
+	return railShadow(el)
+}
+
+// Soften lettering on covers before the clear lens refracts it.
+type railMaterial struct{ tint ui.Color }
+
+func (g railMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
+	glass.Blur{Radius: 3}.PaintMaterial(p, box, radii)
+	glass.Glass{Style: glass.Clear, Tint: g.tint}.PaintMaterial(p, box, radii)
+}
+
+func railShadow(el ui.Element) ui.Element {
+	hot := el.Hovered() || el.FocusVisible()
+	return el.Shadow(0, 0, 0, 1, watchGlow.Alpha(0.16)).
+		Shadow(0, 0, 14, 0, watchGlow.Alpha(onOff[float32](hot, 0.4, 0.2))).
+		Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.28))
 }
 
 // panelInsets is how much of a list's top and bottom the floating parts take,

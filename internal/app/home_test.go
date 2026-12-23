@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"testing"
 	"time"
 
@@ -233,6 +234,44 @@ func TestHomeSearchMatchesSourceMenu(t *testing.T) {
 			t.Errorf("tab %v: unfolded search %+v, source menu %+v", tab, search, want)
 		}
 		click(t, tt, "收起搜索")
+	}
+}
+
+// Give the field and the rail button the same outline and backdrop. Compare
+// the lens and its shadow above the icon, where neither control has ink.
+func TestSearchAndRailShareGlass(t *testing.T) {
+	testViewMu.Lock()
+	defer testViewMu.Unlock()
+	old := pal
+	defer func() { pal = old }()
+
+	render := func(rail, reduce bool) *image.RGBA {
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Box(c).Fill().Center().Background(ui.Hex("#ffc940")).Children(func() {
+				ui.Box(c).Absolute().Top(0).Left(0).Bottom(0).Width(48).Background(ui.Hex("#203040"))
+				if rail {
+					railButton(c, watchTab{icon: iconSearch, label: "搜索"}, false, railEnd)
+				} else {
+					floatingSearch(c).Size(watchRailW, watchRailW).Radius(watchRailW / 2)
+				}
+			})
+		}, 96, 96)
+		tt.SetPreferences(ui.Preferences{ReduceTransparency: reduce})
+		tt.Frame()
+		return tt.Image()
+	}
+	for _, dark := range []bool{false, true} {
+		pal = paletteFor(dark, modeBili)
+		for _, reduce := range []bool{false, true} {
+			field, button := render(false, reduce), render(true, reduce)
+			for y := 20; y < 34; y++ {
+				for x := 32; x < 64; x++ {
+					if field.RGBAAt(x, y) != button.RGBAAt(x, y) {
+						t.Fatalf("dark=%v reduce=%v: search and rail differ at %d,%d", dark, reduce, x, y)
+					}
+				}
+			}
+		}
 	}
 }
 

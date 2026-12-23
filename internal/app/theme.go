@@ -27,8 +27,6 @@ type palette struct {
 	sidebarBorder ui.Color
 	sidebarActive ui.Color // neutral selection pill (white .12 dark / black .07 light)
 	sidebarHover  ui.Color
-	glassFallback ui.Color // fallback when Reduce Transparency is on
-	glassBorder   ui.Color
 	heroScrimEdge ui.Color
 	heroScrimBase ui.Color
 
@@ -65,8 +63,6 @@ var (
 		sidebarBorder: ui.RGBA(0, 0, 0, 0.08),
 		sidebarActive: ui.RGBA(0, 0, 0, 0.07),
 		sidebarHover:  ui.RGBA(0, 0, 0, 0.04),
-		glassFallback: ui.RGBA(248, 248, 250, 0.92),
-		glassBorder:   ui.RGBA(0, 0, 0, 0.10),
 		heroScrimEdge: ui.RGBA(14, 14, 18, 0.72),
 		heroScrimBase: ui.RGBA(255, 255, 255, 1.0),
 		veil: []ui.GradientStop{
@@ -98,7 +94,7 @@ var (
 		cardShadow:   ui.RGBA(15, 23, 42, 0.18),
 		popoverBd:    ui.RGBA(0, 0, 0, 0.10),
 		popoverHover: ui.RGBA(0, 0, 0, 0.05),
-		floatTint:    ui.RGBA(255, 255, 255, 0.78),
+		floatTint:    ui.RGBA(255, 255, 255, 0.88),
 		floatShadow:  ui.RGBA(15, 23, 42, 0.20),
 		floatEdge:    ui.RGBA(15, 23, 42, 0.10),
 		floatFocus:   ui.RGBA(0, 0, 0, 0.24),
@@ -124,8 +120,6 @@ var (
 		sidebarBorder: ui.RGBA(255, 255, 255, 0.08),
 		sidebarActive: ui.RGBA(255, 255, 255, 0.12),
 		sidebarHover:  ui.RGBA(255, 255, 255, 0.065),
-		glassFallback: ui.RGBA(32, 32, 36, 0.84),
-		glassBorder:   ui.RGBA(255, 255, 255, 0.14),
 		heroScrimEdge: ui.RGBA(14, 14, 16, 0.88),
 		heroScrimBase: ui.Hex("#0e0e10"),
 		veil: []ui.GradientStop{
@@ -159,7 +153,7 @@ var (
 		cardShadow:   ui.RGBA(0, 0, 0, 0.62),
 		popoverBd:    ui.RGBA(255, 255, 255, 0.12),
 		popoverHover: ui.RGBA(255, 255, 255, 0.08),
-		floatTint:    ui.RGBA(46, 46, 50, 0.78),
+		floatTint:    ui.RGBA(26, 28, 38, 0.86),
 		floatShadow:  ui.RGBA(0, 0, 0, 0.62),
 		floatEdge:    ui.RGBA(0, 0, 0, 0.34),
 		floatFocus:   ui.RGBA(255, 255, 255, 0.28),
