@@ -356,18 +356,22 @@ func (a *app) videoGridIn(c *ui.Context, batch videoBatch, list *ui.ListState, g
 			}
 		}
 	}
+	var footer func()
+	if loading || more != nil {
+		g.skeletonRatio = 16.0 / 9.0
+	} else if !failed {
+		footer = func() { gridEnd(c) }
+	}
+	if failed {
+		footer = func() {
+			if panelPill(c.Key("video-retry"), "重试", true).Clicked() {
+				batch.retryFailed()
+			}
+		}
+	}
 	g.list(c, onOff(results, "video-results", "video-grid"), list, len(items), func(i int) ui.Element {
 		return a.homeCard(c.Key(gridCardKey{i, items[i].Key()}), items[i])
-	}, more, func() {
-		if failed && panelPill(c.Key("video-retry"), "重试", true).Clicked() {
-			batch.retryFailed()
-		}
-		if loading || more != nil {
-			ui.Text(c, tl("正在载入…")).Role(ui.RoleStatus).FontSize(13).TextColor(pal.muted)
-		} else if !failed {
-			ui.Text(c, tl("没有更多了")).Role(ui.RoleStatus).FontSize(12.5).TextColor(pal.faint)
-		}
-	})
+	}, more, footer)
 }
 
 // videoCardSource is the logo alone in the cover's corner; the card tells

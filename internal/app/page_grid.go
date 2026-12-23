@@ -1,14 +1,20 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"math"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // pageGrid sizes the cards within the available width.
 // A short final row uses exactly the same columns as a full row.
 type pageGrid struct {
-	cols  int
-	inset float32
-	head  func() // optional first row, scrolling with the grid
-	full  bool   // it fills the window, under what floats over it (home.go)
+	cols          int
+	inset         float32
+	skeletonRatio float32 // cover shape for the next page, zero at the end
+	head          func()  // optional first row, scrolling with the grid
+	full          bool    // it fills the window, under what floats over it (home.go)
 }
 
 // A feed can repeat an ID in one row. Include the item as well as its
@@ -43,12 +49,43 @@ func (g pageGrid) row(c *ui.Context, start, count int, card func(int) ui.Element
 	ui.Row(c).Padding(0, right, below, g.inset).Gap(gridGap).
 		AlignItems(ui.Start).Children(func() {
 		for j := range g.cols {
-			if i := start + j; i < count {
-				card(i).Grow(1).Basis(0).MinWidth(0)
-			} else {
-				ui.Box(c).Grow(1).Basis(0).MinWidth(0)
+			i := start + j
+			var cell ui.Element
+			switch {
+			case i < count:
+				cell = card(i)
+			case g.skeletonRatio > 0:
+				cell = gridSkeleton(c.Key(i), g.skeletonRatio)
+				if i == count {
+					cell.Role(ui.RoleStatus).Label(tl("正在载入…"))
+				}
+			default:
+				cell = ui.Box(c)
 			}
+			cell.Grow(1).Basis(0).MinWidth(0)
 		}
+	})
+}
+
+// Paint only visible placeholders. The gentle pulse needs no layout passes.
+func gridSkeleton(c *ui.Context, ratio float32) ui.Element {
+	base, ink := pal.well, pal.strong
+	fill := func(p *ui.Painter, r ui.Rect) {
+		tint := float32(0.04)
+		if !p.Preferences().ReduceMotion {
+			const period = 1600 * time.Millisecond
+			phase := float64(p.Now().UnixNano()%int64(period)) / float64(period)
+			tint += 0.035 * float32(math.Sin(2*math.Pi*phase))
+			p.AnimationFrameRate(24)
+		}
+		p.Fill(r, base.Mix(ink, tint), min(12, r.H/2))
+	}
+	return ui.Column(c).AlignItems(ui.Stretch).Gap(9).Children(func() {
+		ui.Box(c).AspectRatio(ratio).Draw(fill)
+		ui.Column(c).Height(39).Gap(11).PaddingTop(4).Children(func() {
+			ui.Box(c).WidthPercent(86).Height(10).Draw(fill)
+			ui.Box(c).WidthPercent(48).Height(8).Draw(fill)
+		})
 	})
 }
 
@@ -62,14 +99,27 @@ func (g pageGrid) rows(c *ui.Context, key string, count int, card func(int) ui.E
 
 func (g pageGrid) list(c *ui.Context, key string, state *ui.ListState, count int, card func(int) ui.Element, more, footer func()) {
 	n := (count + g.cols - 1) / g.cols
-	rows := n
 	header := 0
 	top := homeInset
 	if g.head != nil {
-		rows++
 		header = 1
 		top = watchRailGap
 	}
+	// Check real, laid-out rows before reserving space for the next page.
+	// Speculative rows built by the list shouldn't trigger a request.
+	if more != nil {
+		_, last := state.Visible()
+		if n <= 2 || last >= header+n-2 {
+			more()
+		} else {
+			g.skeletonRatio = 0
+		}
+	}
+	if g.skeletonRatio > 0 {
+		// Fill the last row (if partial) and one more row.
+		n = count/g.cols + 2
+	}
+	rows := header + n
 	if footer != nil {
 		rows++
 	}
@@ -83,14 +133,6 @@ func (g pageGrid) list(c *ui.Context, key string, state *ui.ListState, count int
 			return "footer"
 		}
 		return [2]int{g.cols, row}
-	}
-	// The list builds speculative rows before measuring their heights. Use
-	// the laid-out viewport, including when a short page needs filling.
-	if more != nil {
-		_, last := state.Visible()
-		if n <= 2 || last >= header+n-2 {
-			more()
-		}
 	}
 	list := ui.List(c.Key(key), state, rows, func(row int) {
 		row -= header
@@ -120,12 +162,13 @@ type gridFeed struct {
 }
 
 func (g pageGrid) feed(c *ui.Context, key string, state *ui.ListState, count int, f gridFeed, card func(int) ui.Element) {
+	ratio := onOff[float32](f.poster, 3.0/4.0, 16.0/9.0)
 	if count == 0 && (f.loading || f.loaded || f.err != "") {
 		switch {
 		case f.err != "":
 			ui.Column(c.Key(key)).Grow(1).Center().Padding(0, 90).Children(f.showError)
 		case f.loading:
-			g.loading(c, onOff[float32](f.poster, 3.0/4.0, 16.0/9.0))
+			g.loading(c, ratio)
 		default:
 			homeEmpty(c, iconPlayNow, f.empty, "")
 		}
@@ -134,18 +177,18 @@ func (g pageGrid) feed(c *ui.Context, key string, state *ui.ListState, count int
 	if !f.hasMore || f.loading || f.err != "" {
 		f.more = nil
 	}
-	g.list(c, key, state, count, card, f.more, func() {
-		var text string
-		switch {
-		case f.err != "":
-			f.showError()
-		case f.loading:
-			text = "载入中…"
-		case f.loaded && !f.hasMore:
-			text = "没有更多了"
-		}
-		if text != "" {
-			ui.Text(c, tl(text)).FontSize(12.5).TextColor(pal.faint)
-		}
-	})
+	var footer func()
+	switch {
+	case f.err != "":
+		footer = f.showError
+	case f.loading || f.more != nil:
+		g.skeletonRatio = ratio
+	case f.loaded && !f.hasMore:
+		footer = func() { gridEnd(c) }
+	}
+	g.list(c, key, state, count, card, f.more, footer)
+}
+
+func gridEnd(c *ui.Context) {
+	ui.Text(c, tl("没有更多了")).Role(ui.RoleStatus).FontSize(12.5).TextColor(pal.faint)
 }

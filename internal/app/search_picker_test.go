@@ -134,13 +134,16 @@ func TestVideoSearchPickerAndPaging(t *testing.T) {
 func TestVideoSearchScrollLoadsNextPage(t *testing.T) {
 	a, tt := allModesApp(t)
 	var calls atomic.Int32
+	next := make(chan struct{}, 1)
+	defer close(next)
 	a.ensureYT().svc.(*stubYTService).searchFn = func(_ context.Context, q, cursor string) (yt.FeedPage, error) {
 		calls.Add(1)
 		if cursor == "next" {
+			<-next
 			return yt.FeedPage{Items: []yt.Video{{ID: "last", Title: "Last video"}}}, nil
 		}
 		page := yt.FeedPage{HasMore: true, Continuation: "next"}
-		for i := range 48 {
+		for i := range 47 {
 			page.Items = append(page.Items, yt.Video{ID: fmt.Sprint(i), Title: fmt.Sprintf("%s %d", q, i)})
 		}
 		return page, nil
@@ -152,10 +155,17 @@ func TestVideoSearchScrollLoadsNextPage(t *testing.T) {
 		t.Fatal("requested another page before scrolling near the end")
 	}
 	tt.Scroll(600, 400, 0, 10000)
-	tt.Frame()
-	tt.Frame()
+	postFrames(a, tt, 4)
+	last, ok := tt.Access("Video 46")
+	placeholder, loading := tt.AccessByRole(ui.RoleStatus, "正在载入…")
+	if !ok || !loading || placeholder.Bounds.Y != last.Bounds.Y ||
+		placeholder.Bounds.X <= last.Bounds.X || placeholder.Bounds.W != last.Bounds.W ||
+		placeholder.Bounds.H < last.Bounds.H || tt.HasText("没有更多了") {
+		t.Fatalf("next slot is not a card-sized placeholder: last=%v status=%v", last.Bounds, placeholder.Bounds)
+	}
+	next <- struct{}{}
 	waitUntil(t, a, tt, "next page", func() bool { return tt.HasText("Last video") })
-	if calls.Load() != 2 || !tt.HasText("Video 47") || !tt.HasText("没有更多了") {
+	if _, loading := tt.AccessByRole(ui.RoleStatus, "正在载入…"); loading || calls.Load() != 2 || !tt.HasText("Video 46") || !tt.HasText("没有更多了") {
 		t.Fatalf("expected both pages at the bottom, calls=%d: %q", calls.Load(), tt.Texts())
 	}
 }
