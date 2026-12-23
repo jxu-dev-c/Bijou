@@ -112,11 +112,11 @@ func (a *app) favoritesBody(c *ui.Context, w float32) {
 		}
 		v := &a.hubUI.favorites
 		indices := v.match(rows)
-		ui.Row(c.Key("favorites-filters")).Height(56).PaddingX(pageGridInset(w)).Gap(6).AlignItems(ui.Center).Children(func() {
-			v.sourceTabs(c)
-			ui.Spacer(c)
-			ui.Text(c, tl("最近收藏")).FontSize(12).TextColor(pal.muted).SingleLine()
-		})
+		if v.indexed == "" {
+			ui.Row(c.Key("favorites-filters")).Height(56).PaddingX(pageGridInset(w)).AlignItems(ui.Center).Children(func() {
+				v.sourceTabs(c)
+			})
+		}
 		if len(indices) == 0 {
 			ui.Text(c, tl("没有匹配的收藏")).FontSize(14).FontWeight(600).TextColor(pal.muted).Padding(20, pageGridInset(w))
 			return

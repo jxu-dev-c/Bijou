@@ -212,7 +212,6 @@ var enText = map[string]string{
 	"收藏":           "Favorite",
 	"已收藏":          "Added to favorites",
 	"点击视频下方的「收藏」，就能在这里找到它。": "Select Favorite below a video to save it here.",
-	"最近收藏":     "Recently added",
 	"暂无收藏":     "No favorites yet",
 	"无法读取收藏":   "Couldn't load favorites",
 	"无法更新收藏":   "Couldn't update favorites",

@@ -117,7 +117,8 @@ func channelQueryButton(c *ui.Context, query string, width float32) ui.Element {
 		MinWidth(watchRailW).MaxWidth(width).Shrink(1).FocusRing(true).Label(tl("搜索")).Value(rawStr(query)).Tooltip(rawStr(query))
 	return floatGlass(c, b).Children(func() {
 		ui.Icon(c, iconSearch).Size(iconMD, iconMD).TextColor(pal.strong).Shrink(0)
-		rawText(c, query).FontSize(13).FontWeight(600).TextColor(pal.strong).SingleLine().MinWidth(0).Shrink(1)
+		// Center the visible text against the lens, above the handle.
+		rawText(c, query).FontSize(13).FontWeight(600).TextColor(pal.strong).SingleLine().MinWidth(0).Shrink(1).Translate(0, -1)
 	})
 }
 

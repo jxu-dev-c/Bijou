@@ -214,11 +214,6 @@ func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
 			a.homeHistoryTools(c)
 		}
 		ui.Spacer(c)
-		if tab == homeSaved && a.hubUI.favorites.indices != nil {
-			homeStatus(c).Children(func() {
-				ui.Text(c, tl("最近收藏")).FontSize(12).TextColor(pal.text).SingleLine()
-			})
-		}
 		if tab == homeHistory && a.hubUI.loading {
 			homeStatus(c).Children(func() {
 				ui.Text(c, tl("正在同步各站历史…")).FontSize(12).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0)
