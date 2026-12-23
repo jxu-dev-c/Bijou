@@ -28,8 +28,9 @@ func TestHomeFillsTheWindow(t *testing.T) {
 		at := map[string]ui.Rect{}
 		for _, name := range []string{"主页", "收藏", "历史", "下载", "更多", "搜索", "AI 对话"} {
 			b, ok := tt.Access(name)
-			if !ok || b.Bounds.W != watchRailW || b.Bounds.H != watchRailW {
-				t.Fatalf("%s is not a button of the rail: %+v, %q", name, b.Bounds, tt.Texts())
+			size := onOff(name == "搜索", panelBarH, watchRailW)
+			if !ok || b.Bounds.W != size || b.Bounds.H != size {
+				t.Fatalf("%s: got %+v, want a %v point button", name, b.Bounds, size)
 			}
 			at[name] = b.Bounds
 		}
@@ -308,36 +309,46 @@ func TestHomeSearchMatchesSourceMenu(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	want := menu
-	for _, tab := range []homeTab{homeChannel, homeFeed} {
-		if tab == homeFeed {
-			click(t, tt, "主页")
+	for _, page := range []string{"首页", "番剧", "主页", "收藏", "历史", "YouTube"} {
+		switch page {
+		case "首页": // already on Bilibili
+		case "YouTube":
+			a.openChannel(modeYouTube)
+			tt.Frame()
+		default:
+			click(t, tt, page)
+		}
+		tt.Frame()
+		button, ok := tt.AccessByRole(ui.RoleButton, "搜索")
+		if r := button.Bounds; !ok || r.Y != want.Y || r.H != want.H || r.W != want.H {
+			t.Errorf("%s: folded search %+v, source menu %+v", page, r, want)
 		}
 		click(t, tt, "搜索")
 		tt.Advance(time.Second)
 		tt.Frame()
 		if want.H == 0 || search.Y != want.Y || search.H != want.H {
-			t.Errorf("tab %v: unfolded search %+v, source menu %+v", tab, search, want)
+			t.Errorf("%s: unfolded search %+v, source menu %+v", page, search, want)
 		}
 		click(t, tt, "收起搜索")
 	}
 }
 
-// Give the field and the rail button the same outline and backdrop. Compare
+// Give the field and the search button the same outline and backdrop. Compare
 // the lens and its shadow above the icon, where neither control has ink.
-func TestSearchAndRailShareGlass(t *testing.T) {
+func TestSearchButtonAndFieldShareGlass(t *testing.T) {
 	testViewMu.Lock()
 	defer testViewMu.Unlock()
 	old := pal
 	defer func() { pal = old }()
 
-	render := func(rail, reduce bool) *image.RGBA {
+	render := func(button, reduce bool) *image.RGBA {
 		tt := ui.NewTester(func(c *ui.Context) {
 			ui.Box(c).Fill().Center().Background(ui.Hex("#ffc940")).Children(func() {
 				ui.Box(c).Absolute().Top(0).Left(0).Bottom(0).Width(48).Background(ui.Hex("#203040"))
-				if rail {
-					railButton(c, watchTab{icon: iconSearch, label: "搜索"}, false, railEnd)
+				if button {
+					roundGlass(c, iconSearch, "搜索")
 				} else {
-					floatingSearch(c).Size(watchRailW, watchRailW).Radius(watchRailW / 2)
+					floatingSearch(c).Width(panelBarH)
 				}
 			})
 		}, 96, 96)
@@ -352,7 +363,7 @@ func TestSearchAndRailShareGlass(t *testing.T) {
 			for y := 20; y < 34; y++ {
 				for x := 32; x < 64; x++ {
 					if field.RGBAAt(x, y) != button.RGBAAt(x, y) {
-						t.Fatalf("dark=%v reduce=%v: search and rail differ at %d,%d", dark, reduce, x, y)
+						t.Fatalf("dark=%v reduce=%v: search field and button differ at %d,%d", dark, reduce, x, y)
 					}
 				}
 			}

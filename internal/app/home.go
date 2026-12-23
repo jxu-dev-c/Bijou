@@ -180,10 +180,10 @@ func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
 	// At large zoom the row would extend above the window. Fit it to the
 	// native controls, keeping both ends anchored and the focus ring visible.
 	line := homeLine(c)
-	scale := min(1, (line-2/c.Zoom())/(watchRailW/2))
+	scale := min(1, (line-2/c.Zoom())/(panelBarH/2))
 	room := (w - left - right) / scale
 	tight := a.showUpdatePill() && room < 900
-	ui.Row(c.Key("home-top")).Absolute().Top(line-watchRailW/2).Left(left).Width(room).Height(watchRailW).
+	ui.Row(c.Key("home-top")).Absolute().Top(line-panelBarH/2).Left(left).Width(room).Height(panelBarH).
 		TransformOrigin(0, 0.5).Scale(scale, scale).Gap(railButtonGap).
 		AlignItems(ui.Center).ZIndex(35).PassThrough().Children(func() {
 		if tab == homeResults || tab == homeChannel && a.channelNested() || tab != homeChannel && a.homeOverPlayer() {
@@ -242,7 +242,7 @@ func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
 					return
 				}
 			}
-			if railButton(c.Key("home-search-button"), watchTab{icon: iconSearch, label: "搜索"}, false, railEnd).Role(ui.RoleButton).Shrink(0).Clicked() {
+			if roundGlass(c.Key("home-search-button"), iconSearch, "搜索").Clicked() {
 				a.home.search, a.home.focus = tab, true
 			}
 		}
@@ -291,7 +291,7 @@ func (a *app) homeOverPlayer() bool { return a.longVideoPlaying() || a.biliLiveP
 func (a *app) homeSearch(c *ui.Context, tab homeTab, width float32) {
 	row := floatingSearch(c.Key("home-search")).Clip().Bind(&a.home.searchBox)
 	if a.home.focus && row.Bounds().W == 0 {
-		row.Jump("w", watchRailW)
+		row.Jump("w", panelBarH)
 	}
 	row.Width(row.AnimateTo("w", width, snappy))
 	const closeW = iconSM + 16 + 4 // button and gap

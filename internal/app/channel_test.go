@@ -31,7 +31,8 @@ func TestChannelFloatingNavigation(t *testing.T) {
 			places := map[string]ui.Rect{}
 			for _, label := range append(tabs, "更多", "搜索", "AI 对话") {
 				b, ok := tt.Access(label)
-				if !ok || b.Bounds.W != watchRailW || b.Bounds.H != watchRailW {
+				size := onOff(label == "搜索", panelBarH, watchRailW)
+				if !ok || b.Bounds.W != size || b.Bounds.H != size {
 					t.Fatalf("floating button %s: %+v", label, b.Bounds)
 				}
 				places[label] = b.Bounds
@@ -50,6 +51,9 @@ func TestChannelFloatingNavigation(t *testing.T) {
 			for _, label := range tabs {
 				click(t, tt, label)
 				tt.Frame()
+				if search, ok := tt.AccessByRole(ui.RoleButton, "搜索"); !ok || search.Bounds != places["搜索"] {
+					t.Errorf("%s: search moved or resized: %+v, want %+v", label, search.Bounds, places["搜索"])
+				}
 				if b, ok := tt.AccessByRole(ui.RoleTab, label); !ok || !b.Selected || a.sidebarExpanded() {
 					t.Fatalf("could not navigate to %s: %+v", label, b)
 				}

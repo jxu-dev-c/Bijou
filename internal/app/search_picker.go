@@ -44,7 +44,7 @@ func floatingSearch(c *ui.Context) ui.Element {
 // The split library's inset fields use a focus border instead of glass.
 func insetSearch(row, in ui.Element, pad float32) {
 	focused := in.Focused()
-	row.Height(32).Radius(8).PaddingX(pad).
+	row.Height(panelBarH).Radius(8).PaddingX(pad).
 		Background(onOff(focused, pal.searchFocus, pal.searchTint)).
 		Border(1, onOff(focused, pal.focusBorder, pal.searchBorder))
 }
