@@ -138,3 +138,26 @@ func TestHomeAskGrowsFromTheGem(t *testing.T) {
 		t.Fatalf("Escape should leave the gem: %+v", gem.Bounds)
 	}
 }
+
+// The system's sharing badge replaces the inset traffic lights at the
+// same center. Neither moves when the content is zoomed.
+func TestHomeWindowControlsStayCentered(t *testing.T) {
+	var glass ui.Rect
+	zoom := float32(1)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetZoom(zoom)
+		glass = homeLights(c)
+	}, 1280, 820)
+	tt.SetTitleBar(ui.TitleBar{Height: 66, Left: 79, Bottom: 33})
+	for _, zoom = range []float32{1, 0.8, 1.25} {
+		tt.Frame()
+		x, y := (glass.X+glass.W/2)*zoom, (glass.Y+glass.H/2)*zoom
+		if abs32(x-49) > 0.5 || abs32(y-26) > 0.5 || glass.W*zoom < 66 || glass.H*zoom < 20 {
+			t.Errorf("at %v zoom the glass is %+v, centered at %v, %v", zoom, glass, x, y)
+		}
+	}
+	tt.SetTitleBar(ui.TitleBar{})
+	if glass != (ui.Rect{}) {
+		t.Errorf("glass left in full screen: %+v", glass)
+	}
+}

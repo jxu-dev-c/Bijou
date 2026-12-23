@@ -44,7 +44,6 @@ var iconCatalog = []struct {
 	{"iconMore", iconMore},
 	{"iconStop", iconStop},
 	{"iconCompose", iconCompose},
-	{"iconLogout", iconLogout},
 	{"iconZoomIn", iconZoomIn},
 	{"iconZoomOut", iconZoomOut},
 	{"iconHeart", iconHeart},

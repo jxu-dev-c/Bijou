@@ -130,3 +130,17 @@ func TestChannelCompactFilters(t *testing.T) {
 	click(t, tt, tl("搜索"))
 	check("搜索类型", "排序", "有新版本 v9.9.9", "搜索", "搜索来源", "收起搜索")
 }
+
+func TestChannelMenuOnlyNavigates(t *testing.T) {
+	a, tt := homeApp(t)
+	a.openChannel(modeBili)
+	tt.Frame()
+	click(t, tt, "切换模式")
+	if tt.HasText("退出 Bijou") || !tt.HasText("影片与剧集") {
+		t.Fatalf("unexpected mode menu: %q", tt.Texts())
+	}
+	click(t, tt, "切换到 YouTube")
+	if a.mode != modeYouTube || a.brandMenuOpen {
+		t.Fatal("selecting a channel should switch to it and close the menu")
+	}
+}

@@ -238,8 +238,7 @@ func (a *app) biliVideoGrid(c *ui.Context, b *biliApp, key string, l *biliVideoL
 	})
 }
 
-// The ranking replaces the source mark. Statistics and quick save appear
-// on hover so the image and the two lines below it stay as quiet as Home.
+// The ranking replaces the source mark. Statistics appear on hover.
 func (a *app) biliVideoCard(c *ui.Context, b *biliApp, v bili.Video, rank int) ui.Element {
 	it := a.withProgress(biliFavorite(v))
 	tile := channelVideo{item: it, end: cardDuration(it), tip: joinMeta(v.Owner.Name, biliFirstNonEmpty(ago(v.PubDate, time.Now()), v.PubText), v.TName)}
@@ -258,15 +257,6 @@ func (a *app) biliVideoCard(c *ui.Context, b *biliApp, v bili.Video, rank int) u
 	}
 	if v.Link == "" && v.BVID != "" {
 		tile.hover = func() { b.hoverVideo(c, v.BVID, it.Ref) }
-		tile.quick = func() ui.Element {
-			saved := a.favorites.Has(hub.Bili, v.BVID)
-			label := onOff(saved, "取消收藏", "收藏")
-			save := roundGlass(c.Key("favorite"), onOff(saved, iconBookmarkFill, iconBookmark), label)
-			if save.Clicked() {
-				a.setFavorite(biliFavorite(v), !saved)
-			}
-			return save
-		}
 	}
 	tile.overlay = func(hovered bool) {
 		if rank > 0 {

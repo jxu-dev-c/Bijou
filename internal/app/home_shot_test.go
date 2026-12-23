@@ -39,7 +39,7 @@ func homeApp(t *testing.T) (*app, *ui.Tester) {
 	a.toast = ""
 	a.openVideos(modeBili)
 	tt := newTesterSized(a, 1224, 756)
-	tt.SetTitleBar(ui.TitleBar{Height: 56, Left: 78, Bottom: 56})
+	tt.SetTitleBar(ui.TitleBar{Height: 66, Left: 79, Bottom: 33})
 	tt.Frame()
 	return a, tt
 }

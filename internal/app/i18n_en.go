@@ -578,7 +578,6 @@ var enText = map[string]string{
 	"B站首页 · 热门 · 弹幕":      "Bilibili home · Popular · Danmaku",
 	"YouTube · 双语字幕 · 订阅": "YouTube · Bilingual subtitles · Subscriptions",
 	"切换到 %s":              "Switch to %s",
-	"关闭窗口并退出程序":           "Close the window and quit the app",
 	"%s 上移":               "Move %s up",
 	"%s 下移":               "Move %s down",
 	"显示 %s":               "Show %s",
@@ -1579,7 +1578,6 @@ var enText = map[string]string{
 	// Bijou branding & Apple TV-style shell
 	"Bijou 小窗":           "Bijou mini player",
 	"打开 Bijou":           "Open Bijou",
-	"退出 Bijou":           "Quit Bijou",
 	"Bijou 设置备份":         "Bijou settings backup",
 	"Bijou-设置备份-%s.json": "Bijou-settings-backup-%s.json",
 	"这不是 Bijou 的设置备份":    "This isn't a Bijou settings backup",

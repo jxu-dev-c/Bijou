@@ -138,7 +138,7 @@ func TestBiliHomeDensityAndPartitionPicker(t *testing.T) {
 	}
 }
 
-func TestBiliCardDisplaysLikeCountTagAndHoverFavorite(t *testing.T) {
+func TestBiliCardHoverShowsStatsWithoutSaveButton(t *testing.T) {
 	t.Parallel()
 	svc := &stubBiliService{
 		loggedIn: true,
@@ -172,17 +172,12 @@ func TestBiliCardDisplaysLikeCountTagAndHoverFavorite(t *testing.T) {
 		}
 	}
 
-	if save, ok := tt.Access("收藏"); !ok || save.Bounds.Y < watchRailGap+watchRailW {
-		t.Fatalf("first-row save action should clear the floating toolbar: %+v", save.Bounds)
+	if tt.HasText("收藏") || tt.HasText("取消收藏") {
+		t.Fatal("a save button appeared over the cover")
 	}
-	if err := tt.Click("收藏"); err != nil {
-		t.Fatalf("hover 收藏 click failed: %v", err)
-	}
-	if !a.favorites.Has("bili", "BV1card00001") {
-		t.Fatal("hover action did not save the video")
-	}
-	if a.bili.player != nil {
-		t.Fatalf("clicking hover 收藏 unexpectedly opened the video player")
+	click(t, tt, "美食大厨实测")
+	if !a.biliPlaying() || !tt.HasText("收藏") {
+		t.Fatal("opening the card should still offer Save in the player")
 	}
 }
 

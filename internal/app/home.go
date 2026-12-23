@@ -230,16 +230,16 @@ func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
 	})
 }
 
-// homeLights is the glass under macOS's window buttons: as far from them on
-// every side, and as far from the window's edges as the other buttons are.
-// Empty where the window's buttons are not at its left.
+// AppKit insets the 14-point traffic lights equally from the top and
+// left. The controls and the sharing badge keep their size at any zoom.
 func homeLights(c *ui.Context) ui.Rect {
 	bar := c.TitleBar()
 	if bar.Left <= 0 {
 		return ui.Rect{}
 	}
-	const pad = trafficLights - watchRailGap
-	return ui.Rect{X: watchRailGap, Y: watchRailGap, W: bar.Left - trafficLights + 2*pad, H: bar.Bottom - trafficLights + 2*pad}
+	diameter, pad := 14/c.Zoom(), 6/c.Zoom()
+	inset := bar.Bottom - diameter - pad
+	return ui.Rect{X: inset, Y: inset, W: bar.Left + pad - inset, H: diameter + 2*pad}
 }
 
 // homeLine is the middle of what is beside the window's buttons.

@@ -205,21 +205,19 @@ func (a *app) channelError(c *ui.Context, key, msg string, retry func()) {
 
 // A channel keeps its native video for playback and prefetch. The cover,
 // title and byline use the home layout, with separate hit targets for
-// opening the video, visiting its creator and any quick action.
+// opening the video and visiting its creator.
 type channelVideo struct {
 	item                 hub.Item
 	end, tip             string
 	short                bool
 	open, creator, hover func()
 	overlay              func(hovered bool)
-	quick                func() ui.Element
 }
 
 func (a *app) channelCard(c *ui.Context, v channelVideo) ui.Element {
 	it := v.item
 	title := hubItemTitle(it)
-	wrap := ui.Column(c).AlignItems(ui.Stretch).Gap(3)
-	return wrap.Children(func() {
+	return ui.Column(c).AlignItems(ui.Stretch).Gap(3).Children(func() {
 		ui.Row(c.Key("main")).Children(func() {
 			b := homeCardButton(c.Key("open"), title).Description(tl(sourceLabel(hubSourceMode(it.Source))))
 			if v.tip != "" && (v.creator == nil || it.Author == "") {
@@ -240,13 +238,6 @@ func (a *app) channelCard(c *ui.Context, v channelVideo) ui.Element {
 			})
 			if b.Clicked() {
 				v.open()
-			}
-			if v.quick != nil && (wrap.Hovered() || wrap.FocusWithin()) {
-				// The top edge of the first row is under the window controls.
-				// Keep the action midway down the cover, clear of both bars.
-				action := v.quick()
-				action.Absolute().Right(8).Top(max(8, (b.Bounds().W*9/16-panelBarH)/2)).
-					Opacity(onOff[float32](wrap.Hovered() || b.FocusVisible() || action.FocusVisible(), 1, 0))
 			}
 		})
 		if it.Author == "" && v.end == "" {

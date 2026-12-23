@@ -18,8 +18,6 @@ const (
 	// keep this much clear themselves needs none.
 	barGutter    = 12
 	topBarHeight = 56
-	// trafficLights is from macOS's window buttons to the window's edges.
-	trafficLights = 20
 )
 
 // pal is the window's colors, light or dark as the user chose (a.view sets

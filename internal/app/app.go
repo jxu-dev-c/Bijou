@@ -841,13 +841,12 @@ func Run() error {
 			MinWidth:  minWinW,
 			MinHeight: minWinH,
 			StateKey:  "main",
-			// As MySpotify's: no title bar, the window buttons inset at the top left.
-			TitleBarStyle:        mygo.TitleBarHidden,
-			TitleBarHeight:       topBarHeight,
-			TrafficLightPosition: &mygo.Point{X: trafficLights, Y: trafficLights},
-			Vibrancy:             onOff(runtime.GOOS == "darwin", mygo.VibrancySidebar, mygo.VibrancyNone),
-			BackgroundColor:      onOff(a.theme == "dark" || a.theme == "" && mygo.Theme.IsDark(), darkPal.bgHex, lightPal.bgHex),
-			Content:              ui.View(a.view),
+			// AppKit insets the traffic lights and the sharing badge together.
+			TitleBarStyle:   mygo.TitleBarHiddenInset,
+			TitleBarHeight:  topBarHeight,
+			Vibrancy:        onOff(runtime.GOOS == "darwin", mygo.VibrancySidebar, mygo.VibrancyNone),
+			BackgroundColor: onOff(a.theme == "dark" || a.theme == "" && mygo.Theme.IsDark(), darkPal.bgHex, lightPal.bgHex),
+			Content:         ui.View(a.view),
 		})
 		// loadSettings ran before the window, when applyThemeSource could not
 		// reach the native parts: without this, Windows' caption buttons are

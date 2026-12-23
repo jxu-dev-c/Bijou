@@ -513,28 +513,23 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 				a.openChannel(m)
 			}
 		}
+		if a.splitSources {
+			return
+		}
 		ui.Box(c).Height(1).Margin(2, 6).Background(pal.hairline)
-		action := func(key string, icon *ui.SVG, title, sub string) bool {
-			b := ui.ButtonBase(c.Key(key)).Row().Padding(8, 10).Gap(10).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tl(title))
-			if b.Hovered() {
-				b.Background(pal.hover)
-			}
-			b.Children(func() {
-				ui.Box(c).Size(28, 28).Center().Children(func() { ui.Icon(c, icon).Size(iconLG, iconLG).TextColor(pal.text) })
-				ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-					ui.Text(c, tl(title)).FontSize(13).FontWeight(600).TextColor(pal.text).SingleLine()
-					ui.Text(c, tl(sub)).FontSize(11.5).TextColor(pal.muted).SingleLine()
-				})
+		home := ui.ButtonBase(c.Key("videos")).Row().Padding(8, 10).Gap(10).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tl("主页"))
+		if home.Hovered() {
+			home.Background(pal.hover)
+		}
+		home.Children(func() {
+			ui.Box(c).Size(28, 28).Center().Children(func() { ui.Icon(c, iconHome).Size(iconLG, iconLG).TextColor(pal.text) })
+			ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+				ui.Text(c, tl("主页")).FontSize(13).FontWeight(600).TextColor(pal.text).SingleLine()
+				ui.Text(c, tl("影片与剧集")).FontSize(11.5).TextColor(pal.muted).SingleLine()
 			})
-			return b.Clicked()
-		}
-		if !a.splitSources && action("videos", iconHome, "主页", "影片与剧集") {
+		})
+		if home.Clicked() {
 			a.openVideos(a.mode)
-		}
-		// Quit (#261): the frameless window has no close button of its own.
-		if action("quit", iconLogout, "退出 Bijou", "关闭窗口并退出程序") {
-			a.brandMenuOpen = false
-			a.quit()
 		}
 	})
 }
