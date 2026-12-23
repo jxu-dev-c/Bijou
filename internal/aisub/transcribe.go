@@ -28,6 +28,15 @@ type transcription struct {
 	} `json:"segments"`
 }
 
+// Dictate returns the transcript without timing or translation.
+func Dictate(ctx context.Context, cfg Config, pcm []int16) (string, error) {
+	if !hasSpeechEnergy(pcm) {
+		return "", nil
+	}
+	r, err := transcribe(ctx, configuredClient(nil), cfg, pcm)
+	return strings.TrimSpace(r.Text), err
+}
+
 func transcribe(ctx context.Context, client *http.Client, cfg Config, pcm []int16) (transcription, error) {
 	request := func(verbose bool) (transcription, error) {
 		var body bytes.Buffer
@@ -115,6 +124,11 @@ func rms(pcm []int16) float64 {
 	}
 	mean := sum / float64(len(pcm))
 	return math.Sqrt(max(0, squares/float64(len(pcm))-mean*mean))
+}
+
+// VoiceLevel maps -60 to -24 dBFS to the microphone meter's 0..1 range.
+func VoiceLevel(pcm []int16) float32 {
+	return float32(min(1, max(0, (20*math.Log10(rms(pcm))+60)/36)))
 }
 
 func hasSpeechEnergy(pcm []int16) bool {

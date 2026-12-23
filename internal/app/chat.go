@@ -55,6 +55,7 @@ type chatMessage struct {
 	id       int
 	tool     string // its ID
 	done     bool
+	spoken   bool // sent directly from the full-screen microphone
 	expanded bool
 }
 
@@ -97,6 +98,7 @@ type chatThread struct {
 	sessionID  string
 	savedDraft string
 
+	voice    *chatVoice
 	input    string
 	field    ui.Handle
 	list     ui.ListState
@@ -130,6 +132,12 @@ type chatVideo struct {
 // Keep just the current video's session alongside the browsing session.
 // A settings page opened from chat still configures that chat.
 func (a *app) selectChat() {
+	prev := a.chat.chatThread
+	defer func() {
+		if prev != nil && prev != a.chat.chatThread {
+			prev.cancelVoice()
+		}
+	}()
 	defer a.restoreChat()
 	s := &a.chat
 	if s.chatThread == nil {
@@ -317,16 +325,19 @@ func (s *chatThread) dismiss() {
 }
 
 func (a *app) chatSend(text string) {
-	a.chat.send(a, text)
+	a.chat.send(a, text, false)
 }
 
-func (s *chatThread) send(a *app, text string) {
+func (s *chatThread) send(a *app, text string, spoken bool) {
 	text = strings.TrimSpace(text)
 	if _, ok := a.chat.runtime(); text == "" || s.busy || !ok {
 		return
 	}
-	s.add(chatMine, text)
-	s.input, s.busy = "", true
+	s.add(chatMine, text).spoken = spoken
+	if !spoken {
+		s.input = ""
+	}
+	s.busy = true
 	s.turn++
 	s.list.ScrollToEnd()
 	s.connect(a, func(err error) {
@@ -562,6 +573,7 @@ func (s *chatThread) dropSession() {
 }
 
 func (s *chatThread) reset() {
+	s.cancelVoice()
 	s.dropSession()
 	if s.signStop != nil {
 		s.signStop()
@@ -690,7 +702,7 @@ func (a *app) chatLogin(rt agentchat.Runtime) {
 			// Ask again what the login stopped.
 			if m := s.last(); m != nil && m.Kind == chatMine && !s.busy {
 				s.messages = s.messages[:len(s.messages)-1]
-				s.send(a, m.Text)
+				s.send(a, m.Text, m.spoken)
 			}
 		})
 	}()
@@ -751,6 +763,15 @@ func (a *app) chatTab(c *ui.Context, selected *int, tabs []watchTab) []watchTab 
 
 func (a *app) chatView(c *ui.Context) {
 	s := &a.chat
+	if s.chatThread != nil && s.voice != nil {
+		visible := s.open
+		if open, tab := a.chatDock(); open != nil {
+			visible = *open && *tab == chatTabID
+		}
+		if !visible || !a.chatHasRoom() || a.pipOn || s.voice.autoSend != a.chatInCapsule() {
+			s.cancelVoice()
+		}
+	}
 	stage := s.stage
 	s.stage = chatStage{}
 	if a.chatInCapsule() {
@@ -1255,6 +1276,10 @@ func (a *app) chatComposer(c *ui.Context, at chatPlace) {
 		island(c, "chat-composer", a.chatOnPicture()).Children(func() { a.chatAskCard(c, s.ask) })
 		return
 	}
+	if s.voice != nil {
+		island(c, "chat-composer", a.chatOnPicture()).Children(func() { a.voiceControls(c) })
+		return
+	}
 	v := composer{
 		key: "chat-composer", hint: "问点什么…", label: "AI 对话输入框", send: "发送",
 		draft: &s.input, field: &s.field, focus: &s.focus, solid: a.chatOnPicture(),
@@ -1281,6 +1306,14 @@ func (a *app) chatComposer(c *ui.Context, at chatPlace) {
 	}
 	if s.busy {
 		v.stop = a.chatStop
+	} else if ok {
+		inline := v.inline
+		v.inline = func() {
+			if inline != nil {
+				inline()
+			}
+			a.voiceButton(c)
+		}
 	}
 	v.draw(c)
 }
