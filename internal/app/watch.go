@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -835,18 +834,8 @@ func railButtonSized(c *ui.Context, tab watchTab, on bool, side railSide) (ui.El
 	b := ui.ButtonBase(c).Role(ui.RoleTab).AccessSelected(on).Label(tl(tab.name())).FocusRing(true).
 		Row().Height(watchRailW).MinWidth(watchRailW).Radius(watchRailW / 2).Justify(onOff(side == railEnd, ui.End, ui.Start)).AlignItems(ui.Center)
 	out := b.Hovered() || b.FocusVisible()
-	fill, tint := watchOnFill, watchRailGlass
-	ink := onOff(on, watchOnInk, pal.strong)
-	if !pal.dark { // the home page's: a video's page is always dark
-		fill, tint = pal.strong, pal.floatTint
-		ink = onOff(on, pal.bg, pal.strong)
-	}
-	if c.Preferences().ReduceTransparency {
-		b.Background(onOff(on, fill, pal.popover))
-	} else {
-		b.Material(glass.Glass{Style: glass.Clear, Tint: onOff(on, fill, tint)})
-	}
-	b.Shadow(0, 0, 0, 1, watchGlow.Alpha(0.16)).Shadow(0, 0, 14, 0, watchGlow.Alpha(onOff[float32](out, 0.4, 0.2))).Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.28))
+	railGlass(c, b, on)
+	ink := onOff(on, onOff(pal.dark, watchOnInk, pal.bg), pal.strong)
 	if side == railStacked {
 		b.Column().Width(watchRailW).Radius(16).Gap(2).Justify(ui.Center).Children(func() {
 			pressedIcon(c, b, tab.icon, iconMD).TextColor(ink)
@@ -896,20 +885,11 @@ func railButtonSized(c *ui.Context, tab watchTab, on bool, side railSide) (ui.El
 	return b, watchRailW + room
 }
 
-// watchFlat is el as glass over what the system draws around a picture, which
-// is blurred already: tinted, and lit at its rim.
-func watchFlat(el ui.Element) ui.Element {
-	return el.Background(watchRailTint).InsetShadow(0, 1, 1, 0, white.Alpha(0.3)).InsetShadow(0, 0, 0, 1, white.Alpha(0.1))
-}
-
 // What floats over what is around a picture, whatever colors that has.
 var (
-	watchOnFill   = ui.Hex("#f1f3f6")
-	watchOnInk    = ui.Hex("#14161a")
-	watchRailTint = ui.RGBA(26, 28, 38, 0.58)
-	// A clearer tint lets the background show through each button.
-	watchRailGlass = ui.RGBA(26, 28, 38, 0.5)
-	watchGlow      = ui.RGB(150, 165, 255)
+	watchOnFill = ui.Hex("#f1f3f6")
+	watchOnInk  = ui.Hex("#14161a")
+	watchGlow   = ui.RGB(150, 165, 255)
 )
 
 func watchComment(c *ui.Context, key string, avatar, content func()) {
