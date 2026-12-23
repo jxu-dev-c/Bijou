@@ -76,7 +76,7 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 	if len(tabs) > 0 {
 		panel = func(offset float32) { a.watchPanel(c, width, offset, v, tabs, at) }
 	} else {
-		a.railShown, a.railGlass, a.railHUD.overlayHovered = 0, nil, false
+		a.railGlass = nil
 	}
 	fixed := func() { panel(0) }
 	below := a.commentsBelow && *v.open
@@ -370,13 +370,12 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 		// behind the text. Painting them on top would erase it in each lens.
 		if !below && panel != nil {
 			ui.Box(c.Key("watch-under-glass")).Fill().Absolute().Top(0).Left(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
-				a.mainVideo.ambient.paintUnder(p, r, a.mainVideo.turns, a.railGlass, a.railShown)
+				a.mainVideo.ambient.paintUnder(p, r, a.mainVideo.turns, a.railGlass)
 			})
 		}
 		if details {
 			a.watchInfo(c, v, at, h-at.info, info, brief)
 		}
-		a.followRail(c, root, v.key, *v.open)
 		if !below && panel != nil {
 			panel((1 - open) * panelW)
 		}
@@ -642,8 +641,7 @@ func (a *app) watchPanel(c *ui.Context, width, offset float32, v watchPage, tabs
 	if *open && at >= 0 {
 		tab := tabs[at]
 		panel := ui.Column(c.Key("watch-panel")).Absolute().Top(0).Right(-offset).Bottom(0).Width(width).MinHeight(0).AlignItems(ui.Stretch).
-			Transition(ui.ElementTransition{Duration: watchPanelSlide, Ease: smoothstep, Enter: &ui.Motion{Opacity: 0}, Exit: &ui.Motion{Opacity: 0, X: width}}).
-			HandleInput(func(ev ui.InputEvent) bool { a.railScroll.under(ev, a.clockNow()); return false })
+			Transition(ui.ElementTransition{Duration: watchPanelSlide, Ease: smoothstep, Enter: &ui.Motion{Opacity: 0}, Exit: &ui.Motion{Opacity: 0, X: width}})
 		footH := ui.Local(panel, "foot", func() float32 { return 60 })
 		panel.Children(func() {
 			in := panelInsets{top: 14, bottom: 16}
@@ -667,36 +665,17 @@ func (a *app) watchPanel(c *ui.Context, width, offset float32, v watchPage, tabs
 }
 
 const (
-	// watchRailBack is how long after the panel was last scrolled its rail
-	// comes back.
-	watchRailBack = 450 * time.Millisecond
-	// watchRailStays is how long it is scrolled before the rail goes, and
-	// watchRailCalls how far the pointer moves to have it back meanwhile.
-	watchRailStays = 500 * time.Millisecond
-	watchRailCalls = 12
-
 	railButtonGap float32 = 10
 	watchLabelMax float32 = 400 // more than a tab's name takes
 )
 
 // watchRail centers the tabs at the bottom of the window. Clicking the
-// selected tab closes the panel, at which point the tabs hide with the
-// playback controls (followRail).
+// selected tab closes the panel without hiding the tabs.
 func (a *app) watchRail(c *ui.Context, panelW float32, tabs []watchTab, v watchPage) {
 	open, selected := v.open, v.selected
 	rail := ui.Row(c.Key("watch-rail")).Role(ui.RoleTabList).Orientation(ui.Horizontal).
 		Absolute().Bottom(watchRailGap).Gap(railButtonGap).ZIndex(35).PassThrough()
-	away := !*open && a.railIdle
-	if left := a.railScroll.away.Sub(a.clockNow()); *open && left > 0 {
-		away = true
-		c.After(left)
-	}
-	shown := rail.AnimateTo("shown", onOff[float32](away, 0, 1), ui.Animation{Duration: 160 * time.Millisecond})
-	rail.Opacity(shown)
-	if !c.Preferences().ReduceMotion {
-		rail.Translate(0, watchRailGap*(1-shown))
-	}
-	a.railShown, a.railGlass = shown, a.railGlass[:0]
+	a.railGlass = a.railGlass[:0]
 	// A click belongs to the button, a wheel gesture to the description
 	// underneath it, just as in the gaps between the buttons.
 	if scroll := v.scroll; *open && scroll != nil && scroll.MaxY > 0 {
@@ -708,7 +687,6 @@ func (a *app) watchRail(c *ui.Context, panelW float32, tabs []watchTab, v watchP
 			return true
 		})
 	}
-	held := rail.Hovered()
 	w, _ := c.Size()
 	right := w - watchRailGap - onOff(*open, panelW, 0)
 	var width, minLeft float32
@@ -719,16 +697,13 @@ func (a *app) watchRail(c *ui.Context, panelW float32, tabs []watchTab, v watchP
 				width += railButtonGap
 			}
 			b, bw := railButtonSized(c.Key(tab.id), tab, *open && *selected == tab.id, railStart)
-			if away {
-				b.PassThrough()
-			} else if b.Hovered() {
+			if b.Hovered() {
 				// Keep the previous hit area inside the expanding button.
 				// Otherwise a longer neighbor folding can steal the hover.
 				r := b.Bounds()
 				minLeft, maxLeft = r.X+r.W-width-bw, r.X-width
 			}
 			width += bw
-			held = held || b.FocusVisible()
 			a.railGlass = append(a.railGlass, b)
 			if b.Clicked() {
 				if *open && *selected == tab.id {
@@ -752,65 +727,6 @@ func (a *app) watchRail(c *ui.Context, panelW float32, tabs []watchTab, v watchP
 		left += rail.AnimateTo("offset", 0, snappy)
 	}
 	rail.Left(max(watchRailGap, min(right-width, left)))
-	if a.railHUD.overlayHovered && !held {
-		c.After(controlsHideAfter)
-	}
-	a.railHUD.overlayHovered = held
-}
-
-// railScroll fades the tabs during sustained scrolling in the panel and
-// brings them back when the pointer moves, even if the list is still gliding.
-type railScroll struct {
-	since, last time.Time // of the scrolling: when it began and went on
-	away        time.Time // until when the rail is
-	x, y        float32   // where the pointer was as it began
-	placed      bool      // it is known
-}
-
-// under tracks input to the panel's list.
-func (s *railScroll) under(ev ui.InputEvent, now time.Time) {
-	if ev.Kind != ui.InputScroll || ev.DY == 0 {
-		return
-	}
-	if now.Sub(s.last) > watchRailBack {
-		s.since, s.placed = now, false
-	}
-	s.last = now
-	if now.Sub(s.since) >= watchRailStays {
-		s.away = now.Add(watchRailBack)
-	}
-}
-
-// follow has the rail back as the pointer moves, while there is scrolling.
-func (s *railScroll) follow(page ui.Element, now time.Time) {
-	if s.last.IsZero() || now.Sub(s.last) > watchRailBack {
-		return
-	}
-	x, y, _ := page.PointerPosition()
-	if !s.placed {
-		s.x, s.y, s.placed = x, y, true
-	}
-	if math.Hypot(float64(x-s.x), float64(y-s.y)) >= watchRailCalls {
-		s.x, s.y, s.since, s.away = x, y, now, time.Time{}
-	}
-}
-
-// followRail hides the rail of a closed panel once the pointer has rested, by
-// the rule of the controls (stageHUD) but for all of the page: the rail is off
-// the picture, whose controls go as the pointer leaves it. It stays while they
-// do, as when paused, and under the pointer or the keyboard's focus.
-func (a *app) followRail(c *ui.Context, page ui.Element, key string, open bool) {
-	if open {
-		a.railHUD, a.railIdle = stageHUD{}, false
-		a.railScroll.follow(page, a.clockNow())
-		return
-	}
-	x, y, over := page.PointerPosition()
-	show, hideIn := a.railHUD.want(key, c.Now(), x, y, over, a.railHUD.overlayHovered || a.chat.stage.alpha > 0.99)
-	if hideIn > 0 {
-		c.After(hideIn)
-	}
-	a.railIdle = !show
 }
 
 // railSide is the end of the button that holds its icon.
