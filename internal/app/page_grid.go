@@ -84,15 +84,19 @@ func (g pageGrid) list(c *ui.Context, key string, state *ui.ListState, count int
 		}
 		return [2]int{g.cols, row}
 	}
+	// The list builds speculative rows before measuring their heights. Use
+	// the laid-out viewport, including when a short page needs filling.
+	if more != nil {
+		_, last := state.Visible()
+		if n <= 2 || last >= header+n-2 {
+			more()
+		}
+	}
 	list := ui.List(c.Key(key), state, rows, func(row int) {
 		row -= header
 		if row < 0 {
 			g.head()
 			return
-		}
-		if row >= n-2 && more != nil {
-			more()
-			more = nil
 		}
 		if row == n {
 			ui.Column(c).Padding(12, g.inset, 28, g.inset).AlignItems(ui.Center).Children(footer)
@@ -107,8 +111,7 @@ func (g pageGrid) list(c *ui.Context, key string, state *ui.ListState, count int
 	list.Grow(1).MinHeight(0).Padding(8, 0, chatRoom, 0)
 }
 
-// Native feeds fetch ahead. Their error actions (login, proxy, retry) stay
-// with the source. Search and the mixed library use an explicit footer.
+// Native feeds keep error actions (login, proxy, retry) with the source.
 type gridFeed struct {
 	loading, loaded, hasMore bool
 	poster                   bool

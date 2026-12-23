@@ -6,7 +6,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/jxu-dev-c/Bijou/internal/bili"
 	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
 // The covers go from edge to edge, the top one too, five to a row in the usual
@@ -231,5 +233,44 @@ func TestHomeSearchMatchesSourceMenu(t *testing.T) {
 			t.Errorf("tab %v: unfolded search %+v, source menu %+v", tab, search, want)
 		}
 		click(t, tt, "收起搜索")
+	}
+}
+
+func TestHomePagingKeepsExistingCardsInPlace(t *testing.T) {
+	a := newHubApp(t)
+	b, y := a.ensureBili().homeList(0), a.ensureYT().home
+	b.loaded, b.hasMore = true, false
+	y.loaded, y.hasMore = true, false
+	b.appendUnique([]bili.Video{{BVID: "b1", Title: "B1"}})
+	y.appendUnique([]yt.Video{{ID: "y1", Title: "Y1"}, {ID: "y2", Title: "Y2"}, {ID: "y3", Title: "Y3"}})
+	a.openVideos(modeBili)
+	tt := newTester(a)
+	tt.Frame()
+	card, ok := tt.Access("Y3")
+	if !ok {
+		t.Fatal("missing last card of the first page")
+	}
+
+	// The shorter feed returns first. Re-mixing from the start would put
+	// B2 ahead of Y2 and move Y3 to a different row.
+	y.loading = true
+	b.appendUnique([]bili.Video{{BVID: "b2", Title: "B2"}})
+	tt.Frame()
+	if !tt.HasText("B2") {
+		t.Fatal("the faster provider is waiting on the slower one")
+	}
+	y.appendUnique([]yt.Video{{ID: "y4", Title: "Y4"}})
+	y.loading = false
+	tt.Frame()
+	if got, ok := tt.Access("Y3"); !ok || got.Bounds != card.Bounds || !tt.HasText("B2") || !tt.HasText("Y4") {
+		t.Fatalf("paging moved or lost cards: %v -> %v, %q", card.Bounds, got.Bounds, tt.Texts())
+	}
+
+	b.reset()
+	b.loaded, b.hasMore = true, false
+	b.appendUnique([]bili.Video{{BVID: "new", Title: "New"}})
+	tt.Frame()
+	if tt.HasText("B1") || tt.HasText("B2") || !tt.HasText("New") || !tt.HasText("Y4") {
+		t.Fatalf("stale recommendations after refresh: %q", tt.Texts())
 	}
 }

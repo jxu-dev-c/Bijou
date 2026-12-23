@@ -662,9 +662,9 @@ func (a *app) biliLoadSpaceVideos(sp *biliSpaceState, reset bool) {
 			}
 			l.loaded = true
 			l.err = ""
-			l.appendUnique(items)
+			added := l.appendUnique(items)
 			l.page = reqPage + 1
-			l.hasMore = hasMore
+			l.hasMore = hasMore && added > 0
 			sp.guestFallback = guestFB
 		})
 	}()
@@ -729,7 +729,6 @@ func (a *app) biliSpaceView(c *ui.Context, b *biliApp, p *biliPage) {
 		v.meta = joinMeta(v.meta, tl("游客模式受风控限制，仅展示部分视频"))
 	}
 	v.batch.items = videoBiliItems(l.items)
-	v.batch.feedStatus(l.loading, l.loaded, l.hasMore, l.err, func() { a.biliLoadSpaceVideos(sp, false) })
-	v.batch.retry = func() { a.biliLoadSpaceVideos(sp, true) }
+	v.batch.feedStatus(l.loading, l.loaded && l.hasMore, l.err, func() { a.biliLoadSpaceVideos(sp, false) })
 	a.videoCreatorView(c, v)
 }

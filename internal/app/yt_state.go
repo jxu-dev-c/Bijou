@@ -63,6 +63,9 @@ type ytVideoList struct {
 	err     string
 	list    ui.ListState
 	gen     int
+
+	// Long-video grids must not keep fetching when a page adds only Shorts.
+	shortsOnly bool
 }
 
 func newYTVideoList() *ytVideoList {
@@ -75,6 +78,7 @@ func (l *ytVideoList) reset() {
 	l.seen = map[string]bool{}
 	l.cont = ""
 	l.hasMore = true
+	l.shortsOnly = false
 	l.loaded = false
 	l.loading = false
 	l.err = ""
@@ -86,12 +90,16 @@ func (l *ytVideoList) appendUnique(items []yt.Video) int {
 		l.seen = map[string]bool{}
 	}
 	added := 0
+	l.shortsOnly = true
 	for _, v := range items {
 		if v.ID != "" {
 			if l.seen[v.ID] {
 				continue
 			}
 			l.seen[v.ID] = true
+		}
+		if !v.IsShort && v.ID != "" {
+			l.shortsOnly = false
 		}
 		l.items = append(l.items, v)
 		added++
@@ -352,7 +360,7 @@ func (a *app) ytLoadFeed(l *ytVideoList, reset bool, fetchFn func(ctx context.Co
 			}
 			added := l.appendUnique(page.Items)
 			l.cont = page.Continuation
-			l.hasMore = page.HasMore && page.Continuation != "" && added > 0
+			l.hasMore = page.HasMore && page.Continuation != "" && page.Continuation != cont && added > 0
 		})
 		if err != nil {
 			return
@@ -547,12 +555,13 @@ func (a *app) ytLoadChannel(st *ytChannelState, reset bool) {
 		st.gen++
 		st.videos.reset()
 		st.loading = true
-		st.err = ""
 	} else if st.videos.loading || !st.videos.hasMore {
 		return
 	} else {
 		st.videos.loading = true
 	}
+	st.err = ""
+	st.videos.err = ""
 	gen := st.gen
 	cont := st.videos.cont
 	cid := st.info.ID
@@ -598,7 +607,7 @@ func (a *app) ytLoadChannel(st *ytChannelState, reset bool) {
 			}
 			added := st.videos.appendUnique(info.Videos)
 			st.videos.cont = info.Continuation
-			st.videos.hasMore = info.Continuation != "" && added > 0
+			st.videos.hasMore = info.Continuation != "" && info.Continuation != cont && added > 0
 		})
 	}()
 }

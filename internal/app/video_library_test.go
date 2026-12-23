@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"errors"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -243,6 +245,29 @@ func TestVideoCreatorAndBack(t *testing.T) {
 	}
 }
 
+func TestVideoCreatorRetryKeepsPreviousPage(t *testing.T) {
+	a, tt := allModesApp(t)
+	var attempts atomic.Int32
+	a.ensureYT().svc.(*stubYTService).channelFn = func(_ context.Context, _, cursor string) (yt.ChannelInfo, error) {
+		if cursor == "" {
+			return yt.ChannelInfo{Videos: []yt.Video{{ID: "first", Title: "First clip"}}, Continuation: "next"}, nil
+		}
+		if attempts.Add(1) == 1 {
+			return yt.ChannelInfo{}, errors.New("offline")
+		}
+		// A repeated cursor must not trigger another automatic request.
+		return yt.ChannelInfo{Videos: []yt.Video{{ID: "second", Title: "Second clip"}}, Continuation: cursor}, nil
+	}
+	a.switchMode(modeYouTube)
+	a.ytOpenChannel("channel", "Studio", "")
+	waitUntil(t, a, tt, "channel retry", func() bool { return tt.HasText("重试") })
+	click(t, tt, "重试")
+	waitUntil(t, a, tt, "remaining clips", func() bool { return tt.HasText("Second clip") })
+	if attempts.Load() != 2 || !tt.HasText("First clip") || !tt.HasText("没有更多了") || tt.HasText("重试") {
+		t.Fatalf("unexpected continuation after retry: %q", tt.Texts())
+	}
+}
+
 func TestPlayerHomeSkipsNestedVideoPages(t *testing.T) {
 	for _, theater := range []bool{false, true} {
 		a, tt := allModesApp(t)
@@ -266,8 +291,10 @@ func TestPlayerHomeSkipsNestedVideoPages(t *testing.T) {
 
 func TestVideoLibraryLoadMore(t *testing.T) {
 	a := testApp(&app{})
+	var biliCalls, ytCalls atomic.Int32
 	b := a.ensureBili()
 	b.svc.(*stubBiliService).recommendFn = func(_ context.Context, page int) ([]bili.Video, error) {
+		biliCalls.Add(1)
 		if page == 1 {
 			return []bili.Video{{BVID: "BV1", Title: "One"}}, nil
 		}
@@ -275,21 +302,27 @@ func TestVideoLibraryLoadMore(t *testing.T) {
 	}
 	y := a.ensureYT()
 	y.svc.(*stubYTService).homeFn = func(_ context.Context, cont string) (yt.FeedPage, error) {
+		if ytCalls.Add(1) == 2 {
+			return yt.FeedPage{}, errors.New("offline")
+		}
 		if cont == "" {
 			return yt.FeedPage{Items: []yt.Video{{ID: "1", Title: "First"}}, HasMore: true, Continuation: "next"}, nil
 		}
-		return yt.FeedPage{Items: []yt.Video{{ID: "2", Title: "Second"}}}, nil
+		if cont == "next" {
+			return yt.FeedPage{Items: []yt.Video{{ID: "2", Title: "Second"}}, HasMore: true, Continuation: "shorts"}, nil
+		}
+		return yt.FeedPage{Items: []yt.Video{{ID: "3", Title: "Short", IsShort: true}}, HasMore: true, Continuation: "more"}, nil
 	}
 	a.openVideos(modeBili)
 	tt := newTester(a)
 	tt.Frame()
-	waitUntil(t, a, tt, "initial pages", func() bool { return tt.HasText("One") && tt.HasText("First") })
-	if err := tt.Click("加载更多"); err != nil {
-		t.Fatal(err)
-	}
-	waitUntil(t, a, tt, "both cursors advanced", func() bool { return tt.HasText("Two") && tt.HasText("Second") })
-	if !tt.HasText("One") || !tt.HasText("First") {
-		t.Fatalf("lost previous videos: %q", tt.Texts())
+	waitUntil(t, a, tt, "one source failed, other reached a duplicate page", func() bool {
+		return tt.HasText("Two") && tt.HasText("重试") && !tt.HasText("正在载入…")
+	})
+	click(t, tt, "重试")
+	waitUntil(t, a, tt, "failed source recovered", func() bool { return tt.HasText("Second") && tt.HasText("没有更多了") })
+	if !tt.HasText("One") || !tt.HasText("First") || !tt.HasText("Two") || tt.HasText("Short") || biliCalls.Load() != 3 || ytCalls.Load() != 4 {
+		t.Fatalf("unexpected requests or missing videos, Bili=%d YouTube=%d: %q", biliCalls.Load(), ytCalls.Load(), tt.Texts())
 	}
 }
 

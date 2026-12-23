@@ -19,6 +19,15 @@ type videoLibrary struct {
 	parent  *videoOrigin // channel beneath the library
 	search  ui.Handle
 	list    ui.ListState
+	mix     videoMix
+}
+
+// Each provider appends unique videos until its generation changes. Mix only
+// the new pages so a shorter feed can't insert cards above the scroll position.
+type videoMix struct {
+	modes      modeLayout
+	gen, count [modeCount]int
+	items      []hub.Item
 }
 
 func longVideoMode(m appMode) bool {
@@ -70,52 +79,81 @@ func (a *app) openVideos(m appMode) {
 }
 
 type videoBatch struct {
-	items           []hub.Item
-	loading, failed bool
-	more            []func()
-	retry           func()
+	items       []hub.Item
+	loading     bool
+	more, retry []func()
 }
 
-func (b *videoBatch) feedStatus(loading, loaded, hasMore bool, err string, loadMore func()) {
-	b.loading = b.loading || loading
-	b.failed = b.failed || err != ""
-	if loaded && hasMore && !loading && loadMore != nil {
-		b.more = append(b.more, loadMore)
+// Only an explicit retry should repeat a failed request. Other sources
+// can still page forward when the grid reaches its last rows.
+func (b *videoBatch) feedStatus(loading, hasMore bool, err string, load func()) {
+	switch {
+	case loading:
+		b.loading = true
+	case err != "":
+		b.retry = append(b.retry, load)
+	case hasMore:
+		b.more = append(b.more, load)
+	}
+}
+
+func (b videoBatch) retryFailed() {
+	for _, load := range b.retry {
+		load()
 	}
 }
 
 // Only opening Videos or searching here requests the enabled long-form
 // providers. Up Next still renders from the local log alone.
 func (a *app) videoFeed(refresh bool) videoBatch {
-	var groups [][]hub.Item
 	var batch videoBatch
-	for _, m := range a.modes.shown() {
-		var items []hub.Item
+	var gen, count [modeCount]int
+	shown := a.modes.shown()
+	for _, m := range shown {
 		switch m {
 		case modeBili:
 			b := a.ensureBili()
 			l := b.homeList(0)
-			if refresh && !l.loading {
+			if refresh {
 				a.biliRefreshHome(0)
 			} else if !l.loading && !l.loaded && l.err == "" {
 				a.biliLoadHome(0, false)
 			}
-			batch.feedStatus(l.loading, l.loaded, l.hasMore, l.err, func() { a.biliLoadHome(0, false) })
-			items = videoBiliItems(l.items)
+			batch.feedStatus(l.loading, l.loaded && l.hasMore, l.err, func() { a.biliLoadHome(0, false) })
+			gen[m], count[m] = l.gen, len(l.items)
 		case modeYouTube:
 			y := a.ensureYT()
 			l := y.home
-			if !l.loading && (refresh || !l.loaded && l.err == "") {
+			if refresh || !l.loading && !l.loaded && l.err == "" {
 				a.ytLoadHome(true)
 			}
-			batch.feedStatus(l.loading, l.loaded, l.hasMore, l.err, func() { a.ytLoadHome(false) })
-			items = videoYTItems(l.items)
-		default:
-			continue
+			batch.feedStatus(l.loading, l.loaded && l.hasMore && !l.shortsOnly, l.err, func() { a.ytLoadHome(false) })
+			gen[m], count[m] = l.gen, len(l.items)
 		}
-		groups = append(groups, items)
 	}
-	batch.items = mixVideos(groups)
+	mix := &a.videos.mix
+	if mix.modes != a.modes || mix.gen != gen {
+		*mix = videoMix{modes: a.modes, gen: gen}
+	}
+	batch.items = mix.items
+	if count == mix.count {
+		return batch
+	}
+	var groups [][]hub.Item
+	for _, m := range shown {
+		switch m {
+		case modeBili:
+			groups = append(groups, videoBiliItems(a.bili.homeList(0).items[mix.count[m]:]))
+		case modeYouTube:
+			groups = append(groups, videoYTItems(a.yt.home.items[mix.count[m]:]))
+		}
+	}
+	batch.items = append(mix.items, mixVideos(groups)...)
+	// Interleave the first pages once both arrive. Subsequent pages can
+	// appear as soon as they arrive without moving any previous cards.
+	if !batch.loading || len(mix.items) > 0 {
+		mix.items, mix.count = batch.items, count
+	}
 	return batch
 }
 
@@ -225,33 +263,35 @@ func (a *app) videoSearchProviders() []hub.Provider {
 
 func (a *app) videoMatches(r *hubSearchResults) videoBatch {
 	var groups [][]hub.Item
-	failed, loading := false, false
+	var batch videoBatch
 	for _, s := range r.sections {
 		if m := hubSourceMode(s.Source); longVideoMode(m) && !a.modes.hidden[m] {
-			loading = loading || r.pending[s.Source]
 			groups = append(groups, s.Items)
-			failed = failed || s.Err != ""
+			batch.feedStatus(r.pending[s.Source], false, s.Err, func() { a.searchHubSource(s.Source) })
 		}
 	}
-	return videoBatch{items: mixVideos(groups), loading: loading, failed: failed}
+	batch.items = mixVideos(groups)
+	return batch
 }
 
 func (a *app) videoSearchBody(c *ui.Context, width float32) {
 	r := a.hubUI.hubSearchResults
 	sec := r.sections[0] // Only single-source results use the full grid.
-	batch := videoBatch{items: sec.Items, loading: r.pending[sec.Source], failed: sec.Err != ""}
-	if sec.Next != nil && !batch.loading {
-		load := func() { a.loadHubPage(sec) }
-		batch.more = append(batch.more, load)
-		batch.retry = load
-	}
+	batch := videoBatch{items: sec.Items}
+	batch.feedStatus(r.pending[sec.Source], sec.Next != nil, sec.Err, func() {
+		if sec.Next != nil {
+			a.loadHubPage(sec)
+		} else {
+			a.searchHubSource(sec.Source)
+		}
+	})
 	a.videoGridIn(c, batch, &r.videoList, homeGrid(width))
 }
 
 // Both providers share a grid that opens per-source previews.
 func (a *app) hubVideoShelf(c *ui.Context, r *hubSearchResults, width float32) bool {
 	batch := a.videoMatches(r)
-	if len(batch.items) == 0 && !batch.loading && !batch.failed {
+	if len(batch.items) == 0 && !batch.loading && len(batch.retry) == 0 {
 		return false
 	}
 	g := homeGrid(width)
@@ -262,15 +302,11 @@ func (a *app) hubVideoShelf(c *ui.Context, r *hubSearchResults, width float32) b
 				ui.Text(c, tl("搜索中…")).FontSize(12).TextColor(pal.muted)
 			}
 			ui.Spacer(c)
-			retry := batch.failed && len(batch.items) == 0
+			retry := len(batch.retry) > 0 && len(batch.items) == 0
 			label := onOff(retry, "重试", "全部视频")
 			if panelPill(c.Key("hub-video-more"), label, true).Clicked() {
 				if retry {
-					for _, sec := range r.sections {
-						if sec.Err != "" && longVideoMode(hubSourceMode(sec.Source)) {
-							a.searchHubSource(sec.Source)
-						}
-					}
+					batch.retryFailed()
 				} else {
 					a.expandHubSearch(hubVideos)
 				}
@@ -287,7 +323,7 @@ func (a *app) hubVideoShelf(c *ui.Context, r *hubSearchResults, width float32) b
 }
 
 func (a *app) videoGridIn(c *ui.Context, batch videoBatch, list *ui.ListState, g pageGrid) {
-	items, loading, failed := batch.items, batch.loading, batch.failed
+	items, loading, failed := batch.items, batch.loading, len(batch.retry) > 0
 	results := a.hubUI.hubSearchResults != nil && list == &a.hubUI.videoList
 	if len(items) == 0 {
 		if loading {
@@ -307,32 +343,31 @@ func (a *app) videoGridIn(c *ui.Context, batch videoBatch, list *ui.ListState, g
 			}
 			ui.Text(c, tl(text)).FontSize(14).TextColor(pal.muted)
 			if failed && panelPill(c.Key("video-retry"), "重试", true).Clicked() {
-				if batch.retry != nil {
-					batch.retry()
-				} else if results {
-					a.openScopedSearch(a.hubUI.query, a.hubUI.searchSource)
-				} else {
-					a.videoFeed(true)
-				}
+				batch.retryFailed()
 			}
 		})
 		return
 	}
-	var footer func()
-	if len(batch.more) > 0 || loading {
-		footer = func() {
-			if loading {
-				ui.Text(c, tl("正在载入…")).FontSize(13).TextColor(pal.muted)
-			} else if bijouCapsuleButton(c, "video-more", iconChevronDown, onOff(failed && (results || batch.retry != nil), "重试", "加载更多"), false).Clicked() {
-				for _, load := range batch.more {
-					load()
-				}
+	var more func()
+	if !loading && len(batch.more) > 0 {
+		more = func() {
+			for _, load := range batch.more {
+				load()
 			}
 		}
 	}
 	g.list(c, onOff(results, "video-results", "video-grid"), list, len(items), func(i int) ui.Element {
 		return a.homeCard(c.Key(gridCardKey{i, items[i].Key()}), items[i])
-	}, nil, footer)
+	}, more, func() {
+		if failed && panelPill(c.Key("video-retry"), "重试", true).Clicked() {
+			batch.retryFailed()
+		}
+		if loading || more != nil {
+			ui.Text(c, tl("正在载入…")).Role(ui.RoleStatus).FontSize(13).TextColor(pal.muted)
+		} else if !failed {
+			ui.Text(c, tl("没有更多了")).Role(ui.RoleStatus).FontSize(12.5).TextColor(pal.faint)
+		}
+	})
 }
 
 // videoCardSource is the logo alone in the cover's corner; the card tells

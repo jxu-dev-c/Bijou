@@ -126,8 +126,7 @@ func (a *app) ytChannelView(c *ui.Context, y *ytApp, p *ytPage) {
 		},
 	}
 	v.batch.items = videoYTItems(l.items)
-	v.batch.feedStatus(st.loading || l.loading, l.loaded, l.hasMore, l.err, func() { a.ytLoadChannel(st, false) })
-	v.batch.retry = func() { a.ytLoadChannel(st, true) }
+	v.batch.feedStatus(st.loading || l.loading, l.loaded && l.hasMore && !l.shortsOnly, l.err, func() { a.ytLoadChannel(st, l.cont == "") })
 	a.videoCreatorView(c, v)
 }
 
