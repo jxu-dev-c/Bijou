@@ -40,6 +40,23 @@ func ambientOf(img *image.RGBA, turns int) *ambient {
 	return m
 }
 
+// A landscape player crops the black bars out of a 4:3 thumbnail. The
+// field along the top of the picture must start at the same visible row.
+func TestAmbientUsesVisibleThumbnailEdges(t *testing.T) {
+	cover := image.NewRGBA(image.Rect(0, 0, 320, 240))
+	for y := 30; y < 210; y++ {
+		for x := 0; x < 320; x++ {
+			cover.SetRGBA(x, y, color.RGBA{G: 230, A: 255})
+		}
+	}
+	m := &ambient{source: cover, fresh: true, covered: true}
+	m.work(ui.Rect{W: 960, H: 620}, ui.Rect{X: 80, Y: 62, W: 800, H: 450}, 0)
+	g := m.grid
+	if edge := m.field.RGBAAt((g.cols[2].first+g.cols[2].last)/2, g.rows[2].first); edge.G < 200 {
+		t.Fatalf("black bar leaked into the field: %v", edge)
+	}
+}
+
 // Where the field meets the picture it has the picture's own colors, whichever
 // way that is turned.
 func TestAmbientMeetsThePicture(t *testing.T) {

@@ -486,6 +486,27 @@ func homePicture(c *ui.Context, b ui.Element, ratio float32) ui.Element {
 		AnimatePose(bijouCardPose(c, b.Hovered(), b.Pressed()), snappy)
 }
 
+func homeCoverURL(src hub.Source, url string) string {
+	if src == hub.Bili {
+		return bili.ResizeImageURL(url, 672, 378)
+	}
+	return url
+}
+
+// A related video or season may already be on screen in a different size.
+func (b *biliApp) poster(url string) *picture {
+	if b == nil || b.img == nil || url == "" {
+		return nil
+	}
+	card := homeCoverURL(hub.Bili, url)
+	for _, key := range []string{card, url, bili.ResizeImageURL(url, 384, 216), bili.ResizeImageURL(url, 360, 480)} {
+		if p := b.img.m[key]; p != nil && p.bmp != nil {
+			return b.img.picture(key, key, coverEdge, false)
+		}
+	}
+	return b.img.picture(card, card, coverEdge, false)
+}
+
 func (a *app) homeCover(c *ui.Context, b ui.Element, it hub.Item, short bool, over func()) {
 	cover := homePicture(c, b, 16.0/9.0)
 	if short {
@@ -494,10 +515,7 @@ func (a *app) homeCover(c *ui.Context, b ui.Element, it hub.Item, short bool, ov
 	cover.Children(func() {
 		// Use the same thumbnail when a video moves between Home, its
 		// channel and search. Keep the original URL on the playback item.
-		url := it.Cover
-		if it.Source == hub.Bili {
-			url = bili.ResizeImageURL(url, 672, 378)
-		}
+		url := homeCoverURL(it.Source, it.Cover)
 		if bmp := a.hubCover(it.Source, url, coverEdge); bmp != nil {
 			ui.Image(c, bmp).Fill().Fit(onOff(short, ui.Contain, ui.Cover)).Transition(coverFade)
 		}
@@ -657,7 +675,7 @@ func (a *app) homeDownloadsList(c *ui.Context, w float32) {
 }
 
 func (a *app) homeDownload(c *ui.Context, j *ytDownloadJob) ui.Element {
-	it := hub.Item{Source: hub.YouTube, ID: j.VideoID, Title: j.Title, Cover: "https://i.ytimg.com/vi/" + j.VideoID + "/hqdefault.jpg"}
+	it := hub.Item{Source: hub.YouTube, ID: j.VideoID, Title: j.Title, Cover: ytCoverURL(j.VideoID)}
 	return ui.Column(c).AlignItems(ui.Stretch).Gap(6).Children(func() {
 		ui.Row(c.Key("video")).Children(func() {
 			b := homeCardButton(c.Key("card"), j.Title)

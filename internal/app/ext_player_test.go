@@ -354,8 +354,8 @@ func TestYTHandoffHandsTheStreamItPlays(t *testing.T) {
 					s.Video.Itag != 137 || s.Audio == nil || s.Audio.Itag != 140 || s.OnReload == nil || s.OnBackoff != nil {
 					t.Fatalf("handed over SABR %+v vod=%v", s, got.vod)
 				}
-				if opened.at(0).opts.SABR.OnBackoff == nil {
-					t.Fatal("the handoff took the built-in player's ad countdown away")
+				if opened.at(0).opts.SABR.OnBackoff != nil {
+					t.Fatal("the built-in player should retry silently")
 				}
 			}
 			if got.opts.Headers["Origin"] != "https://www.youtube.com" || !a.yt.player.paused {

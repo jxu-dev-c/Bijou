@@ -32,7 +32,7 @@ type images struct {
 
 type picture struct {
 	bmp      *ui.Bitmap
-	small    *image.RGBA // getSmall's, which has no bmp
+	encoded  []byte // aliases the scaled bytes DecodeBitmap keeps after GPU upload
 	loading  bool
 	failed   bool // kept, so a broken address is not asked for every frame
 	used     int  // the frame that last showed it
@@ -103,41 +103,14 @@ func (im *images) getMotion(key, url string, maxEdge int) (*ui.Bitmap, *ui.Video
 	return nil, nil
 }
 
-// getSmall is the picture at url as a few pixels to work with, for ambient.
-func (im *images) getSmall(url string) *image.RGBA {
-	if im == nil || url == "" {
+// ambientPixels samples only the selected card, once, without fetching its
+// cover again or retaining a second decoded image for every card in the grid.
+func (p *picture) ambientPixels() *image.RGBA {
+	img, _, err := image.Decode(bytes.NewReader(p.encoded))
+	if err != nil {
 		return nil
 	}
-	key := "@small:" + url
-	if p := im.m[key]; p != nil {
-		p.used = im.frame
-		return p.small
-	}
-	select {
-	case im.slots <- struct{}{}:
-	default:
-		return nil
-	}
-	p := &picture{loading: true, used: im.frame}
-	im.m[key] = p
-	go func() {
-		var small *image.RGBA
-		raw, err := im.fetch(url)
-		if err == nil {
-			im.decoding <- struct{}{}
-			var cfg image.Config
-			if cfg, _, err = image.DecodeConfig(bytes.NewReader(raw)); err == nil && int64(cfg.Width)*int64(cfg.Height) <= 16<<20 {
-				var img image.Image
-				if img, _, err = image.Decode(bytes.NewReader(raw)); err == nil {
-					small = shrunk(img, thumbEdge)
-				}
-			}
-			<-im.decoding
-		}
-		<-im.slots
-		im.post(func() { p.loading, p.small, p.failed = false, small, small == nil })
-	}()
-	return nil
+	return shrunk(img, thumbEdge)
 }
 
 // picture is the picture kept by key, nil until it has loaded or failed;
@@ -187,7 +160,7 @@ func (im *images) load(key, url string, p *picture, maxEdge int, motion bool) {
 	cacheDir := im.cacheDir
 	if cached := readCoverCache(cacheDir, url, maxEdge); len(cached) > 0 && !motion {
 		if b, derr := ui.DecodeBitmap(cached); derr == nil {
-			bmp = b
+			bmp, encoded = b, cached
 		}
 	}
 	if bmp == nil {
@@ -205,6 +178,9 @@ func (im *images) load(key, url string, p *picture, maxEdge int, motion bool) {
 				}
 			}
 			<-im.decoding
+			if err == nil {
+				queueCoverWrite(cacheDir, url, maxEdge, encoded)
+			}
 		}
 	}
 	<-im.slots
@@ -215,7 +191,7 @@ func (im *images) load(key, url string, p *picture, maxEdge int, motion bool) {
 			}
 			return
 		}
-		p.loading, p.bmp, p.player, p.failed = false, bmp, player, err != nil
+		p.loading, p.bmp, p.encoded, p.player, p.failed = false, bmp, encoded, player, err != nil
 		if err != nil && im.failed != nil {
 			im.failed(err)
 		}
@@ -225,9 +201,6 @@ func (im *images) load(key, url string, p *picture, maxEdge int, motion bool) {
 			im.bytes += p.bytes
 		}
 	})
-	if err == nil {
-		queueCoverWrite(cacheDir, url, maxEdge, encoded)
-	}
 }
 
 // clear drops all cached pictures and resets accounted bytes so inactive modes

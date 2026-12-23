@@ -74,7 +74,7 @@ func (a *app) watchTheaterTop(c *ui.Context, title string, alpha float32, active
 // Keep a quiet indication of progress in the window when the controls hide.
 // Theater, picture-in-picture and clear mode leave the picture unobstructed.
 func (a *app) watchMiniProgress(c *ui.Context, vp videoPlayer, at func() time.Duration, dur time.Duration, paused bool, alpha float32) {
-	if a.theater || a.clear || a.pipOn || vp == nil || dur <= 0 || alpha >= 0.99 {
+	if a.theater || a.clear || a.pipOn || vp == nil || dur <= 0 || alpha >= 0.99 || a.mainVideo.posterAlpha > 0 {
 		return
 	}
 	ui.Box(c.Key("watch-mini-progress")).Absolute().Left(a.pictureInset).Right(a.pictureInset).Bottom(0).Height(2).
@@ -185,7 +185,7 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 		col.PassThrough()
 	}
 	col.Children(func() {
-		if !h.live {
+		if !h.live && a.mainVideo.posterAlpha < 1 {
 			h.timeline.draw(c)
 		}
 		ui.Row(c).PaddingX(14).Gap(8).AlignItems(ui.Center).Children(func() {

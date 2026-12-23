@@ -2,7 +2,6 @@ package app
 
 import (
 	"cmp"
-	"image"
 	"math"
 	"slices"
 	"strings"
@@ -20,7 +19,6 @@ type watchPage struct {
 	avatar, openCreator, follow, actions, notice func()
 	player                                       videoPlayer
 	playing                                      bool
-	cover                                        func() *image.RGBA // for ambient, until the video has a picture
 	stage                                        func()
 	tabs                                         func(width float32) []watchTab
 	selected                                     *int
@@ -75,19 +73,20 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 	if !a.theater && !a.commentsBelow && at >= 0 && tabs[at].fit != nil {
 		width = min(width, tabs[at].fit())
 	}
-	var panel func()
+	var panel func(float32)
 	if len(tabs) > 0 {
-		panel = func() { a.watchPanel(c, width, v, tabs, at) }
+		panel = func(offset float32) { a.watchPanel(c, width, offset, v, tabs, at) }
 	} else {
 		a.railShown, a.railGlass, a.railHUD.overlayHovered = 0, nil, false
 	}
+	fixed := func() { panel(0) }
 	below := a.commentsBelow && *v.open
 	if a.theater {
 		switch {
 		case a.fullScreen(): // the picture alone, its panel put away
 			ui.Row(c.Key("watch-theater")).Fill().AlignItems(ui.Stretch).Children(v.stage)
 		case below:
-			a.theaterBelow(c, "watch-below", v.stage, panel)
+			a.theaterBelow(c, "watch-below", v.stage, fixed)
 		default:
 			ui.Row(c.Key("watch-theater")).Fill().AlignItems(ui.Stretch).Children(func() {
 				v.stage()
@@ -100,7 +99,7 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 					*v.initialized = true
 				}
 				if *v.open && !a.commentsBelow {
-					a.theaterSide(c, "watch-side", width, panel)
+					a.theaterSide(c, "watch-side", width, fixed)
 				}
 			})
 		}
@@ -109,7 +108,7 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 	if below {
 		ui.Column(c.Key("watch")).Fill().Children(func() {
 			a.belowSplit(c, "watch-below", 340, func() { a.watchRoom(c, v, w, h-a.commentsH-12, watchPanelW(w), true, panel) }, func() {
-				ui.Row(c).Fill().Padding(0, 14, 14, 14).AlignItems(ui.Stretch).Children(panel)
+				ui.Row(c).Fill().Padding(0, 14, 14, 14).AlignItems(ui.Stretch).Children(fixed)
 			})
 		})
 		return
@@ -226,14 +225,81 @@ func pictureInset(w, pw, ph float32) float32 {
 	return max(0, stageW-pw) / 2
 }
 
-// watchPicture is where the picture is in its stage, whose controls are the
-// next elements.
-func (a *app) watchPicture(c *ui.Context, vp videoPlayer) ui.Element {
+// Keep the selected card while the player resolves its stream and presents
+// the first frame underneath. A later seek never brings the poster back.
+type watchPoster struct {
+	owner *players
+	vp    videoPlayer
+	card  *picture
+	since time.Time
+}
+
+func (s *nativeSurface) poster(c *ui.Context, pl *players, get func() *picture) {
+	layer := ui.Box(c.Key("watch-poster")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough()
+	p := ui.Local(layer, "poster", func() watchPoster { return watchPoster{} })
+	if p.owner != pl || p.vp != nil && p.vp != pl.vp {
+		*p = watchPoster{owner: pl}
+	}
+	p.vp = pl.vp
+	if p.since.IsZero() {
+		sp, _ := pl.vp.(*streamPlayer)
+		if videoPictureReady(pl.vp) && (sp == nil || !sp.playOnPicture) {
+			p.since = c.Now()
+		}
+	}
+	m := &s.ambient
+	m.reveal = p.since
+	if p.card == nil {
+		if !p.since.IsZero() {
+			// A late image may fill an empty background, never the video.
+			if m.on && m.source == nil && m.system.since.IsZero() {
+				m.useCover(get())
+			}
+			return
+		}
+		card := get()
+		if card == nil || card.bmp == nil {
+			return
+		}
+		p.card = card
+	}
+	m.useCover(p.card)
+	alpha := float32(1)
+	if !p.since.IsZero() {
+		alpha -= pictureFade(c.Now(), p.since, c.Preferences().ReduceMotion)
+		if alpha <= 0 {
+			p.card = nil
+			return
+		}
+		c.AnimationFrame()
+	}
+	s.posterAlpha = alpha
+	layer.Children(func() {
+		ui.Image(c, p.card.bmp).Fill().Fit(ui.Cover).Opacity(alpha).PassThrough()
+	})
+}
+
+func (a *app) watchPicture(c *ui.Context, pl *players, radius float32, get func() *picture) {
+	if a.pipOn {
+		var bmp *ui.Bitmap
+		if card := get(); card != nil {
+			bmp = card.bmp
+			a.mainVideo.ambient.useCover(card)
+		}
+		a.inPip(c, bmp)
+		return
+	}
 	box := ui.Box(c.Key("watch-picture")).Absolute().Top(0).Bottom(0).Left(a.pictureInset).Right(a.pictureInset)
-	if a.pictureInset > 0 && !nativePlayer(vp) {
+	if a.pictureInset > 0 && !nativePlayer(pl.vp) {
 		box.Background(ui.RGB(0, 0, 0))
 	}
-	return box
+	box.Children(func() {
+		if pl.vp != nil {
+			cover := a.watchCovers(pl.vp)
+			a.mainVideo.video(c, pl.vp, cover, ui.Element{}, radius).Fill().Fit(onOff(cover, ui.Cover, ui.Contain))
+		}
+		a.mainVideo.poster(c, pl, get)
+	})
 }
 
 // watchShape is how wide the video is to its height: 16:9 until it is known.
@@ -257,7 +323,7 @@ func (a *app) watchCovers(vp videoPlayer) bool {
 // watchRoom is the page in a room w×h: the picture without a frame, what is
 // around it made of it (ambient), and all else over that. The panel is beside
 // it, unless below has it under the room.
-func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below bool, panel func()) {
+func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below bool, panel func(float32)) {
 	root := ui.Box(c.Key("watch")).Fill().Clip()
 	beside := *v.open && !below
 	still := c.Preferences().ReduceMotion
@@ -267,11 +333,9 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 		}
 		return root.AnimateTo(key, to, smooth)
 	}
-	// Start the animation at the first real layout. Until comments arrive
-	// there is no panel to slide out over the video.
 	var open float32
 	if *v.initialized {
-		open = move("open", onOff[float32](beside, 1, 0))
+		open = root.AnimateTo("open", onOff[float32](beside, 1, 0), ui.Animation{Duration: watchPanelSlide, Ease: smoothstep})
 	}
 	// An empty panel takes no width, but only a deliberate close hides the
 	// video details and toolbar along with it.
@@ -295,9 +359,14 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 		a.pictureInset = at.inset
 		if !a.fullScreen() { // which is black around the picture
 			picture := ui.Box(c.Key("watch-ambient")).Absolute().Left(at.stage.X+at.inset).Top(at.stage.Y).Size(at.stage.W-2*at.inset, at.stage.H).PassThrough()
-			a.mainVideo.ambient.show(v.key, picture, v.player, v.playing && !a.pipOn, [4]float32{1: watchTitleShade * onOff(brief, 1, 1-info), 2: open, 3: info}, v.cover)
+			a.mainVideo.ambient.show(v.key, picture, v.player, v.playing && !a.pipOn, [4]float32{1: watchTitleShade * onOff(brief, 1, 1-info), 2: open, 3: info})
 		}
 		stage.Children(v.stage)
+		// If a picture is already visible, move it smoothly when late
+		// comments open the panel. Empty stages start at their final size.
+		if !*v.initialized && a.mainVideo.ambient.on && a.mainVideo.ambient.source != nil {
+			root.Jump("open", 0)
+		}
 		// On a native surface the glass needs the ambient pixels painted
 		// behind the text. Painting them on top would erase it in each lens.
 		if !below && panel != nil {
@@ -310,7 +379,7 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 		}
 		a.followRail(c, root, v.key, *v.open)
 		if !below && panel != nil {
-			panel()
+			panel((1 - open) * panelW)
 		}
 	})
 }
@@ -547,13 +616,15 @@ func watchCount(count string) string {
 	return ""
 }
 
+const watchPanelSlide = 200 * time.Millisecond
+
 // watchPanel is the panel of a watch page. Beside the video it has no frame of
 // its own: its list lies on what is around the picture, from the window's top
 // to its bottom. Its tabs float at the bottom of the window, even when the
 // panel is closed. Under the video, and in a window the video fills, it is a
 // floatPanel. The selected tab can disappear when an episode or its metadata
 // changes.
-func (a *app) watchPanel(c *ui.Context, width float32, v watchPage, tabs []watchTab, at int) {
+func (a *app) watchPanel(c *ui.Context, width, offset float32, v watchPage, tabs []watchTab, at int) {
 	open, selected := v.open, v.selected
 	defer func() { a.chat.open = *open && *selected == chatTabID }()
 	w, _ := c.Size()
@@ -572,8 +643,8 @@ func (a *app) watchPanel(c *ui.Context, width float32, v watchPage, tabs []watch
 	}
 	if *open && at >= 0 {
 		tab := tabs[at]
-		panel := ui.Column(c.Key("watch-panel")).Absolute().Top(0).Right(0).Bottom(0).Width(width).MinHeight(0).AlignItems(ui.Stretch).
-			Transition(ui.ElementTransition{Duration: 160 * time.Millisecond, Enter: &ui.Motion{Opacity: 0, X: 24}, Exit: &ui.Motion{Opacity: 0, X: 24}}).
+		panel := ui.Column(c.Key("watch-panel")).Absolute().Top(0).Right(-offset).Bottom(0).Width(width).MinHeight(0).AlignItems(ui.Stretch).
+			Transition(ui.ElementTransition{Duration: watchPanelSlide, Ease: smoothstep, Enter: &ui.Motion{Opacity: 0}, Exit: &ui.Motion{Opacity: 0, X: width}}).
 			HandleInput(func(ev ui.InputEvent) bool { a.railScroll.under(ev, a.clockNow()); return false })
 		footH := ui.Local(panel, "foot", func() float32 { return 60 })
 		panel.Children(func() {

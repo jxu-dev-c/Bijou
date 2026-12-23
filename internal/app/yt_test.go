@@ -1747,24 +1747,57 @@ func TestYTClearScreenKeepsBarOnHover(t *testing.T) {
 	}
 }
 
-// A retry delay alone says nothing about whether an ad was skipped.
-func TestYTStartupBackoffCountsDown(t *testing.T) {
+// Stream preparation and SABR retries leave the selected thumbnail visible.
+func TestYTStartupKeepsTheThumbnail(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
+	resume := sync.OnceFunc(func() { close(release) })
+	defer resume()
 	a, tt, _ := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, func(opts media.StreamOptions) {
-		opts.SABR.OnBackoff(12 * time.Second)
+		if backoff := opts.SABR.OnBackoff; backoff != nil {
+			backoff(12 * time.Second)
+		}
 		<-release
 	})
-	a.ytOpenVideo(yt.Video{ID: "waiting", Title: "Waiting"})
-	waitYTPost(t, a, tt, func() bool { return tt.HasText("YouTube 暂未返回视频，12 秒后重试") })
-	tt.Advance(5 * time.Second)
-	if !tt.HasText("YouTube 暂未返回视频，7 秒后重试") {
-		t.Fatalf("5 s on the countdown should read 7: %q", tt.Texts())
+	const cover = "wide:#fe0804"
+	// Upload the card first, as a GPU window does before the click.
+	a.yt.img = newImages(fakeCover, a.post)
+	a.yt.img.releasePixels = true
+	waitYTPost(t, a, tt, func() bool { return a.yt.img.getSized(cover, coverEdge) != nil })
+	a.yt.img.sweep()
+	a.yt.img.sweep()
+	a.ytOpenVideo(yt.Video{ID: "waiting", Title: "Waiting", Cover: cover})
+	tt.Frame()
+	check := func() {
+		t.Helper()
+		frame := tt.Image()
+		center, edge := frame.RGBAAt(550, 310), frame.RGBAAt(550, int(watchTop)-4)
+		if center.R < 140 || center.G > 15 || edge.R < 80 || edge.G > 15 {
+			t.Fatalf("expected the red card and its blur together, got %v and %v", center, edge)
+		}
+		for _, label := range []string{"正在获取视频信息…", "正在准备原生播放流…", "YouTube 暂未返回视频", "正在缓冲"} {
+			if _, ok := tt.Find(label); ok {
+				t.Fatalf("unexpected %s over the thumbnail", label)
+			}
+		}
 	}
-	close(release)
+	check()
+	waitYTPost(t, a, tt, func() bool { return a.yt.player.session != nil })
+	tt.Advance(5 * time.Second)
+	check()
+	if _, ok := tt.Find("进度"); ok {
+		t.Fatal("the timeline should not cover the thumbnail before playback")
+	}
+	resume()
 	waitYTPost(t, a, tt, func() bool { return a.yt.player.pl.vp != nil && !a.yt.player.loading })
-	if tt.HasText("YouTube 暂未返回视频，7 秒后重试") {
-		t.Fatal("the countdown should go once the video plays")
+	check()
+	red := func() uint8 { return tt.Image().RGBAAt(550, 310).R }
+	start := red()
+	tt.Advance(ambientFade / 2)
+	mid := red()
+	tt.Advance(ambientFade)
+	if end := red(); !(start > mid && mid > end && end < 10) {
+		t.Fatalf("thumbnail should fade to the test player's black frame, red = %d → %d → %d", start, mid, end)
 	}
 }
 

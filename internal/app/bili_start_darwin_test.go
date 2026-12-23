@@ -209,8 +209,8 @@ func TestBiliNativePauseAndFallback(t *testing.T) {
 		return ok
 	}
 	bp.playMedia(0, false)
-	if !buffering() {
-		t.Fatal("no loading indicator while waiting for the first picture")
+	if buffering() || !sp.playOnPicture {
+		t.Fatal("first picture must stay pending without a spinner")
 	}
 	bp.paused = true
 	bp.pauseMedia()
@@ -221,8 +221,8 @@ func TestBiliNativePauseAndFallback(t *testing.T) {
 	bp.seekMedia(500 * time.Millisecond)
 	bp.applySpeed(1.5)
 	bp.playMedia(0, false)
-	if !buffering() {
-		t.Fatal("resume did not show the wait for the first picture")
+	if buffering() || !sp.playOnPicture {
+		t.Fatal("resuming before the first picture should also wait silently")
 	}
 	sp.fallback(errors.New("test layer failure"))
 	for end := time.Now().Add(2 * time.Second); ; time.Sleep(10 * time.Millisecond) {

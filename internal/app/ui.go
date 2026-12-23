@@ -357,9 +357,7 @@ func (a *app) pipView(c *ui.Context) {
 				a.pipVideo.video(c, bp.pl.vp, false, ui.Element{}, 0).Fill().Fit(ui.Contain)
 				a.fitPip(bp.pl.vp.Size())
 			}
-			if !videoPictureReady(bp.pl.vp) { // the next part or episode loading, not nothing to play
-				a.biliPipWaiting(c, bp.video.Cover, "正在解析 B 站播放流…")
-			}
+			a.pipVideo.poster(c, &bp.pl, func() *picture { return a.bili.poster(bp.video.Cover) })
 			at, dur := bp.at(), bp.duration()
 			progress = func() { a.biliProgress(c, bp, at, dur) }
 			if hasPrev, hasNext, hasMulti := bp.episodeNav(); hasMulti {
@@ -376,9 +374,7 @@ func (a *app) pipView(c *ui.Context) {
 				a.pipVideo.video(c, lp.pl.vp, false, ui.Element{}, 0).Fill().Fit(ui.Contain)
 				a.fitPip(lp.pl.vp.Size())
 			}
-			if !videoPictureReady(lp.pl.vp) {
-				a.biliPipWaiting(c, lp.room.Cover, "正在连接 B 站直播流…")
-			}
+			a.pipVideo.poster(c, &lp.pl, func() *picture { return a.bili.poster(lp.room.Cover) })
 			fly = func(w, h float32, late time.Duration) ([]dmFlying, time.Duration) {
 				return a.biliLiveFly(lp, w, h, late, dmPointer{})
 			}

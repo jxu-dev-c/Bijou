@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image"
 	"io"
 	"math"
 	"slices"
@@ -706,9 +705,7 @@ func (a *app) biliLivePlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 				a.pictureInset = onOff(size.W > 0, inset, 0)
 				if !a.fullScreen() && size.W > 0 {
 					picture := ui.Box(c.Key("bili-live-ambient")).Absolute().Left(left).Top(0).Size(pw, ph).PassThrough()
-					a.mainVideo.ambient.show(fmt.Sprintf("live:%d", lp.room.RoomID), picture, lp.pl.vp, !lp.paused && !a.pipOn, [4]float32{1: 1, 2: onOff[float32](lp.drawerOpen && !below, 1, 0)}, func() *image.RGBA {
-						return b.img.getSmall(bili.ResizeImageURL(lp.room.Cover, 384, 216))
-					})
+					a.mainVideo.ambient.show(fmt.Sprintf("live:%d", lp.room.RoomID), picture, lp.pl.vp, !lp.paused && !a.pipOn, [4]float32{1: 1, 2: onOff[float32](lp.drawerOpen && !below, 1, 0)})
 				}
 				at.Children(func() { a.biliLiveStage(c, b, lp) })
 			})
@@ -827,16 +824,16 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 		box.Background(ui.RGB(0, 0, 0))
 	}
 	box.Children(func() {
-		picture := ui.Box(c.Key("bili-live-pic")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
+		viewport := ui.Box(c.Key("bili-live-pic")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
 		if !a.pipOn {
-			picture.HandleInput(a.videoInput(a.biliToggleLivePlay))
+			viewport.HandleInput(a.videoInput(a.biliToggleLivePlay))
 		}
 
 		bounds := box.Bounds()
 		now := c.Now()
 		px, py, over := box.PointerPosition()
 		overBar := over && bounds.H > 0 && (py >= bounds.H-64 || a.overVideoRotation(px, py, bounds, rotationLiveBottom))
-		pinned := lp.paused || lp.loading || lp.errMsg != "" || lp.qualityOpen || lp.volumeOpen || lp.subtitleOpen || lp.dmSettingsOpen || overBar
+		pinned := lp.paused || lp.errMsg != "" || lp.qualityOpen || lp.volumeOpen || lp.subtitleOpen || lp.dmSettingsOpen || overBar
 		wantControls, hideIn := lp.hud.want(fmt.Sprintf("live:%d", lp.room.RoomID), now, px, py, over, pinned)
 		if hideIn > 0 {
 			c.After(hideIn)
@@ -844,28 +841,8 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 		alpha := box.AnimateTo("bili-live-ctrl-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
 		a.chat.stage = chatStage{bounds, 64, pictureTop(lp.pl.vp, bounds), alpha}
 
-		picture.Children(func() {
-			if a.pipOn { // playing in 小窗 (#297)
-				var cover *ui.Bitmap
-				if b != nil && b.img != nil && lp.room.Cover != "" {
-					cover = b.img.get(bili.ResizeImageURL(lp.room.Cover, 960, 540))
-				}
-				a.inPip(c, cover)
-				return
-			}
-			a.watchPicture(c, lp.pl.vp).Children(func() {
-				if lp.pl.vp != nil {
-					cover := a.watchCovers(lp.pl.vp)
-					a.mainVideo.video(c, lp.pl.vp, cover, ui.Element{}, radius).Fill().Fit(onOff(cover, ui.Cover, ui.Contain))
-				}
-				if !videoPictureReady(lp.pl.vp) && b != nil && b.img != nil && lp.room.Cover != "" {
-					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGB(0, 0, 0)).PassThrough().Children(func() {
-						if bmp := b.img.get(bili.ResizeImageURL(lp.room.Cover, 960, 540)); bmp != nil {
-							ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
-						}
-					})
-				}
-			})
+		viewport.Children(func() {
+			a.watchPicture(c, &lp.pl, radius, func() *picture { return b.poster(lp.room.Cover) })
 		})
 
 		// Real-time GPU flying danmaku overlay from live WebSocket; 小窗 flies them meanwhile.
@@ -881,7 +858,7 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 			c.After(500 * time.Millisecond)
 		}
 
-		// Error / loading overlay
+		// Playback errors keep their retry action.
 		errMsg := lp.errMsg
 		if errMsg == "" && lp.pl.vp != nil && lp.pl.vp.Err() != nil && !errors.Is(lp.pl.vp.Err(), io.EOF) {
 			errMsg = lp.pl.vp.Err().Error()
@@ -890,12 +867,7 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 			ui.Column(c.Key("bili-live-err")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Padding(24).Children(func() {
 				a.channelError(c, "live-player", errMsg, func() { a.biliLoadLiveStream(lp) })
 			})
-		} else if lp.loading {
-			ui.Column(c.Key("bili-live-loading")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
-				ui.Row(c).Padding(10, 16).Radius(10).Background(ui.RGBA(0, 0, 0, 0.62)).PassThrough().Children(func() {
-					ui.Text(c, tl("正在连接 B 站直播流…")).FontSize(13).TextColor(white).PassThrough()
-				})
-			})
+
 		}
 
 		// 网页全屏 draws no top bar: the stage's top edge moves the window,

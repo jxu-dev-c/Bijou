@@ -50,7 +50,7 @@ type ambient struct {
 	k      float32         // units a point, in the last field
 	luma   float32         // of the brightest part beside text
 	shade  [2]float32
-	since  time.Time // when the first field of key was made, to fade it in
+	reveal time.Time // when the stage began fading its poster out
 	pyr    []ambientLevel
 	light  ambientLight
 
@@ -465,24 +465,28 @@ func outside(at, size float32) float32 {
 // begin is called as a frame is built, before what says whether it shows.
 func (m *ambient) begin() { m.on, m.playing = false, false }
 
-// show has the field around stage this frame, of p's picture, or of cover
-// until p has one to read. text is where there is text (ambient.text).
-func (m *ambient) show(key string, stage ui.Element, p videoPlayer, playing bool, text [4]float32, cover func() *image.RGBA) {
+// show places the ambient field around stage. text marks the sides with text.
+func (m *ambient) show(key string, stage ui.Element, p videoPlayer, playing bool, text [4]float32) {
 	s, _ := p.(*streamPlayer)
-	if m.player != nil && m.player != s {
+	replaced := m.player != nil && m.player != s
+	if replaced {
 		m.player.endGlimpse()
 	}
-	if key != m.key {
+	if key != m.key || replaced {
 		if len(m.pyr) > 0 {
 			m.pyr[0].source = nil
 		}
 		*m = ambient{key: key, pyr: m.pyr, system: systemAmbient{layer: m.system.layer, broken: m.system.broken}}
 	}
 	m.on, m.stage, m.player, m.playing, m.text = true, stage, s, playing, text
-	if m.source == nil && cover != nil {
-		if img := cover(); img != nil {
-			m.source, m.fresh, m.seen, m.covered = img, true, false, true
-		}
+}
+
+func (m *ambient) useCover(card *picture) {
+	if !m.on || m.source != nil || card == nil || card.bmp == nil {
+		return
+	}
+	if img := card.ambientPixels(); img != nil {
+		m.source, m.fresh, m.covered = img, true, true
 	}
 }
 
@@ -496,6 +500,7 @@ func (m *ambient) end() {
 		m.player = nil
 	}
 	m.system.end()
+	m.key = ""
 }
 
 func (s *systemAmbient) end() {
@@ -526,9 +531,13 @@ func (m *ambient) look(now time.Time, fps float64) {
 	if m.covered {
 		into = nil
 	}
-	if img := m.player.glimpse(into); img != nil {
-		m.source, m.fresh, m.seen, m.covered = img, true, false, false
+	// Attach the native video output before playback. Adding it during
+	// playback can make AVPlayer briefly show its first frame again.
+	img := m.player.glimpse(into)
+	if img == nil || m.covered && (m.reveal.IsZero() || m.system.layer != nil && now.Sub(m.reveal) < ambientFade) {
+		return
 	}
+	m.source, m.fresh, m.seen, m.covered = img, true, false, false
 }
 
 // follow has the shade follow the source, at once if it is the first.
@@ -589,16 +598,16 @@ func (m *ambient) inSystem(p *ui.Painter, s *nativeSurface, window ui.Rect, zoom
 	}
 	now := p.Now()
 	if sys.since.IsZero() {
-		if !l.SurroundReady() {
+		if m.covered && m.reveal.IsZero() || !l.SurroundReady() {
 			p.AnimationFrameRate(30)
 			return 0
 		}
 		sys.since = now
+		if m.covered && now.Sub(m.reveal) < ambientFade {
+			sys.since = m.reveal
+		}
 	}
-	shown := smoothstep(min(1, float32(now.Sub(sys.since))/float32(ambientFade)))
-	if p.Preferences().ReduceMotion {
-		shown = 1
-	}
+	shown := pictureFade(now, sys.since, p.Preferences().ReduceMotion)
 	if m.unshaded {
 		l.Shade(m.shade, onOff(shown < 1, 0, ambientShadeOver))
 		m.unshaded = false
@@ -607,6 +616,13 @@ func (m *ambient) inSystem(p *ui.Painter, s *nativeSurface, window ui.Rect, zoom
 		p.AnimationFrame()
 	}
 	return shown
+}
+
+func pictureFade(now, start time.Time, reduceMotion bool) float32 {
+	if reduceMotion {
+		return 1
+	}
+	return smoothstep(min(1, float32(now.Sub(start))/float32(ambientFade)))
 }
 
 // watch keeps the shade right for what the system draws.
@@ -718,8 +734,24 @@ func (m *ambientMaskSet) render(room, at ui.Rect, zoom float32, text [4]float32)
 	return float64(most / k * zoom), &m.blur, [2]*image.Alpha{&m.shades[0], &m.shades[1]}
 }
 
+// Match ui.Cover on stage, including a 4:3 YouTube thumbnail with bars
+// or a portrait season poster in a landscape player.
+func posterCrop(src *image.RGBA, at ui.Rect) *image.RGBA {
+	r := src.Bounds()
+	scale := min(float32(r.Dx())/at.W, float32(r.Dy())/at.H)
+	size := image.Pt(max(1, int(at.W*scale+0.5)), max(1, int(at.H*scale+0.5)))
+	if size == r.Size() {
+		return src
+	}
+	start := r.Min.Add(r.Size().Sub(size).Div(2))
+	return src.SubImage(image.Rectangle{Min: start, Max: start.Add(size)}).(*image.RGBA)
+}
+
 // work makes the CPU's field of a room around at.
 func (m *ambient) work(window, at ui.Rect, turns int) {
+	if m.covered {
+		turns = 0 // rotation applies to the video, never the static card
+	}
 	k := ambientUnit / max(at.W, at.H) // units a point
 	// The grid stays while the picture moves and the window is dragged a
 	// little: only the shape and how far it reaches make another.
@@ -746,8 +778,12 @@ func (m *ambient) work(window, at ui.Rect, turns int) {
 	}
 	// The pyramid depends only on the incoming picture. Conversely, the
 	// falloff along each axis depends on layout, not the video's colors.
-	if m.fresh || len(m.pyr) == 0 || m.pyr[0].source != m.source {
-		m.pyr = ambientPyramid(m.pyr, m.source)
+	if m.fresh || len(m.pyr) == 0 || m.pyr[0].source != m.source || m.covered && moved {
+		src := m.source
+		if m.covered {
+			src = posterCrop(src, at)
+		}
+		m.pyr = ambientPyramid(m.pyr, src)
 	}
 	if last == nil || m.k != k || m.lit != m.text || m.light.w != w || m.light.h != h {
 		m.light = ambientLighted(m.grid.xs, m.grid.ys, func(u float32) float32 { return outside(u, w) / k }, func(v float32) float32 { return outside(v, h) / k }, m.text)
@@ -791,13 +827,6 @@ func (m *ambient) paint(p *ui.Painter, window ui.Rect, turns int, alpha float32)
 	}
 	m.work(window, at, turns)
 	m.upload(m.field.Bounds())
-	if m.since.IsZero() {
-		m.since = p.Now()
-	}
-	if since := p.Now().Sub(m.since); since < ambientFade && !p.Preferences().ReduceMotion {
-		alpha *= max(0.01, smoothstep(float32(since)/float32(ambientFade)))
-		p.AnimationFrame()
-	}
 	tint := ui.Color{}
 	if alpha < 1 {
 		tint = ui.RGBA(255, 255, 255, alpha)

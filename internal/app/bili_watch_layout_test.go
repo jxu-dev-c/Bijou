@@ -316,7 +316,7 @@ func TestBiliPipPlaysTheVideo(t *testing.T) {
 	if a.bili.player.partIdx != 1 || !a.pipOn {
 		t.Fatalf("下一集: part %d, 小窗 %v", a.bili.player.partIdx, a.pipOn)
 	}
-	if a.bili.player.pl.vp == nil && !pt.HasText("正在解析 B 站播放流…") {
+	if pt.HasText("正在解析 B 站播放流…") || pt.HasText("在主窗口里选一个视频播放") {
 		t.Fatalf("小窗 loading P2: %q", pt.Texts())
 	}
 	waitUntil(t, a, tt, "P2 streams", func() bool { return a.bili.player.pl.vp != nil && !a.bili.player.loading })
