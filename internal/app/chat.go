@@ -113,6 +113,7 @@ type chatThread struct {
 	then     []func(error) // what waits for the session
 	failed   string        // why there is none
 	busy     bool          // an answer is coming
+	stopping chan struct{} // closed when the cancelled prompt returns
 	progress string        // what opening the session waits for
 	login    bool          // the agent has no login
 	signing  bool          // the browser has the login page
@@ -358,6 +359,10 @@ func (s *chatThread) send(a *app, text string, spoken bool) {
 }
 
 func (s *chatThread) answered(err error) {
+	if s.stopping != nil {
+		close(s.stopping)
+		return
+	}
 	s.settle()
 	switch {
 	case err == nil:
@@ -374,6 +379,10 @@ func (s *chatThread) answered(err error) {
 func (s *chatThread) connect(a *app, then func(error)) {
 	rt, ok := a.chat.runtime()
 	if !ok {
+		return
+	}
+	if s.stopping != nil {
+		s.then = append(s.then, then)
 		return
 	}
 	if s.session != nil {
@@ -479,6 +488,9 @@ func (s *chatThread) chatHandler(session context.Context, on func(func())) agent
 	return agentchat.Handler{
 		Text: func(text string) {
 			on(func() {
+				if s.stopping != nil || !s.busy {
+					return
+				}
 				m := s.last()
 				if m == nil || m.Kind != chatAnswer || m.done {
 					m = s.add(chatAnswer, "")
@@ -488,6 +500,9 @@ func (s *chatThread) chatHandler(session context.Context, on func(func())) agent
 		},
 		Tool: func(t agentchat.Tool) {
 			on(func() {
+				if s.stopping != nil || !s.busy {
+					return
+				}
 				for _, m := range slices.Backward(s.messages) {
 					if m.Kind == chatMine {
 						break
@@ -508,6 +523,10 @@ func (s *chatThread) chatHandler(session context.Context, on func(func())) agent
 		Ask: func(ctx context.Context, q agentchat.Question) string {
 			ask := &chatQuestion{Question: q, reply: make(chan string, 1)}
 			on(func() {
+				if s.stopping != nil || !s.busy {
+					ask.reply <- ""
+					return
+				}
 				if s.ask != nil { // one at a time
 					s.asks = append(s.asks, ask)
 					return
@@ -535,23 +554,55 @@ func (s *chatThread) chatHandler(session context.Context, on func(func())) agent
 // chatStop ends the answer that is coming, and keeps the chat.
 func (a *app) chatStop() {
 	s := a.chat.chatThread
-	if s.session == nil { // still opening
-		s.dropSession()
-		s.settle()
+	if !s.busy {
 		return
 	}
-	s.dismiss()
-	go s.session.Cancel()
-	run, turn := s.run, s.turn
-	time.AfterFunc(chatStopGrace, func() {
+	s.settle() // the user can record again immediately
+	if s.stopping != nil {
+		s.then = nil // the next question was still waiting for the previous stop
+		return
+	}
+	if s.session == nil { // still opening
+		s.dropSession()
+		return
+	}
+
+	// Cancel is session-wide. Wait for both its delivery and the old prompt
+	// to finish before letting another prompt use this session.
+	done := make(chan struct{})
+	s.stopping = done
+	finish := func(timeout bool) {
 		a.post(func() {
-			if s.run == run && s.turn == turn && s.busy {
+			if s.stopping != done {
+				return
+			}
+			s.stopping = nil
+			waiting := s.then
+			s.then = nil
+			if timeout {
 				s.dropSession()
-				s.settle()
-				s.add(chatError, "Agent 没有停下来，已经把它关掉")
+				if len(waiting) == 0 {
+					s.add(chatError, "Agent 没有停下来，已经把它关掉")
+				}
+			}
+			for _, then := range waiting {
+				s.connect(a, then)
 			}
 		})
-	})
+	}
+	timer := time.AfterFunc(chatStopGrace, func() { finish(true) })
+	session, ctx := s.session, s.ctx
+	go func() {
+		session.Cancel()
+		select {
+		case <-done:
+			if timer.Stop() {
+				finish(false)
+			}
+		case <-ctx.Done():
+			timer.Stop()
+		}
+	}()
 }
 
 // chatStopGrace is how long an agent has to stop by itself.
@@ -570,6 +621,7 @@ func (s *chatThread) dropSession() {
 		s.session = nil
 	}
 	s.opening, s.setting, s.then, s.progress = false, false, nil, ""
+	s.stopping = nil
 }
 
 func (s *chatThread) reset() {

@@ -202,6 +202,9 @@ func (a *app) voiceControls(c *ui.Context) {
 	ui.Row(c.Key("voice-controls")).Grow(1).Gap(8).AlignItems(ui.Center).Children(func() {
 		if roundButton(c.Key("cancel"), iconClose, "取消语音输入", false, true).Clicked() {
 			a.dismissVoice(s)
+			if v.autoSend {
+				a.chat.capsule.readyUntil = c.Now().Add(chatCapsuleStay)
+			}
 			return
 		}
 		if v.stop == nil {

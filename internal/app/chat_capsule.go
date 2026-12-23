@@ -15,9 +15,10 @@ import (
 // away after a while and comes back under the pointer. It is never glass, as
 // that shows nothing of a native picture.
 type chatCapsule struct {
-	on    bool // it was there in the last frame
-	shown int  // the last answer to have been put up
-	until time.Time
+	on         bool // it was there in the last frame
+	shown      int  // the last answer to have been put up
+	until      time.Time
+	readyUntil time.Time // keep the gem visible after cancel or stop
 }
 
 const (
@@ -136,6 +137,10 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 		if stage.top >= chatCapsuleH+10 && !a.clear || over {
 			alpha = 1
 		}
+		if left := s.capsule.readyUntil.Sub(now); left > 0 {
+			alpha = 1
+			c.After(left)
+		}
 		if alpha <= 0.01 {
 			return
 		}
@@ -167,6 +172,9 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 				}
 				break
 			}
+		}
+		if s.stopping != nil {
+			status, transcript = "发送中…", ""
 		}
 		textW, _ := c.MeasureText(0, ui.Span{Text: tl(status), Size: 14.5})
 		width = controls + 40 + textW
@@ -234,6 +242,7 @@ func (a *app) chatCapsuleView(c *ui.Context, stage chatStage) {
 			})
 			if s.busy && roundButton(c.Key("stop-answer"), iconStop, "停止回答", false, true).MarginX((chatCapsuleH-roundSize)/2).Clicked() {
 				a.chatStop()
+				s.capsule.readyUntil = now.Add(chatCapsuleStay)
 			}
 			a.chatCapsuleGem(c, phase, over)
 		})

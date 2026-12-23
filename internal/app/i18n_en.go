@@ -1513,6 +1513,7 @@ var enText = map[string]string{
 	"允许":        "Allow",
 	"更多选项":      "More options",
 	"问点什么…":     "Ask something…",
+	"发送中…":      "Sending…",
 	"思考中…":      "Thinking…",
 	"已发送":       "Sent",
 	"停止回答":      "Stop response",

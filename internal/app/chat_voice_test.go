@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -262,4 +264,140 @@ func TestChatVoicePlaybackVolume(t *testing.T) {
 	a.beginVoice(false, func() {}, func() {})
 	a.chat.cancelVoice()
 	check(0, true)
+}
+
+func TestChatFullScreenVoiceRestart(t *testing.T) {
+	if !voiceSupported {
+		t.Skip("microphone capture unavailable")
+	}
+	// Drive the real gem and capture process without opening a microphone.
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "ffmpeg")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n/bin/cat \"$0.pcm\"\nexec /bin/sleep 30\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bin+".pcm", bytes.Repeat([]byte{0, 8, 0, 248}, 3*media.SubtitleSampleRate/40), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	tt.SetSize(1280, 800)
+	release := make(chan struct{})
+	agents := withAgents(a, func(ctx context.Context, f *fakeAgent, q string) error {
+		if q == "第二问" {
+			select {
+			case <-f.cancel:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			f.h.Text("迟到的回答")
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			return context.Canceled
+		}
+		f.h.Text("新回答")
+		return nil
+	}, "codex")
+	a.theater, a.winFS, a.clear = true, true, true
+	a.bili.player.drawerOpen = false
+	tt.Frame()
+	openChat(t, a, tt)
+	a.toggleChat()
+	t.Cleanup(a.chatClose)
+
+	requests := make(chan string, 3)
+	requests <- "第一问"
+	requests <- "第二问"
+	requests <- "第三问"
+	close(requests)
+	started, cancelled := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := <-requests
+		if q == "第一问" {
+			r.ParseMultipartForm(1 << 20)
+			close(started)
+			select {
+			case <-r.Context().Done():
+				close(cancelled)
+			case <-t.Context().Done():
+			}
+			return
+		}
+		w.Write([]byte(`{"text":"` + q + `"}`))
+	}))
+	t.Cleanup(server.Close)
+	a.aiSub.cfg = aisub.Config{BaseURL: server.URL}
+	settle := func() { tt.Frame(); tt.Advance(500 * time.Millisecond); tt.Frame() }
+	tt.Move(1250, 32)
+	settle()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("%s: %v, texts %v", label, err, tt.Texts())
+		}
+		settle()
+	}
+	checkReady := func() {
+		t.Helper()
+		tt.Move(640, 400)
+		tt.Advance(controlsHideAfter + time.Second)
+		settle()
+		if _, ok := tt.Access("按下录音，再按发送"); !ok {
+			t.Fatalf("gem disappeared with the player controls: %v", tt.Texts())
+		}
+	}
+	speak := func() {
+		t.Helper()
+		click("按下录音，再按发送")
+		waitUntil(t, a, tt, "microphone", func() bool { return a.chat.voice != nil && a.chat.voice.levels[37] > 0 })
+		click("结束录音并发送")
+	}
+	speak()
+	waitUntil(t, a, tt, "transcription request", func() bool {
+		select {
+		case <-started:
+			return true
+		default:
+			return false
+		}
+	})
+	click("取消语音输入")
+	checkReady()
+	select {
+	case <-cancelled:
+	case <-time.After(3 * time.Second):
+		t.Fatal("transcription request still running")
+	}
+	if a.chat.voice != nil || len(a.chat.messages) != 0 {
+		t.Fatal("cancel sent the transcript")
+	}
+	speak()
+	waitUntil(t, a, tt, "thinking", func() bool { return a.chat.busy && a.chat.session != nil })
+	settle()
+	click("停止回答")
+	checkReady()
+	speak()
+	waitUntil(t, a, tt, "next transcript", func() bool { return a.chat.busy && a.chat.voice == nil })
+	settle()
+	if _, sent := tt.Access("已发送"); sent || !tt.HasText("发送中…") {
+		t.Fatal("next question marked sent before cancellation completed")
+	}
+	close(release)
+	waitUntil(t, a, tt, "new answer", chatIdle(a))
+	settle()
+	if !tt.HasText("新回答") {
+		t.Fatalf("missing new answer: %v", tt.Texts())
+	}
+	if len(*agents) != 1 || !slices.Equal((*agents)[0].prompts, []string{"第二问", "第三问"}) {
+		t.Fatal("unexpected prompts or session restart")
+	}
+	for _, m := range a.chat.messages {
+		if m.Text == "迟到的回答" || m.Kind == chatError {
+			t.Fatalf("cancelled reply leaked: %+v", m)
+		}
+	}
 }
