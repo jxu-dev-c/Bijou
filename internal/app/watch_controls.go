@@ -527,12 +527,12 @@ func watchGlintPulse(bar ui.Element, hot, dragging bool) float32 {
 func drawWatchGlint(p *ui.Painter, track ui.Rect, f, alpha, pulse float32) {
 	x := track.X + watchKnobX(f, track.W)
 	if p.Preferences().ReduceTransparency {
-		p.Fill(ui.Rect{X: x - 1, Y: track.Y - 3, W: 2, H: track.H + 6}, white.Alpha(alpha), 1)
+		p.Fill(ui.Rect{X: x - 1, Y: track.Y - 4, W: 2, H: track.H + 8}, white.Alpha(alpha), 1)
 		return
 	}
 	// Expand both edges of the stroke by the same number of device pixels.
 	// This keeps the light centered even as the renderer rounds its bounds.
-	pad := float32(math.Round(float64((9+8*pulse)*p.Scale()))) / p.Scale()
+	pad := float32(math.Round(float64((11+9*pulse)*p.Scale()))) / p.Scale()
 	size := track.H + 2*pad
 	dst := ui.Rect{X: x - size/2, Y: track.Y - pad, W: size, H: size}
 	p.ImageRegion(watchGlint(), ui.Rect{}, dst, ui.ImageOptions{Tint: white.Alpha(0.82 * alpha)})
@@ -631,7 +631,7 @@ func (t watchTimeline) drawTrack(c *ui.Context, alpha float32, speed float64) ui
 		}
 		// Center the stroke in the full hit area, leaving room for the glow
 		// on both sides even when the controls touch the window edge.
-		height := 1 + alpha
+		height := 1 + alpha + 1/p.Scale()
 		y := r.Y + (r.H-height)/2
 		track := ui.Rect{X: r.X, Y: y, W: r.W, H: height}
 		if alpha > 0 {

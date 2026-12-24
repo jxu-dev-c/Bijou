@@ -357,9 +357,11 @@ func TestWatchGlintTransition(t *testing.T) {
 			t.Fatalf("track moved from %+v to %+v", bar, r)
 		}
 		img := tt.Image()
-		for dy := int(bar.H); dy > 0; dy-- {
+		// The active stroke is five device pixels at 2x. Its middle
+		// pixel is on the centerline, with two pixels on either side.
+		for dy := int(bar.H) - 1; dy > 0; dy-- {
 			above := img.RGBAAt(int(2*x), int(2*y)-dy).R
-			below := img.RGBAAt(int(2*x), int(2*y)+dy-1).R
+			below := img.RGBAAt(int(2*x), int(2*y)+dy).R
 			if abs32(float32(above)-float32(below)) > 2 {
 				t.Fatalf("glint off center at %d: above=%d below=%d", dy, above, below)
 			}
