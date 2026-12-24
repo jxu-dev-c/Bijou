@@ -57,6 +57,7 @@ func (a *app) setClear(on bool) {
 type app struct {
 	win                 *mygo.Window
 	mainVideo, pipVideo nativeSurface
+	syncMedia           func() // publish the current player to system media controls
 	videoRotation       videoRotation
 	captureMu           sync.Mutex
 	cacheDir            string // persistent cache root (empty in tests unless explicitly configured)
@@ -893,8 +894,11 @@ func Run() error {
 		})
 		a.win.OnFocus(a.cameBack)
 		a.followWhileMinimized(a.win)
-		if a.agent.srv != nil {
-			go a.agent.follow(a.agent.done)
+		a.installMediaControls()
+		if a.agent.srv != nil || a.syncMedia != nil {
+			done := make(chan struct{})
+			a.win.OnClosed(func() { close(done) })
+			go a.followPlayback(done, a.syncMedia != nil)
 		}
 		a.win.OnClosed(func() {
 			a.biliClose()

@@ -77,10 +77,12 @@ func (a *app) agentMoved(from, to appMode) {
 	}
 }
 
-// publishNow publishes what plays now, unless the agent may not read or
-// nothing but time went on since the last. It runs on the UI thread, after
-// each view, each tick of a minimized window, and follow's.
+// publishNow runs on the UI thread after a view or background playback
+// tick. System controls are independent of the agent's read permission.
 func (a *app) publishNow() {
+	if a.syncMedia != nil {
+		a.syncMedia()
+	}
 	if a.agent.app == nil || !a.agent.read {
 		return
 	}
@@ -102,10 +104,8 @@ func (a *app) nowPlaying(now time.Time) agentapi.NowPlaying {
 		AppForeground: a.win != nil && mygo.App.IsActive(),
 		Players:       []agentapi.PlayerSnapshot{},
 	}
-	if a.biliPlaying() || a.biliLivePlaying() || a.ytPlaying() {
-		if p, ok := a.playerSnapshot(agentapi.SlotMain, a.mode, now); ok {
-			n.Players = append(n.Players, p)
-		}
+	if p, _ := a.playerSnapshot(now, true); p.Slot != "" {
+		n.Players = append(n.Players, p)
 	}
 	w := &a.agentSeen
 	if slot, reason := agentapi.Focus(n.Players); slot != "" {
@@ -122,9 +122,12 @@ func (a *app) nowPlaying(now time.Time) agentapi.NowPlaying {
 	return n
 }
 
-// playerSnapshot is m's player in slot at now; false while it has none.
-func (a *app) playerSnapshot(slot string, m appMode, now time.Time) (agentapi.PlayerSnapshot, bool) {
-	p := agentapi.PlayerSnapshot{Slot: slot, Source: modeHubSource(m), Rate: a.rateOf(m), ObservedAt: now, WindowMode: a.agentWindowMode(slot)}
+// playerSnapshot describes the current player, including one still loading
+// (a nonempty slot with a nil videoPlayer). System controls need neither
+// the agent's context nor its permissions.
+func (a *app) playerSnapshot(now time.Time, forAgent bool) (agentapi.PlayerSnapshot, videoPlayer) {
+	m := a.mode
+	p := agentapi.PlayerSnapshot{Source: modeHubSource(m), Rate: a.rateOf(m), ObservedAt: now}
 	var (
 		vp      videoPlayer
 		pos     time.Duration
@@ -132,13 +135,13 @@ func (a *app) playerSnapshot(slot string, m appMode, now time.Time) (agentapi.Pl
 		loading bool
 	)
 	switch {
-	case m == modeBili && a.bili != nil && a.bili.live != nil && a.bili.top() != nil && a.bili.top().kind == biliPageLive:
+	case a.biliLivePlaying() && a.bili.live != nil:
 		lp := a.bili.live
 		vp, loading = lp.pl.vp, lp.loading
 		p.IsLive, p.Paused, p.Rate = true, lp.paused, 1
 		p.Target = agentapi.Target{Source: hub.Bili, ID: biliLiveID(lp.room.RoomID)}
 		p.Title, p.Author, p.Quality = lp.room.Title, lp.room.UName, lp.pb.QualityLabel
-	case m == modeBili && a.bili != nil && a.bili.player != nil:
+	case a.biliPlaying() && a.bili.player != nil:
 		bp := a.bili.player
 		pos, dur = bp.currentPos(), bp.duration()
 		p.Seeking = bp.seeking && bp.isSeeking()
@@ -148,8 +151,10 @@ func (a *app) playerSnapshot(slot string, m appMode, now time.Time) (agentapi.Pl
 		vp, loading = bp.pl.vp, bp.loading || bp.detailLoading
 		p.Paused, p.Ended = bp.paused || bp.finished, bp.finished
 		a.agentBiliIdentity(&p, bp)
-		a.agentBiliContext(&p, bp, pos, dur)
-	case m == modeYouTube && a.yt != nil && a.yt.player != nil:
+		if forAgent {
+			a.agentBiliContext(&p, bp, pos, dur)
+		}
+	case a.ytPlaying() && a.yt.player != nil:
 		yp := a.yt.player
 		pos, dur = yp.at(), yp.duration()
 		p.Seeking = yp.seeking
@@ -164,13 +169,16 @@ func (a *app) playerSnapshot(slot string, m appMode, now time.Time) (agentapi.Pl
 		if yp.curHeight > 0 {
 			p.Quality = yt.QualityLabel(yp.curHeight, yp.curFPS)
 		}
-		a.agentYTContext(&p, yp, pos, dur)
+		if forAgent {
+			a.agentYTContext(&p, yp, pos, dur)
+		}
 	default:
-		return p, false
+		return p, nil
 	}
+	p.Slot = agentapi.SlotMain
 	w := &a.agentSeen
 	moving := vp != nil && !p.Paused && !p.Seeking
-	if !moving || pos != w.pos[m] {
+	if !moving || w.movedAt[m].IsZero() || pos != w.pos[m] {
 		w.pos[m], w.movedAt[m] = pos, now
 	}
 	p.Buffering = !p.Paused && (vp == nil && loading || moving && !p.IsLive && now.Sub(w.movedAt[m]) > stallSpinnerAfter)
@@ -183,9 +191,12 @@ func (a *app) playerSnapshot(slot string, m appMode, now time.Time) (agentapi.Pl
 	} else {
 		p.Seeking = false
 	}
-	p.URL = p.Target.Link(p.Pos())
-	p.LastInputAt, p.LastPlayingAt = agentTime(w.inputAt[m]), agentTime(w.playingAt[m])
-	return p, true
+	if forAgent {
+		p.WindowMode = a.agentWindowMode(p.Slot)
+		p.URL = p.Target.Link(p.Pos())
+		p.LastInputAt, p.LastPlayingAt = agentTime(w.inputAt[m]), agentTime(w.playingAt[m])
+	}
+	return p, vp
 }
 
 // agentBiliIdentity names what bp plays: a part of a video, or a season's
@@ -352,9 +363,9 @@ func samePtr[T comparable](a, b *T) bool {
 	return a == b || a != nil && b != nil && *a == *b
 }
 
-// follow publishes what plays while no view is drawn, until done closes: a
+// followPlayback publishes what plays while no view is drawn, until done closes: a
 // window covered by another draws none.
-func (b *agentBridge) follow(done <-chan struct{}) {
+func (a *app) followPlayback(done <-chan struct{}, system bool) {
 	t := time.NewTicker(agentFollowEvery)
 	defer t.Stop()
 	for {
@@ -362,8 +373,8 @@ func (b *agentBridge) follow(done <-chan struct{}) {
 		case <-done:
 			return
 		case <-t.C:
-			if b.Status().AgentRead {
-				mygo.RunOnMain(b.app.publishNow) // RunOnMain: without the redraw post makes
+			if system || a.agent.Status().AgentRead {
+				mygo.RunOnMain(a.publishNow) // RunOnMain: without the redraw post makes
 			}
 		}
 	}
