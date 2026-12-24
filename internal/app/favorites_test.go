@@ -64,6 +64,7 @@ func TestFavoritesSidebarAndBack(t *testing.T) {
 	if !a.biliPlaying() {
 		t.Fatal("video did not open")
 	}
+	tt.Key(0, ui.KeyEscape) // Leave theater.
 	click("返回")
 	if !tt.HasText("Bili video") || tt.HasText("YouTube video") {
 		t.Fatal(tt.Texts())
@@ -94,6 +95,7 @@ func TestYouTubeFavoriteWithoutLogin(t *testing.T) {
 	a, tt, _ := ytPlayerHarness(t, path, nil, nil)
 	const id = "dQw4w9WgXcQ"
 	ytOpenAndWait(t, a, tt, id)
+	click(t, tt, "返回")
 	tt.Frame()
 	if err := tt.Click("收藏"); err != nil {
 		t.Fatal(err)
@@ -130,7 +132,7 @@ func TestFavoritesKeepScrollOnBack(t *testing.T) {
 	if first, _ := a.hubUI.favorites.list.Visible(); first == 0 {
 		t.Fatal("grid did not scroll")
 	}
-	for _, label := range []string{"BV0", "返回"} {
+	for _, label := range []string{"BV0", "返回", "返回"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
@@ -176,6 +178,7 @@ func TestFavoritesSearchIsItsOwn(t *testing.T) {
 	shot(t, tt, "favorites-search.png")
 	click(t, tt, "Ocean")
 	tt.Frame()
+	tt.Key(0, ui.KeyEscape) // Leave theater.
 	click(t, tt, "返回")
 	tt.Frame()
 	tt.Frame()

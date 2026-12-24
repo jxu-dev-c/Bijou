@@ -1014,6 +1014,9 @@ func (a *app) biliPushPlayback(p *biliPage) {
 	} else {
 		b.stack = append(b.stack, p)
 	}
+	if a.biliPlaying() && !a.fullScreen() {
+		a.theater = true
+	}
 }
 
 func (a *app) biliPop() {

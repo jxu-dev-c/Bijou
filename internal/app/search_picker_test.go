@@ -84,6 +84,7 @@ func TestVideoSearchPickerAndPaging(t *testing.T) {
 	if a.mode != modeBili || !a.biliPlaying() || a.onPage(pageHub) {
 		t.Fatalf("card did not open Bilibili player: %q", tt.Texts())
 	}
+	tt.Key(0, ui.KeyEscape) // Leave theater.
 	click(t, tt, "返回")
 	tt.Frame()
 	if !a.onPage(pageHub) || a.hubUI.hubSearchResults != results || a.mode != modeYouTube || biliCalls.Load() != 3 || tt.HasText("排行榜") {
@@ -273,6 +274,7 @@ func TestHubSearchOneVisibleProviderSkipsPreview(t *testing.T) {
 	}
 	click(t, tt, "Full 0")
 	tt.Frame()
+	tt.Key(0, ui.KeyEscape) // Leave theater.
 	click(t, tt, "返回")
 	tt.Frame()
 	if !a.onPage(pageHub) || !tt.HasText("Full 7") {
@@ -366,6 +368,7 @@ func TestPlayerSearchEditAndBack(t *testing.T) {
 			a, tt := allModesApp(t)
 			a.openVideos(hubSourceMode(src))
 			a.hubOpenItem(hub.Item{Source: src, ID: "original", Title: "Original"})
+			a.theater = false // Search is in the regular player toolbar.
 			tt.Frame()
 			tt.Frame()
 			click(t, tt, "搜索来源")

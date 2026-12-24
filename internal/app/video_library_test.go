@@ -61,6 +61,7 @@ func TestVideosLibraryAndBack(t *testing.T) {
 	if !a.biliPlaying() || a.videoRoot() || a.bili.player.video.BVID != "BV1" {
 		t.Fatalf("opening card: %v", tt.Texts())
 	}
+	tt.Key(0, ui.KeyEscape) // Leave theater.
 	if err := tt.Click("返回"); err != nil {
 		t.Fatal(err)
 	}
@@ -186,6 +187,7 @@ func TestHomeVideoSearchOpensLink(t *testing.T) {
 	if !a.biliPlaying() || a.bili.player.video.BVID != "BV1nVs16tESg" || a.onPage(pageHub) {
 		t.Fatalf("home link did not open the player: %q", tt.Texts())
 	}
+	tt.Key(0, ui.KeyEscape) // Leave theater.
 	click(t, tt, "返回")
 	tt.Frame()
 	if field, ok := tt.Access("搜索长视频"); !ok || field.Value != link || !a.bijouHomeOpen || a.query != "channel query" {
