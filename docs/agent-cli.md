@@ -72,7 +72,10 @@ skill 内置在 `bijou` 里，只告诉 Agent 有这个命令、先用 `context`
 | `bili:ep777`、`bili:ss33` | 番剧、电影等的一集，或一季。一季指正在放的那一集，没有在放就是第 1 集，并在 `note` 里说明 |
 | `bili:live:21` | B站直播间 |
 | `youtube:dQw4w9WgXcQ` | YouTube 视频 |
-| 链接或分享文本 | 和手机遥控的解析相同（`internal/sharelink`）。B站链接的 `?p=` 是分 P；短链（`b23.tv` 等）由 app 解析 |
+| `bijou://open?src=bili&id=BV1xx411c7mD&p=2&t=754` | Bijou 深链，可直接用作目标。命令行里请用引号包住整条链接 |
+| 平台链接或分享文本 | 和手机遥控的解析相同（`internal/sharelink`）。B站链接的 `?p=` 是分 P；短链（`b23.tv` 等）由 app 解析 |
+
+工具返回的视频 `url` 默认是 `bijou://open` 深链。搜索、历史、收藏和资料库列表也会给出深链，未看完的视频带上播放进度。引用视频时直接使用 `url`，例如 `[第二段](bijou://open?src=bili&id=BV1xx411c7mD&p=2&t=754)`。
 
 响应里的目标是 `{"source": "bili", "id": "BV1xx411c7mD", "part": 2, "cid": 123456}`。`cid` 是 B站那一 P 或那一集的编号，多 P 视频按它区分字幕、弹幕和空降片段。
 
@@ -248,7 +251,7 @@ bijou notes export [--target] [--source] [--tag x] [--links web|bijou] [--out �
 - 笔记存在配置目录的 `notes.json`，只在本机。Agent 替用户记的请加 `--by agent`。
 - `--quote 30s` 引用时间点前后一共 30 秒的字幕。取不到字幕时**不会**写下笔记，去掉 `--quote` 再试。
 - `edit` 只改写了的部分，`--tag` 会替换全部标签，`--tag ""` 清空。
-- `export` 默认输出 Markdown，按视频分组，时间是链接；`--links bijou` 用 `bijou://` 链接，点开在 Bijou 里从那里播放。
+- `export` 默认输出 Markdown，按视频分组，点击时间在 Bijou 里从那里播放。如需平台网页链接，指定 `--links web`。
 - 增、改、删要 app 在运行。
 
 ## `bijou watch`

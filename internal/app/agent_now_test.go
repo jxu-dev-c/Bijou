@@ -70,7 +70,7 @@ func TestAgentNowYouTube(t *testing.T) {
 	}
 	p := only()
 	if p.Target.String() != "youtube:dQw4w9WgXcQ" || p.Title != "YouTube 标题" || p.Pos() != 102 || p.DurationSec != 1200 || p.Rate != 1.5 ||
-		p.Paused || p.Buffering || p.URL != "https://youtu.be/dQw4w9WgXcQ?t=102" || p.LastPlayingAt == nil || p.LastInputAt != nil {
+		p.Paused || p.Buffering || p.URL != "bijou://open?src=youtube&id=dQw4w9WgXcQ&t=102" || p.LastPlayingAt == nil || p.LastInputAt != nil {
 		t.Fatalf("player = %+v", p)
 	}
 	if p.Chapter == nil || *p.Chapter != (agentapi.NowChapter{Index: 2, Title: "第二章", Start: 60, End: 300}) {
@@ -205,7 +205,7 @@ func TestAgentNowBili(t *testing.T) {
 	}
 
 	a.biliOpenLive(bili.LiveRoom{RoomID: 7, Title: "深夜电台", UName: "主播"})
-	if p = first(); !p.IsLive || p.Target.String() != "bili:live:7" || p.PositionSec != nil || p.URL != "https://live.bilibili.com/7" {
+	if p = first(); !p.IsLive || p.Target.String() != "bili:live:7" || p.PositionSec != nil || p.URL != "bijou://open?src=bili&id=live%3A7" {
 		t.Fatalf("live: %+v", p)
 	}
 }

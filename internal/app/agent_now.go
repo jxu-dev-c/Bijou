@@ -193,7 +193,7 @@ func (a *app) playerSnapshot(now time.Time, forAgent bool) (agentapi.PlayerSnaps
 	}
 	if forAgent {
 		p.WindowMode = a.agentWindowMode(p.Slot)
-		p.URL = p.Target.Link(p.Pos())
+		p.URL = p.Target.AppLink(p.Pos())
 		p.LastInputAt, p.LastPlayingAt = agentTime(w.inputAt[m]), agentTime(w.playingAt[m])
 	}
 	return p, vp

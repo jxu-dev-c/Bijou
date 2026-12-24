@@ -173,7 +173,7 @@ func TestItemOf(t *testing.T) {
 	at := time.Date(2026, 12, 13, 20, 15, 0, 0, time.UTC)
 	got := ItemOf(hub.Item{Source: hub.Bili, ID: "ss1", Episode: 3, Ref: 99, Title: "t", Author: "a",
 		Duration: 90 * time.Second, Progress: 1500 * time.Millisecond, WatchedAt: at, Cover: "c", UID: "u"})
-	want := Item{Source: hub.Bili, ID: "ss1", Episode: 3, Ref: 99, Title: "t", Author: "a", Dur: 90, Pos: 1.5, At: &at}
+	want := Item{Source: hub.Bili, ID: "ss1", URL: "bijou://open?src=bili&id=ep99&t=1", Episode: 3, Ref: 99, Title: "t", Author: "a", Dur: 90, Pos: 1.5, At: &at}
 	if got.At == nil || !got.At.Equal(at) {
 		t.Fatalf("at = %v", got.At)
 	}
@@ -346,7 +346,7 @@ func goldenFixtures() map[string]any {
 		},
 		"control": Control{Action: ControlSeek, Target: "main", At: "chapter:3"},
 		"controlled": Controlled{Schema: ControlSchema, Action: ControlPause, Player: PlayerSnapshot{Slot: SlotMain, Source: hub.Bili, Target: Target{Source: hub.Bili, ID: "ep777"}, Title: "番剧", CID: 3001, Page: 3,
-			PartTitle: "第三话", SeasonID: 33, EpID: 777, URL: "https://www.bilibili.com/bangumi/play/ep777", PositionSec: new(float64),
+			PartTitle: "第三话", SeasonID: 33, EpID: 777, URL: "bijou://open?src=bili&id=ep777", PositionSec: new(float64),
 			DurationSec: 1400, Paused: true, Rate: 1, WindowMode: WindowNormal, ObservedAt: at}},
 		"errorControlDisabled": map[string]*Error{"error": ControlDisabled(Status{AgentRead: true})},
 		"transcript": Transcript{Schema: TranscriptSchema, Target: spoken, Title: "标题 · 第二集", Lang: "zh-CN", Kind: KindManual, Complete: true,
@@ -354,7 +354,7 @@ func goldenFixtures() map[string]any {
 		"transcriptAISub": Transcript{Schema: TranscriptSchema, Target: VideoTarget{Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}}, Lang: "en", Label: "AI 字幕", Kind: KindAISub,
 			Coverage: [][2]float64{{0, 30}, {60, 90.5}}, Segments: []Segment{{Start: 1, End: 2, Text: "hello", Translated: "你好"}}},
 		"tracks": Tracks{Schema: TracksSchema, Target: spoken, Tracks: []SubtitleTrack{{Lang: "ai-zh", Label: "中文", Kind: KindAuto}}},
-		"video": VideoInfo{Schema: VideoSchema, Target: spoken, URL: spoken.Link(0), Title: "标题", Author: "UP", AuthorID: "5", Page: 2, PartTitle: "第二集", DurationSec: 1832,
+		"video": VideoInfo{Schema: VideoSchema, Target: spoken, URL: spoken.AppLink(0), Title: "标题", Author: "UP", AuthorID: "5", Page: 2, PartTitle: "第二集", DurationSec: 1832,
 			PublishedAt: &at, Description: "简介", Tags: []string{"音乐"}, Stats: &Stats{Views: 100, Likes: 9},
 			Chapters: []NowChapter{{Index: 1, Title: "开头", End: 60}}, Parts: []VideoPart{{Index: 1, Target: "bili:BV1xx411c7mD", Title: "第一集", DurationSec: 60}},
 			Season: &Season{ID: 7, Title: "合集", Episodes: []VideoPart{{Index: 1, Target: "bili:BV1xx411c7mD", Title: "标题"}}}},
@@ -363,11 +363,11 @@ func goldenFixtures() map[string]any {
 			{Source: hub.YouTube},
 		}},
 		"library": Library{Schema: LibrarySchema, Kind: LibraryHistory, Groups: []LibraryGroup{
-			{Source: hub.Bili, CachedAt: &at, Items: []LibraryItem{{Item: Item{Source: hub.Bili, ID: "ss33", Ref: 777, Title: "番剧", At: &at}}}, NextCursor: Cursor{Source: hub.Bili, Kind: LibraryHistory, At: `{"Max":1}`, Skip: 1}.String()},
+			{Source: hub.Bili, CachedAt: &at, Items: []LibraryItem{{Item: ItemOf(hub.Item{Source: hub.Bili, ID: "ss33", Ref: 777, Title: "番剧", WatchedAt: at})}}, NextCursor: Cursor{Source: hub.Bili, Kind: LibraryHistory, At: `{"Max":1}`, Skip: 1}.String()},
 			{Source: hub.YouTube, Error: NewError(CodeNeedsLogin, "需要先在 Bijou 里登录 YouTube")},
 		}},
 		"libraryFolders":   Library{Schema: LibrarySchema, Kind: LibraryFolders, Groups: []LibraryGroup{{Source: hub.Bili, CachedAt: &at, Folders: []Folder{{ID: 7, Title: "默认收藏夹", Count: 3}}}}},
-		"libraryFolder":    Library{Schema: LibrarySchema, Kind: LibraryFolder, Groups: []LibraryGroup{{Source: hub.Bili, CachedAt: &at, Items: []LibraryItem{{Item: Item{Source: hub.Bili, ID: "BV1xx411c7mD"}, AddedAt: &at}}}}},
+		"libraryFolder":    Library{Schema: LibrarySchema, Kind: LibraryFolder, Groups: []LibraryGroup{{Source: hub.Bili, CachedAt: &at, Items: []LibraryItem{{Item: ItemOf(hub.Item{Source: hub.Bili, ID: "BV1xx411c7mD"}), AddedAt: &at}}}}},
 		"libraryFollowing": Library{Schema: LibrarySchema, Kind: LibraryFollowing, Groups: []LibraryGroup{{Source: hub.Bili, CachedAt: &at, Note: "这是动态栏里的 UP 主，不是完整的关注列表", People: []Person{{ID: "5", Name: "UP", New: true}}}}},
 		"notes":            Notes{Schema: NotesSchema, Live: true, Items: []notes.Note{note}},
 		"note":             OneNote{Schema: NoteSchema, Note: note},
@@ -376,7 +376,7 @@ func goldenFixtures() map[string]any {
 			Schema: NowSchema, Running: true, AppForeground: true, ObservedAt: at, Focused: &main, FocusReason: FocusOnlyPlayer,
 			Players: []PlayerSnapshot{{
 				Slot: SlotMain, Source: hub.YouTube, Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}, Title: "标题", Author: "频道",
-				URL: "https://youtu.be/dQw4w9WgXcQ?t=754", PositionSec: &pos, DurationSec: 1832, Rate: 1.25,
+				URL: "bijou://open?src=youtube&id=dQw4w9WgXcQ&t=754", PositionSec: &pos, DurationSec: 1832, Rate: 1.25,
 				Chapter:       &NowChapter{Index: 3, Title: "第三章", Start: 700, End: 910},
 				Cue:           &NowCue{Start: 753.1, End: 756, Text: "字幕", Track: "en (auto)"},
 				SubtitleTrack: &SubtitleTrack{Lang: "en", Label: "English", Kind: KindAuto},
@@ -394,11 +394,11 @@ func goldenFixtures() map[string]any {
 		"contextWithout": Context{Schema: ContextSchema, Video: VideoInfo{Schema: VideoSchema, Target: VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD"}, CID: 1}, Title: "标题"},
 			TranscriptError: NewError(CodeNoTranscript, "这个视频没有字幕"), DanmakuError: NewError(CodeInternal, "请求超时"), Note: "说明"},
 		"resolve": Resolved{Schema: ResolveSchema, Live: true, Target: VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD", Part: 2}, CID: 2}, Name: "bili:BV1xx411c7mD?p=2",
-			URL: "https://www.bilibili.com/video/BV1xx411c7mD?p=2&t=754", Title: "标题", PartTitle: "二", Author: "UP 主", At: 754},
+			URL: "bijou://open?src=bili&id=BV1xx411c7mD&p=2&t=754", Title: "标题", PartTitle: "二", Author: "UP 主", At: 754},
 		"search": SearchResults{Schema: SearchSchema, Query: "流浪地球", Groups: []SearchGroup{
 			{Source: hub.Bili, Items: []Item{ItemOf(hub.Item{Source: hub.Bili, ID: "BV1xx411c7mD", Title: "标题", Author: "UP 主", Duration: time.Minute})}},
 			{Source: hub.YouTube, Items: []Item{}, Error: NewError(CodeInternal, "请求超时")}}},
-		"frame": Frame{Schema: FrameSchema, Slot: SlotMain, Target: VideoTarget{Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}}, Title: "标题", URL: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=754",
+		"frame": Frame{Schema: FrameSchema, Slot: SlotMain, Target: VideoTarget{Target: Target{Source: hub.YouTube, ID: "dQw4w9WgXcQ"}}, Title: "标题", URL: "bijou://open?src=youtube&id=dQw4w9WgXcQ&t=754",
 			PositionSec: &pos, Width: 1280, Height: 720, PNG: []byte("PNG")},
 		"comments": Comments{Schema: CommentsSchema, Target: VideoTarget{Target: Target{Source: hub.Bili, ID: "BV1xx411c7mD"}, CID: 1}, Sort: SortHot, Total: 100, Items: []Comment{
 			{ID: "1", Author: "阿三", Text: "3:21 这里笑死", Likes: 9, At: &at, Pinned: true, ReplyCount: 1, Timestamps: []float64{201}, Replies: []Comment{{ID: "2", Author: "李四", Text: "同意", At: &at, ReplyTo: "阿三"}}}}},

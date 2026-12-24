@@ -25,7 +25,7 @@ func writeNow(w io.Writer, n agentapi.NowPlaying, at time.Time) {
 	if len(n.Players) == 0 {
 		fmt.Fprintln(w, "现在没有在播放的视频")
 		if l := n.LastFocused; l != nil {
-			fmt.Fprintf(w, "上次在看：%s（%s）\n", l.Title, l.Target)
+			fmt.Fprintf(w, "上次在看：%s（%s）\n    %s\n", l.Title, l.Target, l.URL)
 		}
 		return
 	}

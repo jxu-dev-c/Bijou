@@ -140,7 +140,7 @@ func favorites(*flag.FlagSet) func(r *request) error {
 		}
 		return r.show(list, func(w io.Writer) {
 			for _, it := range list.Items {
-				row(w, string(it.Source)+":"+it.ID, it.Title, it.Author)
+				row(w, string(it.Source)+":"+it.ID, it.Title, it.Author, it.URL)
 			}
 		})
 	}
@@ -157,7 +157,7 @@ func writeItems(w io.Writer, items []agentapi.Item) {
 		case it.Pos > 0:
 			pos = agentapi.Clock(it.Pos)
 		}
-		row(w, string(it.Source)+":"+it.ID, it.Title, it.Author, pos, when(it.At))
+		row(w, string(it.Source)+":"+it.ID, it.Title, it.Author, pos, when(it.At), it.URL)
 	}
 }
 

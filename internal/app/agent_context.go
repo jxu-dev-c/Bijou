@@ -39,7 +39,7 @@ func (b *agentBridge) Context(ctx context.Context, q agentapi.ContextQuery) (age
 	default: // what the player knows
 		p := v.Player
 		info = agentapi.VideoInfo{
-			Schema: agentapi.VideoSchema, Target: v.wire(), URL: v.Target.Link(0), Title: p.Title, Author: p.Author, IsLive: p.IsLive,
+			Schema: agentapi.VideoSchema, Target: v.wire(), URL: v.Target.AppLink(0), Title: p.Title, Author: p.Author, IsLive: p.IsLive,
 			Page: p.Page, PartTitle: p.PartTitle, SeasonID: p.SeasonID, EpID: p.EpID, DurationSec: p.DurationSec,
 			Note: "没有取得详细信息：" + agentapi.AsError(err).Message,
 		}
@@ -113,7 +113,7 @@ func (b *agentBridge) Resolve(ctx context.Context, s string) (agentapi.Resolved,
 		return agentapi.Resolved{}, err
 	}
 	return agentapi.Resolved{
-		Schema: agentapi.ResolveSchema, Live: true, Target: v.wire(), Name: v.Target.String(), URL: v.Target.Link(at),
+		Schema: agentapi.ResolveSchema, Live: true, Target: v.wire(), Name: v.Target.String(), URL: v.Target.AppLink(at),
 		Title: v.Title, PartTitle: v.PartTitle, Author: v.Author, At: at, Note: v.Note,
 	}, nil
 }

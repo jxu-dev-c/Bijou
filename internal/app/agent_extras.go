@@ -115,7 +115,7 @@ func (b *agentBridge) Frame(ctx context.Context, q agentapi.FrameQuery) (agentap
 			pos := agentSec(time.Duration(s.p.At(r.at) * float64(time.Second)))
 			out.PositionSec = &pos
 		}
-		out.URL = s.p.Target.Link(s.p.At(r.at))
+		out.URL = s.p.Target.AppLink(s.p.At(r.at))
 		out.PNG, out.Width, out.Height, err = agentPNG(r.img, q.MaxWidth)
 		return out, err
 	case <-ctx.Done():

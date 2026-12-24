@@ -278,7 +278,7 @@ func (b *agentBridge) info(ctx context.Context, v *agentVideo) (agentapi.VideoIn
 		return agentapi.VideoInfo{}, err
 	}
 	out := agentapi.VideoInfo{
-		Schema: agentapi.VideoSchema, Target: v.wire(), URL: v.Target.Link(0), Title: v.Title, Author: v.Author, IsLive: v.Live,
+		Schema: agentapi.VideoSchema, Target: v.wire(), URL: v.Target.AppLink(0), Title: v.Title, Author: v.Author, IsLive: v.Live,
 		Page: v.Page, PartTitle: v.PartTitle, SeasonID: v.SeasonID, EpID: v.EpID, Restricted: v.restricted(), Note: v.Note,
 	}
 	var err error
@@ -360,7 +360,7 @@ func (b *agentBridge) liveInfo(ctx context.Context, v agentVideo) (agentapi.Vide
 		return agentapi.VideoInfo{}, err
 	}
 	out := agentapi.VideoInfo{
-		Schema: agentapi.VideoSchema, Target: v.wire(), URL: v.Target.Link(0), IsLive: true,
+		Schema: agentapi.VideoSchema, Target: v.wire(), URL: v.Target.AppLink(0), IsLive: true,
 		Title: cmp.Or(room.Title, v.Title), Author: cmp.Or(room.UName, v.Author),
 	}
 	if room.UID > 0 {

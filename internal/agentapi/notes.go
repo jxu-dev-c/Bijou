@@ -106,8 +106,8 @@ func NoteVideo(t Target) notes.Video {
 // with inApp to where Bijou opens them.
 func NotesMarkdown(rows []notes.Note, inApp bool) string {
 	return notes.Markdown(rows, func(v notes.Video, sec float64) string {
-		if link := NoteTarget(v).AppLink(sec); inApp && link != "" {
-			return link
+		if inApp {
+			return NoteTarget(v).AppLink(sec)
 		}
 		return NoteTarget(v).Link(sec)
 	})

@@ -291,7 +291,7 @@ func (b *agentBridge) biliPages(svc bili.Service, q agentapi.LibraryQuery) func(
 }
 
 func biliItem(v bili.Video) agentapi.Item {
-	return agentapi.Item{Source: hub.Bili, ID: v.BVID, Title: v.Title, Author: v.Owner.Name, Dur: v.Duration.Seconds()}
+	return agentapi.ItemOf(hub.Item{Source: hub.Bili, ID: v.BVID, Title: v.Title, Author: v.Owner.Name, Duration: v.Duration})
 }
 
 func (b *agentBridge) ytPages(svc yt.Service, q agentapi.LibraryQuery) func(ctx context.Context, at string) (agentPage, time.Time, error) {

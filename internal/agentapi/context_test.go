@@ -98,19 +98,20 @@ func TestResolveText(t *testing.T) {
 		"【标题】 https://www.bilibili.com/video/BV17x411w7KC?t=nope，复制打开": {"bili:BV17x411w7KC", 0},
 	} {
 		r, err := ResolveText(in)
-		if err != nil || r.Name != want.name || r.At != want.at || r.Live || r.URL == "" {
+		if err != nil || r.Name != want.name || r.At != want.at || r.Live || r.URL != r.Target.AppLink(want.at) {
 			t.Errorf("%s = %+v, %v", in, r, err)
 		}
 	}
 	for in, code := range map[string]string{
 		"av170001": CodeAppNotRunning,
-		"https://www.bilibili.com/video/av170001": CodeAppNotRunning,
-		"看看 https://b23.tv/abc 这个":                CodeAppNotRunning,
-		"https://vimeo.com/1":                     CodeBadRequest,
-		"https://www.douyin.com/video/7":          CodeBadRequest,
-		"随便一句话":                                   CodeBadRequest,
-		"focus":                                   CodeBadRequest,
-		"":                                        CodeBadRequest,
+		"https://www.bilibili.com/video/av170001":    CodeAppNotRunning,
+		"看看 https://b23.tv/abc 这个":                   CodeAppNotRunning,
+		"bijou://open?src=bili&id=BV17x411w7KC&t=-1": CodeBadRequest,
+		"https://vimeo.com/1":                        CodeBadRequest,
+		"https://www.douyin.com/video/7":             CodeBadRequest,
+		"随便一句话":                                      CodeBadRequest,
+		"focus":                                      CodeBadRequest,
+		"":                                           CodeBadRequest,
 	} {
 		if _, err := ResolveText(in); Code(err) != code || err == nil {
 			t.Errorf("%q: %v, want %s", in, err, code)

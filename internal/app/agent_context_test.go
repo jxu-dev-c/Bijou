@@ -70,6 +70,7 @@ func TestAgentContext(t *testing.T) {
 	// What does not play has no place in it to tell of.
 	c, err := b.Context(ctx, agentapi.ContextQuery{Target: "bili:BV17x411w7KC?p=2", Window: time.Minute})
 	if err != nil || c.Player != nil || c.Transcript != nil || c.TranscriptError != nil || c.Note == "" ||
+		c.Video.URL != "bijou://open?src=bili&id=BV17x411w7KC&p=2" ||
 		c.Video.Title != "妖王" || c.Video.PartTitle != "二" || len(c.Video.Parts) != 0 || len(c.Video.Tags) != 1 || len(c.Video.Chapters) != 2 {
 		t.Fatalf("not playing = %+v, %v", c, err)
 	}
@@ -84,6 +85,9 @@ func TestAgentContext(t *testing.T) {
 	c, err = b.Context(ctx, agentapi.ContextQuery{Window: time.Minute, With: []string{agentapi.WithComments, agentapi.WithDanmaku}})
 	if err != nil || c.Player == nil || c.Player.Slot != agentapi.SlotMain || c.Transcript != nil || c.TranscriptError == nil {
 		t.Fatalf("playing = %+v, %v", c, err)
+	}
+	if c.Video.URL != "bijou://open?src=youtube&id=dQw4w9WgXcQ" || c.Player.URL != "bijou://open?src=youtube&id=dQw4w9WgXcQ&t=61" {
+		t.Errorf("video and player links = %q, %q", c.Video.URL, c.Player.URL)
 	}
 	if n := len([]rune(c.Video.Description)); n != 500 || len(c.Video.Chapters) != 2 {
 		t.Errorf("video = %d characters, %+v", n, c.Video.Chapters)
@@ -147,7 +151,7 @@ func TestAgentResolve(t *testing.T) {
 		"bili:ss33":                    {"bili:ep700", "番剧"},
 		"https://www.bilibili.com/bangumi/play/ep701": {"bili:ep701", "番剧"},
 	} {
-		if r, err := b.Resolve(ctx, in); err != nil || !r.Live || r.Name != want[0] || r.Title != want[1] || r.URL == "" {
+		if r, err := b.Resolve(ctx, in); err != nil || !r.Live || r.Name != want[0] || r.Title != want[1] || r.URL != r.Target.AppLink(r.At) {
 			t.Errorf("%s = %+v, %v", in, r, err)
 		}
 	}
@@ -171,7 +175,8 @@ func TestAgentSearch(t *testing.T) {
 	a := agentWith(t, bsvc, ysvc)
 	b, ctx := &a.agent, t.Context()
 	s, err := b.Search(ctx, " 地球 ", agentapi.ListQuery{Limit: 1})
-	if err != nil || s.Query != "地球" || len(s.Groups) != 2 || len(s.Groups[0].Items) != 1 || s.Groups[0].Items[0].Title != "地球" || s.Groups[1].Error == nil {
+	if err != nil || s.Query != "地球" || len(s.Groups) != 2 || len(s.Groups[0].Items) != 1 || s.Groups[0].Items[0].Title != "地球" ||
+		s.Groups[0].Items[0].URL != "bijou://open?src=bili&id=BV17x411w7KC" || s.Groups[1].Error == nil {
 		t.Fatalf("search = %+v, %v", s, err)
 	}
 	out, _ := json.Marshal(s)

@@ -213,13 +213,18 @@ func ResolveText(s string) (Resolved, error) {
 	if !t.Concrete() {
 		return Resolved{}, NewError(CodeAppNotRunning, "Bijou 没有运行，短链接和 av 号要它来查")
 	}
-	return Resolved{Schema: ResolveSchema, Target: VideoTarget{Target: t}, Name: t.String(), URL: t.Link(at), At: at}, nil
+	return Resolved{Schema: ResolveSchema, Target: VideoTarget{Target: t}, Name: t.String(), URL: t.AppLink(at), At: at}, nil
 }
 
 // LinkTime is where the link in s starts its video, in seconds: its t or
 // start, as 754, 754s or 12m34s.
 func LinkTime(s string) float64 {
-	u, err := url.Parse(reLink.FindString(s))
+	raw := reLink.FindString(s)
+	if strings.HasPrefix(raw, "bijou://") {
+		_, at, _ := ParseAppLink(raw)
+		return at
+	}
+	u, err := url.Parse(raw)
 	if err != nil {
 		return 0
 	}
