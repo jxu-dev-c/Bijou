@@ -314,6 +314,8 @@ var enText = map[string]string{
 	"回复 @%s":             "Reply to @%s",
 	"用户":                 "User",
 	"取消回复":               "Cancel reply",
+	"写评论":                "Write a comment",
+	"收起评论框":              "Collapse comment box",
 	"发一条友善的评论…":          "Post a friendly comment…",
 	"写下回复内容…":            "Write a reply…",
 	"评论输入框":              "Comment input",
