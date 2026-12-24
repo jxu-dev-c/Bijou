@@ -411,7 +411,7 @@ func TestSharedWatchGeometry(t *testing.T) {
 				tabButton, hasTab := tt.Access(tab)
 				comment, hasComment := tt.Find("Hello")
 				if !ok || !hasTitle || countText(tt, title) != 1 || !hasTab || !hasComment || tt.HasText(label) ||
-					text.Y < bar.Y+bar.H || text.Y > bar.Y+bar.H/2+28 || comment.X < bar.X+bar.W || text.Y+text.H > tabButton.Bounds.Y ||
+					text.Y < bar.Y+bar.H || text.Y > bar.Y+bar.H/2+44 || comment.X < bar.X+bar.W || text.Y+text.H > tabButton.Bounds.Y ||
 					tabButton.Bounds.Y+tabButton.Bounds.H != float32(size[1])-watchRailGap {
 					t.Fatalf("%v: stage %+v, title %+v, bottom tab %+v, texts %v", size, bar, text, tabButton.Bounds, tt.Texts())
 				}

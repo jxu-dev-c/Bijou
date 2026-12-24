@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"image"
 	"image/color"
 	"path/filepath"
 	"strings"
@@ -181,6 +182,53 @@ func TestBiliCommentComposer(t *testing.T) {
 	click(t, tt, "写评论")
 	if !tt.Focused("评论输入框") || bp.cmReplyRoot != 1 || bp.cmDraft != "谢谢分享" {
 		t.Fatal("reopening did not restore the reply")
+	}
+}
+
+// Room the picture leaves over goes evenly between the timeline, the rows and
+// the tabs. A window without any keeps the rows together.
+func TestWatchInfoSpreads(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	bp := a.bili.player
+	waitUntil(t, a, tt, "stream", func() bool { return bp.pl.vp != nil })
+	vp, err := ui.NewVideoPlayer(stillVideo{image.NewRGBA(image.Rect(0, 0, 160, 90))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bp.pl.vp.Close()
+	bp.pl.vp = vp
+	bp.paused, bp.drawerOpen, bp.drawerTab = true, true, biliDrawerTabRelated
+	bp.video.Title, bp.video.Desc = "湖与远山", "草地尽头是一片湖。\n再远是带积雪的山脉。"
+	mid := func(name string) float32 {
+		n, ok := tt.Access(name)
+		if !ok {
+			t.Fatalf("%s missing: %q", name, tt.Texts())
+		}
+		return n.Bounds.Y + n.Bounds.H/2
+	}
+	for _, size := range []struct {
+		w, h   int
+		spread bool
+	}{{1224, 756, true}, {1500, 1000, true}, {1400, 700, false}} {
+		tt.SetSize(size.w, size.h)
+		for range 3 {
+			tt.Frame()
+			tt.Advance(time.Second)
+		}
+		tt.Frame()
+		bar, title, who, desc, tab := mid("进度"), mid("湖与远山"), mid("点赞"), mid("简介"), mid("AI")
+		// What each gap has over the rows' own heights and the smallest gap.
+		gaps := []float32{
+			who - title - (watchTitleH+watchBylineH)/2 - watchRowGap,
+			desc - who - (watchBylineH+watchSummaryH)/2 - watchRowGap,
+			tab - desc - (watchSummaryH+watchRailW)/2 - watchRowGap,
+		}
+		if size.spread && (gaps[0] < 4 || abs32(gaps[0]-gaps[1]) > 1.5 || abs32(gaps[0]-gaps[2]) > 1.5 || title-bar < watchTitleH/2+gaps[0]) {
+			t.Errorf("%+v: uneven gaps %v, title %v under the timeline", size, gaps, title-bar)
+		}
+		if !size.spread && (abs32(gaps[0]) > 1.5 || abs32(gaps[1]) > 1.5) {
+			t.Errorf("%+v: rows spread without room: %v", size, gaps)
+		}
 	}
 }
 

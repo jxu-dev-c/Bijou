@@ -133,16 +133,17 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 }
 
 const (
-	watchTop     float32 = 62 // over the picture: the window's buttons and what is beside them
-	watchEdge    float32 = 28 // from the window's edge to the picture
-	watchRailW   float32 = 44 // a button of the rail
-	watchRailGap float32 = 14 // from it to the window's edge
-	watchInfoGap float32 = 4
-	watchInfoH   float32 = 118 // the title, who made it and a line about it
-	watchTitleH  float32 = 32
-	watchBylineH float32 = 40
-	watchRowGap  float32 = 8
-	watchBriefH  float32 = 52 // only who made it
+	watchTop      float32 = 62 // over the picture: the window's buttons and what is beside them
+	watchEdge     float32 = 28 // from the window's edge to the picture
+	watchRailW    float32 = 44 // a button of the rail
+	watchRailGap  float32 = 14 // from it to the window's edge
+	watchInfoGap  float32 = 4
+	watchInfoH    float32 = 118 // the title, who made it and a line about it
+	watchTitleH   float32 = 32
+	watchBylineH  float32 = 40
+	watchRowGap   float32 = 8
+	watchSummaryH float32 = 24
+	watchBriefH   float32 = 52 // only who made it
 
 	watchMinPanelW float32 = 136 // room for a short heading
 	watchMaxPanelW float32 = 408
@@ -426,7 +427,7 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 			})
 		}
 		if details {
-			a.watchInfo(c, v, at, h-at.info, info, brief)
+			a.watchInfo(c, v, at, h-at.info, info, more, brief)
 		}
 		if !below && panel != nil {
 			panel((1 - open) * panelW)
@@ -510,9 +511,20 @@ func (a *app) watchAccount(c *ui.Context) {
 }
 
 // watchInfo is what is told about the video, under its controls: h of it shows.
-func (a *app) watchInfo(c *ui.Context, v watchPage, at watchPlace, h, alpha float32, brief bool) {
+// Room the picture leaves over is shared evenly by the gaps between the timeline,
+// the rows and the tabs, until the description unfolds into it (more).
+func (a *app) watchInfo(c *ui.Context, v watchPage, at watchPlace, h, alpha, more float32, brief bool) {
 	foot := ui.Scroll(c.Key("watch-info:"+v.key)).Absolute().Left(at.left-watchInfoPad).Top(at.info-2).Width(at.w+2*watchInfoPad).Height(max(0, h+2)).
 		TrackScroll(v.scroll).Padding(2, watchInfoPad, watchRailGap, watchInfoPad).Gap(watchRowGap).AlignItems(ui.Stretch).Opacity(alpha)
+	whoH := ui.Local(foot, "who", func() float32 { return watchBylineH })
+	if !brief {
+		rest := h - watchTitleH - *whoH - watchSummaryH - 3*watchRowGap - watchRailGap
+		if !a.commentsBelow {
+			rest -= watchRailW
+		}
+		gap := max(0, rest/4) * (1 - more)
+		foot.Padding(2+gap, watchInfoPad, watchRailGap, watchInfoPad).Gap(watchRowGap + gap)
+	}
 	narrow := at.w < 575
 	foot.Children(func() {
 		if brief {
@@ -523,10 +535,13 @@ func (a *app) watchInfo(c *ui.Context, v watchPage, at watchPlace, h, alpha floa
 			rawText(c, v.title).FontSize(onOff[float32](narrow, 18, 21)).FontWeight(600).TextColor(pal.strong).TextShadow(0, 1, 8, watchTextShadow).
 				SingleLine().Grow(1).Shrink(1).MinWidth(0).Tooltip(rawStr(v.title)).Selectable()
 		})
-		if v.notice != nil {
-			v.notice()
-		}
-		a.watchByline(c, v, narrow)
+		who := ui.Column(c.Key("watch-who")).Gap(watchRowGap).AlignItems(ui.Stretch).Children(func() {
+			if v.notice != nil {
+				v.notice()
+			}
+			a.watchByline(c, v, narrow)
+		})
+		measured(c, whoH, max(watchBylineH, who.LayoutBounds().H))
 		a.watchDesc(c, v)
 	})
 }
@@ -606,7 +621,7 @@ func (a *app) watchDesc(c *ui.Context, v watchPage) {
 			toggle().AlignSelf(ui.Start).Height(watchRailW).Margin(0, 0, 0, -8)
 			return
 		}
-		ui.Row(c.Key("watch-summary")).Gap(14).MinHeight(24).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("watch-summary")).Gap(14).MinHeight(watchSummaryH).AlignItems(ui.Center).Children(func() {
 			if v.meta != "" {
 				ui.Text(c, tl(v.meta)).FontSize(13).TextColor(pal.text).TextShadow(0, 1, 8, watchTextShadow).SingleLine().Shrink(onOff[float32](desc == "", 1, 0)).MinWidth(0)
 			}
