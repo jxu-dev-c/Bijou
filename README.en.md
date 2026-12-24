@@ -80,6 +80,8 @@ You can export settings to a file or back them up to WebDAV storage.
 
 Playback shortcuts can be rebound under **Settings → Shortcuts**.
 
+On Mac, use the media keys or Control Center to pause and resume playback. Previous and Next switch parts, episodes, or videos in a collection. For standalone videos, Previous restarts the video and Next opens the first recommendation if available. Live streams support pause and resume only.
+
 ## Local agents
 
 The `bijou` command lets agents on your computer, such as Claude Code and Codex, see what you are watching. They can read the transcript, current frame, comments and history, take timestamped notes and, if you allow it, control playback.
