@@ -139,8 +139,7 @@ func (p *agentProvider) Search(ctx context.Context, q string) ([]hub.Item, error
 	return items, err
 }
 
-// Search asks the sites as 全部来源搜索 does, and leaves the user's recent
-// searches as they are.
+// Search queries the requested sites without changing recent searches.
 func (b *agentBridge) Search(ctx context.Context, query string, q agentapi.ListQuery) (agentapi.SearchResults, error) {
 	out := agentapi.SearchResults{Schema: agentapi.SearchSchema, Query: strings.TrimSpace(query), Groups: []agentapi.SearchGroup{}}
 	if out.Query == "" {

@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -17,22 +16,16 @@ const hubVideos hub.Source = "videos"
 type searchPicker struct {
 	local, selected hub.Source
 	input           ui.Handle
+	upNext          bool
 }
 
 // A new field starts in its own scope. Changing scope in an empty field sets
 // the destination for the next submission without starting a search.
 func (a *app) searchScope(local hub.Source) *hub.Source {
 	p := &a.hubUI.picker
-	hidden := false
-	switch p.selected {
-	case "":
-	case hubVideos:
-		hidden = !slices.ContainsFunc(a.modes.shown(), longVideoMode)
-	default:
-		hidden = !p.selected.Supported() || a.modes.hidden[hubSourceMode(p.selected)]
-	}
-	if p.local != local || hidden {
-		*p = searchPicker{local: local, selected: local}
+	hidden := p.selected != hubVideos && (!p.selected.Supported() || a.modes.hidden[hubSourceMode(p.selected)])
+	if p.local != local || p.upNext != a.bijouHomeOpen || hidden {
+		*p = searchPicker{local: local, selected: local, upNext: a.bijouHomeOpen}
 	}
 	return &p.selected
 }
@@ -52,10 +45,8 @@ func insetSearch(row, in ui.Element, pad float32) {
 // The search field owns the controls. Its caller owns the query and decides
 // whether to open channel results, a video link or the shared results page.
 func (a *app) scopedSearchField(c *ui.Context, row ui.Element, width float32, query *string, src *hub.Source, pickerLabel string) (in ui.Element, submitted, sourceChanged bool) {
-	placeholder, label := "搜索全部来源…", "在全部来源中搜索"
-	if *src == hubVideos {
-		placeholder, label = "搜索长视频", "搜索长视频"
-	} else if *src != "" {
+	placeholder, label := "搜索长视频", "搜索长视频"
+	if *src != hubVideos {
 		placeholder, label = "搜索…", "在 "+hubSearchName(*src)+" 里搜索"
 	}
 	row.Gap(4).AlignItems(ui.Center).Children(func() {
@@ -76,16 +67,13 @@ func hubSearchName(src hub.Source) string {
 	if src == hubVideos {
 		return "长视频"
 	}
-	if src == "" {
-		return "全局"
-	}
 	return sourceLabel(hubSourceMode(src))
 }
 
 func (a *app) hubSourceSelect(c *ui.Context, label string, selected *hub.Source, compact bool) bool {
 	icon := func(src hub.Source) {
-		if src == "" || src == hubVideos {
-			ui.Icon(c, onOff(src == hubVideos, iconPlayNow, iconGlobe)).Size(badgeSM, badgeSM).TextColor(pal.accent)
+		if src == hubVideos {
+			ui.Icon(c, iconPlayNow).Size(badgeSM, badgeSM).TextColor(pal.accent)
 		} else {
 			brandBadge(c, modeLogo(hubSourceMode(src)), badgeSM)
 		}
@@ -110,12 +98,8 @@ func (a *app) hubSourceSelect(c *ui.Context, label string, selected *hub.Source,
 	sel.Popup(func(panel ui.Element) {
 		floatGlass(c, panel.Width(184).Margin(6, 0, 0, 0).Padding(6).Radius(20))
 		ui.Scroll(c).MaxHeight(320).Children(func() {
-			sources := []hub.Source{""}
-			shown := a.modes.shown()
-			if slices.ContainsFunc(shown, longVideoMode) {
-				sources = append(sources, hubVideos)
-			}
-			for _, m := range shown {
+			sources := []hub.Source{hubVideos}
+			for _, m := range a.modes.shown() {
 				sources = append(sources, modeHubSource(m))
 			}
 			for _, src := range sources {
@@ -193,25 +177,21 @@ func (a *app) channelSearchField(c *ui.Context, row ui.Element, width float32) {
 
 // The home field has its own text. Other main-pane fields share one query.
 func (a *app) searchText() *string {
-	if a.hubUI.picker.local == "" {
+	if a.hubUI.picker.upNext {
 		return &a.bijouHomeQuery
 	}
 	return &a.query
 }
 
 // Use the channel's existing debounce and cache even when selected from
-// another field. Global searches retain that field's usual suggestions.
+// another field.
 func (a *app) searchHints(input ui.Handle, changed bool) {
 	p := &a.hubUI.picker
 	p.input = input
 	if !changed {
 		return
 	}
-	src := p.selected
-	if src == "" {
-		src = p.local
-	}
-	switch src {
+	switch p.selected {
 	case hub.Bili:
 		a.ensureBili()
 		a.biliSuggest()
@@ -228,13 +208,10 @@ func (a *app) scopedSuggestions(c *ui.Context) {
 	if !c.Focused(p.input) || p.selected == hubVideos {
 		return
 	}
-	local := p.local.Supported() && (p.selected == p.local || p.selected == "")
 	src := p.selected
-	if local {
-		if a.home.search != homeChannel {
-			return
-		}
-		src = p.local
+	local := src == p.local
+	if local && a.home.search != homeChannel {
+		return
 	}
 	query := a.searchText()
 	q := strings.TrimSpace(*query)
@@ -313,7 +290,7 @@ func (a *app) scopedSuggestions(c *ui.Context) {
 				})
 			}
 			if local {
-				a.hubEverywhereRow(c, q)
+				a.videoSearchRow(c, q)
 			}
 		})
 	})

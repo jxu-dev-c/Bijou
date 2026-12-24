@@ -284,7 +284,7 @@ func TestLibrarySidebarNavigation(t *testing.T) {
 		t.Fatalf("downloads toolbar overlaps navigation: %+v", b)
 	}
 	visit("收藏", favoritesTitle())
-	a.openHubSearch("星球")
+	a.openScopedSearch("星球", hubVideos)
 	tt.Frame()
 	tt.Frame()
 	if a.hubUI.query != "星球" || !tt.HasText("资料库") || a.navigationTitle() != "搜索" {

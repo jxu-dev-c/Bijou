@@ -120,7 +120,6 @@ type app struct {
 	videos              videoLibrary
 	bijouHomeOpen       bool
 	bijouHomeQuery      string
-	bijouHomeSearch     ui.Handle
 	autoTheater         bool         // 网页全屏 came on as the window shrank, and goes as it grows (syncMinSize)
 	wasSmall            bool         // the window was smaller than the regular layout needs, as last laid out
 	regularSize         [2]int       // the window's size as the regular layout last had it
@@ -183,7 +182,7 @@ type app struct {
 	favorites hub.Favorites
 	notes     notes.Store // written by the agent's commands (agent_notes.go)
 	hub       *hub.Log    // the cross-mode watch timeline and recent searches (hub_ui.go)
-	hubUI     hubUIState  // its 历史 / 收藏 / 全部来源搜索 panel
+	hubUI     hubUIState  // its 历史 / 收藏 / 搜索 panel
 	hubRev    int         // counts what was recorded, so the panel reloads after one
 	hubLast   hub.Item    // the item recorded last, which a relaunch for an update opens again (#131)
 
