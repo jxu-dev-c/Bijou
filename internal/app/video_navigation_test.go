@@ -264,9 +264,9 @@ func TestVideoBackDismissesTopLayer(t *testing.T) {
 	a.openVideos(modeYouTube)
 	a.hubOpenItem(hub.Item{Source: hub.YouTube, ID: "first"})
 	a.setFullScreen(true)
-	a.yt.player.qualityOpen = true
+	a.yt.player.settings.open = true
 	a.escape()
-	if a.yt.player.qualityOpen || !a.theater || !a.ytPlaying() {
+	if a.yt.player.settings.open || !a.theater || !a.ytPlaying() {
 		t.Fatal("closing quality menu also exited theater")
 	}
 	a.escape()

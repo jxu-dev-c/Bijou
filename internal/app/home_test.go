@@ -333,21 +333,24 @@ func TestHomeSearchMatchesSourceMenu(t *testing.T) {
 	}
 }
 
-// Give the field and the search button the same outline and backdrop. Compare
+// Give all three controls the same outline and backdrop. Compare
 // the lens and its shadow above the icon, where neither control has ink.
-func TestSearchButtonAndFieldShareGlass(t *testing.T) {
+func TestHomeSearchAndPlayerShareGlass(t *testing.T) {
 	testViewMu.Lock()
 	defer testViewMu.Unlock()
 	old := pal
 	defer func() { pal = old }()
 
-	render := func(button, reduce bool) *image.RGBA {
+	render := func(control string, reduce bool) *image.RGBA {
 		tt := ui.NewTester(func(c *ui.Context) {
 			ui.Box(c).Fill().Center().Background(ui.Hex("#ffc940")).Children(func() {
 				ui.Box(c).Absolute().Top(0).Left(0).Bottom(0).Width(48).Background(ui.Hex("#203040"))
-				if button {
+				switch control {
+				case "home":
 					roundGlass(c, iconSearch, "搜索")
-				} else {
+				case "player":
+					watchGlass(c, false).Width(panelBarH)
+				case "field":
 					floatingSearch(c).Width(panelBarH)
 				}
 			})
@@ -359,9 +362,13 @@ func TestSearchButtonAndFieldShareGlass(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		pal = paletteFor(dark, modeBili)
 		for _, reduce := range []bool{false, true} {
-			field, button := render(false, reduce), render(true, reduce)
+			field, button := render("field", reduce), render("home", reduce)
+			player := render("player", reduce)
 			for y := 20; y < 34; y++ {
 				for x := 32; x < 64; x++ {
+					if player.RGBAAt(x, y) != button.RGBAAt(x, y) {
+						t.Fatalf("dark=%v reduce=%v: player and home button differ at %d,%d", dark, reduce, x, y)
+					}
 					if field.RGBAAt(x, y) != button.RGBAAt(x, y) {
 						t.Fatalf("dark=%v reduce=%v: search field and button differ at %d,%d", dark, reduce, x, y)
 					}

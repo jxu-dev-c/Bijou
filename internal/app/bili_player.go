@@ -187,7 +187,6 @@ type biliPlayer struct {
 
 	hud        stageHUD
 	settings   watchSettings
-	speedOpen  bool
 	volumeOpen bool
 
 	drawerOpen bool
@@ -1631,7 +1630,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 		now := c.Now()
 		px, py, over := box.PointerPosition()
 		overBar := over && bounds.H > 0 && py >= bounds.H-watchBarInset
-		overOverlay := over && !a.clear && bp.hud.overlayHovered
+		overOverlay := over && bp.hud.overlayHovered
 		pinned := bp.paused || bp.dragging || bp.errMsg != "" ||
 			c.Focused(bp.dmInputBox) || bp.watchMenuOpen() || overBar || overOverlay ||
 			bp.sponsor.menuOpen || bp.sponsor.hovered
@@ -1837,11 +1836,11 @@ func (bp *biliPlayer) lowerQuality() (bili.QualityOption, bool) {
 }
 
 func (bp *biliPlayer) watchMenuOpen() bool {
-	return bp.settings.open || bp.speedOpen || bp.volumeOpen
+	return bp.settings.open || bp.volumeOpen
 }
 
 func (bp *biliPlayer) closeWatchMenus() {
-	bp.settings.open, bp.speedOpen, bp.volumeOpen = false, false, false
+	bp.settings.open, bp.volumeOpen = false, false
 }
 
 func (a *app) biliControls(c *ui.Context, bp *biliPlayer, dur time.Duration, w, alpha float32, active bool) {
@@ -1850,9 +1849,8 @@ func (a *app) biliControls(c *ui.Context, bp *biliPlayer, dur time.Duration, w, 
 	}
 	h := watchHUD{
 		source: modeBili, width: w, alpha: alpha, active: active, paused: bp.paused,
-		panel: &bp.drawerOpen, volume: &bp.volumeOpen, speed: &bp.speedOpen,
-		toggle:     a.biliTogglePlay,
-		closeMenus: bp.closeWatchMenus,
+		panel: &bp.drawerOpen, volume: &bp.volumeOpen, settings: &bp.settings,
+		toggle: a.biliTogglePlay,
 	}
 	h.vp, h.handoff = bp.pl.vp, a.biliHandoff
 	if prev, next, multi := bp.episodeNav(); multi {
@@ -1860,9 +1858,8 @@ func (a *app) biliControls(c *ui.Context, bp *biliPlayer, dur time.Duration, w, 
 	}
 	h.timeline = a.biliTimeline(bp, dur)
 	h.danmaku = func(play ui.Element) { a.biliDanmakuControls(c, bp, w, play) }
-	h.settings = func() {
-		bp.settings.draw(c, bp.closeWatchMenus, func() { a.biliQualityOptions(c, bp) }, func() { a.biliSubtitleOptions(c, bp) })
-	}
+	h.quality = func() { a.biliQualityOptions(c, bp) }
+	h.subtitles = func() { a.biliSubtitleOptions(c, bp) }
 	a.watchControls(c, h)
 }
 

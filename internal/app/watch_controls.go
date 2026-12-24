@@ -2,9 +2,7 @@ package app
 
 import (
 	"fmt"
-	"image"
 	"math"
-	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -13,9 +11,7 @@ import (
 const (
 	watchTarget      = 32
 	watchTrackHeight = 28
-	watchGlassBorder = 0.5
-	watchGlassPad    = 1.5
-	watchGlassHeight = watchTarget + 2*(watchGlassPad+watchGlassBorder)
+	watchGlassHeight = panelBarH
 	// Keep subtitles and the hover region aligned with the full control strip.
 	watchBarInset = watchGlassHeight + watchTrackHeight + 12 + 4
 )
@@ -31,6 +27,17 @@ func (a *app) watchStage(c *ui.Context, key string, vp videoPlayer, open bool) (
 	return box, radius
 }
 
+func (a *app) watchBack(c *ui.Context) ui.Element {
+	back := watchIcon(c.Key("watch-exit"), iconBack, "返回", false)
+	if back.Clicked() {
+		a.setFullScreen(false)
+		if a.ytPlaying() {
+			a.ytTheater = false
+		}
+	}
+	return back
+}
+
 // Theater has no window toolbar. Its top edge stays draggable after the
 // controls fade out, and the exit button has the same behavior on every site.
 func (a *app) watchTheaterTop(c *ui.Context, title string, alpha float32, active bool) bool {
@@ -40,7 +47,7 @@ func (a *app) watchTheaterTop(c *ui.Context, title string, alpha float32, active
 	if !a.fullScreen() {
 		ui.Box(c.Key("watch-drag")).Absolute().Top(0).Left(0).Right(0).Height(theaterDragH).DragWindow()
 	}
-	if a.clear || alpha <= 0.01 && !active {
+	if a.clear && a.fullScreen() || alpha <= 0.01 && !active {
 		return false
 	}
 	left, right := a.windowButtonsInset(c, 16)
@@ -56,13 +63,9 @@ func (a *app) watchTheaterTop(c *ui.Context, title string, alpha float32, active
 	}
 	hovered := false
 	row.Children(func() {
-		exit := watchIcon(c.Key("watch-exit"), iconBack, "退出剧场模式", false)
-		hovered = exit.Hovered()
-		if exit.Clicked() {
-			a.setFullScreen(false)
-			if a.ytPlaying() {
-				a.ytTheater = false
-			}
+		hovered = a.watchBack(c).Hovered()
+		if a.clear {
+			return
 		}
 		home := a.playerHomeButton(c, white)
 		hovered = hovered || home.Hovered()
@@ -109,65 +112,27 @@ func miniProgressDelay(r ui.Rect, scale float32, pos, dur time.Duration, speed f
 }
 
 type watchHUD struct {
-	source                                          appMode
-	paused, live                                    bool
-	width, alpha                                    float32
-	active                                          bool
-	panel, volume, speed                            *bool
-	toggle, subtitle, settings, closeMenus, handoff func()
-	danmaku                                         func(play ui.Element)
-	vp                                              videoPlayer
-	step                                            func(int)
-	prev, next                                      bool
-	timeline                                        watchTimeline
+	source                              appMode
+	paused                              bool
+	width, alpha                        float32
+	active                              bool
+	panel, volume                       *bool
+	toggle, quality, subtitles, handoff func()
+	settings                            *watchSettings
+	danmaku                             func(play ui.Element)
+	vp                                  videoPlayer
+	step                                func(int)
+	prev, next                          bool
+	timeline                            watchTimeline
 }
 
-func watchControlBackground(c *ui.Context) ui.Color {
-	if c.Preferences().ReduceTransparency {
-		return ui.RGB(36, 36, 39)
+func watchGlass(c *ui.Context, native bool) ui.Element {
+	pad := (watchGlassHeight - watchTarget) / 2
+	if c.Preferences().HighContrast {
+		pad-- // the shared outline takes one point inside the row
 	}
-	return ui.RGBA(22, 22, 26, 0.78)
-}
-
-// The live bar has white icons directly over the picture. Fade its backing
-// at the edges in a window so it blends into the ambient background.
-func (a *app) watchScrim(bar ui.Element) {
-	if a.theater || a.fullScreen() {
-		bar.LinearGradient(mediaBottomFade)
-		return
-	}
-	bar.Draw(func(p *ui.Painter, r ui.Rect) {
-		const side = watchScrimPixels / 2
-		img, w, h := watchScrimImage(), min(watchScrimEdge, r.W/2), float32(watchScrimPixels-1)
-		p.ImageRegion(img, ui.Rect{X: 0.5, Y: 0.5, W: side, H: h}, ui.Rect{X: r.X, Y: r.Y, W: w, H: r.H}, ui.ImageOptions{})
-		p.ImageRegion(img, ui.Rect{X: side, Y: 0.5, W: 1, H: h}, ui.Rect{X: r.X + w, Y: r.Y, W: r.W - 2*w, H: r.H}, ui.ImageOptions{})
-		p.ImageRegion(img, ui.Rect{X: side + 0.5, Y: 0.5, W: side, H: h}, ui.Rect{X: r.X + r.W - w, Y: r.Y, W: w, H: r.H}, ui.ImageOptions{})
-	})
-}
-
-const (
-	watchScrimPixels         = 65
-	watchScrimEdge   float32 = 72 // how long it takes to end at the sides
-)
-
-// watchScrimImage is dark in its middle and clear at its edges.
-var watchScrimImage = sync.OnceValue(func() *ui.Bitmap {
-	const n = watchScrimPixels
-	img := image.NewRGBA(image.Rect(0, 0, n, n))
-	for y := range n {
-		v := float32(y) / (n - 1)
-		dark := 0.4 * smoothstep(min(1, v/0.32)) * smoothstep(min(1, (1-v)/0.4))
-		for x := range n {
-			u := 1 - abs32(float32(x)/(n-1)*2-1)
-			img.Pix[img.PixOffset(x, y)+3] = uint8(dark*smoothstep(min(1, u))*255 + 0.5)
-		}
-	}
-	return ui.NewBitmap(img)
-})
-
-func watchGlass(c *ui.Context) ui.Element {
-	return ui.Row(c).Height(watchGlassHeight).Padding(watchGlassPad).Radius(watchGlassHeight/2).Gap(2).AlignItems(ui.Center).
-		Background(watchControlBackground(c)).Border(watchGlassBorder, ui.RGBA(255, 255, 255, 0.14))
+	row := ui.Row(c).Height(watchGlassHeight).Padding(pad).Radius(watchGlassHeight / 2).Gap(2).AlignItems(ui.Center)
+	return floatingSurface(c, row, false, native)
 }
 
 func watchIcon(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Element {
@@ -185,12 +150,13 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 		col.PassThrough()
 	}
 	col.Children(func() {
-		if !h.live && a.mainVideo.posterAlpha < 1 {
+		if a.mainVideo.posterAlpha < 1 {
 			h.timeline.draw(c)
 		}
 		ui.Row(c).PaddingX(14).Gap(8).AlignItems(ui.Center).Children(func() {
+			native := nativePlayer(h.vp)
 			var play ui.Element
-			watchGlass(c).Children(func() {
+			watchGlass(c, native).Children(func() {
 				play = watchIcon(c.Key("watch-play"), onOff(h.paused, iconPlay, iconPause), onOff(h.paused, "播放", "暂停"), false)
 				if play.Clicked() {
 					h.toggle()
@@ -203,23 +169,15 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 						h.step(1)
 					}
 				}
-				a.watchVolume(c, h)
+				a.watchVolume(c, h.volume, h.settings)
 			})
-			if h.live {
-				ui.Text(c, tl("直播")).FontSize(13).FontWeight(600).TextColor(white).SingleLine()
-			} else if h.danmaku != nil && h.width >= 410 {
-				watchGlass(c).Width(300).Shrink(1).MinWidth(0).Children(func() { h.danmaku(play) })
+			if h.danmaku != nil && h.width >= 410 {
+				watchGlass(c, native).Width(300).Shrink(1).MinWidth(0).Children(func() { h.danmaku(play) })
 			}
 			ui.Spacer(c)
-			watchGlass(c).Children(func() {
-				if h.subtitle != nil && h.width >= 380 {
-					h.subtitle()
-				}
-				if !h.live && h.width >= 470 {
-					a.watchSpeed(c, h)
-				}
-				if h.settings != nil && h.width >= 350 {
-					h.settings()
+			watchGlass(c, native).Children(func() {
+				if h.width >= 350 {
+					a.watchSettingsButton(c, h)
 				}
 				// Leave room for the panel and fit controls in a narrow theater.
 				if a.ext.showInVideos && h.width >= 690 && h.handoff != nil && (!a.theater || h.width >= 780) {
@@ -245,9 +203,6 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 						*h.panel = !*h.panel
 					}
 				}
-				if watchIcon(c.Key("watch-theater"), onOff(a.theater, iconTheaterExit, iconTheater), onOff(a.theater, "退出剧场", "剧场"), false).Clicked() {
-					a.toggleTheater()
-				}
 				if watchIcon(c.Key("watch-full"), onOff(a.fullScreen(), iconShrink, iconExpand), onOff(a.fullScreen(), "退出全屏", "全屏"), false).Clicked() {
 					a.toggleFullScreen()
 				}
@@ -256,75 +211,70 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 	})
 }
 
-// Bilibili groups captions and quality in a single popover.
-// Captions remain available on trailers and single-stream sources.
+// A single popover remembers the last tab used for this video.
 type watchSettings struct {
-	open, subtitles bool
+	open bool
+	tab  string
 }
 
-func (m *watchSettings) draw(c *ui.Context, closeMenus, quality, subtitles func()) {
-	btn := watchIcon(c.Key("watch-settings-button"), iconSettings, "播放设置", m.open)
-	if btn.Clicked() {
-		open := !m.open
-		closeMenus()
-		m.open = open
-	}
-	panel := barMenu(c, "watch-settings-menu", btn, &m.open, 244, func() {
-		if quality != nil {
-			ui.Row(c.Key("watch-setting-tabs")).Padding(3).Gap(3).Margin(3, 3, 6, 3).Radius(11).Background(ui.RGBA(0, 0, 0, 0.22)).Children(func() {
-				for i, label := range []string{"清晰度", "字幕"} {
-					selected := m.subtitles == (i == 1)
-					tab := ui.ButtonBase(c.Key(label)).Grow(1).Basis(0).Height(34).Radius(8).Center().AccessSelected(selected).Label(tl(label))
-					if selected || tab.Hovered() {
-						tab.Background(onOff(selected, ui.RGBA(255, 255, 255, 0.22), vid.press))
-					}
-					tab.Children(func() {
-						ui.Text(c, tl(label)).FontSize(14).FontWeight(600).TextColor(onOff(selected, white, vid.muted)).SingleLine()
-					})
-					if tab.Clicked() {
-						m.subtitles = i == 1
-					}
-				}
-			})
-		}
-		captions := quality == nil || m.subtitles
-		ui.Scroll(c.Key(onOff(captions, "watch-caption-options", "watch-quality-options"))).MaxHeight(274).Gap(2).AlignItems(ui.Stretch).Children(onOff(captions, subtitles, quality))
-	})
-	if m.open {
-		panel.Margin(0, 0, watchTrackHeight+8, 0)
-	}
+type watchSettingTab struct {
+	label string
+	draw  func()
 }
 
-func (a *app) watchSpeed(c *ui.Context, h watchHUD) {
+func (a *app) watchSettingsButton(c *ui.Context, h watchHUD) {
 	sp := a.speedOf(h.source)
-	label := fmt.Sprintf("%g×", sp)
-	btn := ui.ButtonBase(c.Key("watch-speed")).MinWidth(watchTarget).Height(watchTarget).PaddingX(7).
-		Radius(watchTarget / 2).Center().Label(tl("倍速")).Value(label).Tooltip(tl("倍速"))
-	if btn.Hovered() || *h.speed {
-		btn.Background(vid.press)
-	}
-	btn.Children(func() {
-		if sp == 1 {
-			// A square 1× mark keeps all four insets equal on every system font.
-			ui.Icon(c, iconNormalSpeed).Size(iconLG, iconLG).TextColor(white)
-			return
-		}
-		// Center the digits optically and align the multiplication sign to their height.
-		ui.Text(c, tl(label)).FontSize(14).FontWeight(600).FontFeatures("case").TextColor(white).SingleLine().Translate(0.25, -0.5)
-	})
-	if btn.Clicked() {
-		open := !*h.speed
-		h.closeMenus()
-		*h.speed = open
-	}
-	barMenu(c, "watch-speed-menu", btn, h.speed, 88, func() {
+	speed := func() {
 		for _, s := range speeds {
 			if choice(c, fmt.Sprintf("%gx", s), s == sp).Clicked() {
-				*h.speed = false
+				h.settings.open = false
 				a.setSpeed(h.source, s)
 			}
 		}
+	}
+	btn := h.settings.draw(c, h.volume, watchTrackHeight, []watchSettingTab{
+		{"清晰度", h.quality}, {"字幕", h.subtitles}, {"倍速", speed},
 	})
+	if sp != 1 {
+		rate := fmt.Sprintf("%g×", sp)
+		btn.Value(rate).Tooltip(tl("播放设置 · " + rate))
+	}
+}
+
+func (m *watchSettings) draw(c *ui.Context, volume *bool, trackHeight float32, tabs []watchSettingTab) ui.Element {
+	btn := watchIcon(c.Key("watch-settings-button"), iconSettings, "播放设置", m.open)
+	if btn.Clicked() {
+		*volume, m.open = false, !m.open
+	}
+	panel := barMenu(c, "watch-settings-menu", btn, &m.open, 268, func() {
+		current := tabs[0]
+		for _, tab := range tabs {
+			if tab.label == m.tab {
+				current = tab
+			}
+		}
+		ui.Row(c.Key("watch-setting-tabs")).Padding(3).Gap(3).Margin(3, 3, 6, 3).Radius(11).Background(ui.RGBA(0, 0, 0, 0.22)).Children(func() {
+			for _, tab := range tabs {
+				selected := current.label == tab.label
+				b := ui.ButtonBase(c.Key(tab.label)).Grow(1).Basis(0).Height(34).Radius(8).Center().AccessSelected(selected).Label(tl(tab.label))
+				if selected || b.Hovered() {
+					b.Background(onOff(selected, ui.RGBA(255, 255, 255, 0.22), vid.press))
+				}
+				b.Children(func() {
+					ui.Text(c, tl(tab.label)).FontSize(14).FontWeight(600).TextColor(onOff(selected, white, vid.muted)).SingleLine()
+				})
+				if b.Clicked() {
+					m.tab, current = tab.label, tab
+				}
+			}
+		})
+		_, height := c.Size()
+		ui.Scroll(c.Key(current.label)).MaxHeight(min(340, max(40, height-120-trackHeight))).Gap(2).AlignItems(ui.Stretch).Children(current.draw)
+	})
+	if m.open {
+		panel.Margin(0, 0, trackHeight+8, 0)
+	}
+	return btn
 }
 
 func (a *app) toggleMute() {
@@ -334,14 +284,12 @@ func (a *app) toggleMute() {
 	a.setVolume(a.volume, !a.muted)
 }
 
-func (a *app) watchVolume(c *ui.Context, h watchHUD) {
-	btn := watchIcon(c.Key("watch-volume"), onOff(a.muted || a.volume == 0, iconMuted, iconVolume), "音量", *h.volume)
+func (a *app) watchVolume(c *ui.Context, volume *bool, settings *watchSettings) {
+	btn := watchIcon(c.Key("watch-volume"), onOff(a.muted || a.volume == 0, iconMuted, iconVolume), "音量", *volume)
 	if btn.Clicked() {
-		open := !*h.volume
-		h.closeMenus()
-		*h.volume = open
+		settings.open, *volume = false, !*volume
 	}
-	barMenu(c, "watch-volume-menu", btn, h.volume, 60, func() {
+	barMenu(c, "watch-volume-menu", btn, volume, 60, func() {
 		ui.Text(c, tl(fmt.Sprint(int(math.Round(a.loudness()*100))))).FontSize(12).TextColor(vid.text).AlignSelf(ui.Center).Margin(4, 0)
 		const knob, track = 14, 4
 		v := onOff(a.muted, 0, a.volume)

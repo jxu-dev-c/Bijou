@@ -99,7 +99,7 @@ type app struct {
 	dmBadges            map[dmBadgeKey]*dmBadge // merged comments' count pills, by count and size
 	dmSprites           dmSpriteCache           // cached GPU canvases for flying bullet comments
 	ytQuality           int                     // MyYouTube's 固定画质: the height each video starts at, 0 for 自动 (#128)
-	ytTheater           bool                    // MyYouTube opens videos in 剧场, as its 剧场 button last left it (#130)
+	ytTheater           bool                    // MyYouTube opens videos in 剧场, as last chosen by the user (#130)
 	ytAudioLang         string                  // the language MyYouTube plays dubbed videos in, as a track last picked; "" for the original (#16)
 	volume              float64                 // 0 to 1
 	muted               bool

@@ -386,17 +386,16 @@ func TestSharedWatchGeometry(t *testing.T) {
 				if m == modeBili {
 					controls = append(controls, "弹幕开关", "弹幕输入框", "发送弹幕")
 				}
-				if m == modeYouTube {
-					controls = append(controls, "字幕")
-				}
-				controls = append(controls, "倍速")
+				controls = append(controls, "播放设置")
 				if m == modeBili {
-					controls = append(controls, "播放设置", "小窗")
-					if _, ok := tt.Access("字幕"); ok {
-						t.Error("captions must be inside playback settings")
+					controls = append(controls, "小窗")
+				}
+				controls = append(controls, "全屏")
+				for _, label := range []string{"剧场", "退出剧场", "字幕", "倍速", "清晰度"} {
+					if _, ok := tt.Access(label); ok {
+						t.Errorf("unexpected standalone control %q", label)
 					}
 				}
-				controls = append(controls, "剧场", "全屏")
 				var right float32
 				for _, control := range controls {
 					button, ok := tt.Access(control)

@@ -90,14 +90,14 @@ func (a *app) videoBack(escape bool) {
 		return
 	case a.biliLivePlaying() && a.bili.live != nil:
 		lp := a.bili.live
-		if lp.qualityOpen || lp.volumeOpen || lp.dmSettingsOpen {
-			lp.qualityOpen, lp.volumeOpen, lp.dmSettingsOpen = false, false, false
+		if lp.settings.open || lp.volumeOpen {
+			lp.settings.open, lp.volumeOpen = false, false
 			return
 		}
 	case a.ytPlaying() && a.yt.player != nil:
 		yp := a.yt.player
-		if yp.qualityOpen || yp.speedOpen || yp.volumeOpen || yp.subtitleOpen {
-			yp.qualityOpen, yp.speedOpen, yp.volumeOpen, yp.subtitleOpen = false, false, false, false
+		if yp.settings.open || yp.volumeOpen {
+			yp.settings.open, yp.volumeOpen = false, false
 			return
 		}
 	}

@@ -60,6 +60,34 @@ func checkProgressContrast(t *testing.T, tt *ui.Tester) {
 	}
 }
 
+func TestWatchControlsContrast(t *testing.T) {
+	testViewMu.Lock()
+	defer testViewMu.Unlock()
+	old := pal
+	defer func() { pal = old }()
+	pal = immersedPalette(modeBili)
+	for _, native := range []bool{false, true} {
+		for _, bg := range []ui.Color{white, ui.Hex("#13151a")} {
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Box(c).Fill().Center().Background(bg).Children(func() {
+					watchGlass(c, native).Children(func() {
+						watchIcon(c.Key("play"), iconPlay, "播放", false)
+						watchIcon(c.Key("settings"), iconSettings, "播放设置", false)
+						watchIcon(c.Key("full"), iconExpand, "全屏", false)
+					})
+				})
+			}, 180, 80)
+			for _, prefs := range []ui.Preferences{{}, {ReduceTransparency: true}, {HighContrast: true}} {
+				tt.SetPreferences(prefs)
+				tt.Frame()
+				for _, name := range []string{"播放", "播放设置", "全屏"} {
+					checkMediaContrast(t, tt, name, 3)
+				}
+			}
+		}
+	}
+}
+
 func TestWatchTimelineNoOutline(t *testing.T) {
 	var bp biliPlayer
 	a := &app{}
