@@ -46,7 +46,7 @@ func TestVideoSearchPickerAndPaging(t *testing.T) {
 		t.Fatalf("default video scope: %+v", picker)
 	}
 	click(t, tt, "搜索来源")
-	if !tt.HasText("哔哩哔哩") || !tt.HasText("YouTube") || !tt.HasText("全局") {
+	if !tt.HasText("哔哩哔哩") || !tt.HasText("YouTube") || tt.HasText("全局") {
 		t.Fatalf("wrong choices: %q", tt.Texts())
 	}
 	click(t, tt, "选择哔哩哔哩")
@@ -90,23 +90,21 @@ func TestVideoSearchPickerAndPaging(t *testing.T) {
 		t.Fatalf("player lost search: %q", tt.Texts())
 	}
 	click(t, tt, "结果来源")
-	click(t, tt, "选择全局")
-	wait()
-	if ytCalls.Load() != 1 || !tt.HasText("gpt6.3 on YouTube") || a.hubUI.searchSource != "" || tt.HasText("gpt6.3 #7") {
-		t.Fatalf("global scope did not restore previews: %q", tt.Texts())
+	if tt.HasText("全局") {
+		t.Fatalf("unexpected global option: %q", tt.Texts())
 	}
-	global := a.hubUI.hubSearchResults
-	click(t, tt, "全部视频")
+	click(t, tt, "选择长视频")
 	wait()
 	videos := a.hubUI.hubSearchResults
-	if videos.searchSource != hubVideos || !tt.HasText("在B站查看全部") || !tt.HasText("在YouTube查看全部") ||
+	if videos.searchSource != hubVideos || ytCalls.Load() != 1 || !tt.HasText("gpt6.3 on YouTube") ||
+		!tt.HasText("在B站查看全部") || !tt.HasText("在YouTube查看全部") ||
 		!tt.HasText("gpt6.3 #5") || tt.HasText("gpt6.3 #6") || tt.HasText("全部视频") {
 		t.Fatalf("expected separate long-video previews: %q", tt.Texts())
 	}
 	click(t, tt, "在B站查看全部")
 	wait()
 	if a.hubUI.searchSource != hub.Bili || !tt.HasText("gpt6.3 #14") || !tt.HasText("没有更多了") ||
-		tt.HasText("gpt6.3 on YouTube") || ytCalls.Load() != 2 {
+		tt.HasText("gpt6.3 on YouTube") || ytCalls.Load() != 1 {
 		t.Fatalf("expected only the full Bilibili page: %q", tt.Texts())
 	}
 	click(t, tt, "返回")
@@ -115,18 +113,13 @@ func TestVideoSearchPickerAndPaging(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyBack)
 	tt.Frame()
-	if !a.onPage(pageHub) || a.hubUI.hubSearchResults != global || !tt.HasText("全部视频") {
-		t.Fatalf("missing grouped results after back: %q", tt.Texts())
-	}
-	click(t, tt, "返回")
-	tt.Frame()
-	if !a.videoRoot() || a.mode != modeYouTube || a.query != "gpt6.3" || tt.HasText("排行榜") {
+	if a.onPage(pageHub) || !a.videoRoot() || a.mode != modeYouTube || a.query != "gpt6.3" || tt.HasText("排行榜") {
 		t.Fatalf("did not return to Videos: %q", tt.Texts())
 	}
 	click(t, tt, "搜索来源")
 	click(t, tt, "选择YouTube")
 	wait()
-	if a.hubUI.query != "gpt6.3" || a.hubUI.searchSource != hub.YouTube || ytCalls.Load() != 3 {
+	if a.hubUI.query != "gpt6.3" || a.hubUI.searchSource != hub.YouTube || ytCalls.Load() != 2 {
 		t.Fatalf("selection did not immediately rerun query: %q", tt.Texts())
 	}
 }
@@ -239,6 +232,20 @@ func TestChannelSearchPickerUsesSelectedSource(t *testing.T) {
 	}
 }
 
+func TestChannelLongVideoShortcut(t *testing.T) {
+	a, tt := homeApp(t)
+	a.openChannel(modeBili)
+	tt.Frame()
+	click(t, tt, "搜索")
+	tt.Advance(time.Second)
+	tt.Type("航拍")
+	tt.Frame()
+	click(t, tt, "搜索长视频")
+	if !a.onPage(pageHub) || a.hubUI.searchSource != hubVideos || a.hubUI.query != "航拍" || len(a.hubUI.sections) != 2 {
+		t.Fatalf("shortcut did not search both channels: %q", tt.Texts())
+	}
+}
+
 func TestHubSearchOneVisibleProviderSkipsPreview(t *testing.T) {
 	a, tt := allModesApp(t)
 	for _, m := range a.modes.shown() {
@@ -254,11 +261,14 @@ func TestHubSearchOneVisibleProviderSkipsPreview(t *testing.T) {
 		return items, true, nil
 	}
 	a.openBijouHome()
-	a.openHubSearch("猫")
+	tt.Frame()
+	click(t, tt, "搜索长视频")
+	tt.Type("猫")
+	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	waitUntil(t, a, tt, "full Bili page", func() bool { return len(a.hubUI.pending) == 0 })
 	tt.Frame()
-	if !tt.HasText("Full 7") || tt.HasText("全部视频") || !tt.HasText("没有更多了") {
+	if a.hubUI.searchSource != hubVideos || !tt.HasText("Full 7") || tt.HasText("在B站查看全部") || !tt.HasText("没有更多了") {
 		t.Fatalf("single enabled provider still clipped: %v", tt.Texts())
 	}
 	click(t, tt, "Full 0")
@@ -272,12 +282,6 @@ func TestHubSearchOneVisibleProviderSkipsPreview(t *testing.T) {
 	tt.Frame()
 	if !a.bijouHomeOpen || !tt.HasText("继续观看") || tt.HasText("排行榜") {
 		t.Fatalf("back exposed a provider instead of Home: %v", tt.Texts())
-	}
-	a.openScopedSearch("猫", hubVideos)
-	waitUntil(t, a, tt, "only enabled video provider", func() bool { return len(a.hubUI.pending) == 0 })
-	tt.Frame()
-	if !tt.HasText("Full 7") || tt.HasText("在B站查看全部") || !tt.HasText("没有更多了") {
-		t.Fatalf("single video provider still clipped: %v", tt.Texts())
 	}
 }
 

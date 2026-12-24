@@ -138,31 +138,57 @@ func TestVideoSearchEnabledSources(t *testing.T) {
 	}
 }
 
-func TestHubVideoShelfUsesSharedCards(t *testing.T) {
+func TestHomeVideoSearchUsesSharedCards(t *testing.T) {
 	a, tt := allModesApp(t)
-	a.ensureBili()
-	a.ensureYT()
-	a.pushPage(pageHub)
-	a.hubUI.mode = hubPanelSearch
-	a.hubUI.hubSearchResults = &hubSearchResults{query: "sea", sections: []hub.Section{
-		{Source: hub.Bili, Items: []hub.Item{{Source: hub.Bili, ID: "B1", Title: "Shore"}}},
-		{Source: hub.YouTube, Items: []hub.Item{{Source: hub.YouTube, ID: "Y1", Title: "Reef"}}},
-	}}
+	a.splitSources = true
+	a.ensureBili().svc.(*stubBiliService).searchFn = func(context.Context, string, int, bili.SearchOrder) ([]bili.Video, bool, error) {
+		return []bili.Video{{BVID: "BV1", Title: "Shore"}}, false, nil
+	}
+	a.ensureYT().svc.(*stubYTService).searchFn = func(context.Context, string, string) (yt.FeedPage, error) {
+		return yt.FeedPage{Items: []yt.Video{{ID: "Y1", Title: "Reef"}, {ID: "S1", Title: "Short", IsShort: true}}}, nil
+	}
+	a.openBijouHome()
 	tt.Frame()
 	tt.Frame()
-	shot(t, tt, "global-video-results.png")
+	if picker, ok := tt.Access("搜索来源"); !ok || picker.Value != "长视频" {
+		t.Fatalf("home search default: %+v", picker)
+	}
+	click(t, tt, "搜索长视频")
+	tt.Type("sea")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	waitUntil(t, a, tt, "home search", func() bool { return a.onPage(pageHub) && len(a.hubUI.pending) == 0 })
+	tt.Frame()
+	if a.hubUI.searchSource != hubVideos || a.hubUI.query != "sea" || tt.HasText("Short") ||
+		tt.HasText("全部视频") || !tt.HasText("在B站查看全部") || !tt.HasText("在YouTube查看全部") {
+		t.Fatalf("expected long-video results directly: %q", tt.Texts())
+	}
 	for _, name := range []string{"Shore", "Reef"} {
 		card, ok := tt.Access(name)
 		if !ok || card.Bounds.H < 100 || card.Bounds.W < 200 {
 			t.Fatalf("card %v: %+v, %v", name, card.Bounds, tt.Texts())
 		}
 	}
-	if err := tt.Click("全部视频"); err != nil {
-		t.Fatal(err)
-	}
+}
+
+func TestHomeVideoSearchOpensLink(t *testing.T) {
+	a, tt := allModesApp(t)
+	a.query = "channel query"
+	a.openBijouHome()
 	tt.Frame()
-	if a.hubUI.searchSource != hubVideos || a.hubUI.query != "sea" {
-		t.Fatalf("did not open the full video search for sea")
+	tt.Frame()
+	const link = "https://www.bilibili.com/video/BV1nVs16tESg/"
+	click(t, tt, "搜索长视频")
+	tt.Type(link)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !a.biliPlaying() || a.bili.player.video.BVID != "BV1nVs16tESg" || a.onPage(pageHub) {
+		t.Fatalf("home link did not open the player: %q", tt.Texts())
+	}
+	click(t, tt, "返回")
+	tt.Frame()
+	if field, ok := tt.Access("搜索长视频"); !ok || field.Value != link || !a.bijouHomeOpen || a.query != "channel query" {
+		t.Fatalf("Back lost the home or channel query: %+v, %q", field, a.query)
 	}
 }
 

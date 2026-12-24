@@ -199,7 +199,7 @@ func TestFavoritesSearchIsItsOwn(t *testing.T) {
 	a.openBijouHome()
 	tt.Frame()
 	tt.Frame()
-	if field, ok := tt.Access("在全部来源中搜索"); !ok || field.Value != "home words" {
+	if field, ok := tt.Access("搜索长视频"); !ok || field.Value != "home words" {
 		t.Fatalf("favorites changed the home search: %+v", field)
 	}
 }

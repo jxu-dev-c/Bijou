@@ -190,18 +190,20 @@ func videoSearchWidth(room float32) float32 {
 	return min(420, room)
 }
 
-func (a *app) videoSearchField(row ui.Element, c *ui.Context, w float32) {
+func (a *app) videoSearchField(row ui.Element, c *ui.Context, w float32) ui.Element {
 	src := a.searchScope(hubVideos)
-	in, submitted, changed := a.scopedSearchField(c, row, w, &a.query, src, "搜索来源")
+	query := a.searchText()
+	in, submitted, changed := a.scopedSearchField(c, row, w, query, src, "搜索来源")
 	in.Bind(&a.videos.search)
 	switch {
 	case submitted && *src == hubVideos:
-		a.searchVideos(strings.TrimSpace(a.query))
+		a.searchVideos(strings.TrimSpace(*query))
 	case changed || submitted:
-		a.openScopedSearch(a.query, *src)
+		a.openScopedSearch(*query, *src)
 	default:
 		a.searchHints(a.videos.search, in.Changed())
 	}
+	return in
 }
 
 func videoBiliItems(videos []bili.Video) []hub.Item {
@@ -215,7 +217,7 @@ func videoBiliItems(videos []bili.Video) []hub.Item {
 }
 
 // Filter before projecting into the shared hub format, which deliberately
-// carries no Shorts flag. The all-source search and history are unaffected.
+// carries no Shorts flag. Direct YouTube searches and history are unaffected.
 func videoYTItems(videos []yt.Video) []hub.Item {
 	long := make([]yt.Video, 0, len(videos))
 	for _, v := range videos {
@@ -261,19 +263,6 @@ func (a *app) videoSearchProviders() []hub.Provider {
 	return providers
 }
 
-func (a *app) videoMatches(r *hubSearchResults) videoBatch {
-	var groups [][]hub.Item
-	var batch videoBatch
-	for _, s := range r.sections {
-		if m := hubSourceMode(s.Source); longVideoMode(m) && !a.modes.hidden[m] {
-			groups = append(groups, s.Items)
-			batch.feedStatus(r.pending[s.Source], false, s.Err, func() { a.searchHubSource(s.Source) })
-		}
-	}
-	batch.items = mixVideos(groups)
-	return batch
-}
-
 func (a *app) videoSearchBody(c *ui.Context, width float32) {
 	r := a.hubUI.hubSearchResults
 	sec := r.sections[0] // Only single-source results use the full grid.
@@ -286,40 +275,6 @@ func (a *app) videoSearchBody(c *ui.Context, width float32) {
 		}
 	})
 	a.videoGridIn(c, batch, &r.videoList, homeGrid(width))
-}
-
-// Both providers share a grid that opens per-source previews.
-func (a *app) hubVideoShelf(c *ui.Context, r *hubSearchResults, width float32) bool {
-	batch := a.videoMatches(r)
-	if len(batch.items) == 0 && !batch.loading && len(batch.retry) == 0 {
-		return false
-	}
-	g := homeGrid(width)
-	ui.Column(c.Key("hub-videos")).Gap(8).Children(func() {
-		ui.Row(c).Height(panelBarH).PaddingX(g.inset).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, tl("长视频")).FontSize(14).FontWeight(700).TextColor(pal.strong)
-			if batch.loading {
-				ui.Text(c, tl("搜索中…")).FontSize(12).TextColor(pal.muted)
-			}
-			ui.Spacer(c)
-			retry := len(batch.retry) > 0 && len(batch.items) == 0
-			label := onOff(retry, "重试", "全部视频")
-			if panelPill(c.Key("hub-video-more"), label, true).Clicked() {
-				if retry {
-					batch.retryFailed()
-				} else {
-					a.expandHubSearch(hubVideos)
-				}
-			}
-		})
-		if len(batch.items) > 0 {
-			g.rows(c, "hub-video-row", len(batch.items), func(i int) ui.Element {
-				it := batch.items[i]
-				return a.homeCard(c.Key(it.Key()), it)
-			})
-		}
-	})
-	return len(batch.items) > 0
 }
 
 func (a *app) videoGridIn(c *ui.Context, batch videoBatch, list *ui.ListState, g pageGrid) {
