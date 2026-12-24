@@ -231,9 +231,9 @@ func TestVideoCreatorAndBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitUntil(t, a, tt, "creator videos", func() bool { return tt.HasText("Behind the scenes") })
-	card, _ := tt.AccessByRole(ui.RoleButton, "Behind the scenes")
-	if _, ok := tt.Access("搜索"); !ok || card.Description != "YouTube" || !tt.HasText("Studio") || !tt.HasText("+ 订阅") || tt.HasText(brandName) {
-		t.Fatalf("missing shared toolbar or badge: %q", tt.Texts())
+	checkSourceBadge(t, tt, "Behind the scenes", modeYouTube, false)
+	if _, ok := tt.Access("搜索"); !ok || !tt.HasText("Studio") || !tt.HasText("+ 订阅") || tt.HasText(brandName) {
+		t.Fatalf("missing shared toolbar or creator details: %q", tt.Texts())
 	}
 	if err := tt.Click("返回"); err != nil {
 		t.Fatal(err)

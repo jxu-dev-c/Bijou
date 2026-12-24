@@ -9,7 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/jxu-dev-c/Bijou/internal/bili"
-	"github.com/jxu-dev-c/Bijou/internal/hub"
 )
 
 // The live room has its own width cap for the player and chat.
@@ -197,7 +196,7 @@ func (a *app) biliVideoGrid(c *ui.Context, b *biliApp, key string, l *biliVideoL
 	})
 }
 
-// The ranking replaces the source mark. Statistics appear on hover.
+// Ranked videos keep their position on the cover. Statistics appear on hover.
 func (a *app) biliVideoCard(c *ui.Context, b *biliApp, v bili.Video, rank int) ui.Element {
 	it := a.withProgress(biliFavorite(v))
 	tile := channelVideo{item: it, end: cardDuration(it), tip: joinMeta(v.Owner.Name, biliFirstNonEmpty(ago(v.PubDate, time.Now()), v.PubText), v.TName)}
@@ -222,8 +221,6 @@ func (a *app) biliVideoCard(c *ui.Context, b *biliApp, v bili.Video, rank int) u
 			ui.Box(c).Absolute().Bottom(8).Right(8).MinWidth(26).Height(26).Radius(13).PaddingX(6).Center().Background(biliRankMedal(rank - 1)).PassThrough().Children(func() {
 				rawText(c, fmt.Sprint(rank)).FontSize(13).FontWeight(700).TextColor(white)
 			})
-		} else {
-			videoCardSource(c, hub.Bili)
 		}
 		if v.PayBadge != "" {
 			ui.Box(c).Absolute().Left(8).Bottom(8).PassThrough().Children(func() { biliPayBadge(c, v.PayBadge) })

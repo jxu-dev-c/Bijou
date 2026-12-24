@@ -517,7 +517,12 @@ func (a *app) homeCardSaying(c *ui.Context, it hub.Item, sub string) ui.Element 
 		a.bili.hoverVideo(c, it.ID, it.Ref)
 	}
 	b.Children(func() {
-		a.homeCover(c, b, it, false, func() { videoCardSource(c, it.Source) })
+		a.homeCover(c, b, it, false, func() {
+			// Creator pages reuse library cards inside a single channel.
+			if a.homeTab() != homeChannel {
+				videoCardSource(c, it.Source)
+			}
+		})
 		homeCardText(c, title, sub, cardDuration(it))
 	})
 	if b.Clicked() {

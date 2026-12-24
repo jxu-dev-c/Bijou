@@ -242,8 +242,6 @@ func (a *app) channelCard(c *ui.Context, v channelVideo) ui.Element {
 				a.homeCover(c, b, it, v.short, func() {
 					if v.overlay != nil {
 						v.overlay(b.Hovered() || b.FocusVisible())
-					} else {
-						videoCardSource(c, it.Source)
 					}
 				})
 				homeCardTitle(c, title)

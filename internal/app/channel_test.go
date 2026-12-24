@@ -179,3 +179,34 @@ func TestSourceMenuKeepsDestinationsInPlace(t *testing.T) {
 		t.Fatal("choosing the current channel should only dismiss the menu")
 	}
 }
+
+// With an empty cover, only a source logo can change the color in its corner.
+func checkSourceBadge(t *testing.T, tt *ui.Tester, title string, mode appMode, want bool) {
+	t.Helper()
+	card, ok := tt.AccessByRole(ui.RoleButton, title)
+	if !ok || card.Description != sourceLabel(mode) {
+		t.Fatalf("missing source description on %q", title)
+	}
+	img := tt.Image()
+	x, y := int(card.Bounds.X), int(card.Bounds.Y)
+	if badge := img.RGBAAt(x+16, y+16) != img.RGBAAt(x+48, y+16); badge != want {
+		t.Fatalf("source badge on %q = %v, want %v", title, badge, want)
+	}
+}
+
+func TestChannelCoversOmitSourceBadge(t *testing.T) {
+	for _, mode := range []appMode{modeBili, modeYouTube} {
+		t.Run(mode.String(), func(t *testing.T) {
+			a, tt := homeApp(t)
+			// Use a middle card, clear of the floating navigation.
+			title := a.bili.homeList(0).items[1].Title
+			if mode == modeYouTube {
+				title = a.yt.home.items[1].Title
+			}
+			checkSourceBadge(t, tt, title, mode, true)
+			a.openChannel(mode)
+			tt.Frame()
+			checkSourceBadge(t, tt, title, mode, false)
+		})
+	}
+}
