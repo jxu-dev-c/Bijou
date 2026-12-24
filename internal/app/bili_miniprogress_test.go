@@ -210,8 +210,9 @@ func TestWatchPlayedEdge(t *testing.T) {
 	a := &app{}
 	v := &bufferedTestVideo{loaded: time.Minute}
 	v.pos = 30 * time.Second
+	background := ui.Hex("#12131a")
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(ui.Hex("#12131a")).Children(func() {
+		ui.Box(c).Fill().Background(background).Children(func() {
 			host := ui.Column(c).Width(340).Height(100 + watchTrackHeight/2).Justify(ui.End)
 			host.Children(func() {
 				bp := &biliPlayer{pl: players{vp: v}, paused: true}
@@ -225,15 +226,33 @@ func TestWatchPlayedEdge(t *testing.T) {
 	if img.RGBAAt(0, 100) == bg || img.RGBAAt(235, 100) != bg {
 		t.Error("missing left edge or light in the unplayed video")
 	}
-	if img.RGBAAt(100, 96) == bg || img.RGBAAt(100, 104) == bg {
-		t.Error("expected a soft glow on both sides of the track")
+	// On pale footage the shadow must separate the line from the
+	// picture, but extend just one device pixel above and below it.
+	background = ui.Hex("#d2d0de")
+	for _, scale := range []int{1, 2} {
+		tt.SetScale(float32(scale))
+		tt.Frame()
+		img := tt.Image()
+		x, y := 100*scale, 100*scale
+		picture := img.RGBAAt(x, y-10)
+		line := mediaLuminance(img.RGBAAt(x, y))
+		for _, edge := range []int{y - 2, y + scale} {
+			shade := mediaLuminance(img.RGBAAt(x, edge))
+			if ratio := (line + 0.05) / (shade + 0.05); ratio < 3 {
+				t.Errorf("%dx: line to shadow contrast %.2f:1", scale, ratio)
+			}
+		}
+		if img.RGBAAt(x, y-3) != picture || img.RGBAAt(x, y+scale+1) != picture || img.RGBAAt(170*scale, y) != picture {
+			t.Errorf("%dx: progress shadow spilled into the picture", scale)
+		}
 	}
+	tt.SetScale(1)
 	v.pos = 0
 	tt.Frame()
 	if img := tt.Image(); img.RGBAAt(20, 100) != img.RGBAAt(20, 50) {
-		t.Error("zero progress should leave no glow")
+		t.Error("zero progress should leave no shadow")
 	}
-	// With no diffusion the endpoints can be checked to the pixel.
+	// Reduced transparency keeps the same endpoints.
 	tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
 	for _, end := range []int{170, 340} {
 		v.pos = time.Minute * time.Duration(end) / 340

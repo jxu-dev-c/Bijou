@@ -85,19 +85,29 @@ func (a *app) watchTheaterTop(c *ui.Context, title string, alpha float32, active
 	return hovered
 }
 
-// The played edge stays on the same baseline while the rest of the track
-// fades. At rest only its light remains, with a bright tip at the playhead.
+// The played edge stays on the same baseline while the rest of the track fades.
 func drawPlayedEdge(p *ui.Painter, r ui.Rect, alpha float32) {
 	if r.W <= 0 {
 		return
 	}
-	if p.Preferences().ReduceTransparency {
+	// A one-device-pixel shadow separates the line from bright frames
+	// without spilling past the playhead or blurring the picture below.
+	pixel := 1 / p.Scale()
+	shadow := ui.RGB(12, 12, 28)
+	prefs := p.Preferences()
+	if !prefs.HighContrast && !prefs.ReduceTransparency {
+		shadow = shadow.Alpha(0.62)
+	}
+	p.Fill(ui.Rect{X: r.X, Y: r.Y - pixel, W: r.W, H: r.H + 2*pixel}, shadow, 0)
+	if prefs.HighContrast {
+		p.Fill(r, white, 0)
+		return
+	}
+	if prefs.ReduceTransparency {
 		p.Fill(r, bijouAccentDark.Mix(mediaProgress, alpha), 0)
 		return
 	}
-	p.Shadow(r, 0, 0, 0, 16, 4, bijouAccentDark.Alpha(0.20))
-	p.Shadow(r, 0, 0, 0, 6, 1, watchGlow.Alpha(0.32))
-	p.FillGradient(r, ui.LinearGradient{Angle: 90, From: watchGlow.Alpha(0.56 + 0.26*alpha), To: mediaProgress.Alpha(0.72 + 0.18*alpha)}, 0)
+	p.FillGradient(r, ui.LinearGradient{Angle: 90, From: watchGlow.Mix(mediaProgress, 0.35), To: mediaProgress}, 0)
 	tip := min(r.W, 36)
 	p.FillGradient(ui.Rect{X: r.X + r.W - tip, Y: r.Y, W: tip, H: r.H},
 		ui.LinearGradient{Angle: 90, From: white.Alpha(0), To: white.Alpha(0.60)}, 0)
@@ -636,7 +646,6 @@ func (t watchTimeline) drawTrack(c *ui.Context, alpha float32, speed float64) ui
 		y := r.Y + (r.H-height)/2
 		track := ui.Rect{X: r.X, Y: y, W: r.W, H: height}
 		if alpha > 0 {
-			p.Shadow(track, 0, 0, 0, 3, 0, ui.RGBA(0, 0, 0, 0.25*alpha))
 			p.Fill(track, watchTrack.Alpha(alpha), 0)
 			drawPlaybackBuffer(p, track, t.buffer, pos, t.duration, !t.playing, alpha)
 			if hot && pointer > f {
