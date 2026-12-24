@@ -631,7 +631,8 @@ func (t watchTimeline) drawTrack(c *ui.Context, alpha float32, speed float64) ui
 		}
 		// Center the stroke in the full hit area, leaving room for the glow
 		// on both sides even when the controls touch the window edge.
-		height := 1 + alpha + 1/p.Scale()
+		restHeight := 1 + 1/p.Scale()
+		height := restHeight * (1 + alpha)
 		y := r.Y + (r.H-height)/2
 		track := ui.Rect{X: r.X, Y: y, W: r.W, H: height}
 		if alpha > 0 {

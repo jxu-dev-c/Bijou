@@ -123,9 +123,9 @@ func TestWatchTimelineContrast(t *testing.T) {
 				if ratio := (max(l, picture) + 0.05) / (min(l, picture) + 0.05); ratio < 3 {
 					t.Errorf("at %.1f%% on %v: contrast %.2f:1", f*100, bg, ratio)
 				}
-				if img.RGBAAt(x, y-1) != center || img.RGBAAt(x, y+1) != center ||
-					img.RGBAAt(x, y-2) == center || img.RGBAAt(x, y+2) == center {
-					t.Errorf("expected a centered 3-pixel track at 1x on %v (hovered=%t)", bg, hovered)
+				if img.RGBAAt(x, y-2) != center || img.RGBAAt(x, y-1) != center || img.RGBAAt(x, y+1) != center ||
+					img.RGBAAt(x, y-3) == center || img.RGBAAt(x, y+2) == center {
+					t.Errorf("expected a centered 4-pixel track at 1x on %v (hovered=%t)", bg, hovered)
 				}
 			}
 		}
