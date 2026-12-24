@@ -392,7 +392,7 @@ func (a *app) watchStrip(c *ui.Context, v watchPage, at watchPlace, w, title flo
 	if !beside {
 		right = watchEdge + windowTitleBarRight(c)
 	}
-	const icons = 3*(iconLG+16) + 2*2 + 8
+	const icons = 3*watchTarget + 2*watchGroupGap + 2*watchGroupPad
 	// The search is there where it leaves the title 200 points.
 	searchW := min(320, videoSearchWidth(w-left-right-2*(panelBarH+8)-icons-8-onOff[float32](title > 0.5, 200, 24)))
 	ui.Row(c.Key("watch-toolbar")).Absolute().Top(0).Left(0).Right(right).Height(windowBarHeight(c, topBarHeight)).Padding(0, 0, 0, left).Gap(8).AlignItems(ui.Center).ZIndex(30).DragWindow().Children(func() {
@@ -420,12 +420,12 @@ func (a *app) watchStrip(c *ui.Context, v watchPage, at watchPlace, w, title flo
 }
 
 func (a *app) watchLinks(c *ui.Context) {
-	floatGlass(c, ui.Row(c.Key("watch-links")).Height(panelBarH).Radius(panelBarH/2).PaddingX(4).Gap(2).Shrink(0).AlignItems(ui.Center)).Children(func() {
-		if iconButton(c.Key("watch-history"), iconHistory, iconLG, pal.text, "历史").Tooltip(tl("观看历史")).FocusRing(true).Clicked() {
+	watchGlass(c.Key("watch-links")).Shrink(0).Children(func() {
+		if watchIcon(c.Key("watch-history"), iconHistory, "历史", false).Tooltip(tl("观看历史")).Clicked() {
 			a.openHubHistory()
 		}
 		a.watchAccount(c)
-		if iconButton(c.Key("watch-settings"), iconSettings, iconLG, pal.text, "设置").Tooltip(tl("设置")).FocusRing(true).Clicked() {
+		if watchIcon(c.Key("watch-settings"), iconSettings, "设置", false).Clicked() {
 			a.pushPage(pageSettings)
 		}
 	})
@@ -448,7 +448,7 @@ func (a *app) watchAccount(c *ui.Context) {
 		return
 	}
 	label := onOff(signedIn, cmp.Or(name, "已登录"), "登录")
-	if iconButton(c.Key("watch-account"), iconUser, iconLG, pal.text, label).Tooltip(tl(label)).FocusRing(true).Clicked() {
+	if watchIcon(c.Key("watch-account"), iconUser, label, false).Clicked() {
 		if signedIn {
 			a.pushPage(account)
 		} else {

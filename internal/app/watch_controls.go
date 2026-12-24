@@ -9,11 +9,12 @@ import (
 )
 
 const (
-	watchTarget      = 32
+	watchTarget      = iconLG + 16
+	watchGroupPad    = 4
+	watchGroupGap    = 2
 	watchTrackHeight = 28
-	watchGlassHeight = panelBarH
 	// Keep subtitles and the hover region aligned with the full control strip.
-	watchBarInset = watchGlassHeight + watchTrackHeight + 12 + 4
+	watchBarInset = panelBarH + watchTrackHeight + 12 + 4
 )
 
 // watchStage keeps the native video cutout and the clipped overlays on the
@@ -132,17 +133,14 @@ type watchHUD struct {
 	timeline                            watchTimeline
 }
 
-func watchGlass(c *ui.Context, native bool) ui.Element {
-	pad := (watchGlassHeight - watchTarget) / 2
-	if c.Preferences().HighContrast {
-		pad-- // the shared outline takes one point inside the row
-	}
-	row := ui.Row(c).Height(watchGlassHeight).Padding(pad).Radius(watchGlassHeight / 2).Gap(2).AlignItems(ui.Center)
-	return floatingSurface(c, row, false, native)
+// The toolbar and playback controls share the search field's glass.
+func watchGlass(c *ui.Context) ui.Element {
+	return floatGlass(c, ui.Row(c).Height(panelBarH).Radius(panelBarH/2).
+		PaddingX(watchGroupPad).Gap(watchGroupGap).AlignItems(ui.Center))
 }
 
 func watchIcon(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Element {
-	b := iconButton(c, icon, iconLG, white, label).Size(watchTarget, watchTarget).FocusRing(true).Tooltip(tl(label))
+	b := iconButton(c, icon, iconLG, pal.text, label).FocusRing(true).Tooltip(tl(label))
 	if active {
 		b.Background(ui.RGBA(255, 255, 255, 0.2))
 	}
@@ -160,9 +158,8 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 			h.timeline.draw(c)
 		}
 		ui.Row(c).PaddingX(14).Gap(8).AlignItems(ui.Center).Children(func() {
-			native := nativePlayer(h.vp)
 			var play ui.Element
-			watchGlass(c, native).Children(func() {
+			watchGlass(c).Children(func() {
 				play = watchIcon(c.Key("watch-play"), onOff(h.paused, iconPlay, iconPause), onOff(h.paused, "播放", "暂停"), false)
 				if play.Clicked() {
 					h.toggle()
@@ -178,10 +175,10 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 				a.watchVolume(c, h.volume, h.settings)
 			})
 			if h.danmaku != nil && h.width >= 410 {
-				watchGlass(c, native).Width(300).Shrink(1).MinWidth(0).Children(func() { h.danmaku(play) })
+				watchGlass(c).Width(300).Shrink(1).MinWidth(0).Children(func() { h.danmaku(play) })
 			}
 			ui.Spacer(c)
-			watchGlass(c, native).Children(func() {
+			watchGlass(c).Children(func() {
 				if h.width >= 350 {
 					a.watchSettingsButton(c, h)
 				}

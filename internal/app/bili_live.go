@@ -921,16 +921,15 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 			clearW, _ := c.MeasureText(0, ui.Span{Text: tl("清屏"), Size: 12.5, Weight: 500})
 			show := fitBar(bounds.W-fit.width(), biliLiveBarBase, []float32{
 				biliLiveBarDrawer: onOff(a.theater, float32(biliLiveIconW), 0), biliLiveBarPip: biliLiveIconW,
-				biliLiveBarExt: onOff(a.ext.showInVideos, float32(biliLiveIconW), 0), biliLiveBarDanmaku: dmW + 2*11 + 2,
-				biliLiveBarReload: biliLiveIconW, biliLiveBarClear: clearW + 2*8 + 26 + 6 + 2,
+				biliLiveBarExt: onOff(a.ext.showInVideos, float32(biliLiveIconW), 0), biliLiveBarDanmaku: dmW + 2*11 + watchGroupGap,
+				biliLiveBarReload: biliLiveIconW, biliLiveBarClear: clearW + 2*8 + 26 + 6 + watchGroupGap,
 			})
 			bar.Children(func() {
-				native := nativePlayer(lp.pl.vp)
-				watchGlass(c, native).Children(func() {
+				watchGlass(c).Children(func() {
 					if watchIcon(c.Key("blive-toggle"), onOff(lp.paused, iconPlay, iconPause), onOff(lp.paused, "继续", "暂停"), false).Clicked() {
 						a.biliToggleLivePlay()
 					}
-					if show[biliLiveBarReload] && refreshIconButton(c.Key("blive-reload"), iconLG, white, "刷新直播流").Size(watchTarget, watchTarget).Clicked() {
+					if show[biliLiveBarReload] && refreshIconButton(c.Key("blive-reload"), iconLG, pal.text, "刷新直播流").Clicked() {
 						a.biliLoadLiveStream(lp)
 					}
 					a.watchVolume(c, &lp.volumeOpen, &lp.settings)
@@ -939,7 +938,7 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 					}
 				})
 				ui.Spacer(c)
-				watchGlass(c, native).Children(func() {
+				watchGlass(c).Children(func() {
 					if show[biliLiveBarClear] && toggleChip(c.Key("blive-clear"), "清屏", a.clear).Clicked() {
 						a.setClear(!a.clear)
 					}
@@ -1039,10 +1038,10 @@ const (
 	biliLiveBarClear
 )
 
-const biliLiveIconW = watchTarget + 2 // icon button including its gap
+const biliLiveIconW = watchTarget + watchGroupGap // icon button including its gap
 
 // Outer padding, two gaps around the spacer and two glass groups of two buttons.
-const biliLiveBarBase = 24 + 2*8 + 2*(watchGlassHeight+biliLiveIconW)
+const biliLiveBarBase = 24 + 2*8 + 2*(2*watchGroupPad+watchTarget+biliLiveIconW)
 
 func (a *app) biliLiveDrawer(c *ui.Context, b *biliApp, lp *biliLivePlayer, showAnchor bool) {
 	winW, _ := c.Size()

@@ -30,20 +30,15 @@ func floatGlass(c *ui.Context, el ui.Element) ui.Element {
 }
 
 func floating(c *ui.Context, el ui.Element, solid bool) ui.Element {
-	return floatingSurface(c, el, solid, pal.flat)
-}
-
-func floatingSurface(c *ui.Context, el ui.Element, solid, flat bool) ui.Element {
 	if c.Preferences().HighContrast {
 		el.Border(1, pal.muted)
 	}
 	if solid {
 		return el.Background(pal.popover).Shadow(0, 12, 32, -10, pal.floatShadow).Shadow(0, 1, 4, 0, pal.floatEdge)
 	}
-	if flat && !c.Preferences().ReduceTransparency {
-		// Native video cannot be sampled. Match the 0.88 tint multiplier
-		// used by glass.Clear so the fallback doesn't darken the picture.
-		el.Background(pal.floatTint.Alpha(0.88)).InsetShadow(0, 1, 1, 0, white.Alpha(0.3)).InsetShadow(0, 0, 0, 1, white.Alpha(0.1))
+	if pal.flat && !c.Preferences().ReduceTransparency {
+		// Only the rail paints a copy of the native video backdrop for glass to sample.
+		el.Background(pal.floatTint).InsetShadow(0, 1, 1, 0, white.Alpha(0.3)).InsetShadow(0, 0, 0, 1, white.Alpha(0.1))
 		return railShadow(el)
 	}
 	return railGlass(c, el, false)

@@ -66,11 +66,12 @@ func TestWatchControlsContrast(t *testing.T) {
 	old := pal
 	defer func() { pal = old }()
 	pal = immersedPalette(modeBili)
-	for _, native := range []bool{false, true} {
+	for _, flat := range []bool{false, true} {
+		pal.flat = flat
 		for _, bg := range []ui.Color{white, ui.Hex("#13151a")} {
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Box(c).Fill().Center().Background(bg).Children(func() {
-					watchGlass(c, native).Children(func() {
+					watchGlass(c).Children(func() {
 						watchIcon(c.Key("play"), iconPlay, "播放", false)
 						watchIcon(c.Key("settings"), iconSettings, "播放设置", false)
 						watchIcon(c.Key("full"), iconExpand, "全屏", false)

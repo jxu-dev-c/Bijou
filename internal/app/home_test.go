@@ -349,7 +349,7 @@ func TestHomeSearchAndPlayerShareGlass(t *testing.T) {
 				case "home":
 					roundGlass(c, iconSearch, "搜索")
 				case "player":
-					watchGlass(c, false).Width(panelBarH)
+					watchGlass(c).Width(panelBarH)
 				case "field":
 					floatingSearch(c).Width(panelBarH)
 				}

@@ -329,7 +329,7 @@ func (a *app) extPlayerButton(c *ui.Context, key string, handoff func()) {
 	if p, ok := a.extPlayer(); ok {
 		label = "用 " + p.Name + " 打开"
 	}
-	if iconButton(c.Key(key), iconSpark, iconMD, white, label).Tooltip(tl(label + "（超分、插帧在 设置 → 通用）")).Clicked() {
+	if watchIcon(c.Key(key), iconSpark, label, false).Tooltip(tl(label + "（超分、插帧在 设置 → 通用）")).Clicked() {
 		handoff()
 	}
 }

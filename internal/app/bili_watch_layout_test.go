@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"image/color"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -604,27 +605,50 @@ func TestWatchControlsLeavePictureClear(t *testing.T) {
 	}
 }
 
-// The end buttons must be concentric with the rounded ends of the control strip.
-func TestWatchGlassPadding(t *testing.T) {
+// Render both rows together, including the window's native-video fallback.
+func TestWatchToolbarAndControlsMatch(t *testing.T) {
+	testViewMu.Lock()
+	defer testViewMu.Unlock()
+	old := pal
+	defer func() { pal = old }()
+	pal = immersedPalette(modeBili)
+	a := &app{mode: modeBili, bili: &biliApp{}}
+	bp := &biliPlayer{paused: true}
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Center().Children(func() {
-			watchGlass(c, false).Label("controls").Children(func() {
-				watchIcon(c.Key("settings"), iconSettings, "播放设置", false)
-				watchIcon(c.Key("full"), iconExpand, "全屏", false)
-			})
+		ui.Box(c).Fill().Background(white).Children(func() {
+			a.watchStrip(c, watchPage{}, watchPlace{}, 820, 0, false, true)
+			a.biliControls(c, bp, time.Minute, 820, 1, true)
 		})
-	}, 320, 100)
-	tt.Frame()
-	glass, ok := tt.Find("controls")
-	first, firstOK := tt.Find("播放设置")
-	last, lastOK := tt.Find("全屏")
-	if !ok || !firstOK || !lastOK {
-		t.Fatal("missing player controls")
-	}
-	left, right := first.X-glass.X, glass.X+glass.W-(last.X+last.W)
-	top, bottom := first.Y-glass.Y, glass.Y+glass.H-(first.Y+first.H)
-	if left <= 0 || max(left, right, top, bottom)-min(left, right, top, bottom) > 0.01 {
-		t.Errorf("padding: left %g right %g top %g bottom %g", left, right, top, bottom)
+	}, 820, 200)
+	for _, flat := range []bool{false, true} {
+		pal.flat = flat
+		tt.Frame()
+		tt.Frame()
+		find := func(name string) ui.Rect {
+			t.Helper()
+			r, ok := tt.Find(name)
+			if !ok {
+				t.Fatalf("missing %s", name)
+			}
+			return r
+		}
+		top, bottom := find("设置"), find("播放设置")
+		if top.W != bottom.W || top.H != bottom.H || top.X-find("历史").X != find("全屏").X-bottom.X {
+			t.Errorf("different button size or spacing: top %+v bottom %+v", top, bottom)
+		}
+		img := tt.Image()
+		// Compare the gears and their glass away from neighboring shadows.
+		pixel := func(r ui.Rect, dy int) color.RGBA {
+			return img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)+dy)
+		}
+		if pixel(top, -12) != pixel(find("搜索按钮"), -12) {
+			t.Errorf("flat=%v: search and toolbar have different fills", flat)
+		}
+		for dy := -14; dy <= 10; dy++ {
+			if pixel(top, dy) != pixel(bottom, dy) {
+				t.Fatalf("flat=%v at y%+d: toolbar %v, controls %v", flat, dy, pixel(top, dy), pixel(bottom, dy))
+			}
+		}
 	}
 }
 
