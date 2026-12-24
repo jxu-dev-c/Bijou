@@ -33,6 +33,8 @@ type ambient struct {
 
 	key       string // of the video: another one's starts from its own
 	videoEdge int    // longer side in original video pixels, before downsampling
+	border    int    // width in thumbnail pixels
+	checked   bool   // checked a video frame for a thin black border
 	source    *image.RGBA
 	fresh     bool // source is newer than field
 	seen      bool // the shade follows source already
@@ -480,9 +482,43 @@ func (m *ambient) show(key string, stage ui.Element, p videoPlayer, playing bool
 	}
 }
 
-// inset skips thin encoded borders on all four sides of the reflection.
-// Scale the five source pixels to the native layer or downsampled frame.
+// Sample three points per side. A thin border is dark along the edge
+// and ends abruptly within three pixels of the thumbnail.
+func ambientBorder(img *image.RGBA) int {
+	w, h := img.Rect.Dx(), img.Rect.Dy()
+	limit := min(3, min(w, h)/50) // at most 2% of the short side
+	brightness := func(x, y int) byte {
+		c := img.RGBAAt(img.Rect.Min.X+x, img.Rect.Min.Y+y)
+		return max(c.R, c.G, c.B)
+	}
+	var done [4]bool
+	border := 0
+	for d := 0; d <= limit; d++ {
+		var peak [4]byte
+		for i := 1; i <= 3; i++ {
+			x, y := w*i/4, h*i/4
+			peak[0] = max(peak[0], brightness(d, y))
+			peak[1] = max(peak[1], brightness(w-1-d, y))
+			peak[2] = max(peak[2], brightness(x, d))
+			peak[3] = max(peak[3], brightness(x, h-1-d))
+		}
+		for side, level := range peak {
+			if !done[side] && level > 24 {
+				done[side] = true
+				if level > 48 {
+					border = d
+				}
+			}
+		}
+	}
+	return border
+}
+
+// Scale the measured border or, for the reflection alone, five source pixels.
 func (m *ambient) inset(long float64) float64 {
+	if m.border > 0 {
+		return long * float64(m.border) / float64(max(m.source.Rect.Dx(), m.source.Rect.Dy()))
+	}
 	if m.videoEdge <= 0 {
 		return 5
 	}
@@ -551,6 +587,9 @@ func (m *ambient) look(now time.Time, fps float64) {
 // follow has the shade follow the source, at once if it is the first.
 func (m *ambient) follow(turns int, now time.Duration) {
 	luma := ambientLuma(m.source, turns != 0)
+	if !m.covered && !m.checked && luma > 48 {
+		m.border, m.checked = ambientBorder(m.source), true
+	}
 	if m.luma == 0 || now <= 0 {
 		m.luma = luma
 	} else {
@@ -930,7 +969,7 @@ func (m *ambient) paintUnder(p *ui.Painter, window ui.Rect, turns int, glass []u
 // drawOn is paint for a capture of the window, root, of what the system draws
 // around a picture at at, which a capture has nothing of.
 func (m *ambient) drawOn(canvas *image.RGBA, picture *image.RGBA, root, at ui.Rect, turns int) {
-	c := ambient{text: m.text, source: shrunk(picture, thumbEdge), fresh: true}
+	c := ambient{text: m.text, source: shrunk(picture, thumbEdge), fresh: true, border: m.border, checked: true}
 	c.videoEdge = max(picture.Rect.Dx(), picture.Rect.Dy())
 	c.work(root, at, turns)
 	sx, sy := float64(canvas.Rect.Dx())/float64(root.W), float64(canvas.Rect.Dy())/float64(root.H)

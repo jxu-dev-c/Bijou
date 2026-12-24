@@ -79,6 +79,29 @@ func TestAmbientSkipsVideoBorder(t *testing.T) {
 	}
 }
 
+func TestAmbientThinBorder(t *testing.T) {
+	for _, width := range []int{0, 1, 2, 3, 12} {
+		img := image.NewRGBA(image.Rect(0, 0, 320, 180))
+		draw.Draw(img, img.Rect, image.Black, image.Point{}, draw.Src)
+		m := ambient{source: img}
+		m.follow(0, 0) // a black opening frame gives no information
+		draw.Draw(img, img.Rect.Inset(width), image.White, image.Point{}, draw.Src)
+		m.follow(0, 0)
+		want := width
+		if width > 3 {
+			want = 0 // leave wide letterboxing alone
+		}
+		if m.border != want {
+			t.Fatalf("%dpx border: got %d, want %d", width, m.border, want)
+		}
+		draw.Draw(img, img.Rect, image.White, image.Point{}, draw.Src)
+		m.follow(0, 0)
+		if m.border != want {
+			t.Fatal("a scene change resized the video")
+		}
+	}
+}
+
 // The reflection follows the picture's colors whichever way it is turned.
 func TestAmbientMeetsThePicture(t *testing.T) {
 	img := testPicture(320, 180)
