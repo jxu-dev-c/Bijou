@@ -237,9 +237,9 @@ func (a *app) hubCheckpointActive() {
 
 // openHubHistory shows the merged timeline, reloading it when stale.
 func (a *app) openHubHistory() {
-	a.hubCheckpointActive()
 	a.dropPage(pageYTDownloads)
 	a.pushPage(pageHub)
+	a.hubCheckpointActive()
 	a.hubUI.mode, a.hubUI.clearAsk, a.hubUI.historyQuery = hubPanelHistory, false, ""
 	if a.hubUI.loading || (time.Since(a.hubUI.loaded) < time.Minute && a.hubUI.loadedRev == a.hubRev) {
 		return

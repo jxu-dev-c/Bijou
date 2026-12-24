@@ -794,7 +794,9 @@ func (a *app) biliStepPart(delta int) {
 
 func (a *app) biliLoadStream(bp *biliPlayer, cid int64, resume time.Duration) {
 	b := a.bili
-	if b == nil || b.svc == nil || bp == nil || cid <= 0 {
+	// Detail can arrive after a search or creator page hid this player.
+	// biliEnsurePlayerResumed will load the stream when the user returns.
+	if !a.biliPlaying() || b.svc == nil || bp == nil || b.player != bp || cid <= 0 {
 		return
 	}
 	var pgcEPID int64

@@ -45,6 +45,22 @@ func (a *app) pushPage(p secondaryPage) {
 		a.settingsScroll = [len(settingsPageNames)]ui.ScrollState{}
 	}
 	a.secondary = append(a.secondary, p)
+	if a.playbackCovered() {
+		a.pausePlayback()
+	}
+}
+
+// Browsing can cover a watch page without popping it. Account and login
+// dialogs belong to the player, and picture-in-picture stays visible.
+func (a *app) playbackCovered() bool {
+	if a.pipOn {
+		return false
+	}
+	switch a.contentPage() {
+	case pageHub, pageYTDownloads, pageSettings, pageUpdate:
+		return true
+	}
+	return a.bijouHomeOpen
 }
 
 // A request may finish after another page opened. Remove only its own entry.

@@ -70,11 +70,14 @@ func (a *app) leaveLibraryPage() {
 
 // openBijouHome switches the main stage to the full-page Apple TV Up Next view.
 func (a *app) openBijouHome() {
-	a.hubCheckpointActive()
 	a.leaveLibraryPage()
 	a.hubUI.picker = searchPicker{}
 	a.bijouHomeOpen = true
 	a.hubUI.favorites.open = false
+	if a.playbackCovered() {
+		a.pausePlayback()
+	}
+	a.hubCheckpointActive()
 }
 
 // openActiveDownloads opens the downloads page appropriate for the active channel.

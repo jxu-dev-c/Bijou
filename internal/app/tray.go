@@ -115,11 +115,12 @@ func (a *app) pauseOnScreenLock() {
 	a.redraw()
 }
 
-// pauseOnOpen captures whether playback should start paused when a stream
-// finishes opening, even if the screen has unlocked by then.
+// A screen lock during load still counts after unlock. Check the visible
+// page at completion too: restoring a search can reopen the provider
+// underneath it before the results are back on screen.
 func (a *app) pauseOnOpen() func() bool {
 	locked, locks := a.screenLocked, a.screenLocks
-	return func() bool { return locked || locks != a.screenLocks }
+	return func() bool { return locked || locks != a.screenLocks || a.playbackCovered() }
 }
 
 // bossKey is 老板键 (#48): it pauses and hides the window and its Dock or
