@@ -301,7 +301,8 @@ func TestPlayerHomeSkipsNestedVideoPages(t *testing.T) {
 		y := a.yt
 		v := yt.Video{ID: "clip", Title: "Behind the scenes"}
 		y.stack = []*ytPage{{kind: ytPagePlayer}, {kind: ytPageChannel}, {kind: ytPagePlayer, video: v}}
-		y.player = &ytPlayer{paused: true, loading: true, video: v, comments: newYTCommentFeed()}
+		vp := &fakeVideoPlayer{playing: true, dur: time.Minute}
+		y.player = &ytPlayer{pl: players{vp: vp}, video: v, comments: newYTCommentFeed()}
 		a.setFullScreen(theater)
 		tt.Frame()
 		tt.Frame()
@@ -309,6 +310,9 @@ func TestPlayerHomeSkipsNestedVideoPages(t *testing.T) {
 			t.Fatalf("theater=%v: %v, %q", theater, err, tt.Texts())
 		}
 		tt.Frame()
+		if vp.Playing() || !vp.closed {
+			t.Fatalf("theater=%v: Home left the stream open", theater)
+		}
 		if !a.videoRoot() || a.theater || a.fullScreen() || y.player != nil || len(y.stack) != 0 || !tt.HasText("主页") {
 			t.Fatalf("theater=%v: Home did not leave the player for Videos: %q", theater, tt.Texts())
 		}

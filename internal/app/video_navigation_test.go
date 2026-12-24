@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,8 +12,58 @@ import (
 
 	"github.com/jxu-dev-c/Bijou/internal/bili"
 	"github.com/jxu-dev-c/Bijou/internal/hub"
+	"github.com/jxu-dev-c/Bijou/internal/media"
 	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
+
+func TestVideoBackToSearchStopsPlayback(t *testing.T) {
+	a, tt, opened := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, nil)
+	first := ytOpenAndWait(t, a, tt, "original").pl.vp
+	if !first.Playing() {
+		t.Fatal("original video never started")
+	}
+	a.openBiliStream = func(context.Context, string, media.StreamOptions, bool) (players, error) {
+		return players{vp: &fakeVideoPlayer{dur: time.Minute}}, nil
+	}
+	a.ensureBili().svc.(*stubBiliService).searchFn = func(context.Context, string, int, bili.SearchOrder) ([]bili.Video, bool, error) {
+		return []bili.Video{{BVID: "BVresult", CID: 42, Title: "Ocean waves"}}, false, nil
+	}
+	a.searchVideos("ocean")
+	waitUntil(t, a, tt, "search result", func() bool { return tt.HasText("Ocean waves") })
+	if first.Playing() {
+		t.Error("original video kept playing behind search")
+	}
+	click(t, tt, "Ocean waves")
+	waitUntil(t, a, tt, "result playback", func() bool {
+		return a.biliPlaying() && a.bili.player.pl.vp != nil && a.bili.player.pl.vp.Playing()
+	})
+	result := a.bili.player.pl.vp
+	click(t, tt, "返回")
+	waitUntil(t, a, tt, "return to search", func() bool {
+		return a.onPage(pageHub) && tt.HasText("Ocean waves") && (a.yt.player == nil || !a.yt.player.loading)
+	})
+	if result.Playing() || opened.at(opened.len()-1).Playing() {
+		t.Fatal("returning to search left a video playing")
+	}
+}
+
+func TestVideoLateDetailBehindSearch(t *testing.T) {
+	svc := &stubBiliService{detailFn: func(context.Context, string) (bili.VideoDetail, error) {
+		return bili.VideoDetail{Video: bili.Video{BVID: "BVfirst", CID: 42}}, nil
+	}}
+	a, tt, opened := newBiliTestApp(t, svc)
+	a.switchMode(modeBili)
+	a.biliOpenVideo(bili.Video{BVID: "BVfirst"})
+	// Navigate before the UI handles the detail response containing the CID.
+	a.biliSearchWord("ocean")
+	bp := a.bili.player
+	waitUntil(t, a, tt, "video detail", func() bool { return bp.detailLoaded })
+	if bp.loading || bp.pl.vp != nil || opened.len() != 0 {
+		t.Fatal("late detail started a stream under search results")
+	}
+	a.escape()
+	waitUntil(t, a, tt, "visible player", func() bool { return bp.pl.vp != nil && bp.pl.vp.Playing() })
+}
 
 func TestVideoOriginFromDownloads(t *testing.T) {
 	for _, split := range []bool{false, true} {

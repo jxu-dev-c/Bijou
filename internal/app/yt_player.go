@@ -1574,7 +1574,7 @@ func (a *app) ytPlayerView(c *ui.Context, y *ytApp) {
 		avatar: func() { a.ytAvatar(c, y, avatar, name, 38) },
 		open:   &yp.drawerOpen, initialized: &yp.drawerInit, full: &yp.drawerFull, expanded: &yp.descOpen, scroll: &yp.belowScroll,
 		player: yp.pl.vp, playing: !yp.paused,
-		stage:    func() { a.ytStage(c, y, yp) },
+		stage:    func() watchProgress { return a.ytStage(c, y, yp) },
 		selected: &yp.drawerTab,
 		tabs:     func(width float32) []watchTab { return a.ytDrawer(c, y, yp, width) },
 		actions: func() {
@@ -1602,8 +1602,10 @@ func (a *app) ytPlayerView(c *ui.Context, y *ytApp) {
 	a.watchView(c, v)
 }
 
-func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
+func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) watchProgress {
 	box, radius := a.watchStage(c, "yt-stage", yp.pl.vp, yp.drawerOpen)
+	var alpha float32
+	var dur time.Duration
 	box.Children(func() {
 		viewport := ui.Box(c.Key("yt-picture")).Absolute().Top(0).Left(0).Right(0).Bottom(0).HandleInput(a.videoInput(a.ytTogglePlay))
 
@@ -1618,7 +1620,7 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 		if hideIn > 0 {
 			c.After(hideIn)
 		}
-		alpha := box.AnimateTo("yt-controls-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
+		alpha = box.AnimateTo("yt-controls-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
 		a.chat.stage = chatStage{bounds, watchBarInset, pictureTop(yp.pl.vp, bounds), alpha}
 		if !wantControls {
 			box.Cursor(ui.CursorNone)
@@ -1636,7 +1638,7 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 		})
 
 		at := yp.at()
-		dur := yp.duration()
+		dur = yp.duration()
 		if yp.pl.vp != nil && yp.errMsg == "" {
 			if err := yp.pl.vp.Err(); err != nil && !errors.Is(err, io.EOF) {
 				if !a.ytRetrySDR(yp, yp.streamItag, at, err) {
@@ -1704,9 +1706,9 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 			c.After(controlsHideAfter)
 		}
 		a.ytControlsBar(c, yp, dur, bounds.W, alpha, wantControls)
-		a.watchMiniProgress(c, yp.pl.vp, yp.at, dur, yp.paused, alpha)
 		a.stageIndicator(c)
 	})
+	return watchProgress{yp.pl.vp, yp.at, dur, yp.paused, alpha}
 }
 
 func (a *app) ytControlsBar(c *ui.Context, yp *ytPlayer, dur time.Duration, w, alpha float32, active bool) {
