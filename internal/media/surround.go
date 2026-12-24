@@ -14,6 +14,7 @@ type Surround struct {
 	Room, Picture ui.Rect // where PlaceIn's rects are
 	Turns         int     // of the picture, clockwise
 	Stretch       float64 // how many times further out than in the picture
+	Inset         float64 // margin to omit from each edge, in Picture's units
 
 	// Blur is how much of Radius the room is blurred by, and each of Shades
 	// where it can be darkened (Shade), at any size.

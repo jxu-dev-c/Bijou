@@ -295,7 +295,17 @@ func (a *app) watchPicture(c *ui.Context, pl *players, radius float32, get func(
 	box.Children(func() {
 		if pl.vp != nil {
 			cover := a.watchCovers(pl.vp)
-			a.mainVideo.video(c, pl.vp, cover, ui.Element{}, radius).Fill().Fit(onOff(cover, ui.Cover, ui.Contain))
+			if m := &a.mainVideo.ambient; m.on && cover && m.border > 0 {
+				box.Clip()
+				// Extend uniformly to preserve the aspect ratio. Leave a
+				// quarter thumbnail pixel for filtering at the boundary.
+				short := min(m.source.Rect.Dx(), m.source.Rect.Dy())
+				d := -100 * (float32(m.border) + 0.25) / float32(short)
+				a.mainVideo.video(c, pl.vp, cover, box, radius).Absolute().
+					LeftPercent(d).RightPercent(d).TopPercent(d).BottomPercent(d).Fit(ui.Cover)
+			} else {
+				a.mainVideo.video(c, pl.vp, cover, ui.Element{}, radius).Fill().Fit(onOff(cover, ui.Cover, ui.Contain))
+			}
 		}
 		a.mainVideo.poster(c, pl, get)
 	})

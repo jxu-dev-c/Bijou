@@ -77,7 +77,7 @@ func (a *app) capture(w *mygo.Window) ([]byte, error) {
 			changed = changed || s.player != shot.player || shot.player.layer == nil
 			places[i] = place{frame: s.frame, clip: s.clip, root: s.root, cover: s.cover}
 			if !s.ambient.system.since.IsZero() {
-				places[i].ambient = &ambient{text: s.ambient.text}
+				places[i].ambient = &ambient{text: s.ambient.text, border: s.ambient.border}
 			}
 		}
 	})
@@ -94,7 +94,7 @@ func (a *app) capture(w *mygo.Window) ([]byte, error) {
 			return nil, errors.New("video window has no layout")
 		}
 		if p.ambient != nil {
-			p.ambient.drawOn(canvas, shots[i].picture, p.root, p.frame, 0)
+			p.ambient.drawOn(canvas, shots[i].picture, p.root, p.clip, 0)
 		}
 		drawVideo(canvas, shots[i].picture, p.frame, p.clip, p.root, p.cover)
 	}

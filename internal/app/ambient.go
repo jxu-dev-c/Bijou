@@ -31,12 +31,15 @@ type ambient struct {
 	playing bool
 	text    [4]float32 // how far there is text left of, over, right of and under the stage, from 0 to 1
 
-	key     string // of the video: another one's starts from its own
-	source  *image.RGBA
-	fresh   bool // source is newer than field
-	seen    bool // the shade follows source already
-	covered bool // source is of the cover, for want of the video's
-	tried   time.Time
+	key       string // of the video: another one's starts from its own
+	videoEdge int    // longer side in original video pixels, before downsampling
+	border    int    // width in thumbnail pixels
+	checked   bool   // checked a video frame for a thin black border
+	source    *image.RGBA
+	fresh     bool // source is newer than field
+	seen      bool // the shade follows source already
+	covered   bool // source is of the cover, for want of the video's
+	tried     time.Time
 
 	grid   ambientGrid
 	field  *image.RGBA // what bmp shows, which is not to change
@@ -199,22 +202,17 @@ func newAmbientGrid(w, h float32, out [4]float32) ambientGrid {
 type ambientLevel struct {
 	w, h   int
 	source *image.RGBA // the first level reads the original bytes
-	inset  int         // skip a scaler's outermost pixels at that level
 	pix    []float32   // r, g, b on subsequent levels
 	rows   []float32   // four horizontally filtered rows for the next level
 }
 
-// horizontal halves one row with the same four taps at each level. On
-// the first pass read the source directly, extending its second pixels
-// over the edge where a scaler can have mixed in transparent black.
+// horizontal halves one row with the same four taps at each level.
 func (l *ambientLevel) horizontal(dst []float32, y int) {
 	w := l.w
 	if l.source != nil {
-		lo, hi := l.inset, w-1-l.inset
-		y = min(max(y, lo), l.h-1-lo)
 		s := l.source.Pix[y*l.source.Stride:][:w*4]
 		for x := 0; x < w; x += 2 {
-			a, b, c, e := max(lo, x-1)*4, min(hi, max(lo, x))*4, min(hi, x+1)*4, min(hi, x+2)*4
+			a, b, c, e := max(0, x-1)*4, x*4, min(w-1, x+1)*4, min(w-1, x+2)*4
 			for k := range 3 {
 				dst[x/2*3+k] = float32(int(s[a+k])+3*int(s[b+k])+3*int(s[c+k])+int(s[e+k])) / 8
 			}
@@ -238,7 +236,6 @@ func ambientPyramid(levels []ambientLevel, src *image.RGBA) []ambientLevel {
 	}
 	first := &levels[0]
 	first.w, first.h, first.source = w, h, src
-	first.inset = onOff(w > 4 && h > 4, 1, 0)
 	n := 1
 	for ; w > 2 && h > 2 && n < 8; n++ {
 		nw, nh := (w+1)/2, (h+1)/2
@@ -284,9 +281,9 @@ func (l *ambientLevel) at(u, v float32) (r, g, b float32) {
 		x0, y0 = int(fx), int(fy)
 		wx, wy = [3]float32{1 - (x - fx), x - fx}, [3]float32{1 - (y - fy), y - fy}
 		for j, hy := range wy[:2] {
-			line := min(max(y0+j, l.inset), l.h-1-l.inset) * l.source.Stride
+			line := min(max(y0+j, 0), l.h-1) * l.source.Stride
 			for i, hx := range wx[:2] {
-				k := line + min(max(x0+i, l.inset), l.w-1-l.inset)*4
+				k := line + min(max(x0+i, 0), l.w-1)*4
 				p := l.source.Pix[k : k+3 : k+3]
 				r, g, b = r+float32(p[0])*hx*hy, g+float32(p[1])*hx*hy, b+float32(p[2])*hx*hy
 			}
@@ -479,6 +476,53 @@ func (m *ambient) show(key string, stage ui.Element, p videoPlayer, playing bool
 		*m = ambient{key: key, pyr: m.pyr, system: systemAmbient{layer: m.system.layer, broken: m.system.broken}}
 	}
 	m.on, m.stage, m.player, m.playing, m.text = true, stage, s, playing, text
+	if s != nil {
+		w, h := s.Size()
+		m.videoEdge = max(w, h)
+	}
+}
+
+// Sample three points per side. A thin border is dark along the edge
+// and ends abruptly within three pixels of the thumbnail.
+func ambientBorder(img *image.RGBA) int {
+	w, h := img.Rect.Dx(), img.Rect.Dy()
+	limit := min(3, min(w, h)/50) // at most 2% of the short side
+	brightness := func(x, y int) byte {
+		c := img.RGBAAt(img.Rect.Min.X+x, img.Rect.Min.Y+y)
+		return max(c.R, c.G, c.B)
+	}
+	var done [4]bool
+	border := 0
+	for d := 0; d <= limit; d++ {
+		var peak [4]byte
+		for i := 1; i <= 3; i++ {
+			x, y := w*i/4, h*i/4
+			peak[0] = max(peak[0], brightness(d, y))
+			peak[1] = max(peak[1], brightness(w-1-d, y))
+			peak[2] = max(peak[2], brightness(x, d))
+			peak[3] = max(peak[3], brightness(x, h-1-d))
+		}
+		for side, level := range peak {
+			if !done[side] && level > 24 {
+				done[side] = true
+				if level > 48 {
+					border = d
+				}
+			}
+		}
+	}
+	return border
+}
+
+// Scale the measured border or, for the reflection alone, five source pixels.
+func (m *ambient) inset(long float64) float64 {
+	if m.border > 0 {
+		return long * float64(m.border) / float64(max(m.source.Rect.Dx(), m.source.Rect.Dy()))
+	}
+	if m.videoEdge <= 0 {
+		return 5
+	}
+	return 5 * long / float64(m.videoEdge)
 }
 
 func (m *ambient) useCover(card *picture) {
@@ -543,6 +587,9 @@ func (m *ambient) look(now time.Time, fps float64) {
 // follow has the shade follow the source, at once if it is the first.
 func (m *ambient) follow(turns int, now time.Duration) {
 	luma := ambientLuma(m.source, turns != 0)
+	if !m.covered && !m.checked && luma > 48 {
+		m.border, m.checked = ambientBorder(m.source), true
+	}
 	if m.luma == 0 || now <= 0 {
 		m.luma = luma
 	} else {
@@ -575,6 +622,7 @@ func (m *ambient) inSystem(p *ui.Painter, s *nativeSurface, window ui.Rect, zoom
 	}
 	scaled := func(r ui.Rect) ui.Rect { return ui.Rect{X: r.X * zoom, Y: r.Y * zoom, W: r.W * zoom, H: r.H * zoom} }
 	place := media.Surround{Room: scaled(window), Picture: scaled(at), Turns: s.turns, Stretch: ambientStretch}
+	place.Inset = m.inset(float64(max(place.Picture.W, place.Picture.H)))
 	if sys.layer != layer || sys.place != place || sys.text != m.text {
 		if sys.layer != layer {
 			sys.end()
@@ -778,10 +826,16 @@ func (m *ambient) work(window, at ui.Rect, turns int) {
 	}
 	// The pyramid depends only on the incoming picture. Conversely, the
 	// falloff along each axis depends on layout, not the video's colors.
-	if m.fresh || len(m.pyr) == 0 || m.pyr[0].source != m.source || m.covered && moved {
+	if m.fresh || len(m.pyr) == 0 || m.pyr[0].source == nil || m.covered && moved {
 		src := m.source
+		inset := 1 // a scaler can mix transparent black into the outermost pixels
 		if m.covered {
 			src = posterCrop(src, at)
+		} else {
+			inset = int(math.Ceil(m.inset(float64(max(src.Rect.Dx(), src.Rect.Dy())))))
+		}
+		if min(src.Rect.Dx(), src.Rect.Dy()) > 2*inset {
+			src = src.SubImage(src.Rect.Inset(inset)).(*image.RGBA)
 		}
 		m.pyr = ambientPyramid(m.pyr, src)
 	}
@@ -915,7 +969,8 @@ func (m *ambient) paintUnder(p *ui.Painter, window ui.Rect, turns int, glass []u
 // drawOn is paint for a capture of the window, root, of what the system draws
 // around a picture at at, which a capture has nothing of.
 func (m *ambient) drawOn(canvas *image.RGBA, picture *image.RGBA, root, at ui.Rect, turns int) {
-	c := ambient{text: m.text, source: shrunk(picture, thumbEdge), fresh: true}
+	c := ambient{text: m.text, source: shrunk(picture, thumbEdge), fresh: true, border: m.border, checked: true}
+	c.videoEdge = max(picture.Rect.Dx(), picture.Rect.Dy())
 	c.work(root, at, turns)
 	sx, sy := float64(canvas.Rect.Dx())/float64(root.W), float64(canvas.Rect.Dy())/float64(root.H)
 	c.grid.regions(at, func(from, to ui.Rect) {
