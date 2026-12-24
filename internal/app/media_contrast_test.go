@@ -106,10 +106,10 @@ func TestWatchTimelineContrast(t *testing.T) {
 			t.Fatal("missing progress bar")
 		}
 		y := int(r.Y + r.H/2)
-		const half = 3
 		for _, hovered := range []bool{false, true} {
 			if hovered {
 				tt.Move(r.X+r.W*0.65, float32(y))
+				tt.Frame()
 				tt.Advance(200 * time.Millisecond)
 				tt.Frame()
 			}
@@ -123,8 +123,9 @@ func TestWatchTimelineContrast(t *testing.T) {
 				if ratio := (max(l, picture) + 0.05) / (min(l, picture) + 0.05); ratio < 3 {
 					t.Errorf("at %.1f%% on %v: contrast %.2f:1", f*100, bg, ratio)
 				}
-				if img.RGBAAt(x, y+half-1) != center || img.RGBAAt(x, y+half) == center {
-					t.Errorf("expected a %d-point track on %v (hovered=%t)", 2*half, bg, hovered)
+				if img.RGBAAt(x, y-2) != center || img.RGBAAt(x, y-1) != center || img.RGBAAt(x, y+1) != center ||
+					img.RGBAAt(x, y-3) == center || img.RGBAAt(x, y+2) == center {
+					t.Errorf("expected a centered 4-pixel track at 1x on %v (hovered=%t)", bg, hovered)
 				}
 			}
 		}

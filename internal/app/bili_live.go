@@ -1022,7 +1022,7 @@ func (a *app) biliLiveSettings(c *ui.Context, lp *biliLivePlayer) {
 	if quality == nil {
 		tabs = tabs[1:]
 	}
-	btn := lp.settings.draw(c, &lp.volumeOpen, 0, tabs)
+	btn := a.drawWatchSettings(c, &lp.settings, &lp.volumeOpen, tabs)
 	if label := lp.pb.QualityLabel; label != "" {
 		btn.Value(label).Tooltip(tl("播放设置 · " + label))
 	}

@@ -17,8 +17,8 @@ type watchPage struct {
 	creator, byline, creatorLabel                string
 	avatar, openCreator, follow, actions, notice func()
 	player                                       videoPlayer
-	playing                                      bool
-	stage                                        func() watchProgress
+	playing, leavingTheater                      bool
+	stage                                        func()
 	tabs                                         func(width float32) []watchTab
 	selected                                     *int
 	open, initialized, expanded                  *bool
@@ -63,6 +63,7 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 		*v.open = v.full.start(a.theater, wide)
 		*v.initialized = true
 	}
+	v.leavingTheater = v.full.theater && !a.theater
 	v.full.follow(a.theater, v.open)
 	if at < 0 && *v.open {
 		// A refresh or episode change removed the tab. Keep the video
@@ -81,18 +82,21 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 	fixed := func() { panel(0) }
 	below := a.commentsBelow && *v.open
 	if a.theater {
+		// Keep the track clear of the rounded video corners and above
+		// the split handle when comments are below the picture.
+		stage := func() {
+			ui.Row(c.Key("watch-stage")).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
+				a.watchFooter = &watchFooter{host: watchControlHost(c)}
+				v.stage()
+				a.watchFooter = nil
+			})
+		}
 		if below && !a.fullScreen() {
-			// The light belongs under both panes, clear of the split handle.
-			var progress watchProgress
-			a.theaterBelow(c, "watch-below", func() { progress = v.stage() }, fixed)
-			a.watchMiniProgress(c, progress, 0, 0)
+			a.theaterBelow(c, "watch-below", stage, fixed)
 			return
 		}
 		ui.Row(c.Key("watch-theater")).Fill().AlignItems(ui.Stretch).Children(func() {
-			// Share the video's width without clipping the light to its corners.
-			ui.Row(c.Key("watch-stage")).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
-				a.watchMiniProgress(c, v.stage(), 0, 0)
-			})
+			stage()
 			if a.fullScreen() || !*v.open || a.commentsBelow {
 				return
 			}
@@ -108,7 +112,16 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 		})
 		return
 	}
+	// The controls can travel from the window edge to the picture even
+	// when the comments below it have their own clipped pane.
+	f := &watchFooter{}
+	if !*v.open && *v.initialized {
+		f.tabs = len(tabs)
+	}
+	a.watchFooter = f
+	defer func() { a.watchFooter = nil }()
 	if below {
+		f.host = watchControlHost(c)
 		ui.Column(c.Key("watch")).Fill().Children(func() {
 			a.belowSplit(c, "watch-below", 340, func() { a.watchRoom(c, v, w, h-a.commentsH-12, watchPanelW(w), true, panel) }, func() {
 				ui.Row(c).Fill().Padding(0, 14, 14, 14).AlignItems(ui.Stretch).Children(fixed)
@@ -124,7 +137,7 @@ const (
 	watchEdge    float32 = 28 // from the window's edge to the picture
 	watchRailW   float32 = 44 // a button of the rail
 	watchRailGap float32 = 14 // from it to the window's edge
-	watchInfoGap float32 = 40
+	watchInfoGap float32 = 4
 	watchInfoH   float32 = 118 // the title, who made it and a line about it
 	watchTitleH  float32 = 32
 	watchBylineH float32 = 40
@@ -346,6 +359,12 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 		}
 		return root.AnimateTo(key, to, smooth)
 	}
+	// On return the regular page is new. Start its existing details
+	// animation at the window edge, where the theater controls were.
+	if v.leavingTheater && !still {
+		root.Jump("info", 0)
+		root.Jump("open", 0)
+	}
 	var open float32
 	if *v.initialized {
 		open = root.AnimateTo("open", onOff[float32](beside, 1, 0), ui.Animation{Duration: watchPanelSlide, Ease: smoothstep})
@@ -374,15 +393,26 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 			picture := ui.Box(c.Key("watch-ambient")).Absolute().Left(at.stage.X+at.inset).Top(at.stage.Y).Size(at.stage.W-2*at.inset, at.stage.H).PassThrough()
 			a.mainVideo.ambient.show(v.key, picture, v.player, v.playing && !a.pipOn, [4]float32{1: watchTitleShade * onOff(brief, 1, 1-info), 2: open, 3: info})
 		}
-		var progress watchProgress
-		stage.Children(func() { progress = v.stage() })
-		// With the details put away the tabs sit under the picture. Anchor
-		// the light below them, keeping its endpoint at the picture's right.
-		bottom := float32(0)
-		if details {
-			bottom = h - at.stage.Y - at.stage.H
+		// Follow the same animation as the picture and details. The footer's
+		// parent spans the window even if h only covers the top pane.
+		_, windowH := c.Size()
+		// Extend the timeline to the window edge, keeping the buttons
+		// aligned with the picture and the right edge clear of comments.
+		left := at.stage.X * info
+		right := (w - at.stage.X - at.stage.W) * info
+		trackRight := right * open
+		inset := watchTrackInset * (1 - info)
+		bottom := (windowH-at.stage.Y-at.stage.H)*info + inset
+		f := a.watchFooter
+		if !below {
+			// Share stacking order with the tabs so they remain clickable.
+			f.host = watchControlHost(c)
 		}
-		a.watchMiniProgress(c, progress, w-at.stage.X-at.stage.W+at.inset, bottom)
+		f.host.Right(trackRight).Bottom(max(watchTrackInset, bottom))
+		f.left, f.right = left, right-trackRight
+		f.width = w - left - right
+		f.railBottom = watchTrackHeight + (watchRailGap-watchTrackHeight)*info + inset
+		stage.Children(v.stage)
 		// If a picture is already visible, move it smoothly when late
 		// comments open the panel. Empty stages start at their final size.
 		if !*v.initialized && a.mainVideo.ambient.on && a.mainVideo.ambient.source != nil {
@@ -688,6 +718,7 @@ func (a *app) watchPanel(c *ui.Context, width, offset float32, v watchPage, tabs
 
 const (
 	railButtonGap float32 = 10
+	watchRailFont float32 = 14
 	watchLabelMax float32 = 400 // more than a tab's name takes
 )
 
@@ -748,6 +779,12 @@ func (a *app) watchRail(c *ui.Context, panelW float32, tabs []watchTab, v watchP
 	} else {
 		left += rail.AnimateTo("offset", 0, snappy)
 	}
+	if f := a.watchFooter; f != nil {
+		rail.Bottom(f.railBottom)
+		if f.tabs > 0 {
+			left = f.placeRail(left, width)
+		}
+	}
 	rail.Left(max(watchRailGap, min(right-width, left)))
 }
 
@@ -802,7 +839,7 @@ func styleRailButton(c *ui.Context, b ui.Element, tab watchTab, on bool, side ra
 				whole.Left(0)
 			}
 			whole.Children(func() {
-				text := ui.Text(c, tl(tab.name())).Shrink(0).Height(watchRailW).LineHeight(watchRailW / 14).FontSize(14).FontWeight(600).TextColor(ink).SingleLine().Opacity(min(1, room / *labelW))
+				text := ui.Text(c, tl(tab.name())).Shrink(0).Height(watchRailW).LineHeight(watchRailW / watchRailFont).FontSize(watchRailFont).FontWeight(600).TextColor(ink).SingleLine().Opacity(min(1, room / *labelW))
 				if w := text.LayoutBounds().W; w > 0 {
 					measured(c, labelW, w)
 				}

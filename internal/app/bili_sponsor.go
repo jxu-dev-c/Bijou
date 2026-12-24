@@ -460,13 +460,13 @@ func sponsorMarkAt(marks []biliSponsorMark, frac, w float32) string {
 	return ""
 }
 
-func drawSponsorMarks(p *ui.Painter, r ui.Rect, y, h float32, marks []biliSponsorMark) {
+func drawSponsorMarks(p *ui.Painter, r ui.Rect, y, h float32, marks []biliSponsorMark, alpha float32) {
 	for _, m := range marks {
 		if m.poi {
-			p.Fill(ui.Rect{X: r.X + r.W*m.from - 2, Y: y - 2, W: 4, H: h + 4}, m.color, 2)
+			p.Fill(ui.Rect{X: r.X + r.W*m.from - 2, Y: y - 2, W: 4, H: h + 4}, m.color.Alpha(alpha), 2)
 			continue
 		}
-		p.Fill(ui.Rect{X: r.X + r.W*m.from, Y: y, W: max(2, r.W*(m.to-m.from)), H: h}, m.color.Alpha(0.9), 0)
+		p.Fill(ui.Rect{X: r.X + r.W*m.from, Y: y, W: max(2, r.W*(m.to-m.from)), H: h}, m.color.Alpha(0.9*alpha), 0)
 	}
 }
 

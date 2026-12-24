@@ -298,8 +298,10 @@ func TestBiliPipPlaysTheVideo(t *testing.T) {
 	if !pt.HasText("小窗测试片 · P1") {
 		t.Fatalf("小窗's title: %q", pt.Texts())
 	}
-	if _, ok := pt.Find("进度"); !ok {
-		t.Fatalf("no progress in 小窗: %q", pt.Texts())
+	progress, found := pt.Find("进度")
+	pause, ok := pt.Find("暂停")
+	if !found || !ok || progress.Y < pause.Y+pause.H || progress.Y+progress.H != 270-watchTrackInset {
+		t.Fatalf("小窗: progress %+v should sit below pause %+v", progress, pause)
 	}
 	if ai, ok := pt.Access("上一集"); !ok || !ai.Disabled {
 		t.Fatalf("上一集 on P1: %+v, found %v", ai, ok)
@@ -716,7 +718,7 @@ func TestWatchWideHidesToolsButKeepsRail(t *testing.T) {
 	checkRail := func() {
 		t.Helper()
 		tab, ok := tt.AccessByRole(ui.RoleTab, "评论")
-		if !ok || tab.Bounds.Y+tab.Bounds.H != 800-watchRailGap {
+		if !ok || tab.Bounds.Y+tab.Bounds.H != 800-onOff(bp.drawerOpen, watchRailGap, watchTrackHeight+watchTrackInset) {
 			t.Fatalf("comments tab missing or displaced at rest: %+v", tab.Bounds)
 		}
 	}
@@ -737,6 +739,43 @@ func TestWatchWideHidesToolsButKeepsRail(t *testing.T) {
 	}
 	rest()
 	checkRail()
+	if _, ok := tt.Access("暂停"); ok {
+		t.Fatal("controls stayed up after the pointer left")
+	}
+	// A multi-part video has two more controls on the left. The tabs
+	// must keep their place when the controls wake in a narrow window.
+	bp.detail.Pages = []bili.Page{{CID: 1}, {CID: 2}}
+	tt.SetSize(960, 620)
+	rest()
+	before, _ := tt.Access("评论")
+	tt.Move(watchButtonInset+watchRailW/2, 620-watchTrackInset-watchTrackHeight-watchRailW/2-watchRailW-railButtonGap)
+	settle()
+	if after, ok := tt.Access("评论"); !ok || after.Bounds != before.Bounds {
+		t.Fatalf("waking the controls moved comments from %+v to %+v", before.Bounds, after.Bounds)
+	}
+	for _, name := range []string{"暂停", "上一集", "下一集", "音量", "弹幕输入框", "发送弹幕", "播放设置", "小窗", "全屏"} {
+		button, ok := tt.Access(name)
+		r := button.Bounds
+		if !ok || r.H != watchRailW || r.Y+r.H+railButtonGap != before.Bounds.Y {
+			t.Errorf("crowded row: %s at %+v, comments at %+v", name, r, before.Bounds)
+		}
+	}
+	track, ok := tt.Find("进度")
+	if !ok || track.Y < before.Bounds.Y+before.Bounds.H || track.Y+track.H != 620-watchTrackInset {
+		t.Fatalf("stacked controls displaced the track: %+v below %+v", track, before.Bounds)
+	}
+	click(t, tt, "暂停")
+	if !bp.paused {
+		t.Fatal("could not wake and pause the video in the upper row")
+	}
+	// Just wide enough when the footer uses the full window width.
+	tt.SetSize(1050, 800)
+	settle()
+	first, found := tt.Access("相关推荐")
+	send, ok := tt.Access("发送弹幕")
+	if !found || !ok || send.Bounds.Y != first.Bounds.Y || send.Bounds.X+send.Bounds.W >= first.Bounds.X {
+		t.Fatalf("wide row: danmaku at %+v, first tab at %+v", send.Bounds, first.Bounds)
+	}
 	click(t, tt, "评论")
 	if !bp.drawerOpen || bp.drawerTab != biliDrawerTabComments {
 		t.Fatal("could not reopen comments after the pointer rested")

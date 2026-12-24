@@ -482,7 +482,7 @@ func enableExtAndCheckFit(t *testing.T, a *app, tt *ui.Tester, timed bool) {
 			tt.Frame()
 			tt.Frame()
 			c = clock()
-			if c.W == 0 || c.Y+c.H > bar.Y {
+			if c.W == 0 || c.Y <= bar.Y+bar.H/2 || c.Y+c.H > 760 {
 				t.Fatalf("missing or obscured clock on hover at width %d: %q", w, tt.Texts())
 			}
 		}
