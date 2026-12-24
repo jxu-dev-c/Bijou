@@ -1519,7 +1519,7 @@ func (a *app) biliPlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 		key: bp.stageKey(), title: biliFirstNonEmpty(bp.video.Title, bp.video.BVID), description: bp.video.Desc,
 		open: &bp.drawerOpen, initialized: &bp.drawerInit, full: &bp.drawerFull, expanded: &bp.descOpen, scroll: &bp.footScroll,
 		player: bp.pl.vp, playing: !bp.paused,
-		stage:    func() { a.biliStage(c, b, bp) },
+		stage:    func() watchProgress { return a.biliStage(c, b, bp) },
 		selected: &bp.drawerTab,
 		tabs:     func(width float32) []watchTab { return a.biliDrawer(c, b, bp, width) },
 	}
@@ -1617,11 +1617,13 @@ func biliPreviewCut(bp *biliPlayer, at, dur time.Duration) bool {
 	return want > 0 && end > 0 && end < want-10*time.Second
 }
 
-func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
+func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) watchProgress {
 	box, radius := a.watchStage(c, "bili-stage", bp.pl.vp, bp.drawerOpen)
 	if a.pipOn {
 		box.Background(ui.RGB(0, 0, 0))
 	}
+	var alpha float32
+	var dur time.Duration
 	box.Children(func() {
 		viewport := ui.Box(c.Key("bili-picture")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
 		if !a.pipOn {
@@ -1640,7 +1642,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 		if hideIn > 0 {
 			c.After(hideIn)
 		}
-		alpha := box.AnimateTo("bili-controls-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
+		alpha = box.AnimateTo("bili-controls-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
 		a.chat.stage = chatStage{bounds, watchBarInset, pictureTop(bp.pl.vp, bounds), alpha}
 		if !wantControls {
 			box.Cursor(ui.CursorNone)
@@ -1652,7 +1654,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 		})
 
 		at := bp.at()
-		dur := bp.duration()
+		dur = bp.duration()
 		a.biliTick(bp, at, dur)
 
 		if !a.clear && !a.pipOn && a.biliBullets {
@@ -1687,8 +1689,8 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 		}
 
 		a.biliControls(c, bp, dur, bounds.W, alpha, wantControls)
-		a.watchMiniProgress(c, bp.pl.vp, bp.at, dur, bp.paused, alpha)
 	})
+	return watchProgress{bp.pl.vp, bp.at, dur, bp.paused, alpha}
 }
 
 // biliPictureBand is the rows of a stage the video's picture takes, fitted

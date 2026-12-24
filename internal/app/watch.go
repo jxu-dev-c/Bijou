@@ -18,7 +18,7 @@ type watchPage struct {
 	avatar, openCreator, follow, actions, notice func()
 	player                                       videoPlayer
 	playing                                      bool
-	stage                                        func()
+	stage                                        func() watchProgress
 	tabs                                         func(width float32) []watchTab
 	selected                                     *int
 	open, initialized, expanded                  *bool
@@ -81,27 +81,31 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 	fixed := func() { panel(0) }
 	below := a.commentsBelow && *v.open
 	if a.theater {
-		switch {
-		case a.fullScreen(): // the picture alone, its panel put away
-			ui.Row(c.Key("watch-theater")).Fill().AlignItems(ui.Stretch).Children(v.stage)
-		case below:
-			a.theaterBelow(c, "watch-below", v.stage, fixed)
-		default:
-			ui.Row(c.Key("watch-theater")).Fill().AlignItems(ui.Stretch).Children(func() {
-				v.stage()
-				if *v.open && at < 0 { // The theater toggle explicitly opened the panel.
-					if len(tabs) == 0 {
-						*v.open = false
-						return
-					}
-					at, *v.selected = 0, tabs[0].id
-					*v.initialized = true
-				}
-				if *v.open && !a.commentsBelow {
-					a.theaterSide(c, "watch-side", width, fixed)
-				}
-			})
+		if below && !a.fullScreen() {
+			// The light belongs under both panes, clear of the split handle.
+			var progress watchProgress
+			a.theaterBelow(c, "watch-below", func() { progress = v.stage() }, fixed)
+			a.watchMiniProgress(c, progress, 0, 0)
+			return
 		}
+		ui.Row(c.Key("watch-theater")).Fill().AlignItems(ui.Stretch).Children(func() {
+			// Share the video's width without clipping the light to its corners.
+			ui.Row(c.Key("watch-stage")).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
+				a.watchMiniProgress(c, v.stage(), 0, 0)
+			})
+			if a.fullScreen() || !*v.open || a.commentsBelow {
+				return
+			}
+			if at < 0 { // The theater toggle explicitly opened the panel.
+				if len(tabs) == 0 {
+					*v.open = false
+					return
+				}
+				at, *v.selected = 0, tabs[0].id
+				*v.initialized = true
+			}
+			a.theaterSide(c, "watch-side", width, fixed)
+		})
 		return
 	}
 	if below {
@@ -370,7 +374,15 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 			picture := ui.Box(c.Key("watch-ambient")).Absolute().Left(at.stage.X+at.inset).Top(at.stage.Y).Size(at.stage.W-2*at.inset, at.stage.H).PassThrough()
 			a.mainVideo.ambient.show(v.key, picture, v.player, v.playing && !a.pipOn, [4]float32{1: watchTitleShade * onOff(brief, 1, 1-info), 2: open, 3: info})
 		}
-		stage.Children(v.stage)
+		var progress watchProgress
+		stage.Children(func() { progress = v.stage() })
+		// With the details put away the tabs sit under the picture. Anchor
+		// the light below them, keeping its endpoint at the picture's right.
+		bottom := float32(0)
+		if details {
+			bottom = h - at.stage.Y - at.stage.H
+		}
+		a.watchMiniProgress(c, progress, w-at.stage.X-at.stage.W+at.inset, bottom)
 		// If a picture is already visible, move it smoothly when late
 		// comments open the panel. Empty stages start at their final size.
 		if !*v.initialized && a.mainVideo.ambient.on && a.mainVideo.ambient.source != nil {
