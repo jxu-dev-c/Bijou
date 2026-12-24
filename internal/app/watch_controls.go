@@ -90,23 +90,22 @@ func drawPlayedEdge(p *ui.Painter, r ui.Rect, alpha float32) {
 	if r.W <= 0 {
 		return
 	}
-	// A one-device-pixel shadow separates the line from bright frames
-	// without spilling past the playhead or blurring the picture below.
+	// Fade out vertically within four device pixels. Unlike a blur,
+	// the shadow ends precisely at the playhead.
 	pixel := 1 / p.Scale()
 	shadow := ui.RGB(12, 12, 28)
 	prefs := p.Preferences()
-	if !prefs.HighContrast && !prefs.ReduceTransparency {
-		shadow = shadow.Alpha(0.62)
-	}
-	p.Fill(ui.Rect{X: r.X, Y: r.Y - pixel, W: r.W, H: r.H + 2*pixel}, shadow, 0)
-	if prefs.HighContrast {
-		p.Fill(r, white, 0)
+	if prefs.HighContrast || prefs.ReduceTransparency {
+		p.Fill(ui.Rect{X: r.X, Y: r.Y - 2*pixel, W: r.W, H: r.H + 4*pixel}, shadow, 0)
+		p.Fill(r, onOff(prefs.HighContrast, white, bijouAccentDark.Mix(mediaProgress, alpha)), 0)
 		return
 	}
-	if prefs.ReduceTransparency {
-		p.Fill(r, bijouAccentDark.Mix(mediaProgress, alpha), 0)
-		return
-	}
+	depth := 4 * pixel
+	inner, outer := shadow.Alpha(0.76), shadow.Alpha(0)
+	p.FillGradient(ui.Rect{X: r.X, Y: r.Y - depth, W: r.W, H: depth},
+		ui.LinearGradient{Angle: 180, From: outer, To: inner}, 0)
+	p.FillGradient(ui.Rect{X: r.X, Y: r.Y + r.H, W: r.W, H: depth},
+		ui.LinearGradient{Angle: 180, From: inner, To: outer}, 0)
 	p.FillGradient(r, ui.LinearGradient{Angle: 90, From: watchGlow.Mix(mediaProgress, 0.35), To: mediaProgress}, 0)
 	tip := min(r.W, 36)
 	p.FillGradient(ui.Rect{X: r.X + r.W - tip, Y: r.Y, W: tip, H: r.H},

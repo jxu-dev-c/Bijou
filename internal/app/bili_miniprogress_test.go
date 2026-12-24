@@ -226,8 +226,7 @@ func TestWatchPlayedEdge(t *testing.T) {
 	if img.RGBAAt(0, 100) == bg || img.RGBAAt(235, 100) != bg {
 		t.Error("missing left edge or light in the unplayed video")
 	}
-	// On pale footage the shadow must separate the line from the
-	// picture, but extend just one device pixel above and below it.
+	// On pale footage the shadow fades to the picture within four pixels.
 	background = ui.Hex("#d2d0de")
 	for _, scale := range []int{1, 2} {
 		tt.SetScale(float32(scale))
@@ -236,14 +235,22 @@ func TestWatchPlayedEdge(t *testing.T) {
 		x, y := 100*scale, 100*scale
 		picture := img.RGBAAt(x, y-10)
 		line := mediaLuminance(img.RGBAAt(x, y))
-		for _, edge := range []int{y - 2, y + scale} {
+		for _, step := range []int{-1, 1} {
+			edge := y - 2
+			if step > 0 {
+				edge = y + scale
+			}
 			shade := mediaLuminance(img.RGBAAt(x, edge))
 			if ratio := (line + 0.05) / (shade + 0.05); ratio < 3 {
 				t.Errorf("%dx: line to shadow contrast %.2f:1", scale, ratio)
 			}
+			outer := mediaLuminance(img.RGBAAt(x, edge+3*step))
+			if outer <= shade || outer >= mediaLuminance(picture) || img.RGBAAt(x, edge+4*step) != picture {
+				t.Errorf("%dx: expected a four-pixel shadow fading outward", scale)
+			}
 		}
-		if img.RGBAAt(x, y-3) != picture || img.RGBAAt(x, y+scale+1) != picture || img.RGBAAt(170*scale, y) != picture {
-			t.Errorf("%dx: progress shadow spilled into the picture", scale)
+		if img.RGBAAt(170*scale, y) != picture {
+			t.Errorf("%dx: progress shadow extends past the playhead", scale)
 		}
 	}
 	tt.SetScale(1)
