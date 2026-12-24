@@ -411,7 +411,7 @@ func TestSharedWatchGeometry(t *testing.T) {
 				tabButton, hasTab := tt.Access(tab)
 				comment, hasComment := tt.Find("Hello")
 				if !ok || !hasTitle || countText(tt, title) != 1 || !hasTab || !hasComment || tt.HasText(label) ||
-					text.Y < bar.Y+bar.H || comment.X < bar.X+bar.W || text.Y+text.H > tabButton.Bounds.Y ||
+					text.Y < bar.Y+bar.H || text.Y > bar.Y+bar.H/2+28 || comment.X < bar.X+bar.W || text.Y+text.H > tabButton.Bounds.Y ||
 					tabButton.Bounds.Y+tabButton.Bounds.H != float32(size[1])-watchRailGap {
 					t.Fatalf("%v: stage %+v, title %+v, bottom tab %+v, texts %v", size, bar, text, tabButton.Bounds, tt.Texts())
 				}
@@ -454,7 +454,7 @@ func TestSharedWatchGeometry(t *testing.T) {
 						tt.Advance(time.Second)
 						tt.Frame()
 					}
-					top := float32(size[1]) - watchTrackHeight - watchRailW
+					top := float32(size[1]) - watchTrackInset - watchTrackHeight - watchRailW
 					right = 0
 					for _, name := range row {
 						button, ok := tt.Access(name)
@@ -550,7 +550,7 @@ func TestWatchTimeFollowsPointer(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		testViewMu.Lock()
 		defer testViewMu.Unlock()
-		ui.Column(c).Fill().Justify(ui.End).Children(func() { track.draw(c) })
+		ui.Column(c).Fill().Justify(ui.End).PaddingBottom(watchTrackInset).Children(func() { track.draw(c) })
 	}, 640, 240)
 	tt.Frame()
 	tt.Frame()
@@ -565,7 +565,7 @@ func TestWatchTimeFollowsPointer(t *testing.T) {
 		tt.Frame()
 		want := formatClock(time.Duration(float64(track.duration)*float64(f))) + " / 2:00"
 		tip, ok := tt.Find(want)
-		if !ok || tip.X < bar.X || tip.X+tip.W > bar.X+bar.W || tip.Y+tip.H > bar.Y {
+		if !ok || tip.X < bar.X || tip.X+tip.W > bar.X+bar.W || tip.Y <= y || tip.Y+tip.H > 240 {
 			t.Fatalf("tip %q %+v outside track %+v, %q", want, tip, bar, tt.Texts())
 		}
 	}
@@ -580,6 +580,35 @@ func TestWatchTimeFollowsPointer(t *testing.T) {
 	tt.Frame()
 	if seek != 90*time.Second || tt.HasText("1:30 / 2:00") {
 		t.Fatalf("after leaving timeline: %q, seek=%v", tt.Texts(), seek)
+	}
+}
+
+func TestWatchTimeFloatsBelowTrack(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	bp := a.bili.player
+	waitUntil(t, a, tt, "stream", func() bool { return bp.pl.vp != nil })
+	bp.paused, bp.drawerOpen = true, true
+	tt.Frame()
+	tt.Advance(time.Second)
+	bar, ok := tt.Find("进度")
+	title, hasTitle := tt.Find(bp.video.Title)
+	byline, hasByline := tt.Find(bp.video.Owner.Name)
+	if !ok || !hasTitle || !hasByline {
+		t.Fatalf("missing player details: %q", tt.Texts())
+	}
+	x, y := bar.X+bar.W/2, bar.Y+bar.H/2
+	tt.Move(x, y)
+	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
+	dur := bp.duration()
+	tip, ok := tt.Find(formatClock(dur/2) + " / " + formatClock(dur))
+	if !ok || tip.Y <= y || abs32(tip.X+tip.W/2-x) > 1 {
+		t.Fatalf("expected clock below pointer (%v, %v), got %+v", x, y, tip)
+	}
+	for name, before := range map[string]ui.Rect{"进度": bar, bp.video.Title: title, bp.video.Owner.Name: byline} {
+		if after, ok := tt.Find(name); !ok || after != before {
+			t.Errorf("%s moved on hover from %+v to %+v", name, before, after)
+		}
 	}
 }
 

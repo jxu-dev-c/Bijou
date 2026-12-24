@@ -18,8 +18,13 @@ const (
 	watchButtonInset float32 = 18 // button inset when the bar spans the window
 	watchControlGap          = 8
 	watchTrackHeight float32 = 30 // hit target, independent of the painted line
-	// Keep subtitles and the hover region aligned with the full control strip.
-	watchBarInset = panelBarH + watchTrackHeight + 4
+	watchTipGap              = 16
+	watchTipHeight           = 20
+	// At the window edge leave room for the floating clock even at rest.
+	// The lower half of the seek target already supplies part of that room.
+	watchTrackInset    = watchTipGap + watchTipHeight + 4 - watchTrackHeight/2
+	watchControlHeight = panelBarH + watchTrackHeight + 4
+	watchBarInset      = watchControlHeight + watchTrackInset
 )
 
 // watchStage keeps the native video cutout and the clipped overlays on the
@@ -150,8 +155,8 @@ type watchFooter struct {
 }
 
 func watchControlHost(c *ui.Context) ui.Element {
-	return ui.Box(c.Key("watch-footer")).Absolute().Left(0).Right(0).Bottom(0).
-		Height(watchBarInset).ZIndex(16).PassThrough()
+	return ui.Box(c.Key("watch-footer")).Absolute().Left(0).Right(0).Bottom(watchTrackInset).
+		Height(watchControlHeight).ZIndex(16).PassThrough()
 }
 
 func (a *app) foldedWatch() bool {
@@ -245,7 +250,7 @@ func (a *app) drawWatchControls(c *ui.Context, h watchHUD) {
 		light := !a.clear && !a.pipOn && a.mainVideo.posterAlpha == 0 && h.timeline.ready && h.timeline.duration > 0
 		if light || visible {
 			alpha := onOff(light, h.alpha, 1)
-			bar := h.timeline.drawTrack(c, alpha, a.rateOf(h.source), buttonsH)
+			bar := h.timeline.drawTrack(c, alpha, a.rateOf(h.source))
 			if !light {
 				bar.Opacity(h.alpha)
 			}
@@ -458,7 +463,7 @@ func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, a
 
 // The small window only shows a timeline with the buttons visible.
 func (t watchTimeline) draw(c *ui.Context) {
-	t.drawTrack(c, 1, 1, panelBarH)
+	t.drawTrack(c, 1, 1)
 }
 
 const watchKnobRadius float32 = 11
@@ -533,7 +538,7 @@ func drawWatchGlint(p *ui.Painter, track ui.Rect, f, alpha, pulse float32) {
 	p.ImageRegion(watchGlint(), ui.Rect{}, dst, ui.ImageOptions{Tint: white.Alpha(0.82 * alpha)})
 }
 
-func (t watchTimeline) drawTrack(c *ui.Context, alpha float32, speed float64, buttonsH float32) ui.Element {
+func (t watchTimeline) drawTrack(c *ui.Context, alpha float32, speed float64) ui.Element {
 	bar := ui.Box(c.Key("watch-progress")).Height(watchTrackHeight).Cursor(ui.CursorPointer).
 		Label(tl(onOff(alpha > 0, "进度", "迷你进度条")))
 	w := bar.Bounds().W
@@ -663,12 +668,21 @@ func (t watchTimeline) drawTrack(c *ui.Context, alpha float32, speed float64, bu
 		if name := sponsorMarkAt(t.marks, pointer, w); name != "" {
 			tip = joinMeta(tip, tl(name))
 		}
-		tipW := min(w, 280, max(116, float32(len([]rune(tip))*9+24)))
+		const pad = 10
+		textW, _ := c.MeasureText(0, ui.Span{Text: tl(tip), Size: 13, Weight: 600})
+		tipW := min(w, 280, float32(math.Ceil(float64(textW)))+2*pad)
 		x := max(0, min(w-tipW, watchKnobX(pointer, w)-tipW/2))
+		// Follow the track through layout changes without moving the details
+		// or intercepting a drag over the label.
 		bar.Children(func() {
-			ui.Box(c.Key("watch-tip")).Absolute().Bottom(watchTrackHeight + buttonsH + 8).Left(x).Width(tipW).Height(32).PaddingX(9).Radius(9).Center().
-				Background(ui.RGBA(20, 20, 24, 0.88)).PassThrough().Children(func() {
-				ui.Text(c, tl(tip)).FontSize(14).FontWeight(600).TextColor(white).SingleLine()
+			anchor := ui.Box(c.Key("watch-tip-anchor")).Absolute().Left(x).Top(watchTrackHeight/2 + watchTipGap).
+				Width(tipW).Height(0).PassThrough()
+			ui.Overlay(c, func() {
+				ui.Box(c.Key("watch-tip")).AttachTo(anchor, ui.AnchorBottom, ui.AnchorTop).
+					Width(tipW).Height(watchTipHeight).PaddingX(pad).Radius(7).Center().
+					Background(ui.RGBA(20, 20, 24, 0.88)).PassThrough().Children(func() {
+					ui.Text(c, tl(tip)).FontSize(13).FontWeight(600).TextColor(white).SingleLine().PassThrough()
+				})
 			})
 		})
 	}

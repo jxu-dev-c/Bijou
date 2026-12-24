@@ -433,6 +433,7 @@ func (a *app) pipView(c *ui.Context) {
 			})
 			if progress != nil {
 				progress()
+				ui.Box(c).Height(watchTrackInset).PassThrough()
 			}
 		})
 	})

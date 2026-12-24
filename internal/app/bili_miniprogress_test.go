@@ -23,7 +23,8 @@ func TestBiliMiniProgressWhenControlsHide(t *testing.T) {
 	}
 	tt.SetSize(1100, 760)
 	tt.Frame()
-	tt.Move(300, 300) // over the stage: the controls show
+	tt.Advance(time.Second) // let the portrait video settle before comparing the controls
+	tt.Move(300, 300)       // over the stage: the controls show
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
@@ -104,19 +105,19 @@ func TestWatchProgressBelowTabsAndTheaterPanel(t *testing.T) {
 	r := idle()
 	for _, label := range []string{"相关推荐", "评论", "AI"} {
 		tab, ok := tt.Access(label)
-		if !ok || r.Y < tab.Bounds.Y+tab.Bounds.H || r.Y+r.H != 760 {
+		if !ok || r.Y < tab.Bounds.Y+tab.Bounds.H || r.Y+r.H != 760-watchTrackInset {
 			t.Errorf("progress %+v should be at the window bottom below %s %+v", r, label, tab.Bounds)
 		}
 	}
 	a.theater = true
-	if r := idle(); r.Y+r.H != 760 {
+	if r := idle(); r.Y+r.H != 760-watchTrackInset {
 		t.Errorf("theater: progress left the window bottom: %+v", r)
 	}
 	for _, below := range []bool{false, true} {
 		a.commentsBelow = below
 		bp.drawerOpen = true
 		r := idle()
-		bottom := float32(760)
+		bottom := 760 - watchTrackInset
 		if below {
 			bottom -= a.commentsH + 12
 		}
@@ -214,7 +215,7 @@ func TestWatchPlayedEdge(t *testing.T) {
 			host := ui.Column(c).Width(340).Height(100 + watchTrackHeight/2).Justify(ui.End)
 			host.Children(func() {
 				bp := &biliPlayer{pl: players{vp: v}, paused: true}
-				a.biliTimeline(bp, time.Minute).drawTrack(c, 0, 1, panelBarH)
+				a.biliTimeline(bp, time.Minute).drawTrack(c, 0, 1)
 			})
 		})
 	}, 360, 140)
@@ -336,7 +337,7 @@ func TestWatchGlintTransition(t *testing.T) {
 	bp := &biliPlayer{paused: true, pl: players{vp: v}}
 	a := &app{}
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Justify(ui.End).Background(ui.Hex("#141525")).Children(func() {
+		ui.Column(c).Fill().Justify(ui.End).PaddingBottom(watchTrackInset).Background(ui.Hex("#141525")).Children(func() {
 			a.biliTimeline(bp, v.dur).draw(c)
 		})
 	}, 360, 150)

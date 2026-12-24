@@ -137,7 +137,7 @@ const (
 	watchEdge    float32 = 28 // from the window's edge to the picture
 	watchRailW   float32 = 44 // a button of the rail
 	watchRailGap float32 = 14 // from it to the window's edge
-	watchInfoGap float32 = 40
+	watchInfoGap float32 = 4
 	watchInfoH   float32 = 118 // the title, who made it and a line about it
 	watchTitleH  float32 = 32
 	watchBylineH float32 = 40
@@ -401,16 +401,17 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 		left := at.stage.X * info
 		right := (w - at.stage.X - at.stage.W) * info
 		trackRight := right * open
-		bottom := (windowH - at.stage.Y - at.stage.H) * info
+		inset := watchTrackInset * (1 - info)
+		bottom := (windowH-at.stage.Y-at.stage.H)*info + inset
 		f := a.watchFooter
 		if !below {
 			// Share stacking order with the tabs so they remain clickable.
 			f.host = watchControlHost(c)
 		}
-		f.host.Right(trackRight).Bottom(bottom)
+		f.host.Right(trackRight).Bottom(max(watchTrackInset, bottom))
 		f.left, f.right = left, right-trackRight
 		f.width = w - left - right
-		f.railBottom = watchTrackHeight + (watchRailGap-watchTrackHeight)*info
+		f.railBottom = watchTrackHeight + (watchRailGap-watchTrackHeight)*info + inset
 		stage.Children(v.stage)
 		// If a picture is already visible, move it smoothly when late
 		// comments open the panel. Empty stages start at their final size.

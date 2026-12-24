@@ -300,7 +300,7 @@ func TestBiliPipPlaysTheVideo(t *testing.T) {
 	}
 	progress, found := pt.Find("进度")
 	pause, ok := pt.Find("暂停")
-	if !found || !ok || progress.Y < pause.Y+pause.H || progress.Y+progress.H != 270 {
+	if !found || !ok || progress.Y < pause.Y+pause.H || progress.Y+progress.H != 270-watchTrackInset {
 		t.Fatalf("小窗: progress %+v should sit below pause %+v", progress, pause)
 	}
 	if ai, ok := pt.Access("上一集"); !ok || !ai.Disabled {
@@ -718,7 +718,7 @@ func TestWatchWideHidesToolsButKeepsRail(t *testing.T) {
 	checkRail := func() {
 		t.Helper()
 		tab, ok := tt.AccessByRole(ui.RoleTab, "评论")
-		if !ok || tab.Bounds.Y+tab.Bounds.H != 800-onOff(bp.drawerOpen, watchRailGap, watchTrackHeight) {
+		if !ok || tab.Bounds.Y+tab.Bounds.H != 800-onOff(bp.drawerOpen, watchRailGap, watchTrackHeight+watchTrackInset) {
 			t.Fatalf("comments tab missing or displaced at rest: %+v", tab.Bounds)
 		}
 	}
@@ -748,7 +748,7 @@ func TestWatchWideHidesToolsButKeepsRail(t *testing.T) {
 	tt.SetSize(960, 620)
 	rest()
 	before, _ := tt.Access("评论")
-	tt.Move(watchButtonInset+watchRailW/2, 620-watchTrackHeight-watchRailW/2-watchRailW-railButtonGap)
+	tt.Move(watchButtonInset+watchRailW/2, 620-watchTrackInset-watchTrackHeight-watchRailW/2-watchRailW-railButtonGap)
 	settle()
 	if after, ok := tt.Access("评论"); !ok || after.Bounds != before.Bounds {
 		t.Fatalf("waking the controls moved comments from %+v to %+v", before.Bounds, after.Bounds)
@@ -761,7 +761,7 @@ func TestWatchWideHidesToolsButKeepsRail(t *testing.T) {
 		}
 	}
 	track, ok := tt.Find("进度")
-	if !ok || track.Y < before.Bounds.Y+before.Bounds.H || track.Y+track.H != 620 {
+	if !ok || track.Y < before.Bounds.Y+before.Bounds.H || track.Y+track.H != 620-watchTrackInset {
 		t.Fatalf("stacked controls displaced the track: %+v below %+v", track, before.Bounds)
 	}
 	click(t, tt, "暂停")
