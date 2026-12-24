@@ -66,7 +66,7 @@ type settings struct {
 	Companion      bool          `json:"companion,omitempty"`      // 客厅伴侣服务: serve paired Bijou TVs on the LAN
 	UIScale        float32       `json:"uiScale,omitempty"`        // 界面大小, one of uiScales; 0 for 100%
 	YTQuality      int           `json:"ytQuality,omitempty"`      // MyYouTube's 固定画质, a height of ytQualities; 0 for 自动 (#128)
-	YTTheater      bool          `json:"ytTheater"`                // MyYouTube opens videos in 剧场 (#130)
+	YTTheater      bool          `json:"ytTheater,omitempty"`      // MyYouTube opens videos in 剧场 (#130)
 	YTAudioLang    string        `json:"ytAudioLang,omitempty"`    // MyYouTube plays dubbed videos in this language, "" in the original (#16)
 	AISub          *aisub.Config `json:"aiSub,omitempty"`          // AI 实时字幕用户自填接口配置
 	AISubAuto      bool          `json:"aiSubAuto,omitempty"`      // 无自带字幕时自动启用 AI 字幕
@@ -178,7 +178,7 @@ func (s settings) equal(other settings) bool {
 		maps.Equal(s.KeyBindings, other.KeyBindings)
 }
 
-var defaultSettings = settings{Danmaku: true, Volume: 1, PlaybackSpeed: 1, AutoUpdate: true, YTTheater: true}
+var defaultSettings = settings{Danmaku: true, Volume: 1, PlaybackSpeed: 1, AutoUpdate: true}
 
 // settingsFile is where they are kept; "" without a configuration
 // directory, as in a test.

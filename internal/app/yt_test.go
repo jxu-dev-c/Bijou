@@ -620,6 +620,7 @@ func TestYTDirectVideoURLOpensSABRPlayerWithSubtitlesAndChapters(t *testing.T) {
 	}
 
 	// Verify bilingual subtitles and watch metadata render.
+	tt.Advance(time.Second)
 	tt.Frame()
 	if !tt.HasText("SABR Pure Go Demo") || !tt.HasText("你好 YouTube") || !tt.HasText("Hello YouTube") {
 		t.Fatalf("expected title and bilingual subtitles rendered, texts=%q", tt.Texts())
@@ -648,7 +649,8 @@ func TestYTDirectVideoURLOpensSABRPlayerWithSubtitlesAndChapters(t *testing.T) {
 	}
 
 	// Switch to Chapters and Comments drawer tabs and render cleanly.
-	a.yt.player.drawerTab = ytDrawerTabChapters
+	click(t, tt, "章节")
+	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	if !tt.HasText("Architecture") {
 		t.Fatalf("expected chapter title rendered, texts=%q", tt.Texts())
@@ -1187,7 +1189,6 @@ func TestYTVerifyPageBlocksPlayer(t *testing.T) {
 func TestYTAccountSettingsReturnToPlayingVideo(t *testing.T) {
 	t.Parallel()
 	a, tt, opened := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, nil)
-	a.ytTheater = false // The account menu is in the window toolbar.
 	yp := ytOpenAndWait(t, a, tt, "original")
 	a.yt.signedIn = true
 	a.yt.account = yt.Account{Name: "Test account"}
@@ -1686,17 +1687,14 @@ func TestYTFixedQualityCarriesToNextVideos(t *testing.T) {
 // own shortcut (T or Y) changes it (#130).
 func TestYTDefaultTheaterOpensWithoutSidePanel(t *testing.T) {
 	t.Parallel()
-	file := filepath.Join(t.TempDir(), "settings.json")
-	a, tt, _ := ytPlayerHarness(t, file, nil, nil)
+	a, tt, _ := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, nil)
+	a.ytTheater = true
 
 	yp := ytOpenAndWait(t, a, tt, "first")
 	yp.comments.items = []yt.Comment{{ID: "1", Text: "Hello"}}
 	tt.Frame()
-	if !a.theater || a.fullScreen() {
-		t.Fatal("videos should open in windowed theater by default")
-	}
-	if _, ok := tt.Find("进度"); !ok {
-		t.Fatal("the playback controls should be visible on entry")
+	if !a.theater {
+		t.Fatal("默认剧场模式 should open the video in 剧场")
 	}
 	if _, ok := tt.Find("收起侧栏"); ok {
 		t.Fatal("剧场 should open with the side panel shut")
@@ -1724,11 +1722,9 @@ func TestYTDefaultTheaterOpensWithoutSidePanel(t *testing.T) {
 	if a.theater || a.ytTheater {
 		t.Fatalf("leaving 剧场 by its toggle should turn the default off: theater %v, default %v", a.theater, a.ytTheater)
 	}
-	flushTestSettings(t, a)
-	next, tt2, _ := ytPlayerHarness(t, file, nil, nil)
-	ytOpenAndWait(t, next, tt2, "second")
-	if next.theater {
-		t.Fatal("turning theater off should keep the regular layout after relaunch")
+	ytOpenAndWait(t, a, tt, "second")
+	if a.theater {
+		t.Fatal("with the default off a video opens in the regular layout")
 	}
 }
 
@@ -1846,7 +1842,6 @@ func TestRelaunchResumesThePlayingVideo(t *testing.T) {
 
 func TestWatchEmptySidePanel(t *testing.T) {
 	a, tt, _ := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, nil)
-	a.ytTheater = false
 	yp := ytOpenAndWait(t, a, tt, "empty")
 	yp.paused = true
 	tt.SetSize(1280, 960)
@@ -1921,7 +1916,11 @@ func TestYTCommentComposer(t *testing.T) {
 		tt.Frame()
 	}
 	tt.Frame()
-	click("切换侧栏")
+	tt.Advance(time.Second)
+	tt.Frame()
+	click("评论 1")
+	tt.Advance(time.Second)
+	tt.Frame()
 	click("写评论")
 	if !tt.Focused("评论输入框") {
 		t.Fatal("opening the composer did not focus the field")

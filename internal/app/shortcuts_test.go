@@ -141,8 +141,8 @@ func TestYouTubePlayerKeys(t *testing.T) {
 		t.Fatal("K did not pause")
 	}
 	press(0, ui.KeyT)
-	if a.theater {
-		t.Fatal("T did not leave theater")
+	if !a.theater {
+		t.Fatal("T did not switch to theater")
 	}
 	fp := players.at(0)
 	for _, tc := range []struct {
@@ -188,7 +188,6 @@ func TestPlatformKeysYieldToBindingsAndDialogs(t *testing.T) {
 	t.Parallel()
 	a, tt, _ := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, nil)
 	yp := ytOpenAndWait(t, a, tt, "custom")
-	click(t, tt, "返回")
 	a.bindKey(actPlayPause, keyCombo{0, ui.KeyM})
 	a.bindKey(actSpeedUp, keyCombo{0, ui.KeyJ})
 	tt.Frame()

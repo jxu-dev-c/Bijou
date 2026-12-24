@@ -38,7 +38,6 @@ func TestVideoBackToSearchStopsPlayback(t *testing.T) {
 		return a.biliPlaying() && a.bili.player.pl.vp != nil && a.bili.player.pl.vp.Playing()
 	})
 	result := a.bili.player.pl.vp
-	tt.Key(0, ui.KeyEscape) // Leave theater.
 	click(t, tt, "返回")
 	waitUntil(t, a, tt, "return to search", func() bool {
 		return a.onPage(pageHub) && tt.HasText("Ocean waves") && (a.yt.player == nil || !a.yt.player.loading)
@@ -81,7 +80,6 @@ func TestVideoOriginFromDownloads(t *testing.T) {
 				t.Fatal("the download list covered the player")
 			}
 			tt.Frame()
-			tt.Key(0, ui.KeyEscape) // Leave theater.
 			click(t, tt, "返回")
 			tt.Frame()
 			if !a.onPage(pageYTDownloads) || !tt.HasText("Coastline") || !tt.HasText("coast.mp4") {
@@ -245,7 +243,6 @@ func TestVideoHistoryOverPlayerAndUpNext(t *testing.T) {
 	a.openHubLog()
 	a.openVideos(modeBili)
 	a.hubOpenItem(hub.Item{Source: hub.Bili, ID: "first", Title: "Original"})
-	a.theater = false // History is in the regular player toolbar.
 	it := hub.Item{Source: hub.Bili, ID: "second", Title: "Another", Progress: time.Minute, Duration: time.Hour}
 	a.hub.Record(it)
 	u := &a.hubUI
@@ -258,7 +255,6 @@ func TestVideoHistoryOverPlayerAndUpNext(t *testing.T) {
 	if a.bili.player == nil || a.bili.player.video.BVID != it.ID {
 		t.Fatal("history selection did not play")
 	}
-	tt.Key(0, ui.KeyEscape) // Leave theater.
 	tt.Key(0, ui.KeyBack)
 	tt.Frame()
 	tt.Frame()
@@ -270,14 +266,12 @@ func TestVideoHistoryOverPlayerAndUpNext(t *testing.T) {
 	if !a.biliPlaying() || a.bili.player == nil || a.bili.player.video.BVID != "first" {
 		t.Fatalf("history replaced the underlying player: %q", tt.Texts())
 	}
-	tt.Key(0, ui.KeyEscape) // Leave theater.
 	click(t, tt, "返回")
 	tt.Frame()
 	a.openBijouHome()
 	tt.Frame()
 	click(t, tt, "继续播放")
 	tt.Frame()
-	tt.Key(0, ui.KeyEscape) // Leave theater.
 	click(t, tt, "返回")
 	tt.Frame()
 	if !a.bijouHomeOpen || !tt.HasText("继续播放") {
@@ -303,7 +297,6 @@ func TestVideoCreatorSecondPlaybackRestoresOriginal(t *testing.T) {
 	creator := b.top()
 	click(t, tt, "Next upload")
 	tt.Frame()
-	tt.Key(0, ui.KeyEscape) // Leave theater.
 	click(t, tt, "返回")
 	tt.Frame()
 	if b.top() != creator || !tt.HasText("Next upload") {
@@ -423,7 +416,6 @@ func TestVideoShortLinkOverPlayer(t *testing.T) {
 	a.searchVideos(a.query)
 	a.query = "" // clearing the field doesn't cancel an already submitted link
 	waitUntil(t, a, tt, "short link", func() bool { return a.bili.player != nil && a.bili.player.video.BVID == "BV1nVs16tESg" })
-	a.escape() // Leave theater.
 	a.escape()
 	tt.Frame()
 	if !a.biliPlaying() || a.bili.player == nil || a.bili.player.video.BVID != first || a.query != "" {

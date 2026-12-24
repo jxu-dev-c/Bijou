@@ -45,12 +45,12 @@ func TestBiliSponsorSkipsMutesOffersAndMovesOn(t *testing.T) {
 	a.sponsor = sponsorSettings{on: true, server: srv.URL + "/api/"}
 	a.switchMode(modeBili)
 	a.biliOpenVideo(detail.Video)
-	a.theater = false
 	waitUntil(t, a, tt, "video and segments loaded", func() bool {
 		bp := a.bili.player
 		return bp != nil && bp.detailLoaded && bp.pl.vp != nil && !bp.loading && len(bp.sponsor.segs) == 8
 	})
 	bp := a.bili.player
+	click(t, tt, "选集")
 	if !tt.HasText("整片 · 品牌合作") {
 		t.Fatalf("no 整片 badge in %q", tt.Texts())
 	}
