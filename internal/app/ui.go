@@ -609,25 +609,50 @@ func (a *app) stepZoom(d int) {
 	a.toast = fmt.Sprintf("界面大小 %d%%", int(math.Round(float64(z)*100)))
 }
 
-// installZoomMenu makes the zoom items of macOS's 显示 menu step 界面大小.
-// The default menu's items zoom web pages only and do nothing here, yet
-// take ⌘= ⌘- ⌘0 before the view sees them. Elsewhere there is no menu and
-// the view's own shortcuts take the keys.
-func (a *app) installZoomMenu() {
-	if runtime.GOOS != "darwin" {
-		return
+// macOS takes the zoom shortcuts before the view sees them. Its default
+// menu zooms web pages, so use Bijou's own zoom and window actions here.
+func (a *app) installAppMenu() {
+	if runtime.GOOS == "darwin" {
+		mygo.App.SetMenu(mygo.NewMenu(a.appMenuItems()))
+	}
+}
+
+func (a *app) appMenuItems() []*mygo.MenuItem {
+	action := func(fn func()) func(*mygo.MenuItem, *mygo.Window) {
+		return func(*mygo.MenuItem, *mygo.Window) { a.post(fn) }
 	}
 	zoom := func(d int) func(*mygo.MenuItem, *mygo.Window) {
-		return func(*mygo.MenuItem, *mygo.Window) { a.post(func() { a.stepZoom(d) }) }
+		return action(func() { a.stepZoom(d) })
 	}
-	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
-		{Role: mygo.RoleAppMenu},
-		{Role: mygo.RoleFileMenu},
+	file := []*mygo.MenuItem{
+		{Label: tl(a.homeTitle()), Click: action(a.openHome)},
+	}
+	for _, mode := range a.modes.shown() {
+		file = append(file, &mygo.MenuItem{Label: tl(sourceLabel(mode)), Click: action(func() { a.openChannel(mode) })})
+	}
+	file = append(file, mygo.Separator(),
+		&mygo.MenuItem{Label: tl(favoritesTitle()), Click: action(a.openFavorites)},
+		&mygo.MenuItem{Label: tl("下载列表"), Click: action(a.openActiveDownloads)},
+		mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleClose})
+	var opacity []*mygo.MenuItem
+	for _, v := range seeThroughSteps {
+		opacity = append(opacity, &mygo.MenuItem{Label: tl(seeThroughLabel(v)), Click: action(func() { a.pickSeeThrough(v) })})
+	}
+	return []*mygo.MenuItem{
+		{Role: mygo.RoleAppMenu, Submenu: []*mygo.MenuItem{
+			{Role: mygo.RoleAbout}, mygo.Separator(),
+			{Label: tl("设置"), Accelerator: "Command+,", Click: action(func() { a.pushPage(pageSettings) })},
+			mygo.Separator(), {Role: mygo.RoleServices}, mygo.Separator(),
+			{Role: mygo.RoleHide}, {Role: mygo.RoleHideOthers}, {Role: mygo.RoleUnhide},
+			mygo.Separator(), {Role: mygo.RoleQuit},
+		}},
+		{Role: mygo.RoleFileMenu, Submenu: file},
 		{Role: mygo.RoleEditMenu},
 		{Role: mygo.RoleViewMenu, Submenu: []*mygo.MenuItem{
-			{Label: tl("显示侧栏"), Accelerator: "Control+Command+S", Click: func(*mygo.MenuItem, *mygo.Window) { a.post(a.toggleSidebar) }},
-			{Label: tl("外观"), Click: func(*mygo.MenuItem, *mygo.Window) { a.post(a.toggleOrbitTheme) }},
-			{Label: tl("窗口置顶"), Accelerator: "Command+Shift+T", Click: func(*mygo.MenuItem, *mygo.Window) { a.post(a.toggleAlwaysOnTop) }},
+			{Label: tl("切换侧栏"), Accelerator: "Control+Command+S", Click: action(a.toggleSidebar)},
+			{Label: tl("外观"), Click: action(a.toggleOrbitTheme)},
+			{Label: tl("窗口置顶"), Accelerator: "Command+Shift+T", Click: action(a.toggleAlwaysOnTop)},
+			{Label: tl("窗口透明度"), Submenu: opacity},
 			mygo.Separator(),
 			{Role: mygo.RoleToggleDevTools},
 			mygo.Separator(),
@@ -638,7 +663,7 @@ func (a *app) installZoomMenu() {
 			{Role: mygo.RoleToggleFullScreen},
 		}},
 		{Role: mygo.RoleWindowMenu},
-	}))
+	}
 }
 
 // fitZoom is the zoom the view takes: 界面大小, but no larger than lets the

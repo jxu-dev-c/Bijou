@@ -203,7 +203,9 @@ type app struct {
 	aiSub           aiSubState
 	newBiliService  func(bili.Config) bili.Service // test hook for lazy Bilibili service creation
 	openBiliStream  func(ctx context.Context, rawURL string, opts media.StreamOptions, native bool) (players, error)
-	biliGridDensity string                     // Bilibili card size, empty follows the home grid
+	homeGridDensity string
+	ytGridDensity   string
+	biliGridDensity string
 	biliBullets     bool                       // opt-in for this session
 	biliWatchLayout string                     // "" (classic wide) or "immersive" (full-height player + integrated sidebar)
 	newYTService    func(yt.Config) yt.Service // test hook for lazy YouTube service creation
@@ -838,7 +840,7 @@ func Run() error {
 	a.setCompanion(a.comp.on, false)
 	a.agent.app = a
 	a.startAgent()
-	a.installZoomMenu()
+	a.installAppMenu()
 	mygo.App.WhenReady(func() {
 		setCrashLog(logDir())
 		if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {

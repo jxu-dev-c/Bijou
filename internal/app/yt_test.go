@@ -1617,11 +1617,7 @@ func TestYTDownloadAndResumeFromList(t *testing.T) {
 		return os.Rename(dst+".part", dst)
 	}
 	tt2.Frame()
-	click(tt2, "更多")
-	if err := tt2.ChooseMenuItem("下载列表"); err != nil {
-		t.Fatal(err)
-	}
-	tt2.Frame()
+	chooseHomeAction(t, a2, tt2, "下载列表")
 	click(tt2, "继续下载")
 	waitYTPost(t, a2, tt2, func() bool { return tt2.HasText("已完成") })
 	if _, err := os.Stat(filepath.Join(dir, "YouTube-频道-"+videoID+"-720p.jpg")); err != nil {

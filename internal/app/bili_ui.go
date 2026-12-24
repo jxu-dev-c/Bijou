@@ -17,46 +17,6 @@ func biliPageInset(winW float32) float32 {
 	return max(16, (winW-1500)/2)
 }
 
-func normalizeBiliGridDensity(raw string) string {
-	switch d := strings.ToLower(strings.TrimSpace(raw)); d {
-	case "large", "medium", "compact":
-		return d
-	}
-	return ""
-}
-
-// With no override the Bilibili feed has exactly the library's columns.
-func biliGridLayout(width float32, density string) pageGrid {
-	switch density {
-	case "large":
-		return homeGridSize(width, 360, 3)
-	case "medium":
-		return homeGridSize(width, 280, 4)
-	case "compact":
-		return homeGridSize(width, 212, 5)
-	}
-	return homeGrid(width)
-}
-
-func (a *app) biliDensityButton(c *ui.Context) {
-	icon := iconGrid
-	switch a.biliGridDensity {
-	case "medium":
-		icon = iconGridMedium
-	case "compact":
-		icon = iconGridCompact
-	}
-	b := railButton(c.Key("density"), watchTab{icon: icon, label: "切换视图"}, false, railEnd).Role(ui.RoleButton).
-		Absolute().Right(watchRailGap).Bottom(homeBottom + watchRailW + railButtonGap).ZIndex(35)
-	b.Menu(func(m *ui.Menu) {
-		for _, opt := range []struct{ key, label string }{{"", "自动"}, {"large", "大卡视图"}, {"medium", "标准视图"}, {"compact", "紧凑视图"}} {
-			if m.Item(tl(opt.label)).Radio(a.biliGridDensity == opt.key).Chosen() {
-				a.biliGridDensity = opt.key
-			}
-		}
-	})
-}
-
 func (a *app) biliBrowse(c *ui.Context, b *biliApp) {
 	a.biliEnsureActiveLoaded()
 	if top := b.top(); top != nil {
@@ -227,8 +187,7 @@ func (a *app) biliVideoGrid(c *ui.Context, b *biliApp, key string, l *biliVideoL
 		return
 	}
 	w, _ := c.Size()
-	a.biliDensityButton(c)
-	g := biliGridLayout(w, a.biliGridDensity)
+	g := feedGrid(c, w, &a.biliGridDensity)
 	g.feed(c, "bili-grid:"+key, &l.list, len(l.items), gridFeed{
 		loading: l.loading, loaded: l.loaded, hasMore: l.hasMore, more: onMore,
 		err: l.err, empty: emptyText, showError: func() { a.channelError(c, key, l.err, onRetry) },

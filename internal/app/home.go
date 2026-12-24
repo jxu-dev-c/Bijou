@@ -2,6 +2,7 @@ package app
 
 import (
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -357,6 +358,10 @@ func (a *app) homeNav(c *ui.Context, tab homeTab, h float32) {
 			}
 		})
 	}
+	// Windows and Linux have no application menu bar.
+	if runtime.GOOS == "darwin" {
+		return
+	}
 	more := railButton(c.Key("home-more"), watchTab{icon: iconMore, label: "更多"}, false, railStart).Role(ui.RoleButton).
 		Absolute().Left(watchRailGap).Bottom(homeBottom).ZIndex(35)
 	more.Menu(func(m *ui.Menu) { a.homeMenu(m, tab) })
@@ -381,8 +386,7 @@ func (a *app) homeAgain(tab homeTab) {
 }
 
 func (a *app) homeMenu(m *ui.Menu, tab homeTab) {
-	switch tab {
-	case homeChannel:
+	if tab == homeChannel {
 		if m.Item(tl(favoritesTitle())).Chosen() {
 			a.openFavorites()
 		}
@@ -391,16 +395,6 @@ func (a *app) homeMenu(m *ui.Menu, tab homeTab) {
 		}
 		if m.Item(tl(onOff(a.sidebarCollapsed, "显示侧栏", "隐藏侧栏"))).Chosen() {
 			a.toggleSidebar()
-		}
-		m.Separator()
-	case homeFeed:
-		if m.Item(tl("刷新")).Chosen() {
-			a.homeAgain(homeFeed)
-		}
-		m.Separator()
-	case homeHistory:
-		if m.Item(tl("刷新历史")).Chosen() {
-			a.refreshHubHistory()
 		}
 		m.Separator()
 	}
@@ -425,7 +419,53 @@ func (a *app) homeMenu(m *ui.Menu, tab homeTab) {
 
 // homeGrid is the covers' columns, five in a window of the default width.
 func homeGrid(width float32) pageGrid {
-	return homeGridSize(width, 212, 8)
+	return gridViews[0].layout(width)
+}
+
+type gridView struct {
+	key, label string
+	icon       *ui.SVG
+	minCard    float32
+	limit      int
+}
+
+var gridViews = [...]gridView{
+	{"", "自动", iconGrid, 212, 8},
+	{"large", "大卡视图", iconGrid, 360, 3},
+	{"medium", "标准视图", iconGridMedium, 280, 4},
+	{"compact", "紧凑视图", iconGridCompact, 212, 5},
+}
+
+func gridViewFor(key string) gridView {
+	key = strings.ToLower(strings.TrimSpace(key))
+	for _, view := range gridViews {
+		if view.key == key {
+			return view
+		}
+	}
+	return gridViews[0]
+}
+
+// The popup stays above the fixed right edge as the rail label folds away.
+func feedGrid(c *ui.Context, width float32, density *string) pageGrid {
+	sel := ui.SelectBase(c.Key(density), density)
+	view := gridViewFor(*density)
+	b := sel.Trigger.Value(tl(view.label))
+	unfold := !sel.Open() && (b.Hovered() || b.FocusVisible())
+	styleRailButton(c, b, watchTab{icon: view.icon, label: "切换视图"}, false, railEnd, unfold)
+	b.Absolute().Right(watchRailGap).Bottom(homeBottom + watchRailW + railButtonGap).ZIndex(35)
+	sel.Popup(func(panel ui.Element) {
+		panel.AttachTo(b, ui.AnchorTopRight, ui.AnchorBottomRight).Margin(0, 0, railButtonGap, 0)
+		floatGlass(c, panel.Width(168).Padding(6).Radius(20))
+		for i, option := range gridViews {
+			pickerRow(c, sel.Item(option.key), tl(option.label), option.key == view.key, i, nil)
+		}
+	})
+	return view.layout(width)
+}
+
+func (v gridView) layout(width float32) pageGrid {
+	return homeGridSize(width, v.minCard, v.limit)
 }
 
 func homeGridSize(width, minCard float32, limit int) pageGrid {
@@ -440,11 +480,11 @@ func homeList(l ui.Element, top float32) ui.Element {
 }
 
 func (a *app) homeFeedList(c *ui.Context, w float32) {
+	channelRefresh(c, "刷新", func() { a.homeAgain(homeFeed) })
 	refresh := a.videos.refresh
 	a.videos.refresh = false
 	batch := a.videoFeed(refresh)
-	g := homeGrid(w)
-	a.videoGridIn(c, batch, &a.videos.list, g)
+	a.videoGridIn(c, batch, &a.videos.list, feedGrid(c, w, &a.homeGridDensity))
 }
 
 // Keep the same rows in place while the first page is loading.
@@ -644,6 +684,7 @@ func (a *app) homeHistoryTools(c *ui.Context) {
 }
 
 func (a *app) homeHistoryList(c *ui.Context, w float32) {
+	channelRefresh(c, "刷新历史", a.refreshHubHistory)
 	u := &a.hubUI
 	a.hubMatchHistory()
 	var items []hub.Item
