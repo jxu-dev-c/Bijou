@@ -36,7 +36,7 @@ This page describes the `main` branch, and published builds may lag behind it. U
 
 ### One library
 
-- **Search** both services at once, or limit results to long-form videos or a single channel. Paste a video link to open it directly.
+- **Search** long-form videos on both services by default, or select Bilibili or YouTube to search just that service. Paste a video link to open it directly.
 - **Continue watching and history** resume from where you stopped. Progress is saved on your computer.
 - **Favorites** keeps videos from both services in one local list, with no account needed.
 - **Sidebar sources** combines both services under Home by default. To list them individually, choose **Separate** under **Settings → Channels & Accounts → Sidebar sources**. You can also reorder the channels or hide one.

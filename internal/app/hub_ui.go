@@ -62,29 +62,27 @@ func modeHubSource(m appMode) hub.Source {
 	return ""
 }
 
-// hubEverywhereRow is the dropdown row that searches every source for the
-// typed text at once. Each mode's dropdown puts it under its own suggestions:
-// first in the list, it was the row a quick press hit, and that turned a
-// search meant for this mode into a slower one over every source (#172).
-func (a *app) hubEverywhereRow(c *ui.Context, q string) {
+// Keep the cross-site shortcut below the channel suggestions so a quick
+// press still selects the first suggestion (#172).
+func (a *app) videoSearchRow(c *ui.Context, q string) {
 	if a.hub == nil || q == "" {
 		return
 	}
-	row := ui.Row(c.Key("hub-everywhere")).Height(34).PaddingX(10).Gap(8).Radius(8).
-		AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(tl("在所有来源中搜索"))
+	row := ui.Row(c.Key("search-videos")).Height(34).PaddingX(10).Gap(8).Radius(8).
+		AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(tl("搜索长视频"))
 	if row.Hovered() {
 		row.Background(pal.hover)
 	}
 	row.HandleInput(func(ev ui.InputEvent) bool {
 		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-			a.openHubSearch(q)
+			a.openScopedSearch(q, hubVideos)
 			return true
 		}
 		return false
 	})
 	row.Children(func() {
-		ui.Icon(c, iconGlobe).Size(iconSM, iconSM).TextColor(pal.accent)
-		ui.Text(c, tl("在所有来源中搜索「"+q+"」")).FontSize(13).TextColor(pal.accent).
+		ui.Icon(c, iconPlayNow).Size(iconSM, iconSM).TextColor(pal.accent)
+		ui.Text(c, tl("搜索长视频「"+q+"」")).FontSize(13).TextColor(pal.accent).
 			SingleLine().Grow(1).Shrink(1).MinWidth(0)
 	})
 }
@@ -301,15 +299,11 @@ func (a *app) hubEnsureWatched() {
 	}
 }
 
-func (a *app) openHubSearch(q string) {
-	a.openScopedSearch(q, "")
-}
-
 // A picker change replaces the current results. Only a "see all" link adds
 // a level, so Back never has to step through each filter the user tried.
 func (a *app) openScopedSearch(q string, src hub.Source) {
 	var parent *hubSearchResults
-	if r := a.hubUI.hubSearchResults; r != nil && a.onPage(pageHub) && a.hubUI.mode == hubPanelSearch && src != "" {
+	if r := a.hubUI.hubSearchResults; r != nil && a.onPage(pageHub) && a.hubUI.mode == hubPanelSearch {
 		parent = r.parent
 		if parent != nil && parent.searchSource == src {
 			parent = parent.parent
@@ -334,20 +328,11 @@ func (a *app) startHubSearch(q string, src hub.Source, parent *hubSearchResults)
 	u.mode, u.hubSearchResults = hubPanelSearch, r
 
 	if a.hub != nil {
-		a.hub.RecordSearch(q, onOff(src == "" || src == hubVideos, a.currentHubSource(), src))
+		a.hub.RecordSearch(q, onOff(src == hubVideos, a.currentHubSource(), src))
 	}
-	switch src {
-	case hubVideos:
+	if src == hubVideos {
 		a.runHubSearch(a.videoSearchProviders())
-	case "":
-		for _, m := range a.modes.shown() {
-			a.hubEnsure(modeHubSource(m))
-		}
-		// A hidden channel may still have a client from an earlier visit.
-		a.runHubSearch(slices.DeleteFunc(a.hubProviders(), func(p hub.Provider) bool {
-			return a.modes.hidden[hubSourceMode(p.Source())]
-		}))
-	default:
+	} else {
 		a.searchHubSource(src)
 	}
 }
@@ -524,7 +509,7 @@ func (a *app) hubPage(c *ui.Context) {
 	w, _ := c.Size()
 	w -= a.pageLeft()
 	panelW := min(hubPanelMaxW, w)
-	if a.hubUI.mode == hubPanelSearch && (a.hubUI.searchSource == hubVideos || a.hubUI.videoGrid()) {
+	if a.hubUI.mode == hubPanelSearch {
 		panelW = w
 	}
 	cols := 1
@@ -541,10 +526,7 @@ func (a *app) hubPage(c *ui.Context) {
 		}
 	} else {
 		toolbar = func() { a.hubResultField(c, min(searchMaxW, w/2)) }
-		title = "在全部来源中搜索「" + a.hubUI.query + "」"
-		if a.hubUI.searchSource != "" {
-			title = "搜索「" + a.hubUI.query + "」"
-		}
+		title = "搜索「" + a.hubUI.query + "」"
 	}
 	a.pageBodyWithToolbar(c, "hub", title, panelW, toolbar, func(panel ui.Element) {
 		if a.hubUI.mode == hubPanelHistory {
@@ -589,14 +571,6 @@ func (a *app) hubOrder(c *ui.Context) {
 			biliOrder: order, pending: map[hub.Source]bool{},
 		}
 		a.searchHubSource(hub.Bili)
-	}
-}
-
-func (a *app) hubResults(c *ui.Context, w float32) {
-	if a.hubUI.videoGrid() {
-		a.videoSearchBody(c, w)
-	} else {
-		a.hubSearchBody(c, w, onOff(w >= hubTwoColMinW, 2, 1))
 	}
 }
 
@@ -932,24 +906,17 @@ func (a *app) hubHistoryBody(c *ui.Context, panelW float32, cols int) {
 	}).Grow(1)
 }
 
-func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
+func (a *app) hubResults(c *ui.Context, panelW float32) {
 	r := a.hubUI.hubSearchResults
-	colW := hubColW(panelW, cols)
-	noWhen := func(hub.Item) string { return "" }
+	if r.videoGrid() {
+		a.videoSearchBody(c, panelW)
+		return
+	}
 	top := onOff[float32](a.homeTab() == homeResults, watchRailGap+watchRailW+10, 0)
 	homeList(ui.Scroll(c.Key("hub-search")).TrackScroll(&r.searchScroll), top).Children(func() {
 		inset := homeGrid(panelW).inset
-		found, videosShown := false, false
+		found := false
 		for _, sec := range r.sections {
-			if r.searchSource == "" && r.grouped() && longVideoMode(hubSourceMode(sec.Source)) {
-				if !videosShown {
-					videosShown = true
-					if a.hubVideoShelf(c, r, panelW) {
-						found = true
-					}
-				}
-				continue
-			}
 			pending := r.pending[sec.Source]
 			found = found || len(sec.Items) > 0
 			ui.Row(c.Key("hub-sec:"+string(sec.Source))).Height(40).Padding(8, inset, 0, inset).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -976,35 +943,20 @@ func (a *app) hubSearchBody(c *ui.Context, panelW float32, cols int) {
 							a.searchHubSource(src)
 						}
 					}
-				case len(sec.Items) > 0 && r.grouped():
+				case len(sec.Items) > 0:
 					if panelPill(c.Key("hub-more:"+string(src)), "在"+src.Label()+"查看全部", true).Clicked() {
 						a.expandHubSearch(src)
 					}
 				}
 			})
-			if r.searchSource == hubVideos {
-				g := homeGrid(panelW)
-				// A six-result preview fits in one row in a regular window.
-				// Avoid leaving just one cover on the next line.
-				if n := len(sec.Items); n == g.cols+1 {
-					g = homeGridSize(panelW, 180, n)
-				}
-				g.rows(c, "hub-hits:"+string(sec.Source), len(sec.Items), func(i int) ui.Element {
-					return a.homeCard(c.Key(gridCardKey{i, sec.Items[i].Key()}), sec.Items[i])
-				})
-				continue
+			g := homeGrid(panelW)
+			// Avoid leaving just one cover on the next line.
+			if n := len(sec.Items); n == g.cols+1 {
+				g = homeGridSize(panelW, 180, n)
 			}
-			for i := 0; i < len(sec.Items); i += cols {
-				line := sec.Items[i:min(i+cols, len(sec.Items))]
-				a.hubEntries(c, fmt.Sprintf("hub-hits:%s:%d", sec.Source, i), line, colW, noWhen, nil)
-			}
-			if sec.Next != nil && !pending && sec.Err == "" {
-				ui.Box(c).Height(58).Center().Children(func() {
-					if bijouCapsuleButton(c, "hub-next", iconChevronDown, "加载更多", false).Clicked() {
-						a.loadHubPage(sec)
-					}
-				})
-			}
+			g.rows(c, "hub-hits:"+string(sec.Source), len(sec.Items), func(i int) ui.Element {
+				return a.homeCard(c.Key(gridCardKey{i, sec.Items[i].Key()}), sec.Items[i])
+			})
 		}
 		if !found && len(r.pending) == 0 {
 			ui.Column(c).Gap(4).Padding(16, 22).Children(func() {

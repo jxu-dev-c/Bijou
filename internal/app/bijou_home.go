@@ -143,15 +143,8 @@ func (a *app) bijouHomeTopBar(c *ui.Context) {
 			return
 		}
 		row := ui.Row(c.Key("bijou-home-search-field")).Absolute().Top((height - panelBarH) / 2).Left(left).Width(fieldW)
-		src := a.searchScope("")
-		in, submitted, changed := a.scopedSearchField(c, row, fieldW, &a.bijouHomeQuery, src, "搜索来源")
+		in := a.videoSearchField(row, c, fieldW)
 		insetSearch(row, in, 4)
-		in.Bind(&a.bijouHomeSearch)
-		if changed || submitted {
-			a.openScopedSearch(a.bijouHomeQuery, *src)
-		} else {
-			a.searchHints(a.bijouHomeSearch, in.Changed())
-		}
 	})
 }
 
