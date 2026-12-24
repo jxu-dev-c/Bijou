@@ -74,31 +74,37 @@ func (a *app) watchTheaterTop(c *ui.Context, title string, alpha float32, active
 	return hovered
 }
 
-// Keep a quiet indication of progress in the window when the controls hide.
-// Theater, picture-in-picture and clear mode leave the picture unobstructed.
+// When the controls fade, only the played edge remains. Leave the rest
+// of the picture untouched, even if the whole video has buffered.
 func (a *app) watchMiniProgress(c *ui.Context, vp videoPlayer, at func() time.Duration, dur time.Duration, paused bool, alpha float32) {
-	if a.theater || a.clear || a.pipOn || vp == nil || dur <= 0 || alpha >= 0.99 || a.mainVideo.posterAlpha > 0 {
+	if a.clear || a.pipOn || vp == nil || dur <= 0 || alpha >= 0.99 || a.mainVideo.posterAlpha > 0 {
 		return
 	}
 	ui.Box(c.Key("watch-mini-progress")).Absolute().Left(a.pictureInset).Right(a.pictureInset).Bottom(0).Height(2).
 		Opacity(1 - alpha).PassThrough().Label(tl("迷你进度条")).Draw(func(p *ui.Painter, r ui.Rect) {
 		pos := at()
-		f := max(0, min(1, float32(pos)/float32(dur)))
-		// Faint but for what has played: it is on the picture's edge, which a
-		// line all along it would draw (ambient).
-		p.Fill(r, mediaTrack.Alpha(0.3), 0)
-		loaded := drawPlaybackBuffer(p, r, playbackBuffer(vp), pos, dur, paused, white.Alpha(0.35))
 		if !paused {
-			// Fill snaps both edges to device pixels. With no moving buffer
-			// edge, only the next half-pixel crossing can change this bar.
+			// Redraw when the edge reaches the next device pixel.
 			delay := miniProgressDelay(r, p.Scale(), pos, dur, a.rateOf(a.mode))
-			if loaded && delay > time.Second/progressFPS {
+			if delay > time.Second/progressFPS {
 				p.After(delay)
 			} else {
 				p.AnimationFrameRate(progressFPS)
 			}
 		}
-		p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * f, H: r.H}, white, 0)
+		r.W *= min(1, max(0, float32(pos)/float32(dur)))
+		if r.W <= 0 {
+			return
+		}
+		if p.Preferences().ReduceTransparency {
+			p.Fill(r, bijouAccentDark, 0)
+			return
+		}
+		p.Shadow(r, 0, 0, -1, 8, 1, bijouAccentDark.Alpha(0.52))
+		p.FillGradient(r, ui.LinearGradient{Angle: 90, From: bijouAccentDark.Alpha(0.72), To: watchGlow}, 0)
+		tip := min(r.W, 28)
+		p.FillGradient(ui.Rect{X: r.X + r.W - tip, Y: r.Y, W: tip, H: r.H},
+			ui.LinearGradient{Angle: 90, From: white.Alpha(0), To: white.Alpha(0.92)}, 0)
 	})
 }
 
@@ -327,19 +333,18 @@ type watchTimeline struct {
 	marks          []biliSponsorMark
 }
 
-func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, at, dur time.Duration, paused bool, color ui.Color) (fullyBuffered bool) {
+func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, at, dur time.Duration, paused bool) {
 	if buffer == nil || dur <= 0 {
-		return true
+		return
 	}
 	end := min(buffer.BufferedUntil(at), dur)
 	if paused && end < dur-100*time.Millisecond {
 		p.After(500 * time.Millisecond)
 	}
 	if end > at {
-		track.W *= float32(end) / float32(dur)
-		p.Fill(track, color, track.H/2)
+		track.W *= min(1, float32(end)/float32(dur))
+		p.Fill(track, mediaBuffered, track.H/2)
 	}
-	return end == dur
 }
 
 func (t watchTimeline) draw(c *ui.Context) {
@@ -365,6 +370,7 @@ func (t watchTimeline) draw(c *ui.Context) {
 	px, _, over := bar.PointerPosition()
 	hot := over || *t.dragging
 	pointer := onOff(*t.dragging, *t.dragAt, frac(px))
+	emphasis := bar.AnimateTo("scrub", onOff[float32](hot, 1, 0), ui.Animation{Duration: 140 * time.Millisecond})
 	bar.Draw(func(p *ui.Painter, r ui.Rect) {
 		f := float32(0)
 		var pos time.Duration
@@ -379,15 +385,20 @@ func (t watchTimeline) draw(c *ui.Context) {
 				p.AnimationFrameRate(progressFPS)
 			}
 		}
-		height := onOff[float32](hot, 6, 4)
+		height := 6 + 4*emphasis
 		y := r.Y + (r.H-height)/2
 		track := ui.Rect{X: r.X, Y: y, W: r.W, H: height}
-		p.Fill(track, mediaTrack, height/2)
-		drawPlaybackBuffer(p, track, t.buffer, pos, t.duration, !t.playing, mediaBuffered)
+		// Keep both the buffered and empty portions legible on a white frame.
+		p.Shadow(track, height/2, 0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.4))
+		p.Fill(track, watchTrack, height/2)
+		drawPlaybackBuffer(p, track, t.buffer, pos, t.duration, !t.playing)
 		if hot && pointer > f {
-			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * pointer, H: height}, ui.RGBA(255, 255, 255, 0.36), height/2)
+			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * pointer, H: height}, white.Alpha(0.12), height/2)
 		}
-		p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * f, H: height}, white, height/2)
+		if f > 0 {
+			played := ui.Rect{X: r.X, Y: y, W: r.W * f, H: height}
+			p.FillGradient(played, ui.LinearGradient{Angle: 90, From: mediaProgress, To: white}, height/2)
+		}
 		drawSponsorMarks(p, r, y, height, t.marks)
 		for _, at := range t.chapters {
 			if at > 0 && at < t.duration {
@@ -395,8 +406,10 @@ func (t watchTimeline) draw(c *ui.Context) {
 				p.Fill(ui.Rect{X: x - 1.5, Y: y, W: 3, H: height}, ui.RGBA(0, 0, 0, 0.75), 1)
 			}
 		}
-		if hot {
-			p.Fill(ui.Rect{X: r.X + r.W*f - 6, Y: r.Y + r.H/2 - 6, W: 12, H: 12}, white, 6)
+		if emphasis > 0 {
+			thumb := ui.Rect{X: r.X + r.W*f - 4, Y: r.Y + r.H/2 - 9, W: 8, H: 18}
+			p.Shadow(thumb, 4, 0, 1, 4, 1, ui.RGBA(0, 0, 0, 0.48*emphasis))
+			p.Fill(thumb, white.Alpha(emphasis), 4)
 		}
 	})
 	if hot && t.duration > 0 && w > 0 {
