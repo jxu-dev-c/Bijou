@@ -2,19 +2,24 @@ package app
 
 import (
 	"fmt"
+	"image"
+	"image/color"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
 const (
-	watchTarget      = iconLG + 16
-	watchGroupPad    = 4
-	watchGroupGap    = 2
-	watchTrackHeight = 28
+	watchTarget              = iconLG + 16
+	watchGroupPad            = 4
+	watchGroupGap            = 2
+	watchButtonInset float32 = 18 // button inset when the bar spans the window
+	watchControlGap          = 8
+	watchTrackHeight float32 = 30 // hit target, independent of the painted line
 	// Keep subtitles and the hover region aligned with the full control strip.
-	watchBarInset = panelBarH + watchTrackHeight + 12 + 4
+	watchBarInset = panelBarH + watchTrackHeight + 4
 )
 
 // watchStage keeps the native video cutout and the clipped overlays on the
@@ -75,51 +80,22 @@ func (a *app) watchTheaterTop(c *ui.Context, title string, alpha float32, active
 	return hovered
 }
 
-// The stage reports playback after updating its controls. The page decides
-// where the light belongs, including outside the clipped video.
-type watchProgress struct {
-	vp     videoPlayer
-	at     func() time.Duration
-	dur    time.Duration
-	paused bool
-	alpha  float32
-}
-
-func (a *app) watchMiniProgress(c *ui.Context, progress watchProgress, right, bottom float32) {
-	dur := progress.dur
-	if a.clear || a.pipOn || progress.vp == nil || dur <= 0 || progress.alpha >= 0.99 || a.mainVideo.posterAlpha > 0 {
+// The played edge stays on the same baseline while the rest of the track
+// fades. At rest only its light remains, with a bright tip at the playhead.
+func drawPlayedEdge(p *ui.Painter, r ui.Rect, alpha float32) {
+	if r.W <= 0 {
 		return
 	}
-	ui.Box(c.Key("watch-mini-progress")).Absolute().Left(0).Right(right).Bottom(bottom).Height(2).
-		Opacity(1 - progress.alpha).PassThrough().Label(tl("迷你进度条")).Draw(func(p *ui.Painter, r ui.Rect) {
-		pos := progress.at()
-		if !progress.paused {
-			// Redraw when the edge reaches the next device pixel.
-			delay := miniProgressDelay(r, p.Scale(), pos, dur, a.rateOf(a.mode))
-			if delay > time.Second/progressFPS {
-				p.After(delay)
-			} else {
-				p.AnimationFrameRate(progressFPS)
-			}
-		}
-		r.W *= min(1, max(0, float32(pos)/float32(dur)))
-		if r.W <= 0 {
-			return
-		}
-		if p.Preferences().ReduceTransparency {
-			p.Fill(r, bijouAccentDark, 0)
-			return
-		}
-		// Scatter more light into the blurred surround below than into the video.
-		r.Y++
-		r.H = 1
-		p.Shadow(r, 0, 0, 4, 20, 6, bijouAccentDark.Alpha(0.38))
-		p.Shadow(r, 0, 0, 1, 7, 2, watchGlow.Alpha(0.52))
-		p.FillGradient(r, ui.LinearGradient{Angle: 90, From: watchGlow.Alpha(0.58), To: mediaProgress.Alpha(0.86)}, 0)
-		tip := min(r.W, 48)
-		p.FillGradient(ui.Rect{X: r.X + r.W - tip, Y: r.Y, W: tip, H: r.H},
-			ui.LinearGradient{Angle: 90, From: white.Alpha(0), To: white.Alpha(0.92)}, 0)
-	})
+	if p.Preferences().ReduceTransparency {
+		p.Fill(r, bijouAccentDark.Mix(mediaProgress, alpha), 0)
+		return
+	}
+	p.Shadow(r, 0, 0, 0, 16, 4, bijouAccentDark.Alpha(0.20))
+	p.Shadow(r, 0, 0, 0, 6, 1, watchGlow.Alpha(0.32))
+	p.FillGradient(r, ui.LinearGradient{Angle: 90, From: watchGlow.Alpha(0.56 + 0.26*alpha), To: mediaProgress.Alpha(0.72 + 0.18*alpha)}, 0)
+	tip := min(r.W, 36)
+	p.FillGradient(ui.Rect{X: r.X + r.W - tip, Y: r.Y, W: tip, H: r.H},
+		ui.LinearGradient{Angle: 90, From: white.Alpha(0), To: white.Alpha(0.60)}, 0)
 }
 
 func miniProgressDelay(r ui.Rect, scale float32, pos, dur time.Duration, speed float64) time.Duration {
@@ -139,7 +115,7 @@ type watchHUD struct {
 	panel, volume                       *bool
 	toggle, quality, subtitles, handoff func()
 	settings                            *watchSettings
-	danmaku                             func(play ui.Element)
+	danmaku                             func(play ui.Element, width float32)
 	vp                                  videoPlayer
 	step                                func(int)
 	prev, next                          bool
@@ -153,76 +129,202 @@ func watchGlass(c *ui.Context) ui.Element {
 }
 
 func watchIcon(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Element {
-	b := iconButton(c, icon, iconLG, pal.text, label).FocusRing(true).Tooltip(tl(label))
+	return watchIconSized(c, icon, iconLG, label, active)
+}
+
+func watchIconSized(c *ui.Context, icon *ui.SVG, size float32, label string, active bool) ui.Element {
+	b := iconButton(c, icon, size, pal.text, label).FocusRing(true).Tooltip(tl(label))
 	if active {
 		b.Background(ui.RGBA(255, 255, 255, 0.2))
 	}
 	return b
 }
 
-func (a *app) watchControls(c *ui.Context, h watchHUD) {
-	col := ui.Column(c.Key("watch-controls")).Absolute().Left(0).Right(0).Bottom(0).Padding(22, 0, 12, 0).
-		Opacity(h.alpha).ZIndex(16)
-	if !h.active {
-		col.PassThrough()
+// The folded page shares its controls with the row of tabs. In a narrow
+// window only the buttons move up a row, never the track or its hit target.
+type watchFooter struct {
+	host, danmaku                   ui.Element
+	width, railBottom, left, right  float32
+	tabs                            int
+	needLeft, needRight, inputStart float32
+}
+
+func watchControlHost(c *ui.Context) ui.Element {
+	return ui.Box(c.Key("watch-footer")).Absolute().Left(0).Right(0).Bottom(0).
+		Height(watchBarInset).ZIndex(16).PassThrough()
+}
+
+func (a *app) foldedWatch() bool {
+	return a.watchFooter != nil && a.watchFooter.tabs > 0
+}
+
+func footerGroupWidth(n float32) float32 {
+	return n*watchRailW + (n-1)*watchGroupGap
+}
+
+// Decide from the folded tabs, so hovering a label or fading the controls
+// never switches rows. Keep the tabs centered and the input usable at rest.
+func (f *watchFooter) buttonOffset(h watchHUD, external bool) float32 {
+	const edge = watchButtonInset + railButtonGap
+	folded := float32(f.tabs)*(watchRailW+railButtonGap) - railButtonGap
+	f.needLeft = edge + footerGroupWidth(2)
+	buttons := float32(2) // settings and fullscreen
+	if h.danmaku != nil {
+		const minDanmaku = 200
+		n := onOff[float32](h.step != nil && h.width >= 690, 4, 2)
+		f.inputStart = watchButtonInset + footerGroupWidth(n) + watchControlGap
+		f.needLeft = f.inputStart + minDanmaku + railButtonGap
+		buttons++ // picture in picture
 	}
-	col.Children(func() {
-		if a.mainVideo.posterAlpha < 1 {
-			h.timeline.draw(c)
+	if external {
+		buttons++
+	}
+	f.needRight = edge + footerGroupWidth(buttons)
+	if (f.width-folded)/2 < max(f.needLeft, f.needRight) {
+		f.needLeft = 0
+		return watchRailW + railButtonGap
+	}
+	return 0
+}
+
+func (f *watchFooter) placeRail(left, width float32) float32 {
+	if f.needLeft == 0 {
+		return left
+	}
+	left = min(f.width-f.needRight-width, max(left, f.needLeft))
+	if f.danmaku.Valid() {
+		f.danmaku.MaxWidth(left - railButtonGap - f.inputStart)
+	}
+	return left
+}
+
+func (a *app) overWatchBar(bounds ui.Rect, py float32, over bool) bool {
+	if f := a.watchFooter; f != nil {
+		_, _, over := f.host.PointerPosition()
+		return over
+	}
+	return over && bounds.H > 0 && py >= bounds.H-watchBarInset
+}
+
+func (a *app) watchControl(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Element {
+	if a.foldedWatch() {
+		return watchIconSized(c, icon, iconRail, label, active).Size(watchRailW, watchRailW)
+	}
+	return watchIcon(c, icon, label, active)
+}
+
+func (a *app) watchControls(c *ui.Context, h watchHUD) {
+	if f := a.watchFooter; f != nil {
+		if f.width > 0 {
+			h.width = f.width
 		}
-		ui.Row(c).PaddingX(14).Gap(8).AlignItems(ui.Center).Children(func() {
-			var play ui.Element
-			watchGlass(c).Children(func() {
-				play = watchIcon(c.Key("watch-play"), onOff(h.paused, iconPlay, iconPause), onOff(h.paused, "播放", "暂停"), false)
-				if play.Clicked() {
-					h.toggle()
-				}
-				if h.step != nil && h.width >= 690 {
-					if watchIcon(c.Key("watch-prev"), iconBack, "上一集", false).Disabled(!h.prev).Clicked() {
-						h.step(-1)
-					}
-					if watchIcon(c.Key("watch-next"), iconNext, "下一集", false).Disabled(!h.next).Clicked() {
-						h.step(1)
-					}
-				}
-				a.watchVolume(c, h.volume, h.settings)
-			})
-			if h.danmaku != nil && h.width >= 410 {
-				watchGlass(c).Width(300).Shrink(1).MinWidth(0).Children(func() { h.danmaku(play) })
+		f.host.Children(func() { a.drawWatchControls(c, h) })
+		return
+	}
+	a.drawWatchControls(c, h)
+}
+
+func (a *app) drawWatchControls(c *ui.Context, h watchHUD) {
+	buttonsH := panelBarH
+	if a.foldedWatch() {
+		f := a.watchFooter
+		buttonsH = watchRailW + f.buttonOffset(h, a.ext.showInVideos)
+		f.host.Height(buttonsH + watchTrackHeight + 4)
+	}
+	ui.Column(c.Key("watch-controls")).Absolute().Left(0).Right(0).Bottom(0).ZIndex(16).PassThrough().Children(func() {
+		visible := h.alpha > 0.01 || h.active
+		if visible {
+			a.watchButtons(c, h, buttonsH)
+		}
+		if a.mainVideo.posterAlpha >= 1 {
+			// Reserve the track while the poster covers the picture.
+			ui.Box(c).Height(watchTrackHeight).PassThrough()
+			return
+		}
+		// Without a resting light the whole track fades with the buttons.
+		light := !a.clear && !a.pipOn && a.mainVideo.posterAlpha == 0 && h.timeline.ready && h.timeline.duration > 0
+		if light || visible {
+			alpha := onOff(light, h.alpha, 1)
+			bar := h.timeline.drawTrack(c, alpha, a.rateOf(h.source), buttonsH)
+			if !light {
+				bar.Opacity(h.alpha)
 			}
-			ui.Spacer(c)
-			watchGlass(c).Children(func() {
-				if h.width >= 350 {
-					a.watchSettingsButton(c, h)
+		}
+	})
+}
+
+func (a *app) watchButtons(c *ui.Context, h watchHUD, buttonsH float32) {
+	glass := func() ui.Element {
+		g := watchGlass(c)
+		if a.foldedWatch() {
+			g.Height(watchRailW).Radius(watchRailW / 2).PaddingX(0)
+		}
+		return g
+	}
+	inset := onOff(a.foldedWatch(), watchButtonInset, 14)
+	row := ui.Row(c.Key("watch-buttons")).Height(buttonsH).AlignItems(ui.Start).PaddingX(inset).Gap(watchControlGap).Opacity(h.alpha)
+	if f := a.watchFooter; f != nil {
+		row.Margin(0, f.right, 0, f.left)
+	}
+	if !h.active {
+		row.PassThrough()
+	}
+	row.Children(func() {
+		var play ui.Element
+		glass().Children(func() {
+			play = a.watchControl(c.Key("watch-play"), onOff(h.paused, iconPlay, iconPause), onOff(h.paused, "播放", "暂停"), false)
+			if play.Clicked() {
+				h.toggle()
+			}
+			if h.step != nil && h.width >= 690 {
+				if a.watchControl(c.Key("watch-prev"), iconBack, "上一集", false).Disabled(!h.prev).Clicked() {
+					h.step(-1)
 				}
-				// Leave room for the panel and fit controls in a narrow theater.
-				if a.ext.showInVideos && h.width >= 690 && h.handoff != nil && (!a.theater || h.width >= 780) {
-					if player, ok := a.extPlayer(); ok {
-						label := "用 " + player.Name + " 打开"
-						if watchIcon(c.Key("watch-output"), iconSpark, label, false).Tooltip(tl(label + "（超分、插帧在 设置 → 通用）")).Clicked() {
-							h.handoff()
-						}
+				if a.watchControl(c.Key("watch-next"), iconNext, "下一集", false).Disabled(!h.next).Clicked() {
+					h.step(1)
+				}
+			}
+			a.watchVolume(c, h.volume, h.settings)
+		})
+		if h.danmaku != nil && h.width >= 410 {
+			dm := glass().Width(300).Shrink(1).MinWidth(0)
+			if f := a.watchFooter; f != nil {
+				f.danmaku = dm
+			}
+			dm.Children(func() { h.danmaku(play, h.width) })
+		}
+		ui.Spacer(c)
+		glass().Children(func() {
+			if h.width >= 350 {
+				a.watchSettingsButton(c, h)
+			}
+			// Leave room for the panel and fit controls in a narrow theater.
+			if a.ext.showInVideos && h.width >= 690 && h.handoff != nil && (!a.theater || h.width >= 780) {
+				if player, ok := a.extPlayer(); ok {
+					label := "用 " + player.Name + " 打开"
+					if a.watchControl(c.Key("watch-output"), iconSpark, label, false).Tooltip(tl(label + "（超分、插帧在 设置 → 通用）")).Clicked() {
+						h.handoff()
 					}
 				}
-				if h.source == modeBili && h.width >= 595 && watchIcon(c.Key("watch-pip"), iconPip, onOff(a.pipOn, "关闭小窗", "小窗"), a.pipOn).Clicked() {
-					a.setPip(!a.pipOn)
-				}
-				if a.theater && !a.fullScreen() {
-					if h.width >= 710 {
-						w, _ := c.Size()
-						if fit := a.fitFor(c, h.vp, h.width, 600, a.drawerPanel(h.panel, sideW(w))); fit != nil &&
-							watchIcon(c.Key("watch-fit"), iconFitVideo, "去黑边：窗口贴合视频比例", false).Clicked() {
-							a.fitWindow(c.Zoom(), fit)
-						}
-					}
-					if watchIcon(c.Key("watch-panel-toggle"), iconWatchPanel, onOff(*h.panel, "收起栏", "展开栏"), *h.panel).Label(tl("切换侧栏")).Clicked() {
-						*h.panel = !*h.panel
+			}
+			if h.source == modeBili && h.width >= 595 && a.watchControl(c.Key("watch-pip"), iconPip, onOff(a.pipOn, "关闭小窗", "小窗"), a.pipOn).Clicked() {
+				a.setPip(!a.pipOn)
+			}
+			if a.theater && !a.fullScreen() {
+				if h.width >= 710 {
+					w, _ := c.Size()
+					if fit := a.fitFor(c, h.vp, h.width, 600, a.drawerPanel(h.panel, sideW(w))); fit != nil &&
+						a.watchControl(c.Key("watch-fit"), iconFitVideo, "去黑边：窗口贴合视频比例", false).Clicked() {
+						a.fitWindow(c.Zoom(), fit)
 					}
 				}
-				if watchIcon(c.Key("watch-full"), onOff(a.fullScreen(), iconShrink, iconExpand), onOff(a.fullScreen(), "退出全屏", "全屏"), false).Clicked() {
-					a.toggleFullScreen()
+				if a.watchControl(c.Key("watch-panel-toggle"), iconWatchPanel, onOff(*h.panel, "收起栏", "展开栏"), *h.panel).Label(tl("切换侧栏")).Clicked() {
+					*h.panel = !*h.panel
 				}
-			})
+			}
+			if a.watchControl(c.Key("watch-full"), onOff(a.fullScreen(), iconShrink, iconExpand), onOff(a.fullScreen(), "退出全屏", "全屏"), false).Clicked() {
+				a.toggleFullScreen()
+			}
 		})
 	})
 }
@@ -248,7 +350,7 @@ func (a *app) watchSettingsButton(c *ui.Context, h watchHUD) {
 			}
 		}
 	}
-	btn := h.settings.draw(c, h.volume, watchTrackHeight, []watchSettingTab{
+	btn := a.drawWatchSettings(c, h.settings, h.volume, []watchSettingTab{
 		{"清晰度", h.quality}, {"字幕", h.subtitles}, {"倍速", speed},
 	})
 	if sp != 1 {
@@ -257,12 +359,12 @@ func (a *app) watchSettingsButton(c *ui.Context, h watchHUD) {
 	}
 }
 
-func (m *watchSettings) draw(c *ui.Context, volume *bool, trackHeight float32, tabs []watchSettingTab) ui.Element {
-	btn := watchIcon(c.Key("watch-settings-button"), iconSettings, "播放设置", m.open)
+func (a *app) drawWatchSettings(c *ui.Context, m *watchSettings, volume *bool, tabs []watchSettingTab) ui.Element {
+	btn := a.watchControl(c.Key("watch-settings-button"), iconSettings, "播放设置", m.open)
 	if btn.Clicked() {
 		*volume, m.open = false, !m.open
 	}
-	panel := barMenu(c, "watch-settings-menu", btn, &m.open, 268, func() {
+	barMenu(c, "watch-settings-menu", btn, &m.open, 268, func() {
 		current := tabs[0]
 		for _, tab := range tabs {
 			if tab.label == m.tab {
@@ -285,11 +387,8 @@ func (m *watchSettings) draw(c *ui.Context, volume *bool, trackHeight float32, t
 			}
 		})
 		_, height := c.Size()
-		ui.Scroll(c.Key(current.label)).MaxHeight(min(340, max(40, height-120-trackHeight))).Gap(2).AlignItems(ui.Stretch).Children(current.draw)
+		ui.Scroll(c.Key(current.label)).MaxHeight(min(340, max(40, height-120-watchTrackHeight))).Gap(2).AlignItems(ui.Stretch).Children(current.draw)
 	})
-	if m.open {
-		panel.Margin(0, 0, trackHeight+8, 0)
-	}
 	return btn
 }
 
@@ -301,7 +400,7 @@ func (a *app) toggleMute() {
 }
 
 func (a *app) watchVolume(c *ui.Context, volume *bool, settings *watchSettings) {
-	btn := watchIcon(c.Key("watch-volume"), onOff(a.muted || a.volume == 0, iconMuted, iconVolume), "音量", *volume)
+	btn := a.watchControl(c.Key("watch-volume"), onOff(a.muted || a.volume == 0, iconMuted, iconVolume), "音量", *volume)
 	if btn.Clicked() {
 		settings.open, *volume = false, !*volume
 	}
@@ -343,7 +442,7 @@ type watchTimeline struct {
 	marks          []biliSponsorMark
 }
 
-func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, at, dur time.Duration, paused bool) {
+func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, at, dur time.Duration, paused bool, alpha float32) {
 	if buffer == nil || dur <= 0 {
 		return
 	}
@@ -353,24 +452,133 @@ func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, a
 	}
 	if end > at {
 		track.W *= min(1, float32(end)/float32(dur))
-		p.Fill(track, mediaBuffered, track.H/2)
+		p.Fill(track, mediaBuffered.Alpha(alpha), 0)
 	}
 }
 
+// The small window only shows a timeline with the buttons visible.
 func (t watchTimeline) draw(c *ui.Context) {
-	bar := ui.Box(c.Key("watch-progress")).Height(watchTrackHeight).Margin(0, 18).Cursor(ui.CursorPointer).Label(tl("进度"))
+	t.drawTrack(c, 1, 1, panelBarH)
+}
+
+const watchKnobRadius float32 = 11
+
+// Keep the entire knob inside the window. Compress only the last few
+// points at each end so the rest of the track maps directly to the clock.
+func watchKnobX(f, w float32) float32 {
+	r := min(watchKnobRadius, w/6)
+	x := w * f
+	return x + max(0, r-x/3) - max(0, r-(w-x)/3)
+}
+
+// The inverse mapping gives each endpoint a full radius of landing room.
+func watchTrackFraction(x, w float32) float32 {
+	r := min(watchKnobRadius, w/6)
+	x += max(0, (3*r-(w-x))/2) - max(0, (3*r-x)/2)
+	return min(1, max(0, x/max(1, w)))
+}
+
+// Cache the light falloff once. A diffuse violet glow and narrow, crossing
+// streaks brighten to white where they meet. There is no hard outer edge.
+var watchGlint = sync.OnceValue(func() *ui.Bitmap {
+	const size = 192
+	img := image.NewNRGBA(image.Rect(0, 0, size, size))
+	for j := range size {
+		for i := range size {
+			x := (float64(i)+0.5)*2/size - 1
+			y := (float64(j)+0.5)*2/size - 1
+			r2 := x*x + y*y
+			glow := 0.40*math.Exp(-10*r2) + 0.65*math.Exp(-85*r2)
+			rays := math.Exp(-4*x*x-1600*y*y) + math.Exp(-1600*x*x-4*y*y)
+			light := min(1, glow+0.78*rays)
+			img.SetNRGBA(i, j, color.NRGBA{R: uint8(145 + 110*light), G: uint8(144 + 111*light), B: 255, A: uint8(255 * light)})
+		}
+	}
+	return ui.NewBitmap(img)
+})
+
+// Play once on entry or a new grab. Moving along the track never restarts
+// the pulse, and a press during the initial flare lets it finish.
+func watchGlintPulse(bar ui.Element, hot, dragging bool) float32 {
+	type trigger struct {
+		hot, dragging bool
+		run           uint64
+	}
+	state := ui.Local(bar, "glint", func() trigger { return trigger{} })
+	if (hot && !state.hot || dragging && !state.dragging) && bar.Settled("flare") {
+		state.run++
+	}
+	state.hot, state.dragging = hot, dragging
+	if state.run == 0 {
+		return 0
+	}
+	return bar.Keyframes("flare", []ui.Keyframe{
+		{Value: 0},
+		{At: 210 * time.Millisecond, Value: 1, Ease: smoothstep},
+		{At: 620 * time.Millisecond, Value: 0, Ease: smoothstep},
+	}, ui.KeyframeOptions{Run: state.run})
+}
+
+func drawWatchGlint(p *ui.Painter, track ui.Rect, f, alpha, pulse float32) {
+	x := track.X + watchKnobX(f, track.W)
+	if p.Preferences().ReduceTransparency {
+		p.Fill(ui.Rect{X: x - 1, Y: track.Y - 3, W: 2, H: track.H + 6}, white.Alpha(alpha), 1)
+		return
+	}
+	// Expand both edges of the stroke by the same number of device pixels.
+	// This keeps the light centered even as the renderer rounds its bounds.
+	pad := float32(math.Round(float64((9+8*pulse)*p.Scale()))) / p.Scale()
+	size := track.H + 2*pad
+	dst := ui.Rect{X: x - size/2, Y: track.Y - pad, W: size, H: size}
+	p.ImageRegion(watchGlint(), ui.Rect{}, dst, ui.ImageOptions{Tint: white.Alpha(0.82 * alpha)})
+}
+
+func (t watchTimeline) drawTrack(c *ui.Context, alpha float32, speed float64, buttonsH float32) ui.Element {
+	bar := ui.Box(c.Key("watch-progress")).Height(watchTrackHeight).Cursor(ui.CursorPointer).
+		Label(tl(onOff(alpha > 0, "进度", "迷你进度条")))
 	w := bar.Bounds().W
-	frac := func(x float32) float32 { return min(1, max(0, x/max(1, w))) }
+	// Preserve the grab point when picking up the knob off-center.
+	// Release that offset near the edges so either end is always reachable.
+	type grip struct{ pointer, position float32 }
+	grab := ui.Local(bar, "grab", func() grip { return grip{} })
+	drag := func(x float32) float32 {
+		f := watchTrackFraction(x, w)
+		// Interpolate on either side of the initial grab, including the
+		// exact endpoints even if the mouse leaves the window.
+		if f == 0 || f == 1 || grab.pointer == grab.position {
+			return f
+		}
+		if f < grab.pointer {
+			return grab.position * (f / grab.pointer)
+		}
+		if f > grab.pointer {
+			return grab.position + (1-grab.position)*((f-grab.pointer)/(1-grab.pointer))
+		}
+		return grab.position
+	}
+	canSeek := t.ready && t.duration > 0 && w > 0
+	nearKnob := func(x float32) (float32, bool) {
+		if !canSeek {
+			return 0, false
+		}
+		f := min(1, max(0, float32(t.at())/float32(t.duration)))
+		return f, abs32(x-watchKnobX(f, w)) <= watchKnobRadius+2
+	}
 	bar.HandleInput(func(ev ui.InputEvent) bool {
 		switch {
-		case ev.Kind == ui.InputPointerDown && ev.Button == 0 && t.ready && t.duration > 0 && w > 0:
-			*t.dragging, *t.dragAt = true, frac(ev.X)
+		case ev.Kind == ui.InputPointerDown && ev.Button == 0 && canSeek:
+			f := watchTrackFraction(ev.X, w)
+			*grab = grip{f, f}
+			if pos, hit := nearKnob(ev.X); hit && f > 0 && f < 1 {
+				grab.position = pos
+			}
+			*t.dragging, *t.dragAt = true, grab.position
 		case ev.Kind == ui.InputPointerMove && *t.dragging:
-			*t.dragAt = frac(ev.X)
+			*t.dragAt = drag(ev.X)
 		case ev.Kind == ui.InputPointerUp && *t.dragging:
 			*t.dragging = false
-			if !ev.Canceled && t.ready {
-				t.seek(time.Duration(float64(t.duration) * float64(frac(ev.X))))
+			if !ev.Canceled && canSeek {
+				t.seek(time.Duration(float64(t.duration) * float64(drag(ev.X))))
 			}
 		default:
 			return false
@@ -379,8 +587,20 @@ func (t watchTimeline) draw(c *ui.Context) {
 	})
 	px, _, over := bar.PointerPosition()
 	hot := over || *t.dragging
-	pointer := onOff(*t.dragging, *t.dragAt, frac(px))
-	emphasis := bar.AnimateTo("scrub", onOff[float32](hot, 1, 0), ui.Animation{Duration: 140 * time.Millisecond})
+	pointer := watchTrackFraction(px, w)
+	if *t.dragging {
+		pointer = *t.dragAt
+		bar.Cursor(ui.CursorGrabbing)
+	} else if over {
+		if _, hit := nearKnob(px); hit {
+			bar.Cursor(ui.CursorGrab)
+		}
+	}
+	emphasis := bar.AnimateTo("scrub", onOff[float32](hot, 1, 0), ui.Animation{Duration: 160 * time.Millisecond, Ease: smoothstep})
+	var pulse float32
+	if canSeek && !c.Preferences().ReduceTransparency {
+		pulse = watchGlintPulse(bar, hot, *t.dragging)
+	}
 	bar.Draw(func(p *ui.Painter, r ui.Rect) {
 		f := float32(0)
 		var pos time.Duration
@@ -392,34 +612,46 @@ func (t watchTimeline) draw(c *ui.Context) {
 		} else if t.duration > 0 {
 			f = min(1, max(0, float32(pos)/float32(t.duration)))
 			if t.playing && t.ready {
-				p.AnimationFrameRate(progressFPS)
+				// Between interactions only redraw when the tip crosses a pixel.
+				var delay time.Duration
+				if alpha == 0 {
+					delay = miniProgressDelay(r, p.Scale(), pos, t.duration, speed)
+				}
+				if delay > time.Second/progressFPS {
+					p.After(delay)
+				} else {
+					p.AnimationFrameRate(progressFPS)
+				}
 			}
 		}
-		const height = 6
+		// Center the stroke in the full hit area, leaving room for the glow
+		// on both sides even when the controls touch the window edge.
+		height := 1 + alpha
 		y := r.Y + (r.H-height)/2
 		track := ui.Rect{X: r.X, Y: y, W: r.W, H: height}
-		// Keep both the buffered and empty portions legible on a white frame.
-		p.Shadow(track, height/2, 0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.4))
-		p.Fill(track, watchTrack, height/2)
-		drawPlaybackBuffer(p, track, t.buffer, pos, t.duration, !t.playing)
-		if hot && pointer > f {
-			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * pointer, H: height}, white.Alpha(0.12), height/2)
+		if alpha > 0 {
+			p.Shadow(track, 0, 0, 0, 3, 0, ui.RGBA(0, 0, 0, 0.25*alpha))
+			p.Fill(track, watchTrack.Alpha(alpha), 0)
+			drawPlaybackBuffer(p, track, t.buffer, pos, t.duration, !t.playing, alpha)
+			if hot && pointer > f {
+				p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * pointer, H: height}, white.Alpha(0.09*alpha*emphasis), 0)
+			}
 		}
-		if f > 0 {
-			played := ui.Rect{X: r.X, Y: y, W: r.W * f, H: height}
-			p.FillGradient(played, ui.LinearGradient{Angle: 90, From: mediaProgress, To: white}, height/2)
+		played := track
+		played.W *= f
+		drawPlayedEdge(p, played, alpha)
+		if alpha == 0 {
+			return
 		}
-		drawSponsorMarks(p, r, y, height, t.marks)
+		drawSponsorMarks(p, r, y, height, t.marks, alpha)
 		for _, at := range t.chapters {
 			if at > 0 && at < t.duration {
 				x := r.X + r.W*float32(at)/float32(t.duration)
-				p.Fill(ui.Rect{X: x - 1.5, Y: y, W: 3, H: height}, ui.RGBA(0, 0, 0, 0.75), 1)
+				p.Fill(ui.Rect{X: x - 1, Y: y, W: 2, H: height}, ui.RGBA(0, 0, 0, 0.62*alpha), 0)
 			}
 		}
-		if emphasis > 0 {
-			thumb := ui.Rect{X: r.X + r.W*f - 4, Y: r.Y + r.H/2 - 9, W: 8, H: 18}
-			p.Shadow(thumb, 4, 0, 1, 4, 1, ui.RGBA(0, 0, 0, 0.48*emphasis))
-			p.Fill(thumb, white.Alpha(emphasis), 4)
+		if t.ready && t.duration > 0 {
+			drawWatchGlint(p, track, f, alpha, pulse)
 		}
 	})
 	if hot && t.duration > 0 && w > 0 {
@@ -432,12 +664,13 @@ func (t watchTimeline) draw(c *ui.Context) {
 			tip = joinMeta(tip, tl(name))
 		}
 		tipW := min(w, 280, max(116, float32(len([]rune(tip))*9+24)))
-		x := max(0, min(w-tipW, w*pointer-tipW/2))
+		x := max(0, min(w-tipW, watchKnobX(pointer, w)-tipW/2))
 		bar.Children(func() {
-			ui.Box(c.Key("watch-tip")).Absolute().Bottom(watchTrackHeight).Left(x).Width(tipW).Height(32).PaddingX(9).Radius(9).Center().
+			ui.Box(c.Key("watch-tip")).Absolute().Bottom(watchTrackHeight + buttonsH + 8).Left(x).Width(tipW).Height(32).PaddingX(9).Radius(9).Center().
 				Background(ui.RGBA(20, 20, 24, 0.88)).PassThrough().Children(func() {
 				ui.Text(c, tl(tip)).FontSize(14).FontWeight(600).TextColor(white).SingleLine()
 			})
 		})
 	}
+	return bar
 }

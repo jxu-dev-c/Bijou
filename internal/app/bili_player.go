@@ -1142,11 +1142,9 @@ func (a *app) biliSeek(bp *biliPlayer, target time.Duration) {
 	if bp == nil || bp.pl.vp == nil {
 		return
 	}
-	dur := bp.duration()
-	if dur > time.Second {
-		target = max(0, min(target, dur-time.Second))
-	} else {
-		target = max(0, target)
+	target = max(0, target)
+	if dur := bp.duration(); dur > 0 {
+		target = min(target, dur)
 	}
 	bp.jump(target)
 	bp.dm = dmField{}
@@ -1519,7 +1517,7 @@ func (a *app) biliPlayerView(c *ui.Context, b *biliApp, p *biliPage) {
 		key: bp.stageKey(), title: biliFirstNonEmpty(bp.video.Title, bp.video.BVID), description: bp.video.Desc,
 		open: &bp.drawerOpen, initialized: &bp.drawerInit, full: &bp.drawerFull, expanded: &bp.descOpen, scroll: &bp.footScroll,
 		player: bp.pl.vp, playing: !bp.paused,
-		stage:    func() watchProgress { return a.biliStage(c, b, bp) },
+		stage:    func() { a.biliStage(c, b, bp) },
 		selected: &bp.drawerTab,
 		tabs:     func(width float32) []watchTab { return a.biliDrawer(c, b, bp, width) },
 	}
@@ -1617,13 +1615,11 @@ func biliPreviewCut(bp *biliPlayer, at, dur time.Duration) bool {
 	return want > 0 && end > 0 && end < want-10*time.Second
 }
 
-func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) watchProgress {
+func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) {
 	box, radius := a.watchStage(c, "bili-stage", bp.pl.vp, bp.drawerOpen)
 	if a.pipOn {
 		box.Background(ui.RGB(0, 0, 0))
 	}
-	var alpha float32
-	var dur time.Duration
 	box.Children(func() {
 		viewport := ui.Box(c.Key("bili-picture")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
 		if !a.pipOn {
@@ -1633,7 +1629,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) watchProgress
 		bounds := box.Bounds()
 		now := c.Now()
 		px, py, over := box.PointerPosition()
-		overBar := over && bounds.H > 0 && py >= bounds.H-watchBarInset
+		overBar := a.overWatchBar(bounds, py, over)
 		overOverlay := over && bp.hud.overlayHovered
 		pinned := bp.paused || bp.dragging || bp.errMsg != "" ||
 			c.Focused(bp.dmInputBox) || bp.watchMenuOpen() || overBar || overOverlay ||
@@ -1642,7 +1638,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) watchProgress
 		if hideIn > 0 {
 			c.After(hideIn)
 		}
-		alpha = box.AnimateTo("bili-controls-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
+		alpha := box.AnimateTo("bili-controls-alpha", onOff(wantControls, float32(1), float32(0)), ui.Animation{Duration: 200 * time.Millisecond})
 		a.chat.stage = chatStage{bounds, watchBarInset, pictureTop(bp.pl.vp, bounds), alpha}
 		if !wantControls {
 			box.Cursor(ui.CursorNone)
@@ -1654,7 +1650,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) watchProgress
 		})
 
 		at := bp.at()
-		dur = bp.duration()
+		dur := bp.duration()
 		a.biliTick(bp, at, dur)
 
 		if !a.clear && !a.pipOn && a.biliBullets {
@@ -1690,7 +1686,6 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer) watchProgress
 
 		a.biliControls(c, bp, dur, bounds.W, alpha, wantControls)
 	})
-	return watchProgress{bp.pl.vp, bp.at, dur, bp.paused, alpha}
 }
 
 // biliPictureBand is the rows of a stage the video's picture takes, fitted
@@ -1848,9 +1843,6 @@ func (bp *biliPlayer) closeWatchMenus() {
 }
 
 func (a *app) biliControls(c *ui.Context, bp *biliPlayer, dur time.Duration, w, alpha float32, active bool) {
-	if alpha <= 0.01 && !active {
-		return
-	}
 	h := watchHUD{
 		source: modeBili, width: w, alpha: alpha, active: active, paused: bp.paused,
 		panel: &bp.drawerOpen, volume: &bp.volumeOpen, settings: &bp.settings,
@@ -1861,7 +1853,7 @@ func (a *app) biliControls(c *ui.Context, bp *biliPlayer, dur time.Duration, w, 
 		h.prev, h.next, h.step = prev, next, a.biliStepPart
 	}
 	h.timeline = a.biliTimeline(bp, dur)
-	h.danmaku = func(play ui.Element) { a.biliDanmakuControls(c, bp, w, play) }
+	h.danmaku = func(play ui.Element, w float32) { a.biliDanmakuControls(c, bp, w, play) }
 	h.quality = func() { a.biliQualityOptions(c, bp) }
 	h.subtitles = func() { a.biliSubtitleOptions(c, bp) }
 	a.watchControls(c, h)
@@ -1869,7 +1861,7 @@ func (a *app) biliControls(c *ui.Context, bp *biliPlayer, dur time.Duration, w, 
 
 func (a *app) biliTimeline(bp *biliPlayer, dur time.Duration) watchTimeline {
 	t := watchTimeline{
-		duration: dur, at: bp.at, buffer: playbackBuffer(bp.pl.vp), ready: bp.pl.vp != nil, playing: !bp.paused,
+		duration: dur, at: bp.currentPos, buffer: playbackBuffer(bp.pl.vp), ready: bp.pl.vp != nil, playing: !bp.paused,
 		dragging: &bp.dragging, dragAt: &bp.dragAt,
 		seek: func(target time.Duration) { a.biliSeek(bp, target) },
 	}
@@ -1879,10 +1871,6 @@ func (a *app) biliTimeline(bp *biliPlayer, dur time.Duration) watchTimeline {
 	}
 	t.chapter = func(at time.Duration) string { ch, _ := bili.ActiveChapter(bp.chapters, at); return ch.Title }
 	return t
-}
-
-func (a *app) biliProgress(c *ui.Context, bp *biliPlayer, at, dur time.Duration) {
-	a.biliTimeline(bp, dur).draw(c)
 }
 
 // biliFly is the bullet comments flying over bp's picture, w×h, for a

@@ -1081,6 +1081,20 @@ func TestYTProgressBarClickSeeks(t *testing.T) {
 	if len(fp.seeks) != 1 || (fp.seeks[0]-500*time.Second).Abs() > 5*time.Second {
 		t.Fatalf("clicking the middle of the bar seeked %v, want about 8:20", fp.seeks)
 	}
+	bar, ok := tt.Find("进度")
+	if !ok || bar.X != 0 {
+		t.Fatalf("track must start at the window edge: %+v", bar)
+	}
+	y := bar.Y + bar.H - 10
+	tt.Press(bar.W/2, y)
+	tt.Move(bar.W-6, y)
+	tt.Release(bar.W-6, y)
+	tt.Press(bar.W-watchKnobRadius, y)
+	tt.Move(6, y)
+	tt.Release(6, y)
+	if got := fp.seekLog(); len(got) != 3 || got[1] != fp.dur || got[2] != 0 {
+		t.Fatalf("dragging to both ends: %v", got)
+	}
 }
 
 // A signed-in home comes from the TV client, which names a video's author but

@@ -360,8 +360,7 @@ func (a *app) pipView(c *ui.Context) {
 				a.fitPip(bp.pl.vp.Size())
 			}
 			a.pipVideo.poster(c, &bp.pl, func() *picture { return a.bili.poster(bp.video.Cover) })
-			at, dur := bp.at(), bp.duration()
-			progress = func() { a.biliProgress(c, bp, at, dur) }
+			progress = func() { a.biliTimeline(bp, bp.duration()).draw(c) }
 			if hasPrev, hasNext, hasMulti := bp.episodeNav(); hasMulti {
 				step = a.biliStepPart
 				canPrev, canNext = hasPrev, hasNext
@@ -395,14 +394,11 @@ func (a *app) pipView(c *ui.Context) {
 				return fly(w, h, late)
 			})
 		}
-		if !box.Hovered() && !paused {
+		if !box.Hovered() && !paused && (bp == nil || !bp.dragging) {
 			return
 		}
 		ui.Column(c).Absolute().Left(0).Right(0).Bottom(0).LinearGradient(mediaBottomFade).Children(func() {
-			if progress != nil {
-				progress()
-			}
-			ui.Row(c).Height(36).PaddingX(8).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Height(panelBarH).PaddingX(8).Gap(4).AlignItems(ui.Center).Children(func() {
 				stepButton := func(key string, icon *ui.SVG, label string, can bool, d int) {
 					b := iconButton(c.Key(key), icon, iconLG, onOff(can, white, vid.faint), label)
 					if !can {
@@ -435,6 +431,9 @@ func (a *app) pipView(c *ui.Context) {
 					a.redraw()
 				}
 			})
+			if progress != nil {
+				progress()
+			}
 		})
 	})
 }

@@ -27,7 +27,8 @@ func TestBiliMiniProgressWhenControlsHide(t *testing.T) {
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
-	if _, ok := tt.Find("进度"); !ok {
+	visible, ok := tt.Find("进度")
+	if !ok {
 		t.Fatal("controls not shown at first")
 	}
 	if _, ok := tt.Find("迷你进度条"); ok {
@@ -41,8 +42,8 @@ func TestBiliMiniProgressWhenControlsHide(t *testing.T) {
 	if _, ok := tt.Find("进度"); ok {
 		t.Fatal("controls did not hide")
 	}
-	if _, ok := tt.Find("迷你进度条"); !ok {
-		t.Fatal("no mini progress with the controls hidden")
+	if idle, ok := tt.Find("迷你进度条"); !ok || idle != visible {
+		t.Fatalf("progress moved on fade: visible %+v, idle %+v", visible, idle)
 	}
 	if dir := os.Getenv("BIJOU_PAYWALL_SHOT"); dir != "" {
 		shoot(t, tt, filepath.Join(dir, "bili-mini-progress.png"))
@@ -78,9 +79,21 @@ func TestWatchProgressBelowTabsAndTheaterPanel(t *testing.T) {
 		if !ok {
 			t.Fatalf("no progress after controls faded: %v", tt.Texts())
 		}
-		pixel := tt.Image().RGBAAt(0, int(r.Y+r.H)-1)
+		pixel := tt.Image().RGBAAt(int(r.X), int(r.Y+r.H/2))
 		if r.X != 0 || ui.RGB(pixel.R, pixel.G, pixel.B) != bijouAccentDark {
 			t.Errorf("progress does not reach the left edge at %+v", r)
+		}
+		// Wake the controls directly on the resting light. Both the
+		// hit target and the endpoints must stay put throughout the fade.
+		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		for _, dt := range []time.Duration{50, 100, 150} {
+			tt.Advance(dt * time.Millisecond)
+			tt.Frame()
+			bar, ok := tt.Find("进度")
+			pause, shown := tt.Find("暂停")
+			if !ok || bar != r || !shown || pause.Y+pause.H > bar.Y {
+				t.Fatalf("rest %+v, hover %+v, pause %+v", r, bar, pause)
+			}
 		}
 		return r
 	}
@@ -102,8 +115,52 @@ func TestWatchProgressBelowTabsAndTheaterPanel(t *testing.T) {
 	for _, below := range []bool{false, true} {
 		a.commentsBelow = below
 		bp.drawerOpen = true
-		if r := idle(); r.Y+r.H != 760 {
-			t.Errorf("theater below=%t: progress left the window bottom: %+v", below, r)
+		r := idle()
+		bottom := float32(760)
+		if below {
+			bottom -= a.commentsH + 12
+		}
+		if abs32(r.Y+r.H-bottom) > 1 {
+			t.Errorf("theater below=%t: progress left the player bottom: %+v, want %v", below, r, bottom)
+		}
+	}
+}
+
+func TestWatchProgressReturnsFromTheater(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	bp := a.bili.player
+	waitUntil(t, a, tt, "stream", func() bool { return bp.pl.vp != nil })
+	biliAt(bp, 30*time.Second)
+	bp.paused, bp.drawerOpen = true, true
+	track := func() ui.Rect {
+		t.Helper()
+		tt.Frame()
+		bar, ok := tt.Find("进度")
+		play, found := tt.Find("播放")
+		if !ok || !found || play.Y+play.H > bar.Y {
+			t.Fatalf("progress %+v, play %+v", bar, play)
+		}
+		return bar
+	}
+	for _, below := range []bool{false, true} {
+		a.commentsBelow = below
+		tt.Frame()
+		tt.Advance(time.Second)
+		normal := track()
+		a.setFullScreen(true)
+		wide := track()
+		a.setFullScreen(false)
+		start := track()
+		tt.Advance(90 * time.Millisecond)
+		mid := track()
+		tt.Advance(time.Second)
+		end := track()
+		widthOK := start.W > mid.W && mid.W > end.W
+		if below {
+			widthOK = start.W == mid.W && mid.W == end.W
+		}
+		if start != wide || end != normal || !(start.Y > mid.Y && mid.Y > end.Y && widthOK) || mid.X != 0 {
+			t.Fatalf("below=%v: theater %+v to normal %+v via %+v, %+v, %+v", below, wide, normal, start, mid, end)
 		}
 	}
 }
@@ -149,40 +206,30 @@ func TestBiliBufferedTimeline(t *testing.T) {
 
 // A full buffer must not draw a line past the current position.
 func TestWatchPlayedEdge(t *testing.T) {
-	a := &app{pictureInset: 20}
+	a := &app{}
 	v := &bufferedTestVideo{loaded: time.Minute}
 	v.pos = 30 * time.Second
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Fill().Background(ui.Hex("#12131a")).Children(func() {
-			progress := watchProgress{vp: v, at: v.Position, dur: time.Minute, paused: true}
-			if a.theater {
-				ui.Box(c).FillWidth().Height(100).Clip().Children(func() {
-					a.watchMiniProgress(c, progress, a.pictureInset, 0)
-				})
-			} else {
-				a.watchMiniProgress(c, progress, a.pictureInset, 40)
-			}
+			host := ui.Column(c).Width(340).Height(100 + watchTrackHeight/2).Justify(ui.End)
+			host.Children(func() {
+				bp := &biliPlayer{pl: players{vp: v}, paused: true}
+				a.biliTimeline(bp, time.Minute).drawTrack(c, 0, 1, panelBarH)
+			})
 		})
 	}, 360, 140)
-	for _, mode := range []string{"window", "theater", "fullscreen"} {
-		a.theater, a.winFS = mode != "window", mode == "fullscreen"
-		tt.Frame()
-		img := tt.Image()
-		bg := img.RGBAAt(100, 50)
-		if img.RGBAAt(100, 99) == bg || img.RGBAAt(100, 96) == bg {
-			t.Errorf("%s: missing played edge or glow", mode)
-		}
-		if img.RGBAAt(0, 99) == bg || img.RGBAAt(235, 99) != bg {
-			t.Errorf("%s: missing left edge or light in the unplayed video", mode)
-		}
-		if below := img.RGBAAt(100, 106) != bg; below == a.theater {
-			t.Errorf("%s: unexpected glow below the video: %t", mode, below)
-		}
+	tt.Frame()
+	img := tt.Image()
+	bg := img.RGBAAt(100, 50)
+	if img.RGBAAt(0, 100) == bg || img.RGBAAt(235, 100) != bg {
+		t.Error("missing left edge or light in the unplayed video")
 	}
-	a.theater, a.winFS = false, false
+	if img.RGBAAt(100, 96) == bg || img.RGBAAt(100, 104) == bg {
+		t.Error("expected a soft glow on both sides of the track")
+	}
 	v.pos = 0
 	tt.Frame()
-	if img := tt.Image(); img.RGBAAt(20, 99) != img.RGBAAt(20, 50) {
+	if img := tt.Image(); img.RGBAAt(20, 100) != img.RGBAAt(20, 50) {
 		t.Error("zero progress should leave no glow")
 	}
 	// With no diffusion the endpoints can be checked to the pixel.
@@ -192,7 +239,7 @@ func TestWatchPlayedEdge(t *testing.T) {
 		tt.Frame()
 		img := tt.Image()
 		bg := img.RGBAAt(0, 50)
-		if img.RGBAAt(0, 99) == bg || img.RGBAAt(end-1, 99) == bg || img.RGBAAt(end, 99) != bg || img.RGBAAt(100, 104) != bg {
+		if img.RGBAAt(0, 100) == bg || img.RGBAAt(end-1, 100) == bg || img.RGBAAt(end, 100) != bg || img.RGBAAt(100, 104) != bg {
 			t.Errorf("expected an unblurred edge from 0 to %d", end)
 		}
 	}
@@ -217,5 +264,133 @@ func TestMiniProgressNextPixel(t *testing.T) {
 	r.X += .125
 	if got := miniProgressDelay(r, 2, 0, 100*time.Second, 1); got != 125*time.Millisecond {
 		t.Errorf("fractional origin: got %v", got)
+	}
+}
+
+func TestWatchKnobAtBothEdges(t *testing.T) {
+	for _, width := range []float32{320, 960, 1440} {
+		for _, f := range []float32{0, .001, .02, .34, .9, .995, 1} {
+			x := watchKnobX(f, width)
+			if x < watchKnobRadius || x > width-watchKnobRadius || abs32(watchTrackFraction(x, width)-f) > 1e-6 {
+				t.Errorf("knob at %g of %g: center %g, maps to %g", f, width, x, watchTrackFraction(x, width))
+			}
+		}
+	}
+}
+
+func TestWatchDragFromIdleToBothEnds(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	bp := a.bili.player
+	waitUntil(t, a, tt, "stream", func() bool { return bp.pl.vp != nil })
+	biliAt(bp, 30*time.Second)
+	fp := bp.pl.vp.(*fakeVideoPlayer)
+	tt.Move(200, 180)
+	tt.Frame()
+	tt.Advance(controlsHideAfter + time.Second)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	r, ok := tt.Find("迷你进度条")
+	if !ok || r.X != 0 {
+		t.Fatalf("resting track %+v", r)
+	}
+	dur := bp.duration()
+	x := watchKnobX(float32(bp.at())/float32(dur), r.W)
+	y := r.Y + r.H/2
+	tt.Move(x, y)
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if tt.Cursor() != ui.CursorGrab {
+		t.Fatalf("cursor over knob: %v", tt.Cursor())
+	}
+	for _, end := range []struct {
+		x    float32
+		want time.Duration
+	}{{6, 0}, {r.W - 6, dur}, {-20, 0}, {r.W + 20, dur}} {
+		before := len(fp.seekLog())
+		pos := bp.at()
+		tt.Press(x+5, y)
+		tt.Frame()
+		if !bp.dragging || abs32(bp.dragAt-float32(pos)/float32(dur)) > 1e-5 {
+			t.Fatalf("off-center grab moved playhead from %v to %g", pos, bp.dragAt)
+		}
+		tt.Move(end.x, y-55)
+		tt.Frame()
+		if !bp.dragging || bp.dragAt != float32(end.want)/float32(dur) || len(fp.seekLog()) != before {
+			t.Fatalf("preview at x=%g: dragging=%v at=%g seeks=%v", end.x, bp.dragging, bp.dragAt, fp.seekLog())
+		}
+		tt.Release(end.x, y-55)
+		tt.Frame()
+		if got := fp.seekLog(); bp.dragging || len(got) != before+1 || got[before] != end.want {
+			t.Fatalf("release at x=%g: seeks %v, want %v", end.x, got, end.want)
+		}
+		x = watchKnobX(float32(end.want)/float32(dur), r.W)
+		tt.Move(x, y)
+		tt.Frame()
+	}
+}
+
+// The glint spreads around the track without changing the seek target.
+func TestWatchGlintTransition(t *testing.T) {
+	v := &fakeVideoPlayer{pos: 30 * time.Second, dur: time.Minute}
+	bp := &biliPlayer{paused: true, pl: players{vp: v}}
+	a := &app{}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Justify(ui.End).Background(ui.Hex("#141525")).Children(func() {
+			a.biliTimeline(bp, v.dur).draw(c)
+		})
+	}, 360, 150)
+	tt.SetScale(2)
+	tt.Frame()
+	bar, ok := tt.Find("进度")
+	if !ok {
+		t.Fatal("missing track")
+	}
+	x, y := bar.X+bar.W/2, bar.Y+bar.H/2
+	// Measure the bright core, excluding the diffuse glow.
+	height := func(after time.Duration) int {
+		t.Helper()
+		tt.Advance(after)
+		tt.Frame()
+		if r, ok := tt.Find("进度"); !ok || r != bar {
+			t.Fatalf("track moved from %+v to %+v", bar, r)
+		}
+		img := tt.Image()
+		for dy := int(bar.H); dy > 0; dy-- {
+			above := img.RGBAAt(int(2*x), int(2*y)-dy).R
+			below := img.RGBAAt(int(2*x), int(2*y)+dy-1).R
+			if abs32(float32(above)-float32(below)) > 2 {
+				t.Fatalf("glint off center at %d: above=%d below=%d", dy, above, below)
+			}
+			if above > 110 {
+				return dy
+			}
+		}
+		return 0
+	}
+	rest := height(0)
+	tt.Move(x, y)
+	start := height(0)
+	mid := height(105 * time.Millisecond)
+	peak := height(105 * time.Millisecond)
+	tt.Move(x+30, y)
+	fading := height(200 * time.Millisecond)
+	held := height(300 * time.Millisecond)
+	if rest == 0 || start != rest || !(rest < mid && mid < peak && peak > fading && fading > held) || held != rest {
+		t.Fatalf("glint height: rest %d, hover %d → %d → %d → %d → %d", rest, start, mid, peak, fading, held)
+	}
+	tt.Press(x, y)
+	drag := height(210 * time.Millisecond)
+	end := height(500 * time.Millisecond)
+	tt.Release(x, y)
+	if drag != peak || end != rest {
+		t.Fatalf("grab: peak %d, end %d, want %d and %d", drag, end, peak, rest)
+	}
+	tt.Move(x, y-50)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	tt.Move(x, y)
+	if still := height(210 * time.Millisecond); still != rest {
+		t.Fatalf("reduced motion: height %d, want %d", still, rest)
 	}
 }

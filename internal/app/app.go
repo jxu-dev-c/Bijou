@@ -90,6 +90,7 @@ type app struct {
 	agent               agentBridge   // 本机 Agent: the bijou CLI's socket (agent_bridge.go)
 	links               appLinks      // bijou:// (deeplink.go)
 	chat                chatState     // AI 对话 (chat.go)
+	watchFooter         *watchFooter  // controls outside the clipped watch picture
 	railGlass           []ui.Element  // the rail's buttons of glass, as built last
 	cliInstall          cliInstall
 	agentSeen           agentWatch   // what the agent was last told plays (agent_now.go)

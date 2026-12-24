@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"runtime"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -366,10 +367,12 @@ func TestSharedWatchGeometry(t *testing.T) {
 			switch m {
 			case modeBili:
 				a.bili = &biliApp{player: &biliPlayer{paused: true, video: bili.Video{BVID: "BV1", Title: title}, comments: newBiliCommentFeed(0), drawerTab: biliDrawerTabComments}}
+				a.bili.player.related = []bili.Video{{BVID: "BV2"}}
 				a.bili.player.comments.items = []bili.Comment{{RPID: 1, Content: "Hello"}}
 				view = func(c *ui.Context) { a.biliPlayerView(c, a.bili, nil) }
 			case modeYouTube:
 				a.yt = &ytApp{player: &ytPlayer{paused: true, video: yt.Video{ID: "id", Title: title}, comments: newYTCommentFeed(), drawerTab: ytDrawerTabComments}}
+				a.yt.player.detail.Related = []yt.Video{{ID: "other"}}
 				a.yt.player.comments.items = []yt.Comment{{ID: "1", Author: "Viewer", Text: "Hello"}}
 				view = func(c *ui.Context) { a.ytPlayerView(c, a.yt) }
 			}
@@ -430,11 +433,47 @@ func TestSharedWatchGeometry(t *testing.T) {
 				for _, control := range controls {
 					button, ok := tt.Access(control)
 					b := button.Bounds
-					if !ok || b.H != watchTarget || b.W < watchTarget || b.X < right || b.X+b.W > comment.X || b.Y+b.H > tabButton.Bounds.Y {
+					if !ok || b.H != watchTarget || b.W < watchTarget || b.X < right || b.X+b.W > comment.X || b.Y+b.H > bar.Y {
 						t.Errorf("%v: missing, incorrectly sized or overlapping %s: %+v after x=%v", size, control, b, right)
 					}
 					right = b.X + b.W
 				}
+
+				// Folding the details puts both sets of buttons on the same
+				// baseline, even when the comments tab unfolds under the pointer.
+				click(t, tt, tab)
+				tt.Advance(time.Second)
+				tt.Frame()
+				tt.Frame()
+				row := slices.Insert(controls, slices.Index(controls, "播放设置"), "相关推荐", tab, "AI")
+				for _, hover := range []bool{false, true} {
+					if hover {
+						button, _ := tt.Access(tab)
+						tt.Move(button.Bounds.X+10, button.Bounds.Y+10)
+						tt.Frame()
+						tt.Advance(time.Second)
+						tt.Frame()
+					}
+					top := float32(size[1]) - watchTrackHeight - watchRailW
+					right = 0
+					for _, name := range row {
+						button, ok := tt.Access(name)
+						r := button.Bounds
+						if !ok || r.Y != top || r.H != watchRailW || r.X < right || r.W <= 0 || r.X+r.W > float32(size[0]) {
+							t.Errorf("%v: folded %s at %+v after x=%v, want row at %v", size, name, r, right, top)
+						}
+						right = r.X + r.W
+					}
+					track, ok := tt.Find("进度")
+					play, _ := tt.Find("播放")
+					if !ok || track.Y != top+watchRailW || track.X != 0 || track.W != float32(size[0]) ||
+						play.X != watchButtonInset || right != track.W-watchButtonInset {
+						t.Errorf("%v: folded track %+v, buttons from %v to %v at y=%v", size, track, play.X, right, top)
+					}
+				}
+				click(t, tt, tab)
+				tt.Advance(time.Second)
+				tt.Frame()
 			}
 		})
 	}
@@ -520,8 +559,8 @@ func TestWatchTimeFollowsPointer(t *testing.T) {
 		t.Fatalf("initial timeline: %+v, %q", bar, tt.Texts())
 	}
 	y := bar.Y + bar.H/2
-	for _, f := range []float32{0.01, 0.5, 0.99} {
-		tt.Move(bar.X+bar.W*f, y)
+	for _, f := range []float32{0, 0.125, 0.5, 0.875, 1} {
+		tt.Move(bar.X+watchKnobX(f, bar.W), y)
 		tt.Frame()
 		tt.Frame()
 		want := formatClock(time.Duration(float64(track.duration)*float64(f))) + " / 2:00"
