@@ -16,11 +16,15 @@ func TestAppLink(t *testing.T) {
 		{Target{Source: hub.Bili, ID: "BV1xx411c7mD", Part: 2}, 754.9, "bijou://open?src=bili&id=BV1xx411c7mD&p=2&t=754"},
 		{Target{Source: hub.Bili, ID: "ep123"}, 754, "bijou://open?src=bili&id=ep123&t=754"},
 		{Target{Source: hub.Bili, ID: "live:21"}, 0, "bijou://open?src=bili&id=live%3A21"},
+		{Target{Source: hub.YouTube, ID: "av123456789"}, 12, "bijou://open?src=youtube&id=av123456789&t=12"},
 		{Target{Source: hub.YouTube, ID: "-_4w9WgXcQa"}, 0, "bijou://open?src=youtube&id=-_4w9WgXcQa"},
 	} {
 		got := tc.t.AppLink(tc.sec)
 		if got != tc.want {
 			t.Errorf("AppLink = %s, want %s", got, tc.want)
+		}
+		if target, at, err := ParseLink(got); err != nil || target != tc.t || at != float64(int(tc.sec)) {
+			t.Errorf("ParseLink(%q) = %+v %v %v", got, target, at, err)
 		}
 		back, sec, err := ParseAppLink(got)
 		if err != nil || back != tc.t || sec != float64(int(tc.sec)) {

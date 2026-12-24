@@ -7,6 +7,8 @@ description: 用本机的 bijou 命令行查询和控制 Bijou（哔哩哔哩和
 
 问正在看的视频，先运行 `bijou context`：播放位置、简介、章节和刚才的字幕一次给全。
 
+引用视频时用结果里的 `url`，例如 `[12:34](bijou://open?src=bili&id=BV1xx411c7mD&p=2&t=754)`。保留分 P 参数 `p`，按引用位置设置或替换 `t`（整数秒）。只有网址或 ID 时用 `bijou resolve` 获取深链，网址用引号包住，YouTube ID 写成 `youtube:<ID>`。
+
 其他需要时再查，不要猜参数：
 
 - `bijou help`：全部命令，以及怎么指定别的视频（`--target`）

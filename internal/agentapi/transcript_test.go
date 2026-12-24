@@ -64,8 +64,8 @@ func TestTranscriptText(t *testing.T) {
 		"txt": "[0:20] <二> / two\n[0:30] 三\n[1:01:40] 末\n",
 		"srt": "1\n00:00:20,000 --> 00:00:30,000\n<二>\ntwo\n\n2\n00:00:30,000 --> 00:00:40,000\n三\n\n3\n01:01:40,500 --> 01:01:42,000\n末\n\n",
 		"vtt": "WEBVTT\n\n00:00:20.000 --> 00:00:30.000\n&lt;二&gt;\ntwo\n\n00:00:30.000 --> 00:00:40.000\n三\n\n01:01:40.500 --> 01:01:42.000\n末\n\n",
-		"md": "## [标题](https://youtu.be/dQw4w9WgXcQ)\n\n[0:20](https://youtu.be/dQw4w9WgXcQ?t=20) <二> / two\n" +
-			"\n[0:30](https://youtu.be/dQw4w9WgXcQ?t=30) 三\n\n[1:01:40](https://youtu.be/dQw4w9WgXcQ?t=3700) 末\n",
+		"md": "## [标题](bijou://open?src=youtube&id=dQw4w9WgXcQ)\n\n[0:20](bijou://open?src=youtube&id=dQw4w9WgXcQ&t=20) <二> / two\n" +
+			"\n[0:30](bijou://open?src=youtube&id=dQw4w9WgXcQ&t=30) 三\n\n[1:01:40](bijou://open?src=youtube&id=dQw4w9WgXcQ&t=3700) 末\n",
 	} {
 		if got := tr.Text(format); got != want {
 			t.Errorf("%s:\n%s\nwant\n%s", format, got, want)

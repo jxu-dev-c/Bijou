@@ -89,12 +89,12 @@ func TestNotesOffline(t *testing.T) {
 	if s := do(exitOK, "notes", "list", "--target", "youtube:dQw4w9WgXcQ"); !strings.Contains(s, "n_2") || strings.Contains(s, "n_1") {
 		t.Fatal(s)
 	}
-	// Markdown even off a terminal, its times links to the site.
-	if s := do(exitOK, "notes", "export"); !strings.Contains(s, "## [B站视频 · P2](https://www.bilibili.com/video/BV1xx411c7mD?p=2)") ||
-		!strings.Contains(s, "- [12:34](https://www.bilibili.com/video/BV1xx411c7mD?p=2&t=754) 一条笔记 #概念\n\n  > 原话") {
+	// Markdown even off a terminal, its times open in Bijou by default.
+	if s := do(exitOK, "notes", "export"); !strings.Contains(s, "## [B站视频 · P2](bijou://open?src=bili&id=BV1xx411c7mD&p=2)") ||
+		!strings.Contains(s, "- [12:34](bijou://open?src=bili&id=BV1xx411c7mD&p=2&t=754) 一条笔记 #概念\n\n  > 原话") {
 		t.Fatal(s)
 	}
-	if s := do(exitOK, "notes", "export", "--links", "bijou"); !strings.Contains(s, "[12:34](bijou://open?src=bili&id=BV1xx411c7mD&p=2&t=754)") {
+	if s := do(exitOK, "notes", "export", "--links", "web"); !strings.Contains(s, "[12:34](https://www.bilibili.com/video/BV1xx411c7mD?p=2&t=754)") {
 		t.Fatal(s)
 	}
 	do(exitUsage, "notes", "export", "--links", "x")

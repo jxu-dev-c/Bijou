@@ -162,7 +162,7 @@
         "id": "ep777"
       },
       "title": "番剧",
-      "url": "https://www.bilibili.com/bangumi/play/ep777",
+      "url": "bijou://open?src=bili\u0026id=ep777",
       "cid": 3001,
       "page": 3,
       "partTitle": "第三话",
@@ -379,6 +379,7 @@
       {
         "src": "youtube",
         "id": "dQw4w9WgXcQ",
+        "url": "bijou://open?src=youtube\u0026id=dQw4w9WgXcQ",
         "title": "标题",
         "author": "频道",
         "dur": 1832,
@@ -394,7 +395,7 @@
       "id": "dQw4w9WgXcQ"
     },
     "title": "标题",
-    "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ\u0026t=754",
+    "url": "bijou://open?src=youtube\u0026id=dQw4w9WgXcQ\u0026t=754",
     "positionSec": 754.2,
     "width": 1280,
     "height": 720,
@@ -408,6 +409,7 @@
       {
         "src": "bili",
         "id": "ss1",
+        "url": "bijou://open?src=bili\u0026id=ep99\u0026t=30",
         "ep": 3,
         "ref": 99,
         "title": "番剧",
@@ -427,6 +429,7 @@
   "item": {
     "src": "youtube",
     "id": "dQw4w9WgXcQ",
+    "url": "bijou://open?src=youtube\u0026id=dQw4w9WgXcQ\u0026t=754",
     "title": "标题",
     "author": "频道",
     "dur": 1832,
@@ -477,6 +480,7 @@
           {
             "src": "bili",
             "id": "ss33",
+            "url": "bijou://open?src=bili\u0026id=ep777",
             "ref": 777,
             "title": "番剧",
             "at": "2026-12-13T20:15:03.12Z"
@@ -505,6 +509,7 @@
           {
             "src": "bili",
             "id": "BV1xx411c7mD",
+            "url": "bijou://open?src=bili\u0026id=BV1xx411c7mD",
             "addedAt": "2026-12-13T20:15:03.12Z"
           }
         ],
@@ -620,7 +625,7 @@
         },
         "title": "标题",
         "author": "频道",
-        "url": "https://youtu.be/dQw4w9WgXcQ?t=754",
+        "url": "bijou://open?src=youtube\u0026id=dQw4w9WgXcQ\u0026t=754",
         "isLive": false,
         "positionSec": 754.2,
         "durationSec": 1832,
@@ -683,7 +688,7 @@
       "cid": 2
     },
     "name": "bili:BV1xx411c7mD?p=2",
-    "url": "https://www.bilibili.com/video/BV1xx411c7mD?p=2\u0026t=754",
+    "url": "bijou://open?src=bili\u0026id=BV1xx411c7mD\u0026p=2\u0026t=754",
     "title": "标题",
     "partTitle": "二",
     "author": "UP 主",
@@ -699,6 +704,7 @@
           {
             "src": "bili",
             "id": "BV1xx411c7mD",
+            "url": "bijou://open?src=bili\u0026id=BV1xx411c7mD",
             "title": "标题",
             "author": "UP 主",
             "dur": 60
@@ -881,7 +887,7 @@
       "part": 2,
       "cid": 123456
     },
-    "url": "https://www.bilibili.com/video/BV1xx411c7mD?p=2",
+    "url": "bijou://open?src=bili\u0026id=BV1xx411c7mD\u0026p=2",
     "title": "标题",
     "author": "UP",
     "authorId": "5",

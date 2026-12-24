@@ -35,7 +35,7 @@ var (
 	reBV   = regexp.MustCompile(`^BV[0-9A-Za-z]{10}$`)
 	reAV   = regexp.MustCompile(`^(?i:av)\d+$`)
 	rePGC  = regexp.MustCompile(`^(ss|ep|live:)[1-9]\d*$`)
-	reLink = regexp.MustCompile(`https?://[^\s<>"'，。]+`) // as sharelink finds one
+	reLink = regexp.MustCompile(`(?:https?|bijou)://[^\s<>"'，。]+`)
 	reYTID = regexp.MustCompile(`^[0-9A-Za-z_-]{11}$`)
 	// reClock is seconds, m:ss or h:mm:ss, the last part with a fraction.
 	reClock = regexp.MustCompile(`^(\d+:){0,2}\d+(\.\d+)?$`)
@@ -43,8 +43,8 @@ var (
 
 // ParseTarget reads --target: "" or focus, main, pip; bili:BV…
 // (or bili:av…) with an optional ?p=2; bili:ss<season>, bili:ep<episode> or
-// bili:live:<room>; youtube:<videoId>; or a link or share text sharelink
-// reads, a Bilibili link's p= its part.
+// bili:live:<room>; youtube:<videoId>; a bijou:// link; or a platform link or
+// share text, a Bilibili link's p= its part.
 func ParseTarget(s string) (Target, error) {
 	s = strings.TrimSpace(s)
 	switch strings.ToLower(s) {
@@ -54,42 +54,19 @@ func ParseTarget(s string) (Target, error) {
 		return Target{Slot: strings.ToLower(s)}, nil
 	}
 	if src, rest, ok := strings.Cut(s, ":"); ok && !strings.HasPrefix(rest, "//") {
-		id, query, _ := strings.Cut(rest, "?")
-		switch hub.Source(strings.ToLower(src)) {
-		case hub.Bili:
-			if rePGC.MatchString(id) {
-				if query != "" {
-					return Target{}, NewError(CodeBadRequest, fmt.Sprintf("%q 没有分 P", id))
-				}
-				return Target{Source: hub.Bili, ID: id}, nil
-			}
-			if !reBV.MatchString(id) && !reAV.MatchString(id) {
-				return Target{}, NewError(CodeBadRequest, fmt.Sprintf("%q 不是 BV 号、av 号、ss/ep 号或 live:<房间号>", id))
-			}
-			t := Target{Source: hub.Bili, ID: id}
-			q, err := url.ParseQuery(query)
-			if err != nil {
-				return Target{}, NewError(CodeBadRequest, fmt.Sprintf("目标 %q 的参数读不出来", s))
-			}
-			if t.Part, err = parsePart(q.Get("p")); err != nil {
-				return Target{}, err
-			}
-			return t, nil
-		case hub.YouTube:
-			if !reYTID.MatchString(id) || query != "" {
-				return Target{}, NewError(CodeBadRequest, fmt.Sprintf("%q 不是 YouTube 视频 ID", rest))
-			}
-			return Target{Source: hub.YouTube, ID: id}, nil
-		default:
-			return Target{}, NewError(CodeBadRequest, "不支持的视频来源")
-		}
+		return parseVideoID(src, rest)
+	}
+	raw := reLink.FindString(s)
+	if strings.HasPrefix(raw, "bijou://") {
+		t, _, err := ParseAppLink(raw)
+		return t, err
 	}
 	l, ok := sharelink.Parse(s)
 	if !ok {
 		return Target{}, NewError(CodeBadRequest, fmt.Sprintf("看不出 %q 指的是哪个视频", s))
 	}
 	t := Target{Source: l.Source, ID: l.ID, URL: l.URL}
-	if u, err := url.Parse(reLink.FindString(s)); err == nil && l.Source == hub.Bili && u.Host != "" {
+	if u, err := url.Parse(raw); err == nil && l.Source == hub.Bili && u.Host != "" {
 		if t.ID == "" {
 			if t.ID = biliPageID(u); t.ID != "" {
 				t.URL = ""
@@ -105,6 +82,39 @@ func ParseTarget(s string) (Target, error) {
 		}
 	}
 	return t, nil
+}
+
+// parseVideoID reads the source and the id with its optional part.
+func parseVideoID(src, rest string) (Target, error) {
+	id, query, _ := strings.Cut(rest, "?")
+	switch hub.Source(strings.ToLower(src)) {
+	case hub.Bili:
+		if rePGC.MatchString(id) {
+			if query != "" {
+				return Target{}, NewError(CodeBadRequest, fmt.Sprintf("%q 没有分 P", id))
+			}
+			return Target{Source: hub.Bili, ID: id}, nil
+		}
+		if !reBV.MatchString(id) && !reAV.MatchString(id) {
+			return Target{}, NewError(CodeBadRequest, fmt.Sprintf("%q 不是 BV 号、av 号、ss/ep 号或 live:<房间号>", id))
+		}
+		t := Target{Source: hub.Bili, ID: id}
+		q, err := url.ParseQuery(query)
+		if err != nil {
+			return Target{}, NewError(CodeBadRequest, fmt.Sprintf("目标 %q 的参数读不出来", src+":"+rest))
+		}
+		if t.Part, err = parsePart(q.Get("p")); err != nil {
+			return Target{}, err
+		}
+		return t, nil
+	case hub.YouTube:
+		if !reYTID.MatchString(id) || query != "" {
+			return Target{}, NewError(CodeBadRequest, fmt.Sprintf("%q 不是 YouTube 视频 ID", rest))
+		}
+		return Target{Source: hub.YouTube, ID: id}, nil
+	default:
+		return Target{}, NewError(CodeBadRequest, "不支持的视频来源")
+	}
 }
 
 // shortHosts redirect to a video's page, which only the app follows.
@@ -141,7 +151,7 @@ func parsePart(p string) (int, error) {
 // Concrete reports whether t names a video by itself: no slot, no short
 // link, and no av number, whose BV id only the site knows.
 func (t Target) Concrete() bool {
-	return t.Slot == "" && t.ID != "" && !reAV.MatchString(t.ID)
+	return t.Slot == "" && t.ID != "" && !(t.Source == hub.Bili && reAV.MatchString(t.ID))
 }
 
 // Number is that of a season, episode, live room or av id, 0 for any other.
@@ -232,6 +242,7 @@ func clock(s string) (float64, bool) {
 type Item struct {
 	Source  hub.Source `json:"src"`
 	ID      string     `json:"id"`
+	URL     string     `json:"url,omitempty"`
 	Episode int        `json:"ep,omitempty"`
 	Ref     int64      `json:"ref,omitempty"`
 	Title   string     `json:"title,omitempty"`
@@ -256,6 +267,11 @@ func ItemOf(it hub.Item) Item {
 		Title: it.Title, Author: it.Author, Live: it.Live,
 		Dur: it.Duration.Seconds(), Pos: it.Progress.Seconds(),
 	}
+	var start float64
+	if it.Unfinished() {
+		start = out.Pos
+	}
+	out.URL = ItemTarget(out).AppLink(start)
 	if !it.WatchedAt.IsZero() {
 		at := it.WatchedAt
 		out.At = &at

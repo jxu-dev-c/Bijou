@@ -170,7 +170,7 @@ func notesRemove(*flag.FlagSet) func(r *request) error {
 func notesExport(fs *flag.FlagSet) func(r *request) error {
 	query := notesQuery(fs)
 	out := fs.String("out", "-", "写到这个文件")
-	links := fs.String("links", "web", "时间链接指向哪里：web 是平台的网页，bijou 是在 Bijou 里打开")
+	links := fs.String("links", "bijou", "时间链接默认在 Bijou 里打开，web 指向平台网页")
 	return func(r *request) error {
 		if *links != "web" && *links != "bijou" {
 			return usageError{fmt.Errorf("--links 只能是 web 或 bijou，不是 %q", *links)}

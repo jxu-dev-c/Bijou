@@ -156,12 +156,11 @@ func ParseAppLink(raw string) (Target, float64, error) {
 	if strings.ContainsAny(id, "?&/:") && !rePGC.MatchString(id) || id == "" {
 		return bad("id 不对")
 	}
-	s := q.Get("src") + ":" + id
 	if p := q.Get("p"); p != "" {
-		s += "?p=" + p
+		id += "?p=" + p
 	}
-	t, err := ParseTarget(s)
-	if err != nil || t.Slot != "" || t.ID == "" {
+	t, err := parseVideoID(q.Get("src"), id)
+	if err != nil {
 		return bad("不是 B站 或 YouTube 的视频")
 	}
 	sec := 0.0

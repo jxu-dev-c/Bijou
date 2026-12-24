@@ -148,7 +148,7 @@ func (t Transcript) Text(format string) string {
 			fmt.Fprintf(&b, "%s --> %s\n%s\n\n", stamp(s.Start, sep), stamp(max(s.End, s.Start), sep), text)
 		}
 	case "md":
-		link := func(sec float64) string { return t.Target.Link(sec) }
+		link := t.Target.AppLink
 		title := t.Title
 		if title == "" {
 			title = t.Target.String()

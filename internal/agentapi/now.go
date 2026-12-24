@@ -232,7 +232,7 @@ func ItemTarget(it Item) Target {
 }
 
 // Link is the web page of the video t names, at sec into it where that is
-// past its start; "" for one with none.
+// past its start; "" for one with none. Use AppLink for agent responses.
 func (t Target) Link(sec float64) string {
 	q := url.Values{}
 	if t.Part > 1 {

@@ -46,7 +46,7 @@ func (a *contextApp) Resolve(_ context.Context, s string) (agentapi.Resolved, er
 func (a *contextApp) Search(_ context.Context, s string, q agentapi.ListQuery) (agentapi.SearchResults, error) {
 	a.search = q
 	return agentapi.SearchResults{Schema: agentapi.SearchSchema, Query: s, Groups: []agentapi.SearchGroup{
-		{Source: hub.Bili, Items: []agentapi.Item{{Source: hub.Bili, ID: "BV17x411w7KC", Title: s}}},
+		{Source: hub.Bili, Items: []agentapi.Item{agentapi.ItemOf(hub.Item{Source: hub.Bili, ID: "BV17x411w7KC", Title: s})}},
 		{Source: hub.YouTube, Error: agentapi.NewError(agentapi.CodeInternal, "请求超时")}}}, nil
 }
 
@@ -91,7 +91,7 @@ func TestContextCommands(t *testing.T) {
 		do(exitNotRunning, args...)
 	}
 	do(exitOK, "resolve", "看 https://www.bilibili.com/video/BV17x411w7KC?p=2&t=9 这个")
-	if r := decode[agentapi.Resolved](t, out); r.Live || r.Name != "bili:BV17x411w7KC?p=2" || r.At != 9 {
+	if r := decode[agentapi.Resolved](t, out); r.Live || r.Name != "bili:BV17x411w7KC?p=2" || r.At != 9 || r.URL != "bijou://open?src=bili&id=BV17x411w7KC&p=2&t=9" {
 		t.Fatalf("offline = %+v", r)
 	}
 	do(exitUsage, "resolve", "https://vimeo.com/1")
@@ -113,7 +113,8 @@ func TestContextCommands(t *testing.T) {
 	if s := do(exitOK, "resolve", "https://b23.tv/x"); !strings.Contains(s, `"live":true`) {
 		t.Fatalf("resolve = %s", s)
 	}
-	if s := do(exitOK, "search", "流浪 地球", "--source", "bili", "--limit", "3", "--format", "text"); !strings.Contains(s, "流浪 地球") || !strings.Contains(errOut.String(), "请求超时") {
+	if s := do(exitOK, "search", "流浪 地球", "--source", "bili", "--limit", "3", "--format", "text"); !strings.Contains(s, "流浪 地球") ||
+		!strings.Contains(s, "bijou://open?src=bili&id=BV17x411w7KC") || !strings.Contains(errOut.String(), "请求超时") {
 		t.Fatalf("search = %s %s", s, errOut)
 	}
 	if p.search.Limit != 3 || !slices.Equal(p.search.Sources, []hub.Source{hub.Bili}) {
