@@ -123,7 +123,6 @@ var enText = map[string]string{
 	"小窗":      "Mini player",
 	"网页全屏":    "Page fullscreen",
 	"退出全屏":    "Exit fullscreen",
-	"退出剧场":    "Exit theater mode",
 	"全屏":      "Fullscreen",
 	"保存图片":    "Save image",
 	"下载失败：%s": "Download failed: %s",

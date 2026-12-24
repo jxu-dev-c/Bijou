@@ -101,7 +101,7 @@ func (a *app) videoBack(escape bool) {
 			return
 		}
 	}
-	if escape && (a.theater || a.fullScreen()) {
+	if a.theater || escape && a.fullScreen() {
 		a.setFullScreen(false)
 		return
 	}

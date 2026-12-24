@@ -39,13 +39,14 @@ func (a *app) watchStage(c *ui.Context, key string, vp videoPlayer, open bool) (
 }
 
 func (a *app) watchBack(c *ui.Context) ui.Element {
-	return watchIcon(c.Key("watch-exit"), iconBack, "返回", false).OnClick(func() {
-		if a.fullScreen() || a.clear || !a.longVideoPlaying() {
-			a.setFullScreen(false)
-			return
+	back := watchIcon(c.Key("watch-exit"), iconBack, "返回", false)
+	if back.Clicked() {
+		a.setFullScreen(false)
+		if a.ytPlaying() {
+			a.ytTheater = false
 		}
-		a.videoBack(false)
-	})
+	}
+	return back
 }
 
 // Theater has no window toolbar. Its top edge stays draggable after the
@@ -79,10 +80,6 @@ func (a *app) watchTheaterTop(c *ui.Context, title string, alpha float32, active
 		}
 		home := a.playerHomeButton(c, white)
 		hovered = hovered || home.Hovered()
-		if !a.fullScreen() {
-			exit := watchIcon(c.Key("watch-exit-theater"), iconShrink, "退出剧场", false).OnClick(func() { a.theater = false })
-			hovered = hovered || exit.Hovered()
-		}
 		ui.Text(c, tl(title)).FontSize(15).FontWeight(600).TextColor(white).SingleLine().Shrink(1).MinWidth(0)
 	})
 	return hovered

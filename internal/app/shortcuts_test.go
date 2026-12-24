@@ -188,7 +188,7 @@ func TestPlatformKeysYieldToBindingsAndDialogs(t *testing.T) {
 	t.Parallel()
 	a, tt, _ := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, nil)
 	yp := ytOpenAndWait(t, a, tt, "custom")
-	click(t, tt, "退出剧场")
+	click(t, tt, "返回")
 	a.bindKey(actPlayPause, keyCombo{0, ui.KeyM})
 	a.bindKey(actSpeedUp, keyCombo{0, ui.KeyJ})
 	tt.Frame()

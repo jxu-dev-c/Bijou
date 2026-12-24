@@ -38,6 +38,7 @@ func TestVideoBackToSearchStopsPlayback(t *testing.T) {
 		return a.biliPlaying() && a.bili.player.pl.vp != nil && a.bili.player.pl.vp.Playing()
 	})
 	result := a.bili.player.pl.vp
+	tt.Key(0, ui.KeyEscape) // Leave theater.
 	click(t, tt, "返回")
 	waitUntil(t, a, tt, "return to search", func() bool {
 		return a.onPage(pageHub) && tt.HasText("Ocean waves") && (a.yt.player == nil || !a.yt.player.loading)
@@ -80,6 +81,7 @@ func TestVideoOriginFromDownloads(t *testing.T) {
 				t.Fatal("the download list covered the player")
 			}
 			tt.Frame()
+			tt.Key(0, ui.KeyEscape) // Leave theater.
 			click(t, tt, "返回")
 			tt.Frame()
 			if !a.onPage(pageYTDownloads) || !tt.HasText("Coastline") || !tt.HasText("coast.mp4") {
@@ -268,12 +270,14 @@ func TestVideoHistoryOverPlayerAndUpNext(t *testing.T) {
 	if !a.biliPlaying() || a.bili.player == nil || a.bili.player.video.BVID != "first" {
 		t.Fatalf("history replaced the underlying player: %q", tt.Texts())
 	}
+	tt.Key(0, ui.KeyEscape) // Leave theater.
 	click(t, tt, "返回")
 	tt.Frame()
 	a.openBijouHome()
 	tt.Frame()
 	click(t, tt, "继续播放")
 	tt.Frame()
+	tt.Key(0, ui.KeyEscape) // Leave theater.
 	click(t, tt, "返回")
 	tt.Frame()
 	if !a.bijouHomeOpen || !tt.HasText("继续播放") {
@@ -299,6 +303,7 @@ func TestVideoCreatorSecondPlaybackRestoresOriginal(t *testing.T) {
 	creator := b.top()
 	click(t, tt, "Next upload")
 	tt.Frame()
+	tt.Key(0, ui.KeyEscape) // Leave theater.
 	click(t, tt, "返回")
 	tt.Frame()
 	if b.top() != creator || !tt.HasText("Next upload") {
