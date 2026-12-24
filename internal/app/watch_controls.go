@@ -395,7 +395,7 @@ func (t watchTimeline) draw(c *ui.Context) {
 				p.AnimationFrameRate(progressFPS)
 			}
 		}
-		height := 6 + 4*emphasis
+		const height = 6
 		y := r.Y + (r.H-height)/2
 		track := ui.Rect{X: r.X, Y: y, W: r.W, H: height}
 		// Keep both the buffered and empty portions legible on a white frame.
