@@ -72,29 +72,54 @@ func TestBiliBufferedTimeline(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() {
 			a.biliTimeline(bp, time.Minute).draw(c)
-			a.watchMiniProgress(c, v, bp.at, time.Minute, true, 0)
 		})
 	}, 640, 100)
 	tt.Frame()
 	tt.Frame()
-	for _, label := range []string{"进度", "迷你进度条"} {
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("missing %s", label)
-		}
-		img := tt.Image()
-		light := func(f float32) float64 { return mediaLuminance(img.RGBAAt(int(r.X+r.W*f), int(r.Y+r.H/2))) }
-		played, buffered, empty := light(.125), light(.5), light(.875)
-		if !(played > buffered && buffered > empty) {
-			t.Fatalf("%s: played=%g buffered=%g empty=%g", label, played, buffered, empty)
-		}
+	r, ok := tt.Find("进度")
+	if !ok {
+		t.Fatal("missing timeline")
+	}
+	img := tt.Image()
+	light := func(f float32) float64 { return mediaLuminance(img.RGBAAt(int(r.X+r.W*f), int(r.Y+r.H/2))) }
+	played, buffered, empty := light(.125), light(.5), light(.875)
+	if !(played > buffered && buffered > empty) {
+		t.Fatalf("played=%g buffered=%g empty=%g", played, buffered, empty)
 	}
 	v.loaded = 0
 	tt.Frame()
-	r, _ := tt.Find("进度")
-	img := tt.Image()
+	img = tt.Image()
 	if img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)) != img.RGBAAt(int(r.X+7*r.W/8), int(r.Y+r.H/2)) {
 		t.Fatal("stale buffered section after losing the loaded range")
+	}
+}
+
+// A full buffer must not draw a line past the current position.
+func TestWatchPlayedEdge(t *testing.T) {
+	a := &app{pictureInset: 20}
+	v := &bufferedTestVideo{loaded: time.Minute}
+	v.pos = 30 * time.Second
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Background(ui.Hex("#12131a")).Children(func() {
+			a.watchMiniProgress(c, v, v.Position, time.Minute, true, 0)
+		})
+	}, 360, 100)
+	for _, mode := range []string{"window", "theater", "fullscreen"} {
+		a.theater, a.winFS = mode != "window", mode == "fullscreen"
+		tt.Frame()
+		img := tt.Image()
+		bg := img.RGBAAt(100, 50)
+		if img.RGBAAt(100, 99) == bg || img.RGBAAt(100, 96) == bg {
+			t.Errorf("%s: missing played edge or glow", mode)
+		}
+		if img.RGBAAt(5, 99) != bg || img.RGBAAt(235, 99) != bg {
+			t.Errorf("%s: edge crossed the picture inset or extended into the unplayed video", mode)
+		}
+	}
+	v.pos = 0
+	tt.Frame()
+	if img := tt.Image(); img.RGBAAt(20, 99) != img.RGBAAt(20, 50) {
+		t.Error("zero progress should leave no glow")
 	}
 }
 

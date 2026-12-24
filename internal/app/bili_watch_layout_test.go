@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"image/color"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -594,6 +595,9 @@ func TestWatchControlsLeavePictureClear(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: missing play button", mode)
 		}
+		if _, ok := tt.Access(onOff(a.theater, "退出剧场", "剧场")); ok {
+			t.Errorf("%s: unexpected theater button", mode)
+		}
 		img := tt.Image()
 		if got, want := img.RGBAAt(w/2, int(play.Y+play.H/2)), img.RGBAAt(w/2, 0); got != want {
 			t.Errorf("%s: gap between controls is %v, picture is %v", mode, got, want)
@@ -601,73 +605,86 @@ func TestWatchControlsLeavePictureClear(t *testing.T) {
 	}
 }
 
-// The end buttons must be concentric with the rounded ends of the control strip.
-func TestWatchGlassPadding(t *testing.T) {
-	a := &app{}
-	var open bool
+// Render both rows together, including the window's native-video fallback.
+func TestWatchToolbarAndControlsMatch(t *testing.T) {
+	testViewMu.Lock()
+	defer testViewMu.Unlock()
+	old := pal
+	defer func() { pal = old }()
+	pal = immersedPalette(modeBili)
+	a := &app{mode: modeBili, bili: &biliApp{}}
+	bp := &biliPlayer{paused: true}
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Center().Children(func() {
-			watchGlass(c).Label("controls").Children(func() {
-				a.watchSpeed(c, watchHUD{source: modeBili, speed: &open})
-				watchIcon(c.Key("full"), iconExpand, "全屏", false)
-			})
+		ui.Box(c).Fill().Background(white).Children(func() {
+			a.watchStrip(c, watchPage{}, watchPlace{}, 820, 0, false, true)
+			a.biliControls(c, bp, time.Minute, 820, 1, true)
 		})
-	}, 320, 100)
-	for _, speed := range []float64{1, 1.25, 0.5} {
-		a.speeds[modeBili] = speed
+	}, 820, 200)
+	for _, flat := range []bool{false, true} {
+		pal.flat = flat
 		tt.Frame()
-		glass, ok := tt.Find("controls")
-		first, firstOK := tt.Find("倍速")
-		last, lastOK := tt.Find("全屏")
-		if !ok || !firstOK || !lastOK {
-			t.Fatal("missing player controls")
+		tt.Frame()
+		find := func(name string) ui.Rect {
+			t.Helper()
+			r, ok := tt.Find(name)
+			if !ok {
+				t.Fatalf("missing %s", name)
+			}
+			return r
 		}
-		left, right := first.X-glass.X, glass.X+glass.W-(last.X+last.W)
-		top, bottom := first.Y-glass.Y, glass.Y+glass.H-(first.Y+first.H)
-		if left <= 0 || max(left, right, top, bottom)-min(left, right, top, bottom) > 0.01 {
-			t.Errorf("%g× padding: left %g right %g top %g bottom %g", speed, left, right, top, bottom)
+		top, bottom := find("设置"), find("播放设置")
+		if top.W != bottom.W || top.H != bottom.H || top.X-find("历史").X != find("全屏").X-bottom.X {
+			t.Errorf("different button size or spacing: top %+v bottom %+v", top, bottom)
+		}
+		img := tt.Image()
+		// Compare the gears and their glass away from neighboring shadows.
+		pixel := func(r ui.Rect, dy int) color.RGBA {
+			return img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)+dy)
+		}
+		if pixel(top, -12) != pixel(find("搜索按钮"), -12) {
+			t.Errorf("flat=%v: search and toolbar have different fills", flat)
+		}
+		for dy := -14; dy <= 10; dy++ {
+			if pixel(top, dy) != pixel(bottom, dy) {
+				t.Fatalf("flat=%v at y%+d: toolbar %v, controls %v", flat, dy, pixel(top, dy), pixel(bottom, dy))
+			}
 		}
 	}
 }
 
-// Measure visible ink, not the font's line box. At 2x one pixel is half a point.
-func TestWatchSpeedHover(t *testing.T) {
-	a, tt := newBiliPlayingApp(t, &stubBiliService{})
-	waitUntil(t, a, tt, "playing", func() bool { return a.bili.player.pl.vp != nil })
-	tt.SetSize(1240, 760)
-	tt.SetScale(2)
-	tt.Move(400, 300)
-	for _, speed := range []float64{1, 1.25, 0.5} {
-		a.speeds[modeBili] = speed
-		tt.Frame()
-		r, ok := tt.Find("倍速")
-		if !ok || r.H != watchTarget || (speed == 1 && r.W != r.H) || (speed != 1 && r.W <= r.H) {
-			t.Fatalf("%g× button at %+v", speed, r)
-		}
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
-		tt.Frame()
-		img := tt.Image()
-		// Sample above the label, inside the hover fill but outside the glyphs.
-		x, y := int(2*r.X+r.W), int(2*r.Y)+8
-		if img.RGBAAt(x, y).R <= img.RGBAAt(int(2*r.X)+2, y).R {
-			t.Errorf("%g× has no rounded highlight", speed)
-		}
-		if speed != 1 {
-			continue
-		}
-		x0, y0, size := int(2*r.X), int(2*r.Y), int(2*r.H)
-		left, right, top, bottom := size, size, size, size
-		for y := range size {
-			for x := range size {
-				if img.RGBAAt(x0+x, y0+y).R >= 140 {
-					left, right = min(left, x), min(right, size-1-x)
-					top, bottom = min(top, y), min(bottom, size-1-y)
-				}
+func TestWatchSpeedInSettings(t *testing.T) {
+	for _, m := range []appMode{modeBili, modeYouTube} {
+		t.Run(m.String(), func(t *testing.T) {
+			a := &app{mode: m}
+			bp, yp := &biliPlayer{}, &ytPlayer{}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Box(c).Fill().Children(func() {
+					if m == modeBili {
+						a.biliControls(c, bp, time.Minute, 800, 1, true)
+					} else {
+						a.ytControlsBar(c, yp, time.Minute, 800, 1, true)
+					}
+				})
+			}, 800, 500)
+			tt.Frame()
+			click(t, tt, "播放设置")
+			tt.Advance(300 * time.Millisecond)
+			click(t, tt, "倍速")
+			tt.Advance(300 * time.Millisecond)
+			tt.Frame()
+			shot(t, tt, "watch-speed-"+m.String()+".png")
+			click(t, tt, "1.25x")
+			if a.speedOf(m) != 1.25 || tt.HasText("1.25x") {
+				t.Fatalf("speed %g, menu %q", a.speedOf(m), tt.Texts())
 			}
-		}
-		if left == size || max(left, right, top, bottom)-min(left, right, top, bottom) > 1 {
-			t.Fatalf("1× insets at 2x: left %d right %d top %d bottom %d", left, right, top, bottom)
-		}
+			click(t, tt, "播放设置")
+			tt.Advance(300 * time.Millisecond)
+			tt.Frame()
+			click(t, tt, "1x")
+			if a.speedOf(m) != 1 {
+				t.Fatal("could not restore normal speed")
+			}
+		})
 	}
 }
 

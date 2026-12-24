@@ -576,16 +576,16 @@ func (a *app) biliDanmakuControls(c *ui.Context, bp *biliPlayer, width float32, 
 			ui.Box(c).Absolute().Top(2).Left(onOff[float32](on, 13, 2)).Size(12, 12).Radius(6).Background(white)
 		})
 		if width >= 540 {
-			ui.Text(c, tl("弹幕")).FontSize(13).FontWeight(600).TextColor(white).SingleLine()
+			ui.Text(c, tl("弹幕")).FontSize(13).FontWeight(600).TextColor(pal.text).SingleLine()
 		}
 	})
 	if toggle.Clicked() {
 		a.biliToggleDanmaku(bp)
 	}
-	ui.Box(c).Width(1).Height(16).Background(ui.RGBA(255, 255, 255, 0.25))
+	ui.Box(c).Width(1).Height(16).Background(pal.hairline)
 	in := ui.TextInputBase(c.Key("bili-dm-input"), &bp.dmDraft).Bind(&bp.dmInputBox).
-		Grow(1).Basis(0).MinWidth(0).Height(watchTarget).PaddingX(8).FontSize(13.5).TextColor(white).
-		Placeholder(tl("发弹幕…")).PlaceholderColor(ui.RGBA(255, 255, 255, 0.75)).
+		Grow(1).Basis(0).MinWidth(0).Height(watchTarget).PaddingX(8).FontSize(13).TextColor(pal.text).
+		Placeholder(tl("发弹幕…")).
 		Label(tl("弹幕输入框")).Disabled(bp.dmSending).FocusRing(false)
 	ready := !bp.dmSending && bp.currentCID() > 0 && strings.TrimSpace(bp.dmDraft) != ""
 	send := watchIcon(c.Key("bili-dm-send"), iconSend, "发送弹幕", ready).Disabled(!ready)

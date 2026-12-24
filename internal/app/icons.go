@@ -72,7 +72,6 @@ var (
 	// Transport and player.
 	iconPlay          = fillIcon(`<polygon points="6 3 20 12 6 21 6 3"/>`)
 	iconPause         = fillIcon(`<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>`)
-	iconNormalSpeed   = strokeIcon(`<path d="M3.5 7l4-3.5v17M13 10l7.5 7.5m0-7.5-7.5 7.5"/>`)
 	iconBack          = strokeIcon(`<path d="m15 18-6-6 6-6"/>`)
 	iconNext          = strokeIcon(`<path d="m9 18 6-6-6-6"/>`)
 	iconChevronDown   = strokeIcon(`<path d="m6 9 6 6 6-6"/>`)
@@ -81,13 +80,10 @@ var (
 	iconMuted         = strokeIcon(`<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>`)
 	iconExpand        = strokeIcon(`<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>`)
 	iconShrink        = strokeIcon(`<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>`)
-	iconTheater       = strokeIcon(`<rect x="2" y="6" width="20" height="12" rx="2"/>`) // as YouTube's: the wide frame
-	iconTheaterExit   = strokeIcon(`<rect x="5" y="7" width="14" height="10" rx="2"/>`) // back to the default frame
 	iconPip           = strokeIcon(`<path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/>`)
 	iconPipBack       = strokeIcon(`<path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect x="12" y="13" width="10" height="7" rx="2"/><path d="m11 11-5-5"/><path d="M6 10V6h4"/>`)
 	iconFitVideo      = strokeIcon(`<path d="M3 4v16M21 4v16"/><path d="M7 12h4m-2-2 2 2-2 2"/><path d="M17 12h-4m2-2-2 2 2 2"/>`)
 	iconRotateVideo   = strokeIcon(`<rect x="4" y="8" width="12" height="12" rx="2"/><path d="M10 4h5a5 5 0 0 1 5 5v3m-3-3 3 3 3-3"/>`)
-	iconWatchCaptions = strokeIcon(`<rect width="18" height="14" x="3" y="5" rx="2" ry="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/>`)
 	iconWatchPanel    = strokeIcon(`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>`)
 	iconWatchRelated  = strokeIcon(`<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path fill="currentColor" d="m10 9 5 3-5 3z"/>`)
 	iconWatchComments = strokeIcon(`<path d="M7.9 20A9 9 0 1 0 4 16.100L2 22Z"/>`)

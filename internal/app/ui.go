@@ -54,10 +54,12 @@ var (
 func (a *app) view(c *ui.Context) {
 	defer a.publishNow()
 	a.selectChat()
+	target, player := a.rotationVideo()
 	pal = paletteFor(a.orbitIsDark(), a.mode)
 	if a.immersed() {
 		pal = immersedPalette(a.mode)
-		pal.flat = runtime.GOOS == "darwin" && !a.theater && !a.fullScreen()
+		// Choose one material for the whole player, including its search field.
+		pal.flat = nativePlayer(player) || runtime.GOOS == "darwin" && !a.theater && !a.fullScreen()
 	}
 	t := onOff(pal.dark, baseDark, baseLight)
 	t.Background, t.Text, t.TextMuted = ui.Color{}, pal.text, pal.muted
@@ -72,7 +74,7 @@ func (a *app) view(c *ui.Context) {
 	pageTop := a.currentPage()
 	blocked := a.pageBlocked()
 	a.mainVideo.begin(a.win)
-	a.videoRotation.show(a.rotationVideo())
+	a.videoRotation.show(target, player)
 	a.mainVideo.rotation = &a.videoRotation
 	defer a.mainVideo.end()
 	a.mainVideo.off = a.hideVideo() || !a.showsPlayer()

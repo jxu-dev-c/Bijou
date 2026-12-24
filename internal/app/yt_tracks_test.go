@@ -64,8 +64,8 @@ func TestYTCaptionsStayOffOnceTurnedOff(t *testing.T) {
 		t.Fatalf("captions should start on, track %d, texts %q", yp.activeSubIdx, tt.Texts())
 	}
 
-	yp.subtitleOpen = true
-	tt.Frame()
+	click(t, tt, tl("播放设置"))
+	click(t, tt, tl("字幕"))
 	if err := tt.Click("关闭字幕"); err != nil {
 		t.Fatal(err)
 	}
@@ -158,8 +158,8 @@ func TestYTCaptionMenuListsEveryTrack(t *testing.T) {
 	if order := ytSubtitleOrder(yp.subtitles); order[len(order)-1] != 0 {
 		t.Fatalf("the generated track should come last, order %v", order)
 	}
-	yp.subtitleOpen = true
-	tt.Frame()
+	click(t, tt, tl("播放设置"))
+	click(t, tt, tl("字幕"))
 	for _, l := range langs {
 		if !tt.HasText("lang-" + l) {
 			t.Errorf("the menu lacks lang-%s", l)
@@ -196,8 +196,8 @@ func TestYTEnglishViewerCaptions(t *testing.T) {
 	if yp.subtitles[yp.activeSubIdx].Lang != "en" || !tt.HasText("Hello en") {
 		t.Fatalf("picked %q, texts %q", yp.subtitles[yp.activeSubIdx].Lang, tt.Texts())
 	}
-	yp.subtitleOpen = true
-	tt.Frame()
+	click(t, tt, tl("播放设置"))
+	click(t, tt, tl("字幕"))
 	if tt.HasText("✓ Bilingual subtitles") {
 		t.Fatal("English captions shown as they are offer no bilingual lines")
 	}
@@ -233,8 +233,7 @@ func TestYTAudioTrack(t *testing.T) {
 	if got := playing(); got != "en-US.4" {
 		t.Fatalf("a dubbed video should play its original, played %q", got)
 	}
-	yp.qualityOpen = true
-	tt.Frame()
+	click(t, tt, "播放设置")
 	if !tt.HasText("音轨") || !tt.HasText("Arabic") {
 		t.Fatalf("the menu should offer the tracks, texts %q", tt.Texts())
 	}
@@ -251,8 +250,7 @@ func TestYTAudioTrack(t *testing.T) {
 	if got := playing(); got != "es-419.3" {
 		t.Fatalf("the next dubbed video should play in Spanish, played %q", got)
 	}
-	a.yt.player.qualityOpen = true
-	tt.Frame()
+	click(t, tt, "播放设置")
 	if err := tt.Click("English (United States) original"); err != nil {
 		t.Fatal(err)
 	}
@@ -261,9 +259,8 @@ func TestYTAudioTrack(t *testing.T) {
 		t.Fatalf("picking the original should forget the language, kept %q", a.ytAudioLang)
 	}
 
-	single := ytOpenAndWait(t, a, tt, "plain")
-	single.qualityOpen = true
-	tt.Frame()
+	ytOpenAndWait(t, a, tt, "plain")
+	click(t, tt, "播放设置")
 	if tt.HasText("音轨") {
 		t.Fatal("a video with one sound offers no track")
 	}
@@ -306,8 +303,8 @@ func TestYTSubtitleTranslationOptIn(t *testing.T) {
 	}
 
 	// Player subtitle menu toggles translation on and immediately translates.
-	yp.subtitleOpen = true
-	tt.Frame()
+	click(t, tt, tl("播放设置"))
+	click(t, tt, tl("字幕"))
 	if tt.HasText("✓ 双语字幕") {
 		t.Fatal("bilingual toggle should stay hidden while translation is off")
 	}
@@ -321,8 +318,8 @@ func TestYTSubtitleTranslationOptIn(t *testing.T) {
 	}
 
 	// Toggling off in player immediately restores raw English subtitles.
-	yp.subtitleOpen = true
-	tt.Frame()
+	click(t, tt, tl("播放设置"))
+	click(t, tt, tl("字幕"))
 	if !tt.HasText("✓ 双语字幕") {
 		t.Fatalf("expected bilingual toggle while translation is on, texts=%q", tt.Texts())
 	}

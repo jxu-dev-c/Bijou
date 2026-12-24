@@ -85,14 +85,12 @@ type biliLivePlayer struct {
 	errMsg  string
 	paused  bool
 
-	hud            stageHUD
-	qualityOpen    bool
-	volumeOpen     bool
-	subtitleOpen   bool
-	dmSettingsOpen bool
-	drawerOpen     bool
-	drawerInit     bool
-	drawerFull     theaterDrawer
+	hud        stageHUD
+	settings   watchSettings
+	volumeOpen bool
+	drawerOpen bool
+	drawerInit bool
+	drawerFull theaterDrawer
 
 	following  bool
 	followBusy bool
@@ -835,7 +833,7 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 		now := c.Now()
 		px, py, over := box.PointerPosition()
 		overBar := over && bounds.H > 0 && (py >= bounds.H-64 || a.overVideoRotation(px, py, bounds, rotationLiveBottom))
-		pinned := lp.paused || lp.errMsg != "" || lp.qualityOpen || lp.volumeOpen || lp.subtitleOpen || lp.dmSettingsOpen || overBar
+		pinned := lp.paused || lp.errMsg != "" || lp.settings.open || lp.volumeOpen || overBar
 		wantControls, hideIn := lp.hud.want(fmt.Sprintf("live:%d", lp.room.RoomID), now, px, py, over, pinned)
 		if hideIn > 0 {
 			c.After(hideIn)
@@ -874,21 +872,29 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 
 		// 网页全屏 draws no top bar: the stage's top edge moves the window,
 		// over an error too, as the top HUD does when it shows (#31).
-		if a.theater && !a.fullScreen() {
+		full := a.fullScreen()
+		windowTheater := a.theater && !full
+		if windowTheater {
 			ui.Box(c.Key("bili-live-theater-drag")).Absolute().Top(0).Left(0).Right(0).Height(theaterDragH).DragWindow()
 		}
 
-		// Top HUD (only in theater / fullscreen; normal mode shows Anchor Header Bar above video)
-		if !a.clear && (a.theater || a.fullScreen()) && (alpha > 0.01 || wantControls) {
+		// Keep a way back from window theater even with the title hidden.
+		if (windowTheater || full && !a.clear) && (alpha > 0.01 || wantControls) {
 			padL, padR := a.windowButtonsInset(c, 16)
 			topHUD := ui.Row(c.Key("bili-live-top")).Absolute().Top(0).Left(0).Right(0).Padding(14, padR, 28, padL).Gap(10).
 				AlignItems(ui.Center).Opacity(alpha).LinearGradient(mediaTopFade)
 			if !wantControls {
 				topHUD.PassThrough()
-			} else if a.theater && !a.fullScreen() {
+			} else if windowTheater {
 				topHUD.DragWindow()
 			}
 			topHUD.Children(func() {
+				if windowTheater {
+					a.watchBack(c)
+				}
+				if a.clear {
+					return
+				}
 				a.playerHomeButton(c, white)
 				ui.Row(c).Height(22).PaddingX(7).Gap(5).Radius(11).AlignItems(ui.Center).Background(bijouAccentLight).Children(func() {
 					ui.Box(c).Size(6, 6).Radius(3).Background(white)
@@ -903,79 +909,54 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 
 		// Bottom live control bar
 		if alpha > 0.01 || wantControls {
-			bar := ui.Row(c.Key("bili-live-controls")).Absolute().Left(0).Right(0).Bottom(0).Height(48).PaddingX(12).Gap(6).
+			bar := ui.Row(c.Key("bili-live-controls")).Absolute().Left(0).Right(0).Bottom(0).Height(48).PaddingX(12).Gap(8).
 				AlignItems(ui.Center).Opacity(alpha)
-			a.watchScrim(bar)
 			if !wantControls {
 				bar.PassThrough()
 			}
 			fit := a.fitFor(c, lp.pl.vp, bounds.W, biliLiveBarBase, a.drawerPanel(&lp.drawerOpen, biliLivePanelW))
-			// 收起栏 / 展开栏 only in 网页全屏 and 全屏, as the video's (#296): elsewhere the
+			// 收起栏 / 展开栏 only in 网页全屏 and 全屏 (#296): elsewhere the
 			// chat's × closes it and 展开互动 over the video opens it again.
+			dmW, _ := c.MeasureText(0, ui.Span{Text: tl("弹"), Size: 12.5, Weight: 600})
+			clearW, _ := c.MeasureText(0, ui.Span{Text: tl("清屏"), Size: 12.5, Weight: 500})
 			show := fitBar(bounds.W-fit.width(), biliLiveBarBase, []float32{
-				biliLiveBarDrawer: onOff(a.theater, float32(63), 0), biliLiveBarPip: 38,
-				biliLiveBarExt: onOff(a.ext.showInVideos, float32(38), 0), biliLiveBarDanmaku: 38, biliLiveBarQuality: 82,
-				biliLiveBarSubtitle: 49, biliLiveBarReload: 37, biliLiveBarDanmakuSet: 36, biliLiveBarClear: 75,
+				biliLiveBarDrawer: onOff(a.theater, float32(biliLiveIconW), 0), biliLiveBarPip: biliLiveIconW,
+				biliLiveBarExt: onOff(a.ext.showInVideos, float32(biliLiveIconW), 0), biliLiveBarDanmaku: dmW + 2*11 + watchGroupGap,
+				biliLiveBarReload: biliLiveIconW, biliLiveBarClear: clearW + 2*8 + 26 + 6 + watchGroupGap,
 			})
 			bar.Children(func() {
-				if iconButton(c.Key("blive-toggle"), onOff(lp.paused, iconPlay, iconPause), iconLG, white, onOff(lp.paused, "继续", "暂停")).Clicked() {
-					a.biliToggleLivePlay()
-				}
-				if show[biliLiveBarReload] && refreshIconButton(c.Key("blive-reload"), iconLG, white, "刷新直播流").Clicked() {
-					a.biliLoadLiveStream(lp)
-				}
-				if show[biliLiveBarDanmaku] && chip(c.Key("blive-dm"), "弹", !a.dmOff).Clicked() {
-					a.dmOff = !a.dmOff
-				}
-				if show[biliLiveBarDanmakuSet] {
-					a.danmakuSettingsButton(c, "blive-dm-set", &lp.dmSettingsOpen, func() {
-						lp.qualityOpen, lp.volumeOpen, lp.subtitleOpen = false, false, false
-					})
-				}
-				ui.Box(c).Grow(1)
-				if show[biliLiveBarClear] && toggleChip(c.Key("blive-clear"), "清屏", a.clear).Clicked() {
-					a.setClear(!a.clear)
-				}
-				if show[biliLiveBarSubtitle] {
-					a.biliLiveSubtitleMenu(c, lp)
-				}
-				if show[biliLiveBarQuality] { // Live quality selector
-					qLabel := biliFirstNonEmpty(lp.pb.QualityLabel, "画质")
-					qBtn := chip(c.Key("blive-q"), qLabel, lp.pb.Quality > 0)
-					if qBtn.Clicked() {
-						lp.qualityOpen = !lp.qualityOpen
-						if lp.qualityOpen {
-							lp.volumeOpen, lp.subtitleOpen, lp.dmSettingsOpen = false, false, false
-						}
+				watchGlass(c).Children(func() {
+					if watchIcon(c.Key("blive-toggle"), onOff(lp.paused, iconPlay, iconPause), onOff(lp.paused, "继续", "暂停"), false).Clicked() {
+						a.biliToggleLivePlay()
 					}
-					barMenu(c, "blive-q-menu", qBtn, &lp.qualityOpen, 112, func() {
-						for _, opt := range lp.pb.AcceptQualities {
-							if choice(c, opt.Label, opt.QN == lp.pb.Quality).Clicked() {
-								lp.qualityOpen = false
-								a.biliLiveSetQuality(lp, opt)
-							}
-						}
-					})
-				}
-				// Volume slider popover (consistent with VOD player)
-				a.biliLiveVolumeButton(c, lp)
-				a.fitButton(c, "blive-fit", fit)
-				if show[biliLiveBarPip] && iconButton(c.Key("blive-pip"), iconPip, iconLG, onOff(a.pipOn, vid.accent, white), onOff(a.pipOn, "关闭小窗", "小窗")).Clicked() {
-					a.setPip(!a.pipOn)
-				}
-				if a.ext.showInVideos && show[biliLiveBarExt] {
-					a.extPlayerButton(c, "blive-ext", a.biliLiveHandoff)
-				}
-				if iconButton(c.Key("blive-theater"), onOff(a.theater && !a.fullScreen(), iconTheaterExit, iconTheater), iconLG, white, "网页全屏").Clicked() {
-					a.toggleTheater()
-				}
-				full := a.fullScreen()
-				if iconButton(c.Key("blive-full"), onOff(full, iconShrink, iconExpand), iconLG, white, "全屏").Clicked() {
-					a.toggleFullScreen()
-				}
-				if a.theater && show[biliLiveBarDrawer] && chip(c.Key("blive-drawer-toggle"), onOff(lp.drawerOpen, "收起栏", "展开栏"), lp.drawerOpen).Label(tl("切换侧栏")).Clicked() {
-					lp.drawerOpen = !lp.drawerOpen
-				}
+					if show[biliLiveBarReload] && refreshIconButton(c.Key("blive-reload"), iconLG, pal.text, "刷新直播流").Clicked() {
+						a.biliLoadLiveStream(lp)
+					}
+					a.watchVolume(c, &lp.volumeOpen, &lp.settings)
+					if show[biliLiveBarDanmaku] && chip(c.Key("blive-dm"), "弹", !a.dmOff).Clicked() {
+						a.dmOff = !a.dmOff
+					}
+				})
+				ui.Spacer(c)
+				watchGlass(c).Children(func() {
+					if show[biliLiveBarClear] && toggleChip(c.Key("blive-clear"), "清屏", a.clear).Clicked() {
+						a.setClear(!a.clear)
+					}
+					a.biliLiveSettings(c, lp)
+					a.fitButton(c, "blive-fit", fit)
+					if show[biliLiveBarPip] && watchIcon(c.Key("blive-pip"), iconPip, onOff(a.pipOn, "关闭小窗", "小窗"), a.pipOn).Clicked() {
+						a.setPip(!a.pipOn)
+					}
+					if a.ext.showInVideos && show[biliLiveBarExt] {
+						a.extPlayerButton(c, "blive-ext", a.biliLiveHandoff)
+					}
+					if a.theater && show[biliLiveBarDrawer] && watchIcon(c.Key("blive-drawer-toggle"), iconWatchPanel, onOff(lp.drawerOpen, "收起栏", "展开栏"), lp.drawerOpen).Label(tl("切换侧栏")).Clicked() {
+						lp.drawerOpen = !lp.drawerOpen
+					}
+					if watchIcon(c.Key("blive-full"), onOff(full, iconShrink, iconExpand), onOff(full, "退出全屏", "全屏"), false).Clicked() {
+						a.toggleFullScreen()
+					}
+				})
 				a.rotateVideoButton(c, rotationLiveBottom)
 			})
 		}
@@ -1013,85 +994,54 @@ func (lp *biliLivePlayer) aiSubSource() aisub.StreamSource {
 	}
 }
 
-func (a *app) biliLiveSubtitleMenu(c *ui.Context, lp *biliLivePlayer) {
-	label := onOff(a.aiSub.on, "AI 字幕", "字幕")
-	btn := chip(c.Key("blive-subtitle"), label, a.aiSub.on)
-	btn.Label(tl("字幕：" + label))
-	if btn.Clicked() {
-		lp.subtitleOpen = !lp.subtitleOpen
-		if lp.subtitleOpen {
-			lp.qualityOpen, lp.volumeOpen, lp.dmSettingsOpen = false, false, false
+func (a *app) biliLiveSettings(c *ui.Context, lp *biliLivePlayer) {
+	var quality func()
+	if len(lp.pb.AcceptQualities) > 0 {
+		quality = func() {
+			for _, opt := range lp.pb.AcceptQualities {
+				if choice(c, opt.Label, opt.QN == lp.pb.Quality).Clicked() {
+					lp.settings.open = false
+					a.biliLiveSetQuality(lp, opt)
+				}
+			}
 		}
 	}
-	key := lp.aiSubKey()
-	barMenu(c, "blive-subtitle-menu", btn, &lp.subtitleOpen, 184, func() {
+	subtitles := func() {
+		key := lp.aiSubKey()
 		if choice(c, "关闭字幕", !a.aiSub.on).Clicked() {
-			lp.subtitleOpen = false
+			lp.settings.open = false
 			a.setAISubEnabled(false, key)
 		}
-		a.aiSubMenuItems(c, "blive-sub", key, func() { lp.subtitleOpen = false }, nil)
+		a.aiSubMenuItems(c, "blive-sub", key, func() { lp.settings.open = false }, nil)
 		a.subtitleSizeRow(c, "blive-sub-size")
-	})
+	}
+	tabs := []watchSettingTab{
+		{"清晰度", quality}, {"字幕", subtitles},
+		{"弹幕", func() { a.danmakuSettings(c, "blive-dm-set", &lp.settings.open) }},
+	}
+	if quality == nil {
+		tabs = tabs[1:]
+	}
+	btn := lp.settings.draw(c, &lp.volumeOpen, 0, tabs)
+	if label := lp.pb.QualityLabel; label != "" {
+		btn.Value(label).Tooltip(tl("播放设置 · " + label))
+	}
 }
 
-// The items of the live bar that give way when it is too narrow, as
-// biliBarNav's: in this order, the first kept longest. Play, the volume,
-// 网页全屏 and 全屏 always show.
+// The live bar keeps these optional controls in priority order as it narrows.
 const (
 	biliLiveBarDrawer = iota
 	biliLiveBarPip    // 小窗 (#297)
 	biliLiveBarExt    // 外部播放 (#201)
 	biliLiveBarDanmaku
-	biliLiveBarQuality
-	biliLiveBarSubtitle
 	biliLiveBarReload
-	biliLiveBarDanmakuSet
 	biliLiveBarClear
 )
 
-// biliLiveBarBase is what the live bar always shows: padding, play, volume,
-// the two fills, gaps, the least room between.
-const biliLiveBarBase = 24 + 32 + 33 + 32 + 32 + 4*6 + 8
+const biliLiveIconW = watchTarget + watchGroupGap // icon button including its gap
 
-func (a *app) biliLiveVolumeButton(c *ui.Context, lp *biliLivePlayer) {
-	icon := iconVolume
-	if a.muted || a.volume == 0 {
-		icon = iconMuted
-	}
-	btn := iconButton(c.Key("blive-volume"), icon, iconLG, white, "音量")
-	if btn.Clicked() {
-		lp.volumeOpen = !lp.volumeOpen
-		if lp.volumeOpen {
-			lp.qualityOpen, lp.dmSettingsOpen = false, false
-		}
-	}
-	barMenu(c, "blive-volume-menu", btn, &lp.volumeOpen, 48, func() {
-		ui.Text(c, tl(fmt.Sprint(int(math.Round(a.loudness()*100))))).FontSize(12).TextColor(vid.text).AlignSelf(ui.Center).Margin(4, 0)
-		const knob, track = 14, 4
-		v := a.volume
-		if a.muted {
-			v = 0
-		}
-		sl := ui.SliderBase(c.Key("blive-volume-slider"), &v, 0, 1).Vertical().Size(knob+12, 110).PaddingY(knob / 2).Step(0.01).
-			AlignSelf(ui.Center).FocusRing(false).Label(tl("音量大小"))
-		if sl.Changed() {
-			a.setVolume(v, false)
-		}
-		accent := pal.accent
-		sl.Draw(func(p *ui.Painter, r ui.Rect) {
-			top, foot := r.Y+knob/2, r.Y+r.H-knob/2
-			x := r.X + (r.W-track)/2
-			y := foot - (foot-top)*float32(v)
-			p.Fill(ui.Rect{X: x, Y: top - track/2, W: track, H: foot - top + track}, ui.RGBA(255, 255, 255, 0.2), track/2)
-			p.Fill(ui.Rect{X: x, Y: y, W: track, H: foot - y + track/2}, accent, track/2)
-			p.Fill(ui.Rect{X: r.X + (r.W-knob)/2, Y: y - knob/2, W: knob, H: knob}, white, knob/2)
-		})
-		m := iconButton(c.Key("blive-mute"), onOff(a.muted, iconMuted, iconVolume), iconLG, vid.text, onOff(a.muted, "取消静音", "静音")).AlignSelf(ui.Center)
-		if m.Clicked() {
-			a.toggleMute()
-		}
-	})
-}
+// Outer padding, two gaps around the spacer and two glass groups of two buttons.
+const biliLiveBarBase = 24 + 2*8 + 2*(2*watchGroupPad+watchTarget+biliLiveIconW)
 
 func (a *app) biliLiveDrawer(c *ui.Context, b *biliApp, lp *biliLivePlayer, showAnchor bool) {
 	winW, _ := c.Size()

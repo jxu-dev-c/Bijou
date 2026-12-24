@@ -672,10 +672,10 @@ func TestYTDirectVideoURLOpensSABRPlayerWithSubtitlesAndChapters(t *testing.T) {
 	// Escape on YouTube player closes popovers first, then pops back.
 	a.switchMode(modeYouTube)
 	waitYTPost(t, a, tt, func() bool { return opened.len() == 2 })
-	a.yt.player.qualityOpen = true
+	a.yt.player.settings.open = true
 	a.escape()
-	if a.yt.player.qualityOpen || len(a.yt.stack) != 1 {
-		t.Fatalf("first escape should close popover only: open=%v stack=%d", a.yt.player.qualityOpen, len(a.yt.stack))
+	if a.yt.player.settings.open || len(a.yt.stack) != 1 {
+		t.Fatalf("first escape should close popover only: open=%v stack=%d", a.yt.player.settings.open, len(a.yt.stack))
 	}
 	a.escape()
 	if len(a.yt.stack) != 0 || a.yt.player != nil {
@@ -1647,8 +1647,7 @@ func TestYTFixedQualityCarriesToNextVideos(t *testing.T) {
 	if yp := ytOpenAndWait(t, a, tt, "first"); yp.curHeight != 1080 {
 		t.Fatalf("自动 should start at the top, got %dp", yp.curHeight)
 	}
-	a.yt.player.qualityOpen = true
-	tt.Frame()
+	click(t, tt, "播放设置")
 	if err := tt.Click("720P"); err != nil {
 		t.Fatal(err)
 	}
@@ -1658,8 +1657,7 @@ func TestYTFixedQualityCarriesToNextVideos(t *testing.T) {
 		t.Fatalf("the next video should start at 720p, got %dp", yp.curHeight)
 	}
 	yp := ytOpenAndWait(t, a, tt, "low")
-	yp.qualityOpen = true
-	tt.Frame()
+	click(t, tt, "播放设置")
 	if yp.curHeight != 480 || !tt.HasText("本片没有 720P，已回退到 480P") {
 		t.Fatalf("a video without 720p should play 480p and say so, got %dp, texts %q", yp.curHeight, tt.Texts())
 	}
@@ -1674,7 +1672,7 @@ func TestYTFixedQualityCarriesToNextVideos(t *testing.T) {
 
 // With 默认剧场模式 a video opens filling the window, its side panel shut
 // until 展开栏; Escape leaves 剧场 without changing the default, the player's
-// own toggle (Y, the 剧场 button, a double click) changes it (#130).
+// own shortcut (T or Y) changes it (#130).
 func TestYTDefaultTheaterOpensWithoutSidePanel(t *testing.T) {
 	t.Parallel()
 	a, tt, _ := ytPlayerHarness(t, filepath.Join(t.TempDir(), "settings.json"), nil, nil)
@@ -1739,9 +1737,15 @@ func TestYTClearScreenKeepsBarOnHover(t *testing.T) {
 		tt.Frame()
 		tt.Advance(300 * time.Millisecond)
 		tt.Frame()
-		for _, want := range []string{"进度", "倍速", onOff(theater, "退出剧场", "剧场")} {
+		for _, want := range []string{"进度", "播放设置", "全屏", "返回"} {
 			if _, ok := tt.Find(want); !ok {
 				t.Fatalf("theater %v: moving the pointer in 清屏 should show %q, texts %q", theater, want, tt.Texts())
+			}
+		}
+		if theater {
+			click(t, tt, "返回")
+			if a.theater || !a.ytPlaying() {
+				t.Fatal("清屏 should allow leaving theater without closing the video")
 			}
 		}
 	}
