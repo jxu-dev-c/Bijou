@@ -85,16 +85,16 @@ func (a *app) channelTools(c *ui.Context, tab homeTab, room float32) {
 			}
 		})
 	} else {
-		badge, tip := a.brandLogo(), sourceLabel(a.mode)
+		badge, name := a.brandLogo(), sourceLabel(a.mode)
 		if tab == homeFeed {
-			badge, tip = logo, "切换模式"
+			badge, name = logo, "主页"
 		}
 		b := ui.ButtonBase(c.Key("source")).Bind(&a.home.source).Row().Height(panelBarH).PaddingX(10).Gap(6).Radius(panelBarH / 2).AlignItems(ui.Center).
-			FocusRing(true).Label(tl("切换模式")).Tooltip(tl(tip)).Shrink(0)
+			FocusRing(true).Label(tl("切换模式")).Value(tl(name)).Tooltip(tl(name)).Shrink(0)
 		floatGlass(c, b).Children(func() {
 			brandBadge(c, badge, badgeSM)
 			if !compact && !a.channelNested() {
-				ui.Text(c, tl(a.navigationTitle())).FontSize(13).FontWeight(600).TextColor(pal.strong).SingleLine()
+				ui.Text(c, tl(name)).FontSize(13).FontWeight(600).TextColor(pal.strong).SingleLine()
 			}
 			ui.Icon(c, iconChevronDown).Size(iconXS, iconXS).TextColor(pal.text)
 		})
@@ -156,23 +156,27 @@ func channelPicker(c *ui.Context, label string, current, n int, name func(int) s
 		ui.Scroll(c).MaxHeight(360).Children(func() {
 			for i := range n {
 				title := tl(name(i))
-				row := sel.Item(i).Label(rawStr(title)).Height(36).PaddingX(10).Gap(8).AlignItems(ui.Center).Radius(14)
-				if row.Highlighted() {
-					row.Background(pal.press)
-				}
-				row.Children(func() {
-					if leading != nil {
-						leading(i)
-					}
-					rawText(c, title).Grow(1).Shrink(1).MinWidth(0).FontSize(13).FontWeight(onOff(i == current, 600, 500)).TextColor(pal.strong).SingleLine()
-					if i == current {
-						ui.Icon(c, iconCheck).Size(iconSM, iconSM).TextColor(pal.strong)
-					}
-				})
+				pickerRow(c, sel.Item(i), title, i == current, i, leading)
 			}
 		})
 	})
 	return current
+}
+
+func pickerRow(c *ui.Context, row ui.Element, title string, selected bool, i int, leading func(int)) {
+	row.Label(rawStr(title)).Height(36).PaddingX(10).Gap(8).AlignItems(ui.Center).Radius(14)
+	if row.Highlighted() {
+		row.Background(pal.press)
+	}
+	row.Children(func() {
+		if leading != nil {
+			leading(i)
+		}
+		rawText(c, title).Grow(1).Shrink(1).MinWidth(0).FontSize(13).FontWeight(onOff(selected, 600, 500)).TextColor(pal.strong).SingleLine()
+		if selected {
+			ui.Icon(c, iconCheck).Size(iconSM, iconSM).TextColor(pal.strong)
+		}
+	})
 }
 
 func channelRefresh(c *ui.Context, label string, refresh func()) {
@@ -238,8 +242,6 @@ func (a *app) channelCard(c *ui.Context, v channelVideo) ui.Element {
 				a.homeCover(c, b, it, v.short, func() {
 					if v.overlay != nil {
 						v.overlay(b.Hovered() || b.FocusVisible())
-					} else {
-						videoCardSource(c, it.Source)
 					}
 				})
 				homeCardTitle(c, title)

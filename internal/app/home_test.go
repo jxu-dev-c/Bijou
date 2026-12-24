@@ -2,6 +2,7 @@ package app
 
 import (
 	"image"
+	"runtime"
 	"testing"
 	"time"
 
@@ -26,7 +27,7 @@ func TestHomeFillsTheWindow(t *testing.T) {
 	}
 	places := func() map[string]ui.Rect {
 		at := map[string]ui.Rect{}
-		for _, name := range []string{"主页", "收藏", "历史", "下载", "更多", "搜索", "AI 对话"} {
+		for _, name := range []string{"主页", "收藏", "历史", "下载", "切换视图", "刷新", "搜索", "AI 对话"} {
 			b, ok := tt.Access(name)
 			size := onOff(name == "搜索", panelBarH, watchRailW)
 			if !ok || b.Bounds.W != size || b.Bounds.H != size {
@@ -153,11 +154,13 @@ func TestHomeSourceMenu(t *testing.T) {
 	a.modes.move(modeYouTube, -1)
 	click(t, tt, "切换模式")
 	tt.Frame()
+	home, hOK := tt.AccessByRole(ui.RoleButton, "切换到 主页")
 	bili, bOK := tt.AccessByRole(ui.RoleButton, "切换到 哔哩哔哩")
 	yt, yOK := tt.AccessByRole(ui.RoleButton, "切换到 YouTube")
 	trigger, _ := tt.AccessByRole(ui.RoleButton, "切换模式")
-	if !bOK || !yOK || tt.HasText("影片与剧集") || yt.Bounds.Y < trigger.Bounds.Y+trigger.Bounds.H || yt.Bounds.Y+yt.Bounds.H > bili.Bounds.Y {
-		t.Fatalf("unexpected menu layout: trigger %+v, YouTube %+v, Bilibili %+v", trigger.Bounds, yt.Bounds, bili.Bounds)
+	if !hOK || !bOK || !yOK || !home.Checked || yt.Checked || bili.Checked ||
+		home.Bounds.Y < trigger.Bounds.Y+trigger.Bounds.H || home.Bounds.Y+home.Bounds.H > yt.Bounds.Y || yt.Bounds.Y+yt.Bounds.H > bili.Bounds.Y {
+		t.Fatalf("expected Home above the reordered channels: %+v, %+v, %+v", home, yt, bili)
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
@@ -183,29 +186,127 @@ func TestHomeSourceMenu(t *testing.T) {
 	}
 }
 
+// Exercise the same actions through the menu available on the host.
+func chooseHomeAction(t *testing.T, a *app, tt *ui.Tester, label string) {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		click(t, tt, "更多")
+		if err := tt.ChooseMenuItem(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		return
+	}
+	if _, ok := tt.Access("更多"); ok {
+		t.Fatal("macOS still has a second menu in the bottom left")
+	}
+	for _, menu := range a.appMenuItems() {
+		for _, item := range menu.Submenu {
+			if item.Label == label && item.Click != nil {
+				item.Click(item, nil)
+				postFrames(a, tt, 1)
+				return
+			}
+		}
+	}
+	t.Fatalf("missing application menu item %q", label)
+}
+
 func TestHomeMenu(t *testing.T) {
 	a, tt := homeApp(t)
-	click(t, tt, "更多")
-	if err := tt.ChooseMenuItem("设置"); err != nil {
-		t.Fatalf("%v: %q", err, tt.Menu())
-	}
-	tt.Frame()
+	chooseHomeAction(t, a, tt, "设置")
 	if !a.onPage(pageSettings) {
 		t.Fatal("no settings")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	click(t, tt, "更多")
-	if err := tt.ChooseMenuItem("YouTube"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	chooseHomeAction(t, a, tt, "YouTube")
 	if a.mode != modeYouTube || a.homeTab() != homeChannel || !tt.HasText("订阅") {
 		t.Fatalf("YouTube's own pages did not open: %q", tt.Texts())
 	}
 	click(t, tt, "主页")
 	if a.homeTab() != homeFeed {
 		t.Fatal("no way back to the home page")
+	}
+}
+
+func TestFeedGridPicker(t *testing.T) {
+	a, tt := homeApp(t)
+	tt.SetSize(1440, 800)
+	tt.Frame()
+	check := func(value string) {
+		t.Helper()
+		b, ok := tt.AccessByRole(ui.RolePopUpButton, "切换视图")
+		refresh, found := tt.Access(onOff(a.homeTab() == homeChannel && a.mode == modeBili, "换一换", "刷新"))
+		if !ok || !found || b.Value != value || b.Expanded ||
+			b.Bounds.X+b.Bounds.W != refresh.Bounds.X+refresh.Bounds.W ||
+			b.Bounds.Y+b.Bounds.H+railButtonGap != refresh.Bounds.Y {
+			t.Fatalf("grid trigger %+v, refresh %+v, want %q", b, refresh, value)
+		}
+	}
+	check("自动")
+	trigger, _ := tt.Access("切换视图")
+	tt.Move(trigger.Bounds.X+watchRailW/2, trigger.Bounds.Y+watchRailW/2)
+	tt.Frame()
+	tt.Advance(time.Second)
+	click(t, tt, "切换视图")
+	tt.Advance(time.Second)
+	tt.Frame()
+	b, _ := tt.Access("切换视图")
+	last, ok := tt.AccessByRole(ui.RoleOption, "紧凑视图")
+	if !ok || !b.Expanded || b.Bounds.W != watchRailW || last.Bounds.Y+last.Bounds.H >= b.Bounds.Y || len(tt.Menu()) != 0 {
+		t.Fatalf("expected only an in-app picker above the button: %+v, %+v, menu %v", b, last, tt.Menu())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	check("自动")
+	click(t, tt, "切换视图")
+	click(t, tt, "大卡视图")
+	check("大卡视图")
+	card, _ := tt.Access(a.bili.homeList(0).items[0].Title)
+	if card.Bounds.W != 456 {
+		t.Fatalf("expected three columns on Home: %+v", card.Bounds)
+	}
+	a.openChannel(modeYouTube)
+	tt.Frame()
+	check("自动")
+	click(t, tt, "切换视图")
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	check("紧凑视图")
+	card, _ = tt.Access(a.yt.home.items[0].Title)
+	if card.Bounds.W < 267 || card.Bounds.W > 268 {
+		t.Fatalf("expected five columns on YouTube: %+v", card.Bounds)
+	}
+	a.openChannel(modeBili)
+	tt.Frame()
+	check("自动")
+	click(t, tt, "主页")
+	check("大卡视图")
+	if err := a.flushSettings(); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := testApp(&app{})
+	reloaded.loadSettings(a.settingsFile)
+	if reloaded.homeGridDensity != "large" || reloaded.ytGridDensity != "compact" || reloaded.biliGridDensity != "" {
+		t.Fatal("each page should remember its own view")
+	}
+}
+
+func TestFeedRefresh(t *testing.T) {
+	a, tt := homeApp(t)
+	b, y := a.bili.homeList(0), a.yt.home
+	bg, yg := b.gen, y.gen
+	click(t, tt, "刷新")
+	if b.gen != bg+1 || y.gen != yg+1 {
+		t.Fatal("home refresh should reload both feeds")
+	}
+	a.openChannel(modeYouTube)
+	tt.Frame()
+	click(t, tt, "刷新")
+	if b.gen != bg+1 || y.gen != yg+2 {
+		t.Fatal("YouTube refresh should only reload YouTube")
 	}
 }
 

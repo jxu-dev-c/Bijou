@@ -29,7 +29,7 @@ func TestChannelFloatingNavigation(t *testing.T) {
 				t.Fatalf("first cover: %+v, home: %+v", r, base)
 			}
 			places := map[string]ui.Rect{}
-			for _, label := range append(tabs, "更多", "搜索", "AI 对话") {
+			for _, label := range append(tabs, "切换视图", onOff(mode == modeBili, "换一换", "刷新"), "搜索", "AI 对话") {
 				b, ok := tt.Access(label)
 				size := onOff(label == "搜索", panelBarH, watchRailW)
 				if !ok || b.Bounds.W != size || b.Bounds.H != size {
@@ -139,23 +139,74 @@ func TestChannelCompactFilters(t *testing.T) {
 	check("搜索类型", "排序", "有新版本 v9.9.9", "搜索", "搜索来源", "收起搜索")
 }
 
-func TestChannelMenuOnlyNavigates(t *testing.T) {
+func TestSourceMenuKeepsDestinationsInPlace(t *testing.T) {
 	a, tt := homeApp(t)
-	a.openChannel(modeBili)
-	tt.Frame()
-	for _, other := range []appMode{modeYouTube, modeBili} {
+	var positions [3]ui.Rect
+	for active, next := range []string{"哔哩哔哩", "YouTube", "主页"} {
 		click(t, tt, "切换模式")
-		if tt.HasText("退出 Bijou") || !tt.HasText("影片与剧集") || tt.HasText("切换到 "+modeTitle(a.mode)) {
-			t.Fatalf("unexpected menu on %s: %q", a.mode, tt.Texts())
+		trigger, _ := tt.AccessByRole(ui.RoleButton, "切换模式")
+		for i, name := range []string{"主页", "哔哩哔哩", "YouTube"} {
+			b, ok := tt.AccessByRole(ui.RoleButton, "切换到 "+name)
+			if !ok || b.Checked != (i == active) || b.Checked != (name == trigger.Value) {
+				t.Fatalf("menu on page %d: trigger %q, %s checked=%v", active, trigger.Value, name, b.Checked)
+			}
+			if active == 0 {
+				positions[i] = b.Bounds
+			} else if b.Bounds.Y != positions[i].Y || b.Bounds.H != positions[i].H {
+				t.Fatalf("%s moved from %+v to %+v", name, positions[i], b.Bounds)
+			}
 		}
-		click(t, tt, "切换到 "+modeTitle(other))
-		if a.mode != other || a.brandMenuOpen {
-			t.Fatal("selecting a channel should switch to it and close the menu")
+		if positions[1].Y-positions[0].Y != positions[2].Y-positions[1].Y || positions[1].Y <= positions[0].Y {
+			t.Fatalf("expected three evenly spaced rows: %+v", positions)
+		}
+		click(t, tt, "切换到 "+next)
+		if a.brandMenuOpen {
+			t.Fatal("choosing a destination did not dismiss the menu")
 		}
 	}
+	if a.homeTab() != homeFeed {
+		t.Fatal("choosing Home should return to the combined feed")
+	}
+	a.openChannel(modeBili)
 	a.modes.hide(modeYouTube, true)
+	tt.Frame()
 	click(t, tt, "切换模式")
-	if !tt.HasText("影片与剧集") || tt.HasText("切换到 YouTube") || tt.HasText("切换到 哔哩哔哩") {
-		t.Fatalf("only Home should remain: %q", tt.Texts())
+	if !tt.HasText("切换到 主页") || tt.HasText("切换到 YouTube") || !tt.HasText("切换到 哔哩哔哩") {
+		t.Fatalf("only the hidden channel should be absent: %q", tt.Texts())
+	}
+	click(t, tt, "切换到 哔哩哔哩")
+	if a.brandMenuOpen || a.homeTab() != homeChannel || a.mode != modeBili {
+		t.Fatal("choosing the current channel should only dismiss the menu")
+	}
+}
+
+// With an empty cover, only a source logo can change the color in its corner.
+func checkSourceBadge(t *testing.T, tt *ui.Tester, title string, mode appMode, want bool) {
+	t.Helper()
+	card, ok := tt.AccessByRole(ui.RoleButton, title)
+	if !ok || card.Description != sourceLabel(mode) {
+		t.Fatalf("missing source description on %q", title)
+	}
+	img := tt.Image()
+	x, y := int(card.Bounds.X), int(card.Bounds.Y)
+	if badge := img.RGBAAt(x+16, y+16) != img.RGBAAt(x+48, y+16); badge != want {
+		t.Fatalf("source badge on %q = %v, want %v", title, badge, want)
+	}
+}
+
+func TestChannelCoversOmitSourceBadge(t *testing.T) {
+	for _, mode := range []appMode{modeBili, modeYouTube} {
+		t.Run(mode.String(), func(t *testing.T) {
+			a, tt := homeApp(t)
+			// Use a middle card, clear of the floating navigation.
+			title := a.bili.homeList(0).items[1].Title
+			if mode == modeYouTube {
+				title = a.yt.home.items[1].Title
+			}
+			checkSourceBadge(t, tt, title, mode, true)
+			a.openChannel(mode)
+			tt.Frame()
+			checkSourceBadge(t, tt, title, mode, false)
+		})
 	}
 }

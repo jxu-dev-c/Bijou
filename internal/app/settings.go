@@ -78,7 +78,9 @@ type settings struct {
 
 	ChatPicks map[string]map[string]string `json:"chatPicks,omitempty"` // the model and such chosen for each agent
 
-	BiliGridDensity string `json:"biliGridDensity,omitempty"` // optional Bilibili card size override
+	HomeGridDensity string `json:"homeGridDensity,omitempty"`
+	YTGridDensity   string `json:"ytGridDensity,omitempty"`
+	BiliGridDensity string `json:"biliGridDensity,omitempty"`
 	BiliWatchLayout string `json:"biliWatchLayout,omitempty"` // MyBili watch page layout: "" (classic wide) or "immersive"
 
 	// 空降助手 (#278): off with no server until the user fills one in, and
@@ -166,6 +168,8 @@ func (s settings) equal(other settings) bool {
 		s.ChatOff == other.ChatOff &&
 		s.ChatAgent == other.ChatAgent &&
 		maps.EqualFunc(s.ChatPicks, other.ChatPicks, maps.Equal[map[string]string, map[string]string]) &&
+		s.HomeGridDensity == other.HomeGridDensity &&
+		s.YTGridDensity == other.YTGridDensity &&
 		s.BiliGridDensity == other.BiliGridDensity &&
 		s.BiliWatchLayout == other.BiliWatchLayout &&
 		s.BiliSponsor == other.BiliSponsor &&
@@ -255,7 +259,9 @@ func (a *app) loadSettings(file string) {
 		a.aiSub.cfg = aisub.Config{}
 	}
 	a.aiSub.autoEnable = s.AISubAuto
-	a.biliGridDensity = normalizeBiliGridDensity(s.BiliGridDensity)
+	a.homeGridDensity = gridViewFor(s.HomeGridDensity).key
+	a.ytGridDensity = gridViewFor(s.YTGridDensity).key
+	a.biliGridDensity = gridViewFor(s.BiliGridDensity).key
 	a.biliWatchLayout = normalizeBiliWatchLayout(s.BiliWatchLayout)
 	a.sponsor.on, a.sponsor.server, a.sponsor.policy = s.BiliSponsor, s.BiliSponsorServer, loadSponsorPolicy(s.BiliSponsorPolicy)
 	if s.ProxyURL != "" {
@@ -346,7 +352,9 @@ func (a *app) current() settings {
 		ChatPicks:      a.chat.picks,
 		KeyBindings:    a.keyOverrides,
 
-		BiliGridDensity: normalizeBiliGridDensity(a.biliGridDensity),
+		HomeGridDensity: gridViewFor(a.homeGridDensity).key,
+		YTGridDensity:   gridViewFor(a.ytGridDensity).key,
+		BiliGridDensity: gridViewFor(a.biliGridDensity).key,
 		BiliWatchLayout: normalizeBiliWatchLayout(a.biliWatchLayout),
 
 		BiliSponsor:       a.sponsor.on,
@@ -370,6 +378,10 @@ func (a *app) saveSettings() {
 	s := a.current()
 	if s.equal(a.saved) {
 		return
+	}
+	if a.win != nil && (s.Lang != a.saved.Lang || s.SplitSources != a.saved.SplitSources ||
+		!slices.Equal(s.ModeOrder, a.saved.ModeOrder) || !slices.Equal(s.HiddenModes, a.saved.HiddenModes)) {
+		a.installAppMenu()
 	}
 	s.DanmakuBlock = slices.Clone(s.DanmakuBlock)
 	s.KeyBindings = maps.Clone(s.KeyBindings)

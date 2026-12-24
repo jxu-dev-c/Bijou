@@ -757,9 +757,13 @@ func railButton(c *ui.Context, tab watchTab, on bool, side railSide) ui.Element 
 
 // The bottom row needs this frame's animated widths to center the buttons.
 func railButtonSized(c *ui.Context, tab watchTab, on bool, side railSide) (ui.Element, float32) {
-	b := ui.ButtonBase(c).Role(ui.RoleTab).AccessSelected(on).Label(tl(tab.name())).FocusRing(true).
+	b := ui.ButtonBase(c).Role(ui.RoleTab).AccessSelected(on)
+	return styleRailButton(c, b, tab, on, side, b.Hovered() || b.FocusVisible())
+}
+
+func styleRailButton(c *ui.Context, b ui.Element, tab watchTab, on bool, side railSide, out bool) (ui.Element, float32) {
+	b.Label(tl(tab.name())).FocusRing(true).
 		Row().Height(watchRailW).MinWidth(watchRailW).Radius(watchRailW / 2).Justify(onOff(side == railEnd, ui.End, ui.Start)).AlignItems(ui.Center)
-	out := b.Hovered() || b.FocusVisible()
 	railGlass(c, b, on)
 	ink := onOff(on, onOff(pal.dark, watchOnInk, pal.bg), pal.strong)
 	if side == railStacked {

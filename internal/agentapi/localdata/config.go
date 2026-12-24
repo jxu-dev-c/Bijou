@@ -104,6 +104,8 @@ var ConfigFields = []Field{
 	{Name: "chatOff", Default: false},
 	{Name: "chatAgent", Default: ""},
 	{Name: "chatPicks", Default: map[string]map[string]string{}},
+	{Name: "homeGridDensity", Default: ""},
+	{Name: "ytGridDensity", Default: ""},
 	{Name: "biliGridDensity", Default: ""},
 	{Name: "biliWatchLayout", Default: ""},
 	{Name: "biliSponsor", Default: false},

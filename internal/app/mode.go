@@ -446,8 +446,7 @@ func (a *app) brandSwitcher(c *ui.Context) {
 	}
 }
 
-// modeAbout is what the brand menu says under each mode's name, and the
-// short name the edge dock gives it.
+// modeAbout supplies the edge dock's short names and channel descriptions.
 var modeAbout = [modeCount]struct{ short, sub string }{
 	modeBili:    {"B站", "B站首页 · 热门 · 弹幕"},
 	modeYouTube: {"YouTube", "YouTube · 双语字幕 · 订阅"},
@@ -482,61 +481,42 @@ func (a *app) brandMenu(c *ui.Context, x float32) {
 	}
 	const radius, inset = 20, 6
 	const itemRadius = radius - inset // Keep the highlights concentric with the glass.
-	floatGlass(c, ui.Column(c.Key("brand-menu")).Absolute().Top(top).Left(x).Width(272).Padding(inset).Gap(4).Radius(radius).ZIndex(75)).Children(func() {
-		shown := a.modes.shown()
-		if tab == homeChannel {
-			shown = slices.DeleteFunc(shown, func(m appMode) bool { return m == a.mode })
-		}
-		for _, m := range shown {
-			active := tab != homeFeed && a.mode == m
-			name, label, subtitle, badge := modeTitle(m), "切换到 "+modeTitle(m), modeAbout[m].sub, modeLogo(m)
-			b := ui.ButtonBase(c.Key("mode:"+m.String())).Row().Padding(9, 10).Gap(10).Radius(itemRadius).
-				AlignItems(ui.Center).FocusRing(false).Label(tl(label))
+	floatGlass(c, ui.Column(c.Key("brand-menu")).Absolute().Top(top).Left(x).Width(228).Padding(inset).Gap(2).Radius(radius).ZIndex(75)).Children(func() {
+		// Keep every destination in place, including the one already on screen.
+		item := func(name string, badge *ui.Bitmap, shortcut string, active bool, open func()) {
+			b := ui.ButtonBase(c.Key(name)).Row().Height(42).PaddingX(10).Gap(10).Radius(itemRadius).
+				AlignItems(ui.Center).FocusRing(true).Label(tl("切换到 " + name)).AccessSelected(active)
 			switch {
-			case b.Hovered():
-				b.Background(pal.hover)
 			case active:
 				b.Background(pal.press)
+			case b.Hovered():
+				b.Background(pal.hover)
 			}
 			b.Children(func() {
-				brandBadge(c, badge, badgeLG)
-				ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-					ui.Text(c, tl(name)).FontSize(13.5).FontWeight(onOff(active, 700, 600)).
-						TextColor(onOff(active, pal.strong, pal.text)).SingleLine()
-					ui.Text(c, tl(subtitle)).FontSize(11.5).TextColor(pal.muted).SingleLine()
-				})
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tl(modeKeyName(m))).FontSize(11).TextColor(pal.faint).SingleLine()
-					ui.Box(c).Size(14, 14).Center().Children(func() {
-						if active {
-							ui.Icon(c, iconCheck).Size(iconSM, iconSM).TextColor(pal.accent)
-						}
-					})
+				brandBadge(c, badge, badgeMD)
+				ui.Text(c, tl(name)).Grow(1).MinWidth(0).Shrink(1).FontSize(13.5).FontWeight(onOff(active, 700, 600)).
+					TextColor(onOff(active, pal.strong, pal.text)).SingleLine()
+				if shortcut != "" {
+					ui.Text(c, tl(shortcut)).FontSize(11).TextColor(pal.faint).SingleLine()
+				}
+				ui.Box(c).Size(iconSM, iconSM).Center().Children(func() {
+					if active {
+						ui.Icon(c, iconCheck).Size(iconSM, iconSM).TextColor(pal.strong)
+					}
 				})
 			})
 			if b.Clicked() {
-				a.openChannel(m)
+				a.brandMenuOpen = false
+				if !active {
+					open()
+				}
 			}
 		}
-		if a.splitSources || tab == homeFeed {
-			return
+		if !a.splitSources {
+			item("主页", logo, "", tab == homeFeed, a.openHome)
 		}
-		if len(shown) > 0 {
-			ui.Box(c).Height(1).Margin(2, 6).Background(pal.hairline)
-		}
-		home := ui.ButtonBase(c.Key("videos")).Row().Padding(8, 10).Gap(10).Radius(itemRadius).AlignItems(ui.Center).FocusRing(false).Label(tl("主页"))
-		if home.Hovered() {
-			home.Background(pal.hover)
-		}
-		home.Children(func() {
-			ui.Box(c).Size(28, 28).Center().Children(func() { ui.Icon(c, iconHome).Size(iconLG, iconLG).TextColor(pal.text) })
-			ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				ui.Text(c, tl("主页")).FontSize(13).FontWeight(600).TextColor(pal.text).SingleLine()
-				ui.Text(c, tl("影片与剧集")).FontSize(11.5).TextColor(pal.muted).SingleLine()
-			})
-		})
-		if home.Clicked() {
-			a.openVideos(a.mode)
+		for _, m := range a.modes.shown() {
+			item(modeTitle(m), modeLogo(m), modeKeyName(m), tab != homeFeed && !a.bijouHomeOpen && a.mode == m, func() { a.openChannel(m) })
 		}
 	})
 }

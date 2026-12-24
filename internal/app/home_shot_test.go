@@ -64,6 +64,10 @@ func TestHomeShots(t *testing.T) {
 	for _, a.theme = range []string{"dark", "light"} {
 		tt.Move(700, 300)
 		snap("rest")
+		click(t, tt, "切换视图")
+		snap("grid")
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
 		click(t, tt, "切换模式")
 		tt.Move(700, 300)
 		snap("sources")

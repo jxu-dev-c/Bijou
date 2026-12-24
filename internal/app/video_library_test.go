@@ -257,9 +257,9 @@ func TestVideoCreatorAndBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitUntil(t, a, tt, "creator videos", func() bool { return tt.HasText("Behind the scenes") })
-	card, _ := tt.AccessByRole(ui.RoleButton, "Behind the scenes")
-	if _, ok := tt.Access("搜索"); !ok || card.Description != "YouTube" || !tt.HasText("Studio") || !tt.HasText("+ 订阅") || tt.HasText(brandName) {
-		t.Fatalf("missing shared toolbar or badge: %q", tt.Texts())
+	checkSourceBadge(t, tt, "Behind the scenes", modeYouTube, false)
+	if _, ok := tt.Access("搜索"); !ok || !tt.HasText("Studio") || !tt.HasText("+ 订阅") || tt.HasText(brandName) {
+		t.Fatalf("missing shared toolbar or creator details: %q", tt.Texts())
 	}
 	if err := tt.Click("返回"); err != nil {
 		t.Fatal(err)
@@ -545,9 +545,10 @@ func TestWatchTimeFollowsPointer(t *testing.T) {
 func TestSidebarShowsAgainAfterHiding(t *testing.T) {
 	a, tt := allModesApp(t)
 	tt.SetSize(1280, 820)
-	a.switchMode(modeYouTube)
-	a.yt.home.loaded = true
+	a.ensureYT().home.loaded = true
+	a.yt.home.hasMore = false
 	a.yt.home.items = []yt.Video{{ID: "test", Title: "One"}}
+	a.switchMode(modeYouTube)
 	tt.Frame()
 	first, _ := tt.Access("One")
 	check := func(hidden bool) {
@@ -557,14 +558,11 @@ func TestSidebarShowsAgainAfterHiding(t *testing.T) {
 		_, subs := tt.Access("订阅")
 		card, ok := tt.Access("One")
 		if show != hidden || subs == hidden || !ok || card.Bounds != first.Bounds || show && restore.Bounds.W < watchRailW {
-			t.Fatalf("hidden=%t restore=%t subscriptions=%t card=%+v", hidden, show, subs, card.Bounds)
+			t.Fatalf("hidden=%t restore=%t subscriptions=%t card=%+v want=%+v", hidden, show, subs, card.Bounds, first.Bounds)
 		}
 	}
 	check(false)
-	click(t, tt, "更多")
-	if err := tt.ChooseMenuItem("隐藏侧栏"); err != nil {
-		t.Fatal(err)
-	}
+	chooseHomeAction(t, a, tt, onOff(runtime.GOOS == "darwin", "切换侧栏", "隐藏侧栏"))
 	check(true)
 	click(t, tt, "显示侧栏")
 	check(false)

@@ -15,7 +15,7 @@ import (
 func TestBiliFeedWideLayoutAndDensityColumns(t *testing.T) {
 	t.Parallel()
 	for _, w := range []float32{900, 1280, 1920, 2560, 3200} {
-		if g, want := biliGridLayout(w, ""), homeGrid(w); g.cols != want.cols || g.inset != want.inset || !g.full {
+		if g, want := gridViewFor("").layout(w), homeGrid(w); g.cols != want.cols || g.inset != want.inset || !g.full {
 			t.Fatalf("default Bilibili grid at %v: %+v, want %+v", w, g, want)
 		}
 	}
@@ -42,9 +42,9 @@ func TestBiliFeedWideLayoutAndDensityColumns(t *testing.T) {
 		{900, "large", 2},
 	}
 	for _, tc := range cases {
-		grid := biliGridLayout(tc.winW, tc.density)
+		grid := gridViewFor(tc.density).layout(tc.winW)
 		if cols := grid.cols; cols != tc.want {
-			t.Errorf("biliGridLayout(%v, %q) = %d, want %d", tc.winW, tc.density, cols, tc.want)
+			t.Errorf("feed grid (%v, %q) = %d, want %d", tc.winW, tc.density, cols, tc.want)
 		}
 	}
 }
@@ -79,10 +79,7 @@ func TestBiliHomeDensityAndPartitionPicker(t *testing.T) {
 	chooseSize := func(name string) {
 		t.Helper()
 		click(t, tt, "切换视图")
-		if err := tt.ChooseMenuItem(name); err != nil {
-			t.Fatal(err)
-		}
-		tt.Frame()
+		click(t, tt, name)
 		tt.Frame()
 	}
 	chooseSize("大卡视图")
