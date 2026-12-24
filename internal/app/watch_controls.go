@@ -75,16 +75,25 @@ func (a *app) watchTheaterTop(c *ui.Context, title string, alpha float32, active
 	return hovered
 }
 
-// When the controls fade, only the played edge remains. Leave the rest
-// of the picture untouched, even if the whole video has buffered.
-func (a *app) watchMiniProgress(c *ui.Context, vp videoPlayer, at func() time.Duration, dur time.Duration, paused bool, alpha float32) {
-	if a.clear || a.pipOn || vp == nil || dur <= 0 || alpha >= 0.99 || a.mainVideo.posterAlpha > 0 {
+// The stage reports playback after updating its controls. The page decides
+// where the light belongs, including outside the clipped video.
+type watchProgress struct {
+	vp     videoPlayer
+	at     func() time.Duration
+	dur    time.Duration
+	paused bool
+	alpha  float32
+}
+
+func (a *app) watchMiniProgress(c *ui.Context, progress watchProgress, right, bottom float32) {
+	dur := progress.dur
+	if a.clear || a.pipOn || progress.vp == nil || dur <= 0 || progress.alpha >= 0.99 || a.mainVideo.posterAlpha > 0 {
 		return
 	}
-	ui.Box(c.Key("watch-mini-progress")).Absolute().Left(a.pictureInset).Right(a.pictureInset).Bottom(0).Height(2).
-		Opacity(1 - alpha).PassThrough().Label(tl("迷你进度条")).Draw(func(p *ui.Painter, r ui.Rect) {
-		pos := at()
-		if !paused {
+	ui.Box(c.Key("watch-mini-progress")).Absolute().Left(0).Right(right).Bottom(bottom).Height(2).
+		Opacity(1 - progress.alpha).PassThrough().Label(tl("迷你进度条")).Draw(func(p *ui.Painter, r ui.Rect) {
+		pos := progress.at()
+		if !progress.paused {
 			// Redraw when the edge reaches the next device pixel.
 			delay := miniProgressDelay(r, p.Scale(), pos, dur, a.rateOf(a.mode))
 			if delay > time.Second/progressFPS {
@@ -101,9 +110,13 @@ func (a *app) watchMiniProgress(c *ui.Context, vp videoPlayer, at func() time.Du
 			p.Fill(r, bijouAccentDark, 0)
 			return
 		}
-		p.Shadow(r, 0, 0, -1, 8, 1, bijouAccentDark.Alpha(0.52))
-		p.FillGradient(r, ui.LinearGradient{Angle: 90, From: bijouAccentDark.Alpha(0.72), To: watchGlow}, 0)
-		tip := min(r.W, 28)
+		// Scatter more light into the blurred surround below than into the video.
+		r.Y++
+		r.H = 1
+		p.Shadow(r, 0, 0, 4, 20, 6, bijouAccentDark.Alpha(0.38))
+		p.Shadow(r, 0, 0, 1, 7, 2, watchGlow.Alpha(0.52))
+		p.FillGradient(r, ui.LinearGradient{Angle: 90, From: watchGlow.Alpha(0.58), To: mediaProgress.Alpha(0.86)}, 0)
+		tip := min(r.W, 48)
 		p.FillGradient(ui.Rect{X: r.X + r.W - tip, Y: r.Y, W: tip, H: r.H},
 			ui.LinearGradient{Angle: 90, From: white.Alpha(0), To: white.Alpha(0.92)}, 0)
 	})

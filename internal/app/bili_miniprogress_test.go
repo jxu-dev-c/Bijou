@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// #335: when the controls hide, a thin progress line stays at the foot of
+// #335: when the controls hide, a band of light stays at the foot of
 // the video; it goes when the controls come back and in 清屏.
 func TestBiliMiniProgressWhenControlsHide(t *testing.T) {
 	svc := &stubBiliService{}
@@ -52,6 +52,59 @@ func TestBiliMiniProgressWhenControlsHide(t *testing.T) {
 	tt.Frame()
 	if _, ok := tt.Find("迷你进度条"); ok {
 		t.Fatal("mini progress drawn in 清屏")
+	}
+}
+
+func TestWatchProgressBelowTabsAndTheaterPanel(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	bp := a.bili.player
+	waitUntil(t, a, tt, "stream", func() bool { return bp.pl.vp != nil })
+	biliAt(bp, 30*time.Second)
+	tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
+	tt.SetSize(1100, 760)
+	tt.Frame()
+	tt.Frame()
+	idle := func() ui.Rect {
+		t.Helper()
+		tt.Move(100, 80)
+		biliAt(bp, bp.at()+time.Second)
+		tt.Frame()
+		tt.Frame()
+		tt.Advance(controlsHideAfter + time.Second)
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+		r, ok := tt.Find("迷你进度条")
+		if !ok {
+			t.Fatalf("no progress after controls faded: %v", tt.Texts())
+		}
+		pixel := tt.Image().RGBAAt(0, int(r.Y+r.H)-1)
+		if r.X != 0 || ui.RGB(pixel.R, pixel.G, pixel.B) != bijouAccentDark {
+			t.Errorf("progress does not reach the left edge at %+v", r)
+		}
+		return r
+	}
+	if r := idle(); r.Y+r.H >= 760-watchRailGap-watchRailW {
+		t.Fatalf("expanded watch page lost its picture edge: %+v", r)
+	}
+	click(t, tt, "评论")
+	r := idle()
+	for _, label := range []string{"相关推荐", "评论", "AI"} {
+		tab, ok := tt.Access(label)
+		if !ok || r.Y < tab.Bounds.Y+tab.Bounds.H || r.Y+r.H != 760 {
+			t.Errorf("progress %+v should be at the window bottom below %s %+v", r, label, tab.Bounds)
+		}
+	}
+	a.theater = true
+	if r := idle(); r.Y+r.H != 760 {
+		t.Errorf("theater: progress left the window bottom: %+v", r)
+	}
+	for _, below := range []bool{false, true} {
+		a.commentsBelow = below
+		bp.drawerOpen = true
+		if r := idle(); r.Y+r.H != 760 {
+			t.Errorf("theater below=%t: progress left the window bottom: %+v", below, r)
+		}
 	}
 }
 
@@ -101,9 +154,16 @@ func TestWatchPlayedEdge(t *testing.T) {
 	v.pos = 30 * time.Second
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Fill().Background(ui.Hex("#12131a")).Children(func() {
-			a.watchMiniProgress(c, v, v.Position, time.Minute, true, 0)
+			progress := watchProgress{vp: v, at: v.Position, dur: time.Minute, paused: true}
+			if a.theater {
+				ui.Box(c).FillWidth().Height(100).Clip().Children(func() {
+					a.watchMiniProgress(c, progress, a.pictureInset, 0)
+				})
+			} else {
+				a.watchMiniProgress(c, progress, a.pictureInset, 40)
+			}
 		})
-	}, 360, 100)
+	}, 360, 140)
 	for _, mode := range []string{"window", "theater", "fullscreen"} {
 		a.theater, a.winFS = mode != "window", mode == "fullscreen"
 		tt.Frame()
@@ -112,14 +172,29 @@ func TestWatchPlayedEdge(t *testing.T) {
 		if img.RGBAAt(100, 99) == bg || img.RGBAAt(100, 96) == bg {
 			t.Errorf("%s: missing played edge or glow", mode)
 		}
-		if img.RGBAAt(5, 99) != bg || img.RGBAAt(235, 99) != bg {
-			t.Errorf("%s: edge crossed the picture inset or extended into the unplayed video", mode)
+		if img.RGBAAt(0, 99) == bg || img.RGBAAt(235, 99) != bg {
+			t.Errorf("%s: missing left edge or light in the unplayed video", mode)
+		}
+		if below := img.RGBAAt(100, 106) != bg; below == a.theater {
+			t.Errorf("%s: unexpected glow below the video: %t", mode, below)
 		}
 	}
+	a.theater, a.winFS = false, false
 	v.pos = 0
 	tt.Frame()
 	if img := tt.Image(); img.RGBAAt(20, 99) != img.RGBAAt(20, 50) {
 		t.Error("zero progress should leave no glow")
+	}
+	// With no diffusion the endpoints can be checked to the pixel.
+	tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
+	for _, end := range []int{170, 340} {
+		v.pos = time.Minute * time.Duration(end) / 340
+		tt.Frame()
+		img := tt.Image()
+		bg := img.RGBAAt(0, 50)
+		if img.RGBAAt(0, 99) == bg || img.RGBAAt(end-1, 99) == bg || img.RGBAAt(end, 99) != bg || img.RGBAAt(100, 104) != bg {
+			t.Errorf("expected an unblurred edge from 0 to %d", end)
+		}
 	}
 }
 

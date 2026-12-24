@@ -38,6 +38,8 @@ type players struct {
 
 // close stops and lets go of whatever of pl there is.
 func (pl players) close() {
+	// Pause picture and sound before waiting for the decoder to shut down.
+	pl.pause()
 	// Next may be waiting on a paused stream; stop it before VideoPlayer waits for it.
 	if pl.live != nil {
 		pl.live.Close()
