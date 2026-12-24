@@ -233,8 +233,8 @@ func TestLayerMasksOnlyWhenCropped(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// What surrounds the picture meets it at its edges, turned or not, and
-	// leaves nothing behind.
+	// Each reflection starts five points inside the picture, turned or not.
+	const inset = 5
 	picture := ui.Rect{X: 100, Y: 60, W: 160, H: 90}
 	near := func(a, b float64) bool { return math.Abs(a-b) < 0.01 }
 	for turns := range 4 {
@@ -243,7 +243,7 @@ func TestLayerMasksOnlyWhenCropped(t *testing.T) {
 		onMain(func() {
 			host := objc.ID(objc.GetClass("CALayer")).Send(sel("layer"))
 			mask := image.NewAlpha(image.Rect(0, 0, 4, 3))
-			if err = layer.surroundIn(host, Surround{Room: ui.Rect{W: 400, H: 300}, Picture: picture, Turns: turns, Stretch: 2, Radius: 40, Blur: mask, Shades: [2]*image.Alpha{mask, mask}}); err != nil {
+			if err = layer.surroundIn(host, Surround{Room: ui.Rect{W: 400, H: 300}, Picture: picture, Turns: turns, Stretch: 2, Inset: inset, Radius: 40, Blur: mask, Shades: [2]*image.Alpha{mask, mask}}); err != nil {
 				return
 			}
 			layer.Shade([2]float32{0.5, 0.2}, 0)
@@ -252,7 +252,7 @@ func TestLayerMasksOnlyWhenCropped(t *testing.T) {
 			for i, part := range []int{1, 3, 5, 7} {
 				p := layer.around.parts[part].picture
 				b := objc.Send[layerRect](p, sel("bounds"))
-				edge := [4]layerPoint{{X: b.W / 2}, {Y: b.H / 2}, {X: b.W, Y: b.H / 2}, {X: b.W / 2, Y: b.H}}
+				edge := [4]layerPoint{{X: b.W / 2, Y: inset}, {X: inset, Y: b.H / 2}, {X: b.W - inset, Y: b.H / 2}, {X: b.W / 2, Y: b.H - inset}}
 				// Which of the picture's own edges is there once it is turned.
 				at := [4][4]int{{0, 1, 2, 3}, {1, 3, 0, 2}, {3, 2, 1, 0}, {2, 0, 3, 1}}[turns][i]
 				got[i] = objc.Send[layerPoint](p, sel("convertPoint:toLayer:"), edge[at], layer.around.field)

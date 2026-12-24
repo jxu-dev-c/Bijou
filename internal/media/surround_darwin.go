@@ -156,16 +156,20 @@ func (v *Layer) surroundIn(host objc.ID, s Surround) error {
 		bounds.W, bounds.H = h, w
 	}
 	cos, sin := [4]float64{1, 0, -1, 0}[s.Turns], [4]float64{0, 1, 0, -1}[s.Turns]
-	// side is where the picture's middle goes along one axis, and its scale:
-	// mirrored at the edge it is beside.
+	// Keep the clips and centers fixed. Enlarge each copy so the inset
+	// edges meet at the seams, including where two reflections meet.
 	side := func(i int, from, size float64) (mid, scale float64) {
+		scale = 1
+		if size > 2*s.Inset {
+			scale = size / (size - 2*s.Inset)
+		}
 		switch i {
 		case 0:
-			return from - s.Stretch*size/2, -s.Stretch
+			return from - s.Stretch*size/2, -s.Stretch * scale
 		case 2:
-			return from + size + s.Stretch*size/2, -s.Stretch
+			return from + size + s.Stretch*size/2, -s.Stretch * scale
 		}
-		return from + size/2, 1
+		return from + size/2, scale
 	}
 	for i, part := range a.parts {
 		col, row := i%3, i/3

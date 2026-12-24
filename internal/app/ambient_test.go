@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/draw"
 	"math"
 	"testing"
 	"time"
@@ -57,8 +58,28 @@ func TestAmbientUsesVisibleThumbnailEdges(t *testing.T) {
 	}
 }
 
-// Where the field meets the picture it has the picture's own colors, whichever
-// way that is turned.
+func TestAmbientSkipsVideoBorder(t *testing.T) {
+	for _, tc := range []struct{ videoEdge, border int }{{320, 5}, {1280, 2}, {1920, 1}} {
+		img := image.NewRGBA(image.Rect(0, 0, 320, 180))
+		// A one-pixel green line marks the first row and column after
+		// the black border. Sampling too far inside would show red.
+		inside := img.Rect.Inset(tc.border)
+		draw.Draw(img, img.Rect, image.Black, image.Point{}, draw.Src)
+		draw.Draw(img, inside, image.NewUniform(color.RGBA{G: 230, A: 255}), image.Point{}, draw.Src)
+		draw.Draw(img, inside.Inset(1), image.NewUniform(color.RGBA{R: 230, A: 255}), image.Point{}, draw.Src)
+		m := ambient{source: img, videoEdge: tc.videoEdge, fresh: true}
+		m.work(ui.Rect{W: 960, H: 620}, ui.Rect{X: 80, Y: 62, W: 800, H: 450}, 0)
+		x, y := m.grid.cols[2], m.grid.rows[2]
+		midX, midY := (x.first+x.last)/2, (y.first+y.last)/2
+		for _, pt := range []image.Point{{x.first, midY}, {x.last, midY}, {midX, y.first}, {midX, y.last}} {
+			if got := m.field.RGBAAt(pt.X, pt.Y); got.G != 230 {
+				t.Fatalf("%dpx video: reflection at %v is %v, want green", tc.videoEdge, pt, got)
+			}
+		}
+	}
+}
+
+// The reflection follows the picture's colors whichever way it is turned.
 func TestAmbientMeetsThePicture(t *testing.T) {
 	img := testPicture(320, 180)
 	for turns := range 4 {
@@ -210,11 +231,10 @@ func TestAmbientPyramidPixels(t *testing.T) {
 		src := testPicture(size.X+3, size.Y+2).SubImage(image.Rectangle{Min: image.Pt(1, 1), Max: size.Add(image.Pt(1, 1))}).(*image.RGBA)
 		levels = ambientPyramid(levels, src)
 		w, h := size.X, size.Y
-		inset := onOff(w > 4 && h > 4, 1, 0)
 		prev := make([]float32, w*h*3)
 		for y := range h {
 			for x := range w {
-				offset := min(max(y, inset), h-1-inset)*src.Stride + 4*min(max(x, inset), w-1-inset)
+				offset := y*src.Stride + 4*x
 				for c := range 3 {
 					prev[(y*w+x)*3+c] = float32(src.Pix[offset+c])
 				}
