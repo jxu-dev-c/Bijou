@@ -900,26 +900,48 @@ type commentComposer[ID comparable] struct {
 	cmReplyRoot   ID
 	cmReplyParent ID
 	cmReplyToName string
+	cmOpen        bool
 	cmWantFocus   bool
+}
+
+func (cc *commentComposer[ID]) openComposer() {
+	cc.cmOpen, cc.cmWantFocus = true, true
+}
+
+func (cc *commentComposer[ID]) collapseComposer() {
+	cc.cmOpen, cc.cmWantFocus = false, false
 }
 
 func (cc *commentComposer[ID]) cancelReply() {
 	var zero ID
 	cc.cmReplyRoot, cc.cmReplyParent, cc.cmReplyToName = zero, zero, ""
+	cc.collapseComposer()
 }
 
 func (cc *commentComposer[ID]) replyButton(c *ui.Context, key string, root, parent ID, author string) {
 	if quietButton(c.Key(key), nil, "回复评论", "回复", pal.muted).Disabled(cc.cmSending).Clicked() {
 		cc.cmReplyRoot, cc.cmReplyParent, cc.cmReplyToName = root, parent, author
-		cc.cmWantFocus = true
+		cc.openComposer()
 	}
 }
 
 func (cc *commentComposer[ID]) drawComposer(c *ui.Context, key string, post func()) {
+	if !cc.cmOpen {
+		ui.Row(c.Key("comment-action")).FillWidth().MaxWidth(panelMaxW).Justify(ui.End).PassThrough().Children(func() {
+			railButton(c.Key("write-comment"), watchTab{icon: iconWatchComments, label: "写评论"}, false, railEnd).
+				Role(ui.RoleButton).OnClick(cc.openComposer)
+		})
+		return
+	}
+	c.OnShortcut(0, ui.KeyEscape, cc.collapseComposer)
 	var zero ID
 	v := composer{
 		key: key, hint: "发一条友善的评论…", label: "评论输入框", send: "发布",
 		draft: &cc.cmDraft, field: &cc.cmInputBox, focus: &cc.cmWantFocus, sending: cc.cmSending, submit: post,
+		inline: func() {
+			quietButton(c.Key("collapse"), iconChevronDown, "收起评论框", "", pal.muted).
+				Height(roundSize).Tooltip(tl("收起评论框")).OnClick(cc.collapseComposer)
+		},
 	}
 	if cc.cmReplyRoot != zero {
 		v.hint = "写下回复内容…"

@@ -58,7 +58,7 @@ func countText(tt interface{ Texts() []string }, want string) int {
 	return n
 }
 
-// The four controls float over the description in one row, clear of the composer.
+// The four controls float over the description in one row with the comment button.
 func TestBiliWatchTabsFloatAtBottom(t *testing.T) {
 	t.Parallel()
 	svc := &stubBiliService{}
@@ -95,9 +95,13 @@ func TestBiliWatchTabsFloatAtBottom(t *testing.T) {
 			}
 			right = b.X + b.W
 		}
-		foot, ok := tt.Access("评论输入框")
-		if !ok || abs32(left+right-w) > 1 || right >= foot.Bounds.X {
-			t.Fatalf("%v: tabs from %v to %v, composer at %+v", size, left, right, foot.Bounds)
+		write, ok := tt.Access("写评论")
+		if !ok || abs32(left+right-w) > 1 || right >= write.Bounds.X ||
+			write.Bounds != (ui.Rect{X: w - watchRailGap - watchRailW, Y: h - watchRailGap - watchRailW, W: watchRailW, H: watchRailW}) {
+			t.Fatalf("%v: tabs from %v to %v, comment button at %+v", size, left, right, write.Bounds)
+		}
+		if _, ok := tt.Access("评论输入框"); ok {
+			t.Fatal("comment field visible before opening it")
 		}
 		if !bp.descOpen {
 			click(t, tt, "展开")
@@ -154,6 +158,32 @@ func TestBiliWatchTabsFloatAtBottom(t *testing.T) {
 	}
 }
 
+func TestBiliCommentComposer(t *testing.T) {
+	a, tt := newBiliPlayingApp(t, &stubBiliService{})
+	bp := a.bili.player
+	bp.paused = true
+	a.commentsBelow = true
+	tt.SetSize(1100, 720)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	if write, ok := tt.Access("写评论"); !ok || write.Bounds.X+write.Bounds.W != (1100+panelMaxW)/2 {
+		t.Fatalf("comment button should stay at the right edge of the comments: %+v", write.Bounds)
+	}
+	click(t, tt, "回复评论")
+	tt.Type("谢谢分享")
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if _, ok := tt.Access("写评论"); !ok || !bp.drawerOpen || bp.cmDraft != "谢谢分享" {
+		t.Fatal("Escape should collapse just the composer and keep the draft")
+	}
+	click(t, tt, "写评论")
+	if !tt.Focused("评论输入框") || bp.cmReplyRoot != 1 || bp.cmDraft != "谢谢分享" {
+		t.Fatal("reopening did not restore the reply")
+	}
+}
+
 func TestBiliWatchEmptyComments(t *testing.T) {
 	svc := &stubBiliService{
 		commentsFn: func(context.Context, int64, string, int) (bili.CommentPage, error) {
@@ -168,7 +198,7 @@ func TestBiliWatchEmptyComments(t *testing.T) {
 	if bp.drawerOpen {
 		t.Fatal("empty panel opened")
 	}
-	for _, label := range []string{"评论", "评论输入框", "相关推荐"} {
+	for _, label := range []string{"评论", "写评论", "评论输入框", "相关推荐"} {
 		if _, ok := tt.Access(label); ok {
 			t.Errorf("unexpected %s on an empty video", label)
 		}

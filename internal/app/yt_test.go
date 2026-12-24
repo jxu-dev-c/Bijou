@@ -1891,8 +1891,8 @@ func TestYTCommentComposer(t *testing.T) {
 	if _, ok := tt.Access("评论 0"); ok || yp.drawerOpen {
 		t.Fatal("a posting token alone should not show comments")
 	}
-	if _, ok := tt.Access("评论输入框"); ok {
-		t.Fatal("composer shown without a comments section")
+	if _, ok := tt.Access("写评论"); ok {
+		t.Fatal("comment button shown without a comments section")
 	}
 	f.items, f.total = []yt.Comment{{ID: "existing", Text: "Already here"}}, "1"
 	a.yt.signedIn = true
@@ -1914,10 +1914,13 @@ func TestYTCommentComposer(t *testing.T) {
 		tt.Frame()
 	}
 	tt.Frame()
+	click("写评论")
+	if !tt.Focused("评论输入框") {
+		t.Fatal("opening the composer did not focus the field")
+	}
 	if send, ok := tt.Access("发布"); !ok || !send.Disabled {
 		t.Fatal("empty draft can be posted")
 	}
-	click("评论输入框")
 	paused := yp.paused
 	tt.Type("hello")
 	tt.Key(0, ui.KeySpace)
@@ -1927,12 +1930,20 @@ func TestYTCommentComposer(t *testing.T) {
 	if yp.paused != paused || draft == "" {
 		t.Fatal("typing affected playback or lost input")
 	}
+	click("收起评论框")
+	if _, ok := tt.Access("评论输入框"); ok || yp.cmDraft != draft {
+		t.Fatal("collapse should hide the field and keep the draft")
+	}
+	click("写评论")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	a.ytPostComment(yp) // Still pending: don't send twice.
 	waitYTPost(t, a, tt, func() bool { return !yp.cmSending && len(f.items) == 2 })
 	if len(calls) != 1 || <-calls != (post{yp.video.ID, "", draft}) || f.total != "2" || yp.cmDraft != "" || !tt.HasText(draft) {
 		t.Fatalf("posted comment: %+v, draft=%q", f.items, yp.cmDraft)
+	}
+	if _, ok := tt.Access("写评论"); !ok {
+		t.Fatal("posting did not collapse the composer")
 	}
 	click("回复评论")
 	tt.Frame()
@@ -1956,13 +1967,15 @@ func TestYTCommentComposer(t *testing.T) {
 	}
 	click("回复评论")
 	click("取消回复")
-	if yp.cmReplyRoot != "" {
-		t.Fatal("reply target not cleared")
+	if _, ok := tt.Access("写评论"); !ok || yp.cmReplyRoot != "" {
+		t.Fatal("cancel did not clear the reply target and collapse the composer")
 	}
-	yp.cmDraft = "fail"
-	a.ytPostComment(yp)
+	click("写评论")
+	tt.Type("fail")
+	tt.Frame()
+	click("发布")
 	waitYTPost(t, a, tt, func() bool { return !yp.cmSending })
-	if yp.cmDraft != "fail" || len(f.items) != 2 || len(calls) != 1 {
+	if _, ok := tt.Access("评论输入框"); !ok || yp.cmDraft != "fail" || len(f.items) != 2 || len(calls) != 1 {
 		t.Fatal("failed post lost draft or inserted a comment")
 	}
 	a.yt.signedIn = false
