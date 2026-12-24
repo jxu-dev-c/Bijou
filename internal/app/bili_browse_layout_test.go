@@ -173,6 +173,7 @@ func TestBiliCardHoverShowsStatsWithoutSaveButton(t *testing.T) {
 		t.Fatal("a save button appeared over the cover")
 	}
 	click(t, tt, "美食大厨实测")
+	click(t, tt, "退出剧场")
 	if !a.biliPlaying() || !tt.HasText("收藏") {
 		t.Fatal("opening the card should still offer Save in the player")
 	}

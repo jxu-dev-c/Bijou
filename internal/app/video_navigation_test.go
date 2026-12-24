@@ -243,6 +243,7 @@ func TestVideoHistoryOverPlayerAndUpNext(t *testing.T) {
 	a.openHubLog()
 	a.openVideos(modeBili)
 	a.hubOpenItem(hub.Item{Source: hub.Bili, ID: "first", Title: "Original"})
+	a.theater = false // History is in the regular player toolbar.
 	it := hub.Item{Source: hub.Bili, ID: "second", Title: "Another", Progress: time.Minute, Duration: time.Hour}
 	a.hub.Record(it)
 	u := &a.hubUI
@@ -255,6 +256,7 @@ func TestVideoHistoryOverPlayerAndUpNext(t *testing.T) {
 	if a.bili.player == nil || a.bili.player.video.BVID != it.ID {
 		t.Fatal("history selection did not play")
 	}
+	tt.Key(0, ui.KeyEscape) // Leave theater.
 	tt.Key(0, ui.KeyBack)
 	tt.Frame()
 	tt.Frame()
@@ -416,6 +418,7 @@ func TestVideoShortLinkOverPlayer(t *testing.T) {
 	a.searchVideos(a.query)
 	a.query = "" // clearing the field doesn't cancel an already submitted link
 	waitUntil(t, a, tt, "short link", func() bool { return a.bili.player != nil && a.bili.player.video.BVID == "BV1nVs16tESg" })
+	a.escape() // Leave theater.
 	a.escape()
 	tt.Frame()
 	if !a.biliPlaying() || a.bili.player == nil || a.bili.player.video.BVID != first || a.query != "" {

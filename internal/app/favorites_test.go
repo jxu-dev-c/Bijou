@@ -94,6 +94,7 @@ func TestYouTubeFavoriteWithoutLogin(t *testing.T) {
 	a, tt, _ := ytPlayerHarness(t, path, nil, nil)
 	const id = "dQw4w9WgXcQ"
 	ytOpenAndWait(t, a, tt, id)
+	click(t, tt, "退出剧场")
 	tt.Frame()
 	if err := tt.Click("收藏"); err != nil {
 		t.Fatal(err)

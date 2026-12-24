@@ -1026,6 +1026,18 @@ func TestBiliPlayerMultiPartDanmakuCommentsAndRelated(t *testing.T) {
 		t.Fatalf("expected PlayURL opened with Bilibili Referer header, got %d", opened.len())
 	}
 
+	if !a.theater || a.fullScreen() || tt.HasText("讲得真清楚") {
+		t.Fatalf("expected windowed theater with comments closed: %q", tt.Texts())
+	}
+	if bar, ok := tt.Find("进度"); !ok || bar.Y < 660 {
+		t.Fatalf("expected playback controls at the bottom of the 760px window, got %+v", bar)
+	}
+	shot(t, tt, "bili-default-theater.png")
+	click(t, tt, "切换侧栏")
+	if !tt.HasText("讲得真清楚") {
+		t.Fatal("the side panel should open to comments")
+	}
+
 	// Space pauses, Right seeks +5s.
 	tt.Key(0, ui.KeySpace)
 	tt.Frame()
@@ -1095,7 +1107,12 @@ func TestBiliPlayerMultiPartDanmakuCommentsAndRelated(t *testing.T) {
 		return a.bili.player != nil && a.bili.player.video.BVID == "BV1rel000002" && a.bili.player.pl.vp != nil && opened.len() == 3
 	})
 
-	// Escape exits player and closes media cleanly.
+	// Escape leaves theater first, then closes the player.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.theater || !a.biliPlaying() {
+		t.Fatal("expected Escape to return to the regular player")
+	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if a.biliPlaying() || a.bili.player != nil {
@@ -1180,6 +1197,7 @@ func TestBiliQRLoginUpgradesPlayerToDASH(t *testing.T) {
 		t.Fatal("expected guest playback to use 720P durl without DASH")
 	}
 
+	click(t, tt, "退出剧场")
 	// Login from the player upgrades the stream to 1080P DASH.
 	if err := tt.Click("登录"); err != nil {
 		t.Fatal(err)
@@ -1299,6 +1317,7 @@ func TestBiliSubtitlesChaptersAndInteractions(t *testing.T) {
 		return len(a.bili.player.subCues) == 1 && tt.HasText("这里是字幕测试文本")
 	})
 
+	click(t, tt, "退出剧场")
 	// Click + 关注 and Like button.
 	if err := tt.Click("+ 关注"); err != nil {
 		t.Fatal(err)
@@ -1441,6 +1460,7 @@ func TestBiliPhase3DynamicMineSpacePGCAndLive(t *testing.T) {
 	waitUntil(t, a, tt, "pgc ep1 playing", func() bool {
 		return a.bili.player != nil && a.bili.player.pgc != nil && a.bili.player.pl.vp != nil && opened.len() == 1
 	})
+	click(t, tt, "切换侧栏")
 	if err := tt.Click("选集"); err != nil {
 		t.Fatal(err)
 	}
@@ -1622,9 +1642,8 @@ func newBiliPlayingApp(t *testing.T, svc *stubBiliService) (*app, *ui.Tester) {
 	a.switchMode(modeBili)
 	tt.Frame()
 	waitUntil(t, a, tt, "home loaded", func() bool { return a.bili.homeList(0).loaded })
-	if err := tt.Click("评论区测试片"); err != nil {
-		t.Fatal(err)
-	}
+	a.biliOpenVideo(a.bili.homeList(0).items[0])
+	a.theater = false // Exercise the regular watch page and its side panel.
 	waitUntil(t, a, tt, "player loaded", func() bool {
 		bp := a.bili.player
 		return bp != nil && bp.detailLoaded && bp.relatedLoaded && bp.comments != nil && bp.comments.loaded
@@ -2255,6 +2274,7 @@ func TestBiliDrawerShowsUploaderFansForGuest(t *testing.T) {
 	if err := tt.Click("粉丝数视频"); err != nil {
 		t.Fatal(err)
 	}
+	a.theater = false
 	waitUntil(t, a, tt, "uploader fans shown", func() bool { return tt.HasText("粉丝 1900.0万") })
 }
 
@@ -2627,6 +2647,7 @@ func TestBiliUGCSeasonAutoNextAndStep(t *testing.T) {
 		if a.bili.player != bp || bp.partIdx != 1 || bp.currentCID() != 302 {
 			t.Fatalf("same-BVID step +1: samePlayer=%v partIdx=%d cid=%d, want true/1/302", a.bili.player == bp, bp.partIdx, bp.currentCID())
 		}
+		click(t, tt, "切换侧栏")
 		if err := tt.Click("选集"); err != nil {
 			t.Fatal(err)
 		}

@@ -45,6 +45,7 @@ func TestBiliSponsorSkipsMutesOffersAndMovesOn(t *testing.T) {
 	a.sponsor = sponsorSettings{on: true, server: srv.URL + "/api/"}
 	a.switchMode(modeBili)
 	a.biliOpenVideo(detail.Video)
+	a.theater = false
 	waitUntil(t, a, tt, "video and segments loaded", func() bool {
 		bp := a.bili.player
 		return bp != nil && bp.detailLoaded && bp.pl.vp != nil && !bp.loading && len(bp.sponsor.segs) == 8

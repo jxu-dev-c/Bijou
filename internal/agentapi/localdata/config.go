@@ -83,7 +83,7 @@ var ConfigFields = []Field{
 	{Name: "companion", Default: false},
 	{Name: "uiScale", Default: 0.0},
 	{Name: "ytQuality", Default: 0},
-	{Name: "ytTheater", Default: false},
+	{Name: "ytTheater", Default: true},
 	{Name: "ytAudioLang", Default: ""},
 	{Name: "aiSub", Class: Object, Fields: []Field{
 		{Name: "baseUrl", Class: URL, Default: ""},

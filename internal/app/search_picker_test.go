@@ -366,6 +366,7 @@ func TestPlayerSearchEditAndBack(t *testing.T) {
 			a, tt := allModesApp(t)
 			a.openVideos(hubSourceMode(src))
 			a.hubOpenItem(hub.Item{Source: src, ID: "original", Title: "Original"})
+			a.theater = false // Search is in the regular player toolbar.
 			tt.Frame()
 			tt.Frame()
 			click(t, tt, "搜索来源")

@@ -298,6 +298,7 @@ func TestBiliPGCFollowButton(t *testing.T) {
 	a.biliOpenPGC(47836, 0, "测试番剧", "")
 	waitUntil(t, a, tt, "season playing", func() bool { return a.bili.player != nil && a.bili.player.pl.vp != nil })
 	bp := a.bili.player
+	a.theater = false
 	bp.drawerOpen = true
 	a.bili.pgcFollowsOf(bili.PGCFollowAnime).loaded = true // 我的追番 seen before
 	waitUntil(t, a, tt, "+ 追番 shown", func() bool { return tt.HasText("+ 追番") })
