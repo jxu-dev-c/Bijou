@@ -690,7 +690,7 @@ const watchPanelSlide = 200 * time.Millisecond
 // changes.
 func (a *app) watchPanel(c *ui.Context, width, offset float32, v watchPage, tabs []watchTab, at int) {
 	open, selected := v.open, v.selected
-	defer func() { a.chat.open = *open && *selected == chatTabID }()
+	defer func() { a.chat.player.open = *open && *selected == chatTabID }()
 	w, _ := c.Size()
 	if *open && at >= 0 && (a.theater || a.commentsBelow) {
 		tab := tabs[at]
@@ -781,7 +781,7 @@ func (a *app) watchRail(c *ui.Context, panelW float32, tabs []watchTab, v watchP
 				}
 				if *open && tab.id == chatTabID {
 					a.chatLook()
-					a.chat.focus = true
+					a.chat.player.focus = true
 				}
 			}
 		}

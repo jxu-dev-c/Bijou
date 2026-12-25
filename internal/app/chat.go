@@ -70,8 +70,6 @@ type chatState struct {
 	agent  string                       // the runtime's ID, "" for the first found
 	picks  map[string]map[string]string // by runtime and option, what the user chose
 
-	open    bool
-	focus   bool        // the field takes the focus as the box opens
 	tabOf   *int        // the selected tab of the panel last built
 	stage   chatStage   // of the player on the page, set as it builds
 	over    bool        // the pointer is on the pill
@@ -94,6 +92,8 @@ type chatState struct {
 
 // Callbacks keep the thread they started in, even when the user changes pages.
 type chatThread struct {
+	open       bool // browsing and playback remember their own visibility
+	focus      bool // the field takes the focus as the box opens
 	file       string
 	sessionID  string
 	savedDraft string
@@ -214,7 +214,7 @@ func (s *chatState) runtime() (agentchat.Runtime, bool) {
 
 func (a *app) toggleChat() {
 	s := &a.chat
-	if s.hidden || s.chatThread != nil && s.busy && a.chatInCapsule() {
+	if s.hidden || s.chatThread == nil || s.busy && a.chatInCapsule() {
 		return
 	}
 	if open, tab := a.chatDock(); open != nil {
@@ -652,7 +652,7 @@ func (s *chatThread) reset() {
 	if s.signStop != nil {
 		s.signStop()
 	}
-	*s = chatThread{run: s.run, next: s.next}
+	*s = chatThread{open: s.open, run: s.run, next: s.next}
 }
 
 func (a *app) chatNew() {
@@ -680,7 +680,7 @@ func (a *app) chatHide(hide bool) {
 	if hide {
 		a.putAwayChat(&a.chat.home)
 		a.putAwayChat(&a.chat.player)
-		a.chat.open = false
+		a.chat.home.open, a.chat.player.open = false, false
 	} else {
 		a.restoreChat()
 	}
@@ -824,7 +824,7 @@ func (a *app) chatTab(c *ui.Context, selected *int, tabs []watchTab) []watchTab 
 	}
 	if s.tabOf != selected {
 		s.tabOf = selected
-		if s.open {
+		if s.player.open {
 			*selected = chatTabID
 		}
 	}
