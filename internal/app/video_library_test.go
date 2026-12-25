@@ -441,7 +441,7 @@ func TestSharedWatchGeometry(t *testing.T) {
 				for _, control := range controls {
 					button, ok := tt.Access(control)
 					b := button.Bounds
-					if !ok || b.H != watchTarget || b.W < watchTarget || b.X < right || b.X+b.W > comment.X || b.Y+b.H > bar.Y {
+					if !ok || b.H != watchRailW || b.W < watchRailW || b.X < right || b.X+b.W > comment.X || b.Y+b.H > bar.Y {
 						t.Errorf("%v: missing, incorrectly sized or overlapping %s: %+v after x=%v", size, control, b, right)
 					}
 					right = b.X + b.W
@@ -453,7 +453,7 @@ func TestSharedWatchGeometry(t *testing.T) {
 				tt.Advance(time.Second)
 				tt.Frame()
 				tt.Frame()
-				row := slices.Insert(controls, slices.Index(controls, "播放设置"), "相关推荐", tab, "AI")
+				row := slices.Insert(slices.Clip(controls), slices.Index(controls, "播放设置"), "相关推荐", tab, "AI")
 				for _, hover := range []bool{false, true} {
 					if hover {
 						button, _ := tt.Access(tab)
@@ -479,6 +479,27 @@ func TestSharedWatchGeometry(t *testing.T) {
 						t.Errorf("%v: folded track %+v, buttons from %v to %v at y=%v", size, track, play.X, right, top)
 					}
 				}
+				a.setFullScreen(true)
+				tt.Frame()
+				tt.Advance(time.Second)
+				tt.Frame()
+				// Switching to fullscreen removes the tabs without resizing
+				// the controls or shifting the two groups toward the edges.
+				for _, name := range controls {
+					if name == "全屏" {
+						name = "退出全屏"
+					}
+					r, ok := tt.Find(name)
+					if !ok || r.H != watchRailW || r.W < watchRailW ||
+						name == "播放" && r.X != watchButtonInset ||
+						name == "退出全屏" && r.X+r.W != float32(size[0])-watchButtonInset {
+						t.Errorf("%v: fullscreen %s at %+v", size, name, r)
+					}
+				}
+				a.setFullScreen(false)
+				tt.Frame()
+				tt.Advance(time.Second)
+				tt.Frame()
 				click(t, tt, tab)
 				tt.Advance(time.Second)
 				tt.Frame()

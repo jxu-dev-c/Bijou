@@ -12,7 +12,7 @@ const (
 	watchTarget              = iconLG + 16
 	watchGroupPad            = 4
 	watchGroupGap            = 2
-	watchButtonInset float32 = 18 // button inset when the bar spans the window
+	watchButtonInset float32 = 18
 	watchControlGap          = 8
 	watchTrackHeight float32 = 30 // hit target, independent of the painted line
 	watchTipGap              = 16
@@ -20,7 +20,7 @@ const (
 	// At the window edge leave room for the floating clock even at rest.
 	// The lower half of the seek target already supplies part of that room.
 	watchTrackInset    = watchTipGap + watchTipHeight + 4 - watchTrackHeight/2
-	watchControlHeight = panelBarH + watchTrackHeight + 4
+	watchControlHeight = watchRailW + watchTrackHeight + 4
 	watchBarInset      = watchControlHeight + watchTrackInset
 )
 
@@ -192,11 +192,11 @@ func (a *app) overWatchBar(bounds ui.Rect, py float32, over bool) bool {
 	return over && bounds.H > 0 && py >= bounds.H-watchBarInset
 }
 
-func (a *app) watchControl(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Element {
-	if a.foldedWatch() {
-		return watchIconSized(c, icon, iconRail, label, active).Size(watchRailW, watchRailW)
-	}
-	return watchIcon(c, icon, label, active)
+// Volume and settings also appear in the compact live bar.
+type watchButton func(*ui.Context, *ui.SVG, string, bool) ui.Element
+
+func watchControl(c *ui.Context, icon *ui.SVG, label string, active bool) ui.Element {
+	return watchIconSized(c, icon, iconRail, label, active).Size(watchRailW, watchRailW)
 }
 
 func (a *app) watchControls(c *ui.Context, h watchHUD) {
@@ -212,11 +212,11 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 
 func (a *app) drawWatchControls(c *ui.Context, h watchHUD) {
 	visible := h.alpha > 0.01 || h.active
-	buttonsH := panelBarH
+	buttonsH := watchRailW
 	if a.foldedWatch() {
 		f := a.watchFooter
 		f.railAlpha, f.railVisible = h.alpha, visible
-		buttonsH = watchRailW + f.buttonOffset(h, a.ext.showInVideos)
+		buttonsH += f.buttonOffset(h, a.ext.showInVideos)
 		f.host.Height(buttonsH + watchTrackHeight + 4)
 	}
 	ui.Column(c.Key("watch-controls")).Absolute().Left(0).Right(0).Bottom(0).ZIndex(16).PassThrough().Children(func() {
@@ -242,14 +242,9 @@ func (a *app) drawWatchControls(c *ui.Context, h watchHUD) {
 
 func (a *app) watchButtons(c *ui.Context, h watchHUD, buttonsH float32) {
 	glass := func() ui.Element {
-		g := watchGlass(c)
-		if a.foldedWatch() {
-			g.Height(watchRailW).Radius(watchRailW / 2).PaddingX(0)
-		}
-		return g
+		return watchGlass(c).Height(watchRailW).Radius(watchRailW / 2).PaddingX(0)
 	}
-	inset := onOff(a.foldedWatch(), watchButtonInset, 14)
-	row := ui.Row(c.Key("watch-buttons")).Height(buttonsH).AlignItems(ui.Start).PaddingX(inset).Gap(watchControlGap).Opacity(h.alpha)
+	row := ui.Row(c.Key("watch-buttons")).Height(buttonsH).AlignItems(ui.Start).PaddingX(watchButtonInset).Gap(watchControlGap).Opacity(h.alpha)
 	if f := a.watchFooter; f != nil {
 		row.Margin(0, f.right, 0, f.left)
 	}
@@ -259,19 +254,19 @@ func (a *app) watchButtons(c *ui.Context, h watchHUD, buttonsH float32) {
 	row.Children(func() {
 		var play ui.Element
 		glass().Children(func() {
-			play = a.watchControl(c.Key("watch-play"), onOff(h.paused, iconPlay, iconPause), onOff(h.paused, "播放", "暂停"), false)
+			play = watchControl(c.Key("watch-play"), onOff(h.paused, iconPlay, iconPause), onOff(h.paused, "播放", "暂停"), false)
 			if play.Clicked() {
 				h.toggle()
 			}
 			if h.step != nil && h.width >= 690 {
-				if a.watchControl(c.Key("watch-prev"), iconBack, "上一集", false).Disabled(!h.prev).Clicked() {
+				if watchControl(c.Key("watch-prev"), iconBack, "上一集", false).Disabled(!h.prev).Clicked() {
 					h.step(-1)
 				}
-				if a.watchControl(c.Key("watch-next"), iconNext, "下一集", false).Disabled(!h.next).Clicked() {
+				if watchControl(c.Key("watch-next"), iconNext, "下一集", false).Disabled(!h.next).Clicked() {
 					h.step(1)
 				}
 			}
-			a.watchVolume(c, h.volume, h.settings)
+			a.watchVolume(c, watchControl, h.volume, h.settings)
 		})
 		if h.danmaku != nil && h.width >= 410 {
 			dm := glass().Width(300).Shrink(1).MinWidth(0)
@@ -289,27 +284,27 @@ func (a *app) watchButtons(c *ui.Context, h watchHUD, buttonsH float32) {
 			if a.ext.showInVideos && h.width >= 690 && h.handoff != nil && (!a.theater || h.width >= 780) {
 				if player, ok := a.extPlayer(); ok {
 					label := "用 " + player.Name + " 打开"
-					if a.watchControl(c.Key("watch-output"), iconSpark, label, false).Tooltip(tl(label + "（超分、插帧在 设置 → 通用）")).Clicked() {
+					if watchControl(c.Key("watch-output"), iconSpark, label, false).Tooltip(tl(label + "（超分、插帧在 设置 → 通用）")).Clicked() {
 						h.handoff()
 					}
 				}
 			}
-			if h.source == modeBili && h.width >= 595 && a.watchControl(c.Key("watch-pip"), iconPip, onOff(a.pipOn, "关闭小窗", "小窗"), a.pipOn).Clicked() {
+			if h.source == modeBili && h.width >= 595 && watchControl(c.Key("watch-pip"), iconPip, onOff(a.pipOn, "关闭小窗", "小窗"), a.pipOn).Clicked() {
 				a.setPip(!a.pipOn)
 			}
 			if a.theater && !a.fullScreen() {
 				if h.width >= 710 {
 					w, _ := c.Size()
 					if fit := a.fitFor(c, h.vp, h.width, 600, a.drawerPanel(h.panel, sideW(w))); fit != nil &&
-						a.watchControl(c.Key("watch-fit"), iconFitVideo, "去黑边：窗口贴合视频比例", false).Clicked() {
+						watchControl(c.Key("watch-fit"), iconFitVideo, "去黑边：窗口贴合视频比例", false).Clicked() {
 						a.fitWindow(c.Zoom(), fit)
 					}
 				}
-				if a.watchControl(c.Key("watch-panel-toggle"), iconWatchPanel, onOff(*h.panel, "收起栏", "展开栏"), *h.panel).Label(tl("切换侧栏")).Clicked() {
+				if watchControl(c.Key("watch-panel-toggle"), iconWatchPanel, onOff(*h.panel, "收起栏", "展开栏"), *h.panel).Label(tl("切换侧栏")).Clicked() {
 					*h.panel = !*h.panel
 				}
 			}
-			if a.watchControl(c.Key("watch-full"), onOff(a.fullScreen(), iconShrink, iconExpand), onOff(a.fullScreen(), "退出全屏", "全屏"), false).Clicked() {
+			if watchControl(c.Key("watch-full"), onOff(a.fullScreen(), iconShrink, iconExpand), onOff(a.fullScreen(), "退出全屏", "全屏"), false).Clicked() {
 				a.toggleFullScreen()
 			}
 		})
@@ -337,7 +332,7 @@ func (a *app) watchSettingsButton(c *ui.Context, h watchHUD) {
 			}
 		}
 	}
-	btn := a.drawWatchSettings(c, h.settings, h.volume, []watchSettingTab{
+	btn := a.drawWatchSettings(c, watchControl, h.settings, h.volume, []watchSettingTab{
 		{"清晰度", h.quality}, {"字幕", h.subtitles}, {"倍速", speed},
 	})
 	if sp != 1 {
@@ -346,8 +341,8 @@ func (a *app) watchSettingsButton(c *ui.Context, h watchHUD) {
 	}
 }
 
-func (a *app) drawWatchSettings(c *ui.Context, m *watchSettings, volume *bool, tabs []watchSettingTab) ui.Element {
-	btn := a.watchControl(c.Key("watch-settings-button"), iconSettings, "播放设置", m.open)
+func (a *app) drawWatchSettings(c *ui.Context, button watchButton, m *watchSettings, volume *bool, tabs []watchSettingTab) ui.Element {
+	btn := button(c.Key("watch-settings-button"), iconSettings, "播放设置", m.open)
 	if btn.Clicked() {
 		*volume, m.open = false, !m.open
 	}
@@ -386,8 +381,8 @@ func (a *app) toggleMute() {
 	a.setVolume(a.volume, !a.muted)
 }
 
-func (a *app) watchVolume(c *ui.Context, volume *bool, settings *watchSettings) {
-	btn := a.watchControl(c.Key("watch-volume"), onOff(a.muted || a.volume == 0, iconMuted, iconVolume), "音量", *volume)
+func (a *app) watchVolume(c *ui.Context, button watchButton, volume *bool, settings *watchSettings) {
+	btn := button(c.Key("watch-volume"), onOff(a.muted || a.volume == 0, iconMuted, iconVolume), "音量", *volume)
 	if btn.Clicked() {
 		settings.open, *volume = false, !*volume
 	}

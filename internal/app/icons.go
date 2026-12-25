@@ -26,10 +26,10 @@ const (
 	iconXS float32 = 12 // in captions and on covers, beside 10–12 pt text
 	iconSM float32 = 14 // in fields, chips, menus and dense rows
 	iconMD float32 = 16 // the default: toolbars, navigation, dialogs
-	iconLG float32 = 18 // page back buttons and every player control
+	iconLG float32 = 18 // page back buttons and compact controls
 
 	iconDock float32 = 22 // the floating dock's rows
-	iconRail float32 = 20 // the round buttons at a video's right
+	iconRail float32 = 20 // video controls and round tabs
 
 	iconDisplay float32 = 36 // the mark of an empty page; the play mark in the paused disc
 )

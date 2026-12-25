@@ -932,7 +932,7 @@ func (a *app) biliLiveStage(c *ui.Context, b *biliApp, lp *biliLivePlayer) {
 					if show[biliLiveBarReload] && refreshIconButton(c.Key("blive-reload"), iconLG, pal.text, "刷新直播流").Clicked() {
 						a.biliLoadLiveStream(lp)
 					}
-					a.watchVolume(c, &lp.volumeOpen, &lp.settings)
+					a.watchVolume(c, watchIcon, &lp.volumeOpen, &lp.settings)
 					if show[biliLiveBarDanmaku] && chip(c.Key("blive-dm"), "弹", !a.dmOff).Clicked() {
 						a.dmOff = !a.dmOff
 					}
@@ -1022,7 +1022,7 @@ func (a *app) biliLiveSettings(c *ui.Context, lp *biliLivePlayer) {
 	if quality == nil {
 		tabs = tabs[1:]
 	}
-	btn := a.drawWatchSettings(c, &lp.settings, &lp.volumeOpen, tabs)
+	btn := a.drawWatchSettings(c, watchIcon, &lp.settings, &lp.volumeOpen, tabs)
 	if label := lp.pb.QualityLabel; label != "" {
 		btn.Value(label).Tooltip(tl("播放设置 · " + label))
 	}

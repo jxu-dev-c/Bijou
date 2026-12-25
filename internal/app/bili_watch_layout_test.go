@@ -686,7 +686,7 @@ func TestWatchControlsLeavePictureClear(t *testing.T) {
 }
 
 // Render both rows together, including the window's native-video fallback.
-func TestWatchToolbarAndControlsMatch(t *testing.T) {
+func TestWatchToolbarAndControlsShareGlass(t *testing.T) {
 	testViewMu.Lock()
 	defer testViewMu.Unlock()
 	old := pal
@@ -713,18 +713,19 @@ func TestWatchToolbarAndControlsMatch(t *testing.T) {
 			return r
 		}
 		top, bottom := find("设置"), find("播放设置")
-		if top.W != bottom.W || top.H != bottom.H || top.X-find("历史").X != find("全屏").X-bottom.X {
-			t.Errorf("different button size or spacing: top %+v bottom %+v", top, bottom)
+		if top.W != watchTarget || bottom.W != watchRailW ||
+			top.X-find("历史").X != 2*(watchTarget+watchGroupGap) || find("全屏").X-bottom.X != 2*(watchRailW+watchGroupGap) {
+			t.Errorf("unexpected button size or spacing: top %+v bottom %+v", top, bottom)
 		}
 		img := tt.Image()
-		// Compare the gears and their glass away from neighboring shadows.
+		// Compare the glass outside the two different-sized gear icons.
 		pixel := func(r ui.Rect, dy int) color.RGBA {
 			return img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)+dy)
 		}
 		if pixel(top, -12) != pixel(find("搜索按钮"), -12) {
 			t.Errorf("flat=%v: search and toolbar have different fills", flat)
 		}
-		for dy := -14; dy <= 10; dy++ {
+		for dy := -14; dy <= -11; dy++ {
 			if pixel(top, dy) != pixel(bottom, dy) {
 				t.Fatalf("flat=%v at y%+d: toolbar %v, controls %v", flat, dy, pixel(top, dy), pixel(bottom, dy))
 			}
