@@ -43,6 +43,14 @@ func sameVar(a, b string) bool {
 	return a == b || runtime.GOOS == "windows" && strings.EqualFold(a, b)
 }
 
+// homeVar names the home directory used by os.UserHomeDir and Codex.
+func homeVar() string {
+	if runtime.GOOS == "windows" {
+		return "USERPROFILE"
+	}
+	return "HOME"
+}
+
 // look finds a program on e's PATH, "" where there is none.
 func (e environ) look(name string) string {
 	for _, dir := range filepath.SplitList(e.get("PATH")) {
