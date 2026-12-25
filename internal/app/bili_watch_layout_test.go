@@ -768,7 +768,7 @@ func TestWatchSpeedInSettings(t *testing.T) {
 	}
 }
 
-func TestWatchWideHidesToolsButKeepsRail(t *testing.T) {
+func TestWatchFoldedTabsFollowControls(t *testing.T) {
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})
 	bp := a.bili.player
 	waitUntil(t, a, tt, "playing", func() bool { return bp.pl.vp != nil && !bp.loading })
@@ -793,14 +793,9 @@ func TestWatchWideHidesToolsButKeepsRail(t *testing.T) {
 		t.Fatalf("no links beside an open panel: %q", tt.Texts())
 	}
 	rest()
-	checkRail := func() {
-		t.Helper()
-		tab, ok := tt.AccessByRole(ui.RoleTab, "评论")
-		if !ok || tab.Bounds.Y+tab.Bounds.H != 800-onOff(bp.drawerOpen, watchRailGap, watchTrackHeight+watchTrackInset) {
-			t.Fatalf("comments tab missing or displaced at rest: %+v", tab.Bounds)
-		}
+	if tab, ok := tt.AccessByRole(ui.RoleTab, "评论"); !ok || tab.Bounds.Y+tab.Bounds.H != 800-watchRailGap {
+		t.Fatalf("open panel lost its comments tab at rest: %+v", tab.Bounds)
 	}
-	checkRail()
 
 	bp.drawerOpen = false
 	tt.Move(40, 400) // off the picture
@@ -816,16 +811,25 @@ func TestWatchWideHidesToolsButKeepsRail(t *testing.T) {
 		}
 	}
 	rest()
-	checkRail()
-	if _, ok := tt.Access("暂停"); ok {
-		t.Fatal("controls stayed up after the pointer left")
+	for _, name := range []string{"暂停", "相关推荐", "评论", "AI"} {
+		if _, ok := tt.Access(name); ok {
+			t.Errorf("%s stayed visible after the controls faded", name)
+		}
+	}
+	if len(a.railGlass) != 0 {
+		t.Error("hidden tabs left glass behind")
 	}
 	// A multi-part video has two more controls on the left. The tabs
 	// must keep their place when the controls wake in a narrow window.
 	bp.detail.Pages = []bili.Page{{CID: 1}, {CID: 2}}
 	tt.SetSize(960, 620)
+	tt.Move(480, 300)
+	settle()
+	before, ok := tt.Access("评论")
+	if !ok {
+		t.Fatal("moving over the picture did not reveal the tabs")
+	}
 	rest()
-	before, _ := tt.Access("评论")
 	tt.Move(watchButtonInset+watchRailW/2, 620-watchTrackInset-watchTrackHeight-watchRailW/2-watchRailW-railButtonGap)
 	settle()
 	if after, ok := tt.Access("评论"); !ok || after.Bounds != before.Bounds {

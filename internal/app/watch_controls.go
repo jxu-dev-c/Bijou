@@ -2,10 +2,7 @@ package app
 
 import (
 	"fmt"
-	"image"
-	"image/color"
 	"math"
-	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -85,33 +82,6 @@ func (a *app) watchTheaterTop(c *ui.Context, title string, alpha float32, active
 	return hovered
 }
 
-// The played edge stays on the same baseline while the rest of the track fades.
-func drawPlayedEdge(p *ui.Painter, r ui.Rect, alpha float32) {
-	if r.W <= 0 {
-		return
-	}
-	// Fade out vertically within four device pixels. Unlike a blur,
-	// the shadow ends precisely at the playhead.
-	pixel := 1 / p.Scale()
-	shadow := ui.RGB(12, 12, 28)
-	prefs := p.Preferences()
-	if prefs.HighContrast || prefs.ReduceTransparency {
-		p.Fill(ui.Rect{X: r.X, Y: r.Y - 2*pixel, W: r.W, H: r.H + 4*pixel}, shadow, 0)
-		p.Fill(r, onOff(prefs.HighContrast, white, bijouAccentDark.Mix(mediaProgress, alpha)), 0)
-		return
-	}
-	depth := 4 * pixel
-	inner, outer := shadow.Alpha(0.76), shadow.Alpha(0)
-	p.FillGradient(ui.Rect{X: r.X, Y: r.Y - depth, W: r.W, H: depth},
-		ui.LinearGradient{Angle: 180, From: outer, To: inner}, 0)
-	p.FillGradient(ui.Rect{X: r.X, Y: r.Y + r.H, W: r.W, H: depth},
-		ui.LinearGradient{Angle: 180, From: inner, To: outer}, 0)
-	p.FillGradient(r, ui.LinearGradient{Angle: 90, From: watchGlow.Mix(mediaProgress, 0.35), To: mediaProgress}, 0)
-	tip := min(r.W, 36)
-	p.FillGradient(ui.Rect{X: r.X + r.W - tip, Y: r.Y, W: tip, H: r.H},
-		ui.LinearGradient{Angle: 90, From: white.Alpha(0), To: white.Alpha(0.60)}, 0)
-}
-
 func miniProgressDelay(r ui.Rect, scale float32, pos, dur time.Duration, speed float64) time.Duration {
 	if r.W <= 0 || scale <= 0 || speed <= 0 || pos < 0 || pos >= dur {
 		return 0
@@ -160,6 +130,8 @@ type watchFooter struct {
 	host, danmaku                   ui.Element
 	width, railBottom, left, right  float32
 	tabs                            int
+	railAlpha                       float32
+	railVisible                     bool
 	needLeft, needRight, inputStart float32
 }
 
@@ -239,14 +211,15 @@ func (a *app) watchControls(c *ui.Context, h watchHUD) {
 }
 
 func (a *app) drawWatchControls(c *ui.Context, h watchHUD) {
+	visible := h.alpha > 0.01 || h.active
 	buttonsH := panelBarH
 	if a.foldedWatch() {
 		f := a.watchFooter
+		f.railAlpha, f.railVisible = h.alpha, visible
 		buttonsH = watchRailW + f.buttonOffset(h, a.ext.showInVideos)
 		f.host.Height(buttonsH + watchTrackHeight + 4)
 	}
 	ui.Column(c.Key("watch-controls")).Absolute().Left(0).Right(0).Bottom(0).ZIndex(16).PassThrough().Children(func() {
-		visible := h.alpha > 0.01 || h.active
 		if visible {
 			a.watchButtons(c, h, buttonsH)
 		}
@@ -255,12 +228,12 @@ func (a *app) drawWatchControls(c *ui.Context, h watchHUD) {
 			ui.Box(c).Height(watchTrackHeight).PassThrough()
 			return
 		}
-		// Without a resting light the whole track fades with the buttons.
-		light := !a.clear && !a.pipOn && a.mainVideo.posterAlpha == 0 && h.timeline.ready && h.timeline.duration > 0
-		if light || visible {
-			alpha := onOff(light, h.alpha, 1)
+		// Without a mini progress bar the whole track fades with the buttons.
+		mini := !a.clear && !a.pipOn && a.mainVideo.posterAlpha == 0 && h.timeline.ready && h.timeline.duration > 0
+		if mini || visible {
+			alpha := onOff(mini, h.alpha, 1)
 			bar := h.timeline.drawTrack(c, alpha, a.rateOf(h.source))
-			if !light {
+			if !mini {
 				bar.Opacity(h.alpha)
 			}
 		}
@@ -456,7 +429,7 @@ type watchTimeline struct {
 	marks          []biliSponsorMark
 }
 
-func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, at, dur time.Duration, paused bool, alpha float32) {
+func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, at, dur time.Duration, paused bool) {
 	if buffer == nil || dur <= 0 {
 		return
 	}
@@ -466,7 +439,7 @@ func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, a
 	}
 	if end > at {
 		track.W *= min(1, float32(end)/float32(dur))
-		p.Fill(track, mediaBuffered.Alpha(alpha), 0)
+		p.Fill(track, mediaBuffered, 0)
 	}
 }
 
@@ -490,61 +463,6 @@ func watchTrackFraction(x, w float32) float32 {
 	r := min(watchKnobRadius, w/6)
 	x += max(0, (3*r-(w-x))/2) - max(0, (3*r-x)/2)
 	return min(1, max(0, x/max(1, w)))
-}
-
-// Cache the light falloff once. A diffuse violet glow and narrow, crossing
-// streaks brighten to white where they meet. There is no hard outer edge.
-var watchGlint = sync.OnceValue(func() *ui.Bitmap {
-	const size = 192
-	img := image.NewNRGBA(image.Rect(0, 0, size, size))
-	for j := range size {
-		for i := range size {
-			x := (float64(i)+0.5)*2/size - 1
-			y := (float64(j)+0.5)*2/size - 1
-			r2 := x*x + y*y
-			glow := 0.40*math.Exp(-10*r2) + 0.65*math.Exp(-85*r2)
-			rays := math.Exp(-4*x*x-1600*y*y) + math.Exp(-1600*x*x-4*y*y)
-			light := min(1, glow+0.78*rays)
-			img.SetNRGBA(i, j, color.NRGBA{R: uint8(145 + 110*light), G: uint8(144 + 111*light), B: 255, A: uint8(255 * light)})
-		}
-	}
-	return ui.NewBitmap(img)
-})
-
-// Play once on entry or a new grab. Moving along the track never restarts
-// the pulse, and a press during the initial flare lets it finish.
-func watchGlintPulse(bar ui.Element, hot, dragging bool) float32 {
-	type trigger struct {
-		hot, dragging bool
-		run           uint64
-	}
-	state := ui.Local(bar, "glint", func() trigger { return trigger{} })
-	if (hot && !state.hot || dragging && !state.dragging) && bar.Settled("flare") {
-		state.run++
-	}
-	state.hot, state.dragging = hot, dragging
-	if state.run == 0 {
-		return 0
-	}
-	return bar.Keyframes("flare", []ui.Keyframe{
-		{Value: 0},
-		{At: 210 * time.Millisecond, Value: 1, Ease: smoothstep},
-		{At: 620 * time.Millisecond, Value: 0, Ease: smoothstep},
-	}, ui.KeyframeOptions{Run: state.run})
-}
-
-func drawWatchGlint(p *ui.Painter, track ui.Rect, f, alpha, pulse float32) {
-	x := track.X + watchKnobX(f, track.W)
-	if p.Preferences().ReduceTransparency {
-		p.Fill(ui.Rect{X: x - 1, Y: track.Y - 4, W: 2, H: track.H + 8}, white.Alpha(alpha), 1)
-		return
-	}
-	// Expand both edges of the stroke by the same number of device pixels.
-	// This keeps the light centered even as the renderer rounds its bounds.
-	pad := float32(math.Round(float64((11+9*pulse)*p.Scale()))) / p.Scale()
-	size := track.H + 2*pad
-	dst := ui.Rect{X: x - size/2, Y: track.Y - pad, W: size, H: size}
-	p.ImageRegion(watchGlint(), ui.Rect{}, dst, ui.ImageOptions{Tint: white.Alpha(0.82 * alpha)})
 }
 
 func (t watchTimeline) drawTrack(c *ui.Context, alpha float32, speed float64) ui.Element {
@@ -611,10 +529,6 @@ func (t watchTimeline) drawTrack(c *ui.Context, alpha float32, speed float64) ui
 		}
 	}
 	emphasis := bar.AnimateTo("scrub", onOff[float32](hot, 1, 0), ui.Animation{Duration: 160 * time.Millisecond, Ease: smoothstep})
-	var pulse float32
-	if canSeek && !c.Preferences().ReduceTransparency {
-		pulse = watchGlintPulse(bar, hot, *t.dragging)
-	}
 	bar.Draw(func(p *ui.Painter, r ui.Rect) {
 		f := float32(0)
 		var pos time.Duration
@@ -638,22 +552,23 @@ func (t watchTimeline) drawTrack(c *ui.Context, alpha float32, speed float64) ui
 				}
 			}
 		}
-		// Center the stroke in the full hit area, leaving room for the glow
-		// on both sides even when the controls touch the window edge.
+		// Keep all three segments on the same baseline as the controls fade.
 		restHeight := 1 + 1/p.Scale()
 		height := restHeight * (1 + alpha)
 		y := r.Y + (r.H-height)/2
 		track := ui.Rect{X: r.X, Y: y, W: r.W, H: height}
-		if alpha > 0 {
-			p.Fill(track, watchTrack.Alpha(alpha), 0)
-			drawPlaybackBuffer(p, track, t.buffer, pos, t.duration, !t.playing, alpha)
-			if hot && pointer > f {
-				p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * pointer, H: height}, white.Alpha(0.09*alpha*emphasis), 0)
-			}
+		p.Fill(track, watchTrack, 0)
+		drawPlaybackBuffer(p, track, t.buffer, pos, t.duration, !t.playing)
+		if hot && pointer > f {
+			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * pointer, H: height}, white.Alpha(0.09*alpha*emphasis), 0)
 		}
 		played := track
 		played.W *= f
-		drawPlayedEdge(p, played, alpha)
+		ink := bijouAccentDark.Mix(mediaProgress, 0.55+0.45*alpha)
+		if p.Preferences().HighContrast {
+			ink = white
+		}
+		p.Fill(played, ink, 0)
 		if alpha == 0 {
 			return
 		}
@@ -665,7 +580,9 @@ func (t watchTimeline) drawTrack(c *ui.Context, alpha float32, speed float64) ui
 			}
 		}
 		if t.ready && t.duration > 0 {
-			drawWatchGlint(p, track, f, alpha, pulse)
+			x := track.X + watchKnobX(f, track.W)
+			radius := 4 + emphasis
+			p.Fill(ui.Rect{X: x - radius, Y: r.Y + r.H/2 - radius, W: 2 * radius, H: 2 * radius}, white.Alpha(alpha), radius)
 		}
 	})
 	if hot && t.duration > 0 && w > 0 {
