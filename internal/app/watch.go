@@ -57,7 +57,7 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 	// Fold the side panel as soon as video tabs are available, even if
 	// comments arrive later. Keep the video actions if there are no tabs.
 	tabs := v.tabs(width)
-	fold := len(tabs) > 0 && !a.theater && !a.commentsBelow && !a.chat.open
+	fold := len(tabs) > 0 && !a.theater && !a.commentsBelow && !a.chat.player.open
 	tabs = a.chatTab(c, v.selected, tabs)
 	at := slices.IndexFunc(tabs, func(t watchTab) bool { return t.id == *v.selected })
 	wide := w >= minWinW || a.commentsBelow
