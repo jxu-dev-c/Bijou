@@ -1638,7 +1638,9 @@ func newBiliPlayingApp(t *testing.T, svc *stubBiliService) (*app, *ui.Tester) {
 	})
 	// Mount the expanded page for tests of its actions and comment list.
 	a.bili.player.drawerOpen = len(a.bili.player.comments.items) > 0
-	tt = newTester(a)
+	// Keep the playback clock continuous across the remount. Real time
+	// spent loading the fixture must not count toward a stall.
+	tt = newTesterAt(a, tt.Now())
 	tt.Frame()
 	tt.Move(300, 300)
 	tt.Frame()
