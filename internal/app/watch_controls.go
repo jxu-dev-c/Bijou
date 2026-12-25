@@ -439,7 +439,7 @@ func drawPlaybackBuffer(p *ui.Painter, track ui.Rect, buffer bufferedPlayback, a
 	}
 	if end > at {
 		track.W *= min(1, float32(end)/float32(dur))
-		p.Fill(track, mediaBuffered, 0)
+		p.Fill(track, watchBuffered, 0)
 	}
 }
 
@@ -564,11 +564,7 @@ func (t watchTimeline) drawTrack(c *ui.Context, alpha float32, speed float64) ui
 		}
 		played := track
 		played.W *= f
-		ink := bijouAccentDark.Mix(mediaProgress, 0.55+0.45*alpha)
-		if p.Preferences().HighContrast {
-			ink = white
-		}
-		p.Fill(played, ink, 0)
+		p.Fill(played, onOff(p.Preferences().HighContrast, white, watchPlayed), 0)
 		if alpha == 0 {
 			return
 		}

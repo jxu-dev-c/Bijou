@@ -48,9 +48,11 @@ var (
 		{Color: ui.RGBA(0, 0, 0, 0.80), At: 1},
 	}}
 	mediaTrack    = ui.Hex("#75757d")
-	watchTrack    = ui.Hex("#616374")
-	mediaBuffered = ui.Hex("#828592")
 	mediaProgress = ui.Hex("#e2d9ff")
+
+	watchTrack    = ui.Hex("#646464")
+	watchBuffered = ui.Hex("#858585")
+	watchPlayed   = ui.Hex("#cccccc")
 )
 
 // The springs of the whole app, over twice as fast as the toolkit's ui.Snappy

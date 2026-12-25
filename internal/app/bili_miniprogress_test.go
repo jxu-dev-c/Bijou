@@ -191,7 +191,13 @@ func TestBiliBufferedTimeline(t *testing.T) {
 		t.Fatal("missing timeline")
 	}
 	img := tt.Image()
-	light := func(f float32) float64 { return mediaLuminance(img.RGBAAt(int(r.X+r.W*f), int(r.Y+r.H/2))) }
+	light := func(f float32) float64 {
+		pixel := img.RGBAAt(int(r.X+r.W*f), int(r.Y+r.H/2))
+		if pixel.R != pixel.G || pixel.G != pixel.B {
+			t.Errorf("expected neutral gray at %g, got %v", f, pixel)
+		}
+		return mediaLuminance(pixel)
+	}
 	played, buffered, empty := light(.125), light(.5), light(.875)
 	if !(played > buffered && buffered > empty) {
 		t.Fatalf("played=%g buffered=%g empty=%g", played, buffered, empty)
@@ -222,6 +228,9 @@ func TestWatchMiniTimeline(t *testing.T) {
 		y := int(watchTrackHeight/2) * scale
 		picture := img.RGBAAt(0, 50*scale)
 		played, buffered, empty := img.RGBAAt(0, y), img.RGBAAt(90*scale, y), img.RGBAAt(270*scale, y)
+		if played.R != played.G || played.G != played.B {
+			t.Errorf("%dx: expected neutral gray progress at rest, got %v", scale, played)
+		}
 		if !(mediaLuminance(played) > mediaLuminance(buffered) && mediaLuminance(buffered) > mediaLuminance(empty)) ||
 			played != img.RGBAAt(90*scale-1, y) || buffered != img.RGBAAt(270*scale-1, y) ||
 			empty != img.RGBAAt(360*scale-1, y) || empty == picture {
