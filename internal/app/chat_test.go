@@ -373,10 +373,16 @@ func TestChatTab(t *testing.T) {
 	if !bp.drawerOpen || bp.drawerTab != chatTabID {
 		t.Error("the tab opens the panel at the chat")
 	}
-	a.openBijouHome()
+	if err := tt.Click("首页"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
+	if _, ok := tt.Access("AI 对话输入框"); ok || a.chat.open || !a.chatFloats() {
+		t.Fatal("leaving the video opened the home chat")
+	}
+	openChat(t, a, tt)
 	chatShoot(t, tt, "home-open")
-	if !a.chatFloats() || !a.chat.open || tt.HasText("讲讲") || len(a.chat.messages) != 0 {
+	if !a.chat.open || tt.HasText("讲讲") || len(a.chat.messages) != 0 {
 		t.Error("the home chat should open without the video history")
 	}
 }
@@ -402,9 +408,10 @@ func TestChatSeparateSessions(t *testing.T) {
 	a.chat.input = "视频草稿"
 	a.openBijouHome()
 	tt.Frame()
-	if a.chat.busy || a.chat.input != "" || len(a.chat.messages) != 0 {
-		t.Fatal("video prompt or draft leaked into home")
+	if a.chat.open || a.chat.busy || a.chat.input != "" || len(a.chat.messages) != 0 {
+		t.Fatal("home inherited the open video chat, prompt or draft")
 	}
+	openChat(t, a, tt)
 	a.chatSend("首页")
 	waitUntil(t, a, tt, "home answer", chatIdle(a))
 	close(hold)
@@ -428,13 +435,22 @@ func TestChatSeparateSessions(t *testing.T) {
 	if len(a.chat.messages) != 0 || a.chat.input != "" || a.chat.session != nil {
 		t.Fatal("next video inherited the previous session")
 	}
+	tt.Key(ui.Cmd, ui.KeyJ)
+	tt.Frame()
+	if a.chat.open {
+		t.Fatal("the video chat did not close")
+	}
 	a.openBijouHome()
 	tt.Frame()
-	if a.chat.session != (*started)[1] || len(a.chat.messages) != 2 || a.chat.last().Text != "回答首页" || a.chat.input != "首页草稿" {
+	if !a.chat.open || a.chat.session != (*started)[1] || len(a.chat.messages) != 2 || a.chat.last().Text != "回答首页" || a.chat.input != "首页草稿" {
 		t.Fatal("switching videos changed the home conversation")
 	}
 	a.bijouHomeOpen = false
 	tt.Frame()
+	if a.chat.open {
+		t.Fatal("the open home chat reopened the video chat")
+	}
+	openChat(t, a, tt)
 	a.chatSend("新视频")
 	waitUntil(t, a, tt, "next video answer", chatIdle(a))
 	a.openBijouHome()
