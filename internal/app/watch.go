@@ -397,11 +397,8 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 		// Follow the same animation as the picture and details. The footer's
 		// parent spans the window even if h only covers the top pane.
 		_, windowH := c.Size()
-		// Extend the timeline to the window edge, keeping the buttons
-		// aligned with the picture and the right edge clear of comments.
-		left := at.stage.X * info
-		right := (w - at.stage.X - at.stage.W) * info
-		trackRight := right * open
+		// The buttons and track share both edges as the side panel moves.
+		trackRight := (w - at.stage.X - at.stage.W) * info * open
 		inset := watchTrackInset * (1 - info)
 		bottom := (windowH-at.stage.Y-at.stage.H)*info + inset
 		f := a.watchFooter
@@ -410,8 +407,7 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 			f.host = watchControlHost(c)
 		}
 		f.host.Right(trackRight).Bottom(max(watchTrackInset, bottom))
-		f.left, f.right = left, right-trackRight
-		f.width = w - left - right
+		f.width = w - trackRight
 		f.railBottom = watchTrackHeight + (watchRailGap-watchTrackHeight)*info + inset
 		stage.Children(v.stage)
 		// If a picture is already visible, move it smoothly when late

@@ -128,7 +128,7 @@ func watchIconSized(c *ui.Context, icon *ui.SVG, size float32, label string, act
 // window only the buttons move up a row, never the track or its hit target.
 type watchFooter struct {
 	host, danmaku                   ui.Element
-	width, railBottom, left, right  float32
+	width, railBottom               float32
 	tabs                            int
 	railAlpha                       float32
 	railVisible                     bool
@@ -245,9 +245,6 @@ func (a *app) watchButtons(c *ui.Context, h watchHUD, buttonsH float32) {
 		return watchGlass(c).Height(watchRailW).Radius(watchRailW / 2).PaddingX(0)
 	}
 	row := ui.Row(c.Key("watch-buttons")).Height(buttonsH).AlignItems(ui.Start).PaddingX(watchButtonInset).Gap(watchControlGap).Opacity(h.alpha)
-	if f := a.watchFooter; f != nil {
-		row.Margin(0, f.right, 0, f.left)
-	}
 	if !h.active {
 		row.PassThrough()
 	}

@@ -446,6 +446,10 @@ func TestSharedWatchGeometry(t *testing.T) {
 					}
 					right = b.X + b.W
 				}
+				play, _ := tt.Find("播放")
+				if play.X-bar.X != watchButtonInset || bar.X+bar.W-right != watchButtonInset {
+					t.Errorf("%v: open panel track %+v, buttons from %v to %v", size, bar, play.X, right)
+				}
 
 				// Folding the details puts both sets of buttons on the same
 				// baseline, even when the comments tab unfolds under the pointer.
