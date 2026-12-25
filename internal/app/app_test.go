@@ -23,12 +23,14 @@ import (
 
 var testViewMu sync.Mutex
 
+func (a *app) testView(c *ui.Context) {
+	testViewMu.Lock()
+	defer testViewMu.Unlock()
+	a.view(c)
+}
+
 func newTesterSized(a *app, width, height int) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		testViewMu.Lock()
-		defer testViewMu.Unlock()
-		a.view(c)
-	}, width, height)
+	return ui.NewTester(a.testView, width, height)
 }
 
 func newPipTester(a *app, width, height int) *ui.Tester {
@@ -40,7 +42,11 @@ func newPipTester(a *app, width, height int) *ui.Tester {
 }
 
 // newTester shows a's window at its usual size.
-func newTester(a *app) *ui.Tester { return newTesterSized(a, 1100, 760) }
+func newTester(a *app) *ui.Tester { return newTesterAt(a, time.Time{}) }
+
+func newTesterAt(a *app, now time.Time) *ui.Tester {
+	return ui.NewTesterWith(a.testView, 1100, 760, ui.TesterOptions{Now: now})
+}
 
 // ⌘= and ⌘- step 界面大小 up and down, ⌘0 puts it back, and the view lays
 // out in the zoomed size; the choice is kept across a restart (#37).

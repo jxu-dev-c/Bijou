@@ -61,7 +61,6 @@ func TestVideosLibraryAndBack(t *testing.T) {
 	if !a.biliPlaying() || a.videoRoot() || a.bili.player.video.BVID != "BV1" {
 		t.Fatalf("opening card: %v", tt.Texts())
 	}
-	tt.Key(0, ui.KeyEscape) // Leave theater.
 	if err := tt.Click("返回"); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +186,6 @@ func TestHomeVideoSearchOpensLink(t *testing.T) {
 	if !a.biliPlaying() || a.bili.player.video.BVID != "BV1nVs16tESg" || a.onPage(pageHub) {
 		t.Fatalf("home link did not open the player: %q", tt.Texts())
 	}
-	tt.Key(0, ui.KeyEscape) // Leave theater.
 	click(t, tt, "返回")
 	tt.Frame()
 	if field, ok := tt.Access("搜索长视频"); !ok || field.Value != link || !a.bijouHomeOpen || a.query != "channel query" {
@@ -383,6 +381,14 @@ func TestSharedWatchGeometry(t *testing.T) {
 				defer testViewMu.Unlock()
 				ui.Column(c).Fill().Children(func() { view(c) })
 			}, 1440, 900)
+			tt.Frame()
+			tt.Frame()
+			if tt.HasText("Hello") || tt.HasText("切换侧栏") {
+				t.Fatalf("video should open with the side panel folded: %q", tt.Texts())
+			}
+			shot(t, tt, "folded-"+m.String()+".png")
+			click(t, tt, tab)
+			tt.Advance(time.Second)
 			for _, size := range [][2]int{{1440, 900}, {960, 620}} {
 				tt.SetSize(size[0], size[1])
 				for range 3 {
@@ -521,6 +527,8 @@ func TestWatchIndexWidth(t *testing.T) {
 				}
 				return row.Bounds.W + 2*panelPad, bar.W
 			}
+			bp.drawerInit, bp.drawerOpen = true, true
+			yp.drawerInit, yp.drawerOpen = true, true
 			short, wideVideo := measure("远山")
 			bp.comments, yp.comments = newBiliCommentFeed(1), newYTCommentFeed()
 			bp.comments.items = []bili.Comment{{RPID: 1, Content: "Hello"}}

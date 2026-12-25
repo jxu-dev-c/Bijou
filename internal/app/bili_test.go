@@ -1026,11 +1026,6 @@ func TestBiliPlayerMultiPartDanmakuCommentsAndRelated(t *testing.T) {
 		t.Fatalf("expected PlayURL opened with Bilibili Referer header, got %d", opened.len())
 	}
 
-	if !a.theater || a.fullScreen() || tt.HasText("讲得真清楚") {
-		t.Fatalf("expected windowed theater with comments closed: %q", tt.Texts())
-	}
-	click(t, tt, "切换侧栏")
-
 	// Space pauses, Right seeks +5s.
 	tt.Key(0, ui.KeySpace)
 	tt.Frame()
@@ -1048,7 +1043,8 @@ func TestBiliPlayerMultiPartDanmakuCommentsAndRelated(t *testing.T) {
 	}
 
 	// Switch to part 2 via 选集 tab.
-	a.bili.player.drawerTab = biliDrawerTabParts
+	click(t, tt, "选集")
+	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	if err := tt.Click("P2  第二章"); err != nil {
 		t.Fatal(err)
@@ -1100,8 +1096,7 @@ func TestBiliPlayerMultiPartDanmakuCommentsAndRelated(t *testing.T) {
 		return a.bili.player != nil && a.bili.player.video.BVID == "BV1rel000002" && a.bili.player.pl.vp != nil && opened.len() == 3
 	})
 
-	// Escape leaves theater first, then closes the player.
-	tt.Key(0, ui.KeyEscape)
+	// Escape exits player and closes media cleanly.
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if a.biliPlaying() || a.bili.player != nil {
@@ -1186,7 +1181,6 @@ func TestBiliQRLoginUpgradesPlayerToDASH(t *testing.T) {
 		t.Fatal("expected guest playback to use 720P durl without DASH")
 	}
 
-	click(t, tt, "返回")
 	// Login from the player upgrades the stream to 1080P DASH.
 	if err := tt.Click("登录"); err != nil {
 		t.Fatal(err)
@@ -1306,7 +1300,11 @@ func TestBiliSubtitlesChaptersAndInteractions(t *testing.T) {
 		return len(a.bili.player.subCues) == 1 && tt.HasText("这里是字幕测试文本")
 	})
 
-	click(t, tt, "返回")
+	tt.Advance(time.Second)
+	tt.Frame()
+	click(t, tt, "评论 1")
+	tt.Advance(time.Second)
+	tt.Frame()
 	// Click + 关注 and Like button.
 	if err := tt.Click("+ 关注"); err != nil {
 		t.Fatal(err)
@@ -1449,10 +1447,10 @@ func TestBiliPhase3DynamicMineSpacePGCAndLive(t *testing.T) {
 	waitUntil(t, a, tt, "pgc ep1 playing", func() bool {
 		return a.bili.player != nil && a.bili.player.pgc != nil && a.bili.player.pl.vp != nil && opened.len() == 1
 	})
-	click(t, tt, "切换侧栏")
 	if err := tt.Click("选集"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	if err := tt.Click("第2话  激战"); err != nil {
 		t.Fatal(err)
@@ -1631,12 +1629,21 @@ func newBiliPlayingApp(t *testing.T, svc *stubBiliService) (*app, *ui.Tester) {
 	a.switchMode(modeBili)
 	tt.Frame()
 	waitUntil(t, a, tt, "home loaded", func() bool { return a.bili.homeList(0).loaded })
-	a.biliOpenVideo(a.bili.homeList(0).items[0])
-	a.theater = false // Exercise the regular watch page and its side panel.
+	if err := tt.Click("评论区测试片"); err != nil {
+		t.Fatal(err)
+	}
 	waitUntil(t, a, tt, "player loaded", func() bool {
 		bp := a.bili.player
 		return bp != nil && bp.detailLoaded && bp.relatedLoaded && bp.comments != nil && bp.comments.loaded
 	})
+	// Mount the expanded page for tests of its actions and comment list.
+	a.bili.player.drawerOpen = len(a.bili.player.comments.items) > 0
+	// Keep the playback clock continuous across the remount. Real time
+	// spent loading the fixture must not count toward a stall.
+	tt = newTesterAt(a, tt.Now())
+	tt.Frame()
+	tt.Move(300, 300)
+	tt.Frame()
 	return a, tt
 }
 
@@ -2263,7 +2270,6 @@ func TestBiliDrawerShowsUploaderFansForGuest(t *testing.T) {
 	if err := tt.Click("粉丝数视频"); err != nil {
 		t.Fatal(err)
 	}
-	a.theater = false
 	waitUntil(t, a, tt, "uploader fans shown", func() bool { return tt.HasText("粉丝 1900.0万") })
 }
 
@@ -2636,10 +2642,10 @@ func TestBiliUGCSeasonAutoNextAndStep(t *testing.T) {
 		if a.bili.player != bp || bp.partIdx != 1 || bp.currentCID() != 302 {
 			t.Fatalf("same-BVID step +1: samePlayer=%v partIdx=%d cid=%d, want true/1/302", a.bili.player == bp, bp.partIdx, bp.currentCID())
 		}
-		click(t, tt, "切换侧栏")
 		if err := tt.Click("选集"); err != nil {
 			t.Fatal(err)
 		}
+		tt.Advance(300 * time.Millisecond)
 		// Sidebar highlights only the active season CID (not both) and clicking
 		// another same-BVID season row switches part in-place without reloading.
 		tt.Frame()

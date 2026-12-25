@@ -54,13 +54,15 @@ func (a *app) watchView(c *ui.Context, v watchPage) {
 	case a.theater:
 		width = sideW(w)
 	}
-	tabs := a.chatTab(c, v.selected, v.tabs(width))
+	// Fold the side panel as soon as video tabs are available, even if
+	// comments arrive later. Keep the video actions if there are no tabs.
+	tabs := v.tabs(width)
+	fold := len(tabs) > 0 && !a.theater && !a.commentsBelow && !a.chat.player.open
+	tabs = a.chatTab(c, v.selected, tabs)
 	at := slices.IndexFunc(tabs, func(t watchTab) bool { return t.id == *v.selected })
-	// Wait for the default tab to have something to show. A different tab
-	// (including AI) must never open just because the comments are empty.
 	wide := w >= minWinW || a.commentsBelow
-	if !*v.initialized && (at >= 0 || !wide) {
-		*v.open = v.full.start(a.theater, wide)
+	if !*v.initialized && (fold || at >= 0 || !wide) {
+		*v.open = v.full.start(a.theater, wide && !fold)
 		*v.initialized = true
 	}
 	v.leavingTheater = v.full.theater && !a.theater
@@ -370,8 +372,6 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 	if *v.initialized {
 		open = root.AnimateTo("open", onOff[float32](beside, 1, 0), ui.Animation{Duration: watchPanelSlide, Ease: smoothstep})
 	}
-	// An empty panel takes no width, but only a deliberate close hides the
-	// video details and toolbar along with it.
 	details := *v.open || !*v.initialized
 	info := move("info", onOff[float32](details, 1, 0))
 	more := move("more", onOff[float32](details && *v.expanded && !below, 1, 0))
