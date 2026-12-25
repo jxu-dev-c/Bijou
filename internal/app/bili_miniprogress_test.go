@@ -9,8 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// #335: when the controls hide, a band of light stays at the foot of
-// the video; it goes when the controls come back and in 清屏.
+// #335: the timeline stays in place when the controls hide, except in 清屏.
 func TestBiliMiniProgressWhenControlsHide(t *testing.T) {
 	svc := &stubBiliService{}
 	a, tt := newBiliPlayingApp(t, svc)
@@ -80,11 +79,11 @@ func TestWatchProgressBelowTabsAndTheaterPanel(t *testing.T) {
 		if !ok {
 			t.Fatalf("no progress after controls faded: %v", tt.Texts())
 		}
-		pixel := tt.Image().RGBAAt(int(r.X), int(r.Y+r.H/2))
-		if r.X != 0 || ui.RGB(pixel.R, pixel.G, pixel.B) != bijouAccentDark {
+		img, y := tt.Image(), int(r.Y+r.H/2)
+		if r.X != 0 || img.RGBAAt(0, y) != img.RGBAAt(1, y) || img.RGBAAt(0, y) == img.RGBAAt(int(r.W-1), y) {
 			t.Errorf("progress does not reach the left edge at %+v", r)
 		}
-		// Wake the controls directly on the resting light. Both the
+		// Wake the controls directly on the resting track. Both the
 		// hit target and the endpoints must stay put throughout the fade.
 		tt.Move(r.X+r.W/2, r.Y+r.H/2)
 		for _, dt := range []time.Duration{50, 100, 150} {
@@ -192,7 +191,13 @@ func TestBiliBufferedTimeline(t *testing.T) {
 		t.Fatal("missing timeline")
 	}
 	img := tt.Image()
-	light := func(f float32) float64 { return mediaLuminance(img.RGBAAt(int(r.X+r.W*f), int(r.Y+r.H/2))) }
+	light := func(f float32) float64 {
+		pixel := img.RGBAAt(int(r.X+r.W*f), int(r.Y+r.H/2))
+		if pixel.R != pixel.G || pixel.G != pixel.B {
+			t.Errorf("expected neutral gray at %g, got %v", f, pixel)
+		}
+		return mediaLuminance(pixel)
+	}
 	played, buffered, empty := light(.125), light(.5), light(.875)
 	if !(played > buffered && buffered > empty) {
 		t.Fatalf("played=%g buffered=%g empty=%g", played, buffered, empty)
@@ -205,70 +210,44 @@ func TestBiliBufferedTimeline(t *testing.T) {
 	}
 }
 
-// A full buffer must not draw a line past the current position.
-func TestWatchPlayedEdge(t *testing.T) {
+func TestWatchMiniTimeline(t *testing.T) {
+	v := &bufferedTestVideo{loaded: 45 * time.Second}
+	v.pos = 15 * time.Second
+	bp := &biliPlayer{pl: players{vp: v}}
 	a := &app{}
-	v := &bufferedTestVideo{loaded: time.Minute}
-	v.pos = 30 * time.Second
-	background := ui.Hex("#12131a")
+	bg := ui.Hex("#d2d0de")
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(background).Children(func() {
-			host := ui.Column(c).Width(340).Height(100 + watchTrackHeight/2).Justify(ui.End)
-			host.Children(func() {
-				bp := &biliPlayer{pl: players{vp: v}, paused: true}
-				a.biliTimeline(bp, time.Minute).drawTrack(c, 0, 1)
-			})
+		ui.Column(c).Fill().Background(bg).Children(func() {
+			a.biliTimeline(bp, time.Minute).drawTrack(c, 0, 1)
 		})
-	}, 360, 140)
-	tt.Frame()
-	img := tt.Image()
-	bg := img.RGBAAt(100, 50)
-	if img.RGBAAt(0, 100) == bg || img.RGBAAt(235, 100) != bg {
-		t.Error("missing left edge or light in the unplayed video")
-	}
-	// On pale footage the shadow fades to the picture within four pixels.
-	background = ui.Hex("#d2d0de")
+	}, 360, 80)
 	for _, scale := range []int{1, 2} {
 		tt.SetScale(float32(scale))
 		tt.Frame()
 		img := tt.Image()
-		x, y := 100*scale, 100*scale
-		picture := img.RGBAAt(x, y-10)
-		line := mediaLuminance(img.RGBAAt(x, y))
-		for _, step := range []int{-1, 1} {
-			edge := y - 2
-			if step > 0 {
-				edge = y + scale
-			}
-			shade := mediaLuminance(img.RGBAAt(x, edge))
-			if ratio := (line + 0.05) / (shade + 0.05); ratio < 3 {
-				t.Errorf("%dx: line to shadow contrast %.2f:1", scale, ratio)
-			}
-			outer := mediaLuminance(img.RGBAAt(x, edge+3*step))
-			if outer <= shade || outer >= mediaLuminance(picture) || img.RGBAAt(x, edge+4*step) != picture {
-				t.Errorf("%dx: expected a four-pixel shadow fading outward", scale)
-			}
+		y := int(watchTrackHeight/2) * scale
+		picture := img.RGBAAt(0, 50*scale)
+		played, buffered, empty := img.RGBAAt(0, y), img.RGBAAt(90*scale, y), img.RGBAAt(270*scale, y)
+		if played.R != played.G || played.G != played.B {
+			t.Errorf("%dx: expected neutral gray progress at rest, got %v", scale, played)
 		}
-		if img.RGBAAt(170*scale, y) != picture {
-			t.Errorf("%dx: progress shadow extends past the playhead", scale)
+		if !(mediaLuminance(played) > mediaLuminance(buffered) && mediaLuminance(buffered) > mediaLuminance(empty)) ||
+			played != img.RGBAAt(90*scale-1, y) || buffered != img.RGBAAt(270*scale-1, y) ||
+			empty != img.RGBAAt(360*scale-1, y) || empty == picture {
+			t.Errorf("%dx: expected continuous played, buffered and remaining segments, got %v %v %v", scale, played, buffered, empty)
+		}
+		for x := range 360 * scale {
+			if img.RGBAAt(x, y-3) != picture || img.RGBAAt(x, y+2) != picture {
+				t.Fatalf("%dx: unexpected shadow or playhead at x=%d", scale, x)
+			}
 		}
 	}
 	tt.SetScale(1)
-	v.pos = 0
+	v.pos, v.loaded = 0, 0
 	tt.Frame()
-	if img := tt.Image(); img.RGBAAt(20, 100) != img.RGBAAt(20, 50) {
-		t.Error("zero progress should leave no shadow")
-	}
-	// Reduced transparency keeps the same endpoints.
-	tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
-	for _, end := range []int{170, 340} {
-		v.pos = time.Minute * time.Duration(end) / 340
-		tt.Frame()
-		img := tt.Image()
-		bg := img.RGBAAt(0, 50)
-		if img.RGBAAt(0, 100) == bg || img.RGBAAt(end-1, 100) == bg || img.RGBAAt(end, 100) != bg || img.RGBAAt(100, 104) != bg {
-			t.Errorf("expected an unblurred edge from 0 to %d", end)
-		}
+	img := tt.Image()
+	if img.RGBAAt(0, 15) != img.RGBAAt(359, 15) || img.RGBAAt(0, 15) == img.RGBAAt(0, 50) {
+		t.Error("expected a full empty track at the start")
 	}
 }
 
@@ -357,68 +336,29 @@ func TestWatchDragFromIdleToBothEnds(t *testing.T) {
 	}
 }
 
-// The glint spreads around the track without changing the seek target.
-func TestWatchGlintTransition(t *testing.T) {
+func TestWatchKnobHasNoGlow(t *testing.T) {
 	v := &fakeVideoPlayer{pos: 30 * time.Second, dur: time.Minute}
 	bp := &biliPlayer{paused: true, pl: players{vp: v}}
 	a := &app{}
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Justify(ui.End).PaddingBottom(watchTrackInset).Background(ui.Hex("#141525")).Children(func() {
+		ui.Column(c).Fill().Background(ui.Hex("#141525")).Children(func() {
 			a.biliTimeline(bp, v.dur).draw(c)
 		})
-	}, 360, 150)
-	tt.SetScale(2)
+	}, 360, 100)
 	tt.Frame()
 	bar, ok := tt.Find("进度")
 	if !ok {
 		t.Fatal("missing track")
 	}
 	x, y := bar.X+bar.W/2, bar.Y+bar.H/2
-	// Measure the bright core, excluding the diffuse glow.
-	height := func(after time.Duration) int {
-		t.Helper()
-		tt.Advance(after)
-		tt.Frame()
-		if r, ok := tt.Find("进度"); !ok || r != bar {
-			t.Fatalf("track moved from %+v to %+v", bar, r)
-		}
-		img := tt.Image()
-		// The six-pixel stroke at 2x is centered between pixel rows.
-		for dy := int(bar.H); dy > 0; dy-- {
-			above := img.RGBAAt(int(2*x), int(2*y)-dy).R
-			below := img.RGBAAt(int(2*x), int(2*y)+dy-1).R
-			if abs32(float32(above)-float32(below)) > 2 {
-				t.Fatalf("glint off center at %d: above=%d below=%d", dy, above, below)
-			}
-			if above > 110 {
-				return dy
-			}
-		}
-		return 0
-	}
-	rest := height(0)
 	tt.Move(x, y)
-	start := height(0)
-	mid := height(105 * time.Millisecond)
-	peak := height(105 * time.Millisecond)
-	tt.Move(x+30, y)
-	fading := height(200 * time.Millisecond)
-	held := height(300 * time.Millisecond)
-	if rest == 0 || start != rest || !(rest < mid && mid < peak && peak > fading && fading > held) || held != rest {
-		t.Fatalf("glint height: rest %d, hover %d → %d → %d → %d → %d", rest, start, mid, peak, fading, held)
-	}
-	tt.Press(x, y)
-	drag := height(210 * time.Millisecond)
-	end := height(500 * time.Millisecond)
-	tt.Release(x, y)
-	if drag != peak || end != rest {
-		t.Fatalf("grab: peak %d, end %d, want %d and %d", drag, end, peak, rest)
-	}
-	tt.Move(x, y-50)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
-	tt.Move(x, y)
-	if still := height(210 * time.Millisecond); still != rest {
-		t.Fatalf("reduced motion: height %d, want %d", still, rest)
+	tt.Advance(210 * time.Millisecond)
+	tt.Frame()
+	img := tt.Image()
+	picture := img.RGBAAt(0, 60)
+	if img.RGBAAt(int(x), int(y)-3) == picture || img.RGBAAt(int(x), int(y)-6) != picture ||
+		img.RGBAAt(int(x)-30, int(y)-3) != picture {
+		t.Fatal("expected a small solid knob and no shadow around the track")
 	}
 }

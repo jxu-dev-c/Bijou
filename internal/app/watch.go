@@ -397,11 +397,8 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 		// Follow the same animation as the picture and details. The footer's
 		// parent spans the window even if h only covers the top pane.
 		_, windowH := c.Size()
-		// Extend the timeline to the window edge, keeping the buttons
-		// aligned with the picture and the right edge clear of comments.
-		left := at.stage.X * info
-		right := (w - at.stage.X - at.stage.W) * info
-		trackRight := right * open
+		// The buttons and track share both edges as the side panel moves.
+		trackRight := (w - at.stage.X - at.stage.W) * info * open
 		inset := watchTrackInset * (1 - info)
 		bottom := (windowH-at.stage.Y-at.stage.H)*info + inset
 		f := a.watchFooter
@@ -410,8 +407,7 @@ func (a *app) watchRoom(c *ui.Context, v watchPage, w, h, panelW float32, below 
 			f.host = watchControlHost(c)
 		}
 		f.host.Right(trackRight).Bottom(max(watchTrackInset, bottom))
-		f.left, f.right = left, right-trackRight
-		f.width = w - left - right
+		f.width = w - trackRight
 		f.railBottom = watchTrackHeight + (watchRailGap-watchTrackHeight)*info + inset
 		stage.Children(v.stage)
 		// If a picture is already visible, move it smoothly when late
@@ -684,8 +680,8 @@ const watchPanelSlide = 200 * time.Millisecond
 
 // watchPanel is the panel of a watch page. Beside the video it has no frame of
 // its own: its list lies on what is around the picture, from the window's top
-// to its bottom. Its tabs float at the bottom of the window, even when the
-// panel is closed. Under the video, and in a window the video fills, it is a
+// to its bottom. With the panel closed its tabs fade with the controls.
+// Under the video, and in a window the video fills, it is a
 // floatPanel. The selected tab can disappear when an episode or its metadata
 // changes.
 func (a *app) watchPanel(c *ui.Context, width, offset float32, v watchPage, tabs []watchTab, at int) {
@@ -741,9 +737,12 @@ const (
 // selected tab closes the panel without hiding the tabs.
 func (a *app) watchRail(c *ui.Context, panelW float32, tabs []watchTab, v watchPage) {
 	open, selected := v.open, v.selected
+	a.railGlass = a.railGlass[:0]
+	if a.foldedWatch() && !a.watchFooter.railVisible {
+		return
+	}
 	rail := ui.Row(c.Key("watch-rail")).Role(ui.RoleTabList).Orientation(ui.Horizontal).
 		Absolute().Bottom(watchRailGap).Gap(railButtonGap).ZIndex(35).PassThrough()
-	a.railGlass = a.railGlass[:0]
 	// A click belongs to the button, a wheel gesture to the description
 	// underneath it, just as in the gaps between the buttons.
 	if scroll := v.scroll; *open && scroll != nil && scroll.MaxY > 0 {
@@ -797,6 +796,7 @@ func (a *app) watchRail(c *ui.Context, panelW float32, tabs []watchTab, v watchP
 	if f := a.watchFooter; f != nil {
 		rail.Bottom(f.railBottom)
 		if f.tabs > 0 {
+			rail.Opacity(f.railAlpha)
 			left = f.placeRail(left, width)
 		}
 	}

@@ -366,6 +366,10 @@ func TestChatTab(t *testing.T) {
 	if bp.drawerOpen || a.chat.open || a.chatFloats() {
 		t.Error("the shortcut closes the panel, and leaves no pill beside its tab")
 	}
+	tt.Move(640, 400) // wake the folded controls
+	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
 	if err := tt.Click("AI"); err != nil {
 		t.Fatal(err)
 	}
@@ -733,6 +737,7 @@ func TestChatCapsule(t *testing.T) {
 		t.Error("the pointer does not bring the answer back")
 	}
 	a.winFS, a.theater = false, false
+	tt.Move(640, 400) // wake the folded controls
 	settle()
 	if _, ok := tt.Access("AI"); !ok {
 		t.Error("back in the window the chat is a tab again")

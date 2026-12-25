@@ -566,13 +566,8 @@ func (a *app) biliToggleDanmaku(bp *biliPlayer) {
 
 func (a *app) biliDanmakuControls(c *ui.Context, bp *biliPlayer, width float32, play ui.Element) {
 	on := a.biliBullets
-	target, font := watchTarget, float32(13)
-	sw, sh := float32(27), float32(16)
-	if a.foldedWatch() {
-		target, font = watchRailW, watchRailFont
-		sw, sh = 33, iconRail
-	}
-	toggle := ui.ButtonBase(c.Key("bili-dm-toggle")).Height(target).MinWidth(target).PaddingX(8).Gap(6).Radius(target / 2).
+	const sw, sh float32 = 33, iconRail
+	toggle := ui.ButtonBase(c.Key("bili-dm-toggle")).Height(watchRailW).MinWidth(watchRailW).PaddingX(8).Gap(6).Radius(watchRailW / 2).
 		AlignItems(ui.Center).Role(ui.RoleSwitch).Checked(on).Label(tl("弹幕开关")).Tooltip(tl(onOff(on, "关闭弹幕", "开启弹幕")))
 	if toggle.Hovered() {
 		toggle.Background(vid.press)
@@ -582,7 +577,7 @@ func (a *app) biliDanmakuControls(c *ui.Context, bp *biliPlayer, width float32, 
 			ui.Box(c).Absolute().Top(2).Left(onOff(on, sw-sh+2, 2)).Size(sh-4, sh-4).Radius((sh - 4) / 2).Background(white)
 		})
 		if width >= 540 {
-			ui.Text(c, tl("弹幕")).FontSize(font).FontWeight(600).TextColor(pal.text).SingleLine()
+			ui.Text(c, tl("弹幕")).FontSize(watchRailFont).FontWeight(600).TextColor(pal.text).SingleLine()
 		}
 	})
 	if toggle.Clicked() {
@@ -590,11 +585,11 @@ func (a *app) biliDanmakuControls(c *ui.Context, bp *biliPlayer, width float32, 
 	}
 	ui.Box(c).Width(1).Height(sh).Background(pal.hairline)
 	in := ui.TextInputBase(c.Key("bili-dm-input"), &bp.dmDraft).Bind(&bp.dmInputBox).
-		Grow(1).Basis(0).MinWidth(0).Height(target).PaddingX(8).FontSize(font).TextColor(pal.text).
+		Grow(1).Basis(0).MinWidth(0).Height(watchRailW).PaddingX(8).FontSize(watchRailFont).TextColor(pal.text).
 		Placeholder(tl("发弹幕…")).
 		Label(tl("弹幕输入框")).Disabled(bp.dmSending).FocusRing(false)
 	ready := !bp.dmSending && bp.currentCID() > 0 && strings.TrimSpace(bp.dmDraft) != ""
-	send := a.watchControl(c.Key("bili-dm-send"), iconSend, "发送弹幕", ready).Disabled(!ready)
+	send := watchControl(c.Key("bili-dm-send"), iconSend, "发送弹幕", ready).Disabled(!ready)
 	if in.Shortcut(0, ui.KeyEscape) {
 		play.Focus()
 	} else if ready && (in.Submitted() || send.Clicked()) {
