@@ -67,6 +67,13 @@ func (h Home) prepare(ctx context.Context, rt Runtime, progress func(string)) (l
 	if bin == "" {
 		return launch{}, userError("没有找到 %s", rt.Name)
 	}
+	if rt.ID == "codex" {
+		// Resolve the shared login before replacing the user's CODEX_HOME.
+		if err := h.writeCodex(env); err != nil {
+			return launch{}, err
+		}
+		env = h.codexEnv(env)
+	}
 	v, err := version(ctx, env, bin)
 	if err != nil {
 		return launch{}, fmt.Errorf("%s 运行不了：%w", rt.Name, err)
@@ -100,11 +107,16 @@ func (h Home) openCodeEnv(env environ) environ {
 	)
 }
 
+// Codex also discovers ~/.agents/skills outside CODEX_HOME. Give it a
+// private home instead of walking the user's skills to disable them.
+// Even listing those can follow links into protected folders on macOS.
+func (h Home) codexEnv(env environ) environ {
+	dir := h.path("codex")
+	return env.with("CODEX_HOME="+dir, homeVar()+"="+dir)
+}
+
 func (h Home) codex(ctx context.Context, env environ, bin string, progress func(string)) (launch, error) {
-	if err := h.writeCodex(env); err != nil {
-		return launch{}, err
-	}
-	env = env.with("CODEX_HOME="+h.path("codex"), "CODEX_PATH="+bin)
+	env = env.with("CODEX_PATH=" + bin)
 	if _, err := output(ctx, env, h.workspace(), bin, "login", "status"); err != nil {
 		if ctx.Err() != nil {
 			return launch{}, ctx.Err()
@@ -179,7 +191,7 @@ func (h Home) Login(ctx context.Context, rt Runtime) error {
 		if err := unshareFile(h.path("codex", "auth.json")); err != nil {
 			return err
 		}
-		_, err = output(ctx, env.with("CODEX_HOME="+h.path("codex")), h.workspace(), bin, "login")
+		_, err = output(ctx, h.codexEnv(env), h.workspace(), bin, "login")
 	case "claude":
 		_, err = output(ctx, env.with("CLAUDE_CONFIG_DIR="+h.path("claude", "login")), h.workspace(), bin, "auth", "login", "--claudeai")
 	default:

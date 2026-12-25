@@ -5,12 +5,10 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 
 	"github.com/jxu-dev-c/Bijou/internal/skill"
 )
@@ -106,8 +104,12 @@ func (h Home) writeOpenCode() error {
 }
 
 func (h Home) writeCodex(env environ) error {
-	err := h.write("codex", map[string]string{
-		"config.toml":           codexConfig(userSkills()),
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	err = h.write("codex", map[string]string{
+		"config.toml":           codexConfig(home),
 		"AGENTS.md":             instructions,
 		"skills/bijou/SKILL.md": skill.MD,
 		// What a rule allows runs outside the sandbox, which bijou needs to
@@ -120,10 +122,6 @@ func (h Home) writeCodex(env environ) error {
 	}
 	theirs := env.get("CODEX_HOME")
 	if theirs == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
 		theirs = filepath.Join(home, ".codex")
 	}
 	if err := shareFile(filepath.Join(theirs, "auth.json"), h.path("codex", "auth.json")); err != nil {
@@ -180,11 +178,10 @@ func shareFile(theirs, ours string) error {
 	return nil
 }
 
-// codexConfig turns the user's skills off, which Codex finds in
-// ~/.agents wherever its home is.
-func codexConfig(skills []string) string {
-	var b strings.Builder
-	b.WriteString("# " + generated + `
+// Only commands run by Codex get the original home, so the bijou CLI
+// finds the app's settings and socket even with a private Codex home.
+func codexConfig(home string) string {
+	return "# " + generated + `
 approval_policy = "on-request"
 sandbox_mode = "workspace-write"
 web_search = "live"
@@ -202,11 +199,9 @@ persistence = "none"
 [features]
 # The connectors of the user's ChatGPT account.
 apps = false
-`)
-	for _, path := range skills {
-		fmt.Fprintf(&b, "\n[[skills.config]]\npath = %s\nenabled = false\n", tomlString(path))
-	}
-	return b.String()
+
+[shell_environment_policy.set]
+` + homeVar() + " = " + tomlString(home) + "\n"
 }
 
 // tomlString quotes s as TOML's basic string, whose escapes are JSON's.
@@ -216,38 +211,4 @@ func tomlString(s string) string {
 		return strconv.Quote(s)
 	}
 	return string(b)
-}
-
-// userSkills are the files of the skills in ~/.agents, links followed.
-func userSkills() []string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil
-	}
-	var found []string
-	findSkills(filepath.Join(home, ".agents", "skills"), 0, map[string]bool{}, &found)
-	return found
-}
-
-// skillDepth is deeper than Codex looks, which follows links too.
-const skillDepth = 8
-
-func findSkills(dir string, depth int, seen map[string]bool, found *[]string) {
-	real, err := filepath.EvalSymlinks(dir)
-	if err != nil || depth > skillDepth || seen[real] {
-		return
-	}
-	seen[real] = true
-	entries, _ := os.ReadDir(real)
-	for _, e := range entries {
-		path := filepath.Join(real, e.Name())
-		switch {
-		case e.Name() == "SKILL.md":
-			if file, err := filepath.EvalSymlinks(path); err == nil {
-				*found = append(*found, file)
-			}
-		case !strings.HasPrefix(e.Name(), ".") && e.Name() != "node_modules" && (e.IsDir() || e.Type()&fs.ModeSymlink != 0):
-			findSkills(path, depth+1, seen, found)
-		}
-	}
 }

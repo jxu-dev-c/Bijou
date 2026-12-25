@@ -233,8 +233,7 @@ func TestOlder(t *testing.T) {
 	}
 }
 
-// The user's home has instructions, skills and settings of each agent's:
-// none is in what Bijou writes but the skills Codex is told to leave.
+// The user's instructions, skills and settings stay out of Bijou's configuration.
 func TestConfigurations(t *testing.T) {
 	user := t.TempDir()
 	t.Setenv("HOME", user)
@@ -252,17 +251,15 @@ func TestConfigurations(t *testing.T) {
 	put(".codex/AGENTS.md", "USER RULE")
 	put(".codex/auth.json", "{}")
 	put(".agents/skills/theirs/SKILL.md", "USER SKILL")
-	put(".agents/skills/more/nested/SKILL.md", "USER SKILL")
-
-	h := Home{Dir: filepath.Join(t.TempDir(), "agent")}
-	for range 2 { // the second time over the first's, and a lock of Codex's
-		if err := h.write("codex", map[string]string{"auth.lock": ""}); err != nil {
-			t.Fatal(err)
-		}
-		if err := errors.Join(h.writeCodex(environ{}), h.writeClaude(), h.writeOpenCode()); err != nil {
+	if runtime.GOOS != "windows" {
+		put("Documents/linked/SKILL.md", "USER SKILL")
+		if err := os.Symlink(filepath.Join(user, "Documents", "linked"), filepath.Join(user, ".agents", "skills", "linked")); err != nil {
 			t.Fatal(err)
 		}
 	}
+
+	h := Home{Dir: filepath.Join(user, "agent")}
+	put("agent/codex/config.toml", "[[skills.config]]\npath = \"Documents/linked/SKILL.md\"\nenabled = false\n")
 	read := func(name string) string {
 		t.Helper()
 		b, err := os.ReadFile(h.path(filepath.FromSlash(name)))
@@ -270,6 +267,18 @@ func TestConfigurations(t *testing.T) {
 			t.Fatal(err)
 		}
 		return string(b)
+	}
+	for start := 1; start <= 2; start++ {
+		if err := h.write("codex", map[string]string{"auth.lock": ""}); err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(h.writeCodex(environ{}), h.writeClaude(), h.writeOpenCode()); err != nil {
+			t.Fatal(err)
+		}
+		config := read("codex/config.toml")
+		if strings.Contains(config, "skills.config") || strings.Contains(config, "Documents") {
+			t.Errorf("personal skills in config.toml on start %d:\n%s", start, config)
+		}
 	}
 	for _, name := range []string{"codex/skills/bijou/SKILL.md", "claude/plugin/skills/bijou/SKILL.md", "opencode/skills/bijou/SKILL.md"} {
 		if !strings.Contains(read(name), "name: bijou") {
@@ -287,8 +296,16 @@ func TestConfigurations(t *testing.T) {
 		}
 	}
 	config := read("codex/config.toml")
-	if n := strings.Count(config, "[[skills.config]]"); n != 2 || !strings.Contains(config, "nested") {
-		t.Errorf("%d of the user's skills are off, of 2:\n%s", n, config)
+	homeKey := "HOME"
+	if runtime.GOOS == "windows" {
+		homeKey = "USERPROFILE"
+	}
+	env := h.codexEnv(environ{homeKey + "=" + user, "CODEX_HOME=" + filepath.Join(user, ".codex")})
+	if env.get(homeKey) != h.path("codex") || env.get("CODEX_HOME") != h.path("codex") {
+		t.Errorf("Codex can discover personal skills: %q", env)
+	}
+	if !strings.Contains(config, "[shell_environment_policy.set]\n"+homeKey+" = "+tomlString(user)) {
+		t.Errorf("bijou CLI lost the user's profile:\n%s", config)
 	}
 	// The agents keep their own tools, files and network.
 	if !strings.Contains(config, `sandbox_mode = "workspace-write"`) || !strings.Contains(config, "network_access = true") {
