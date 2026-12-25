@@ -121,6 +121,12 @@ jobs:
         run: |
           zip="build.noindex/bijou/Bijou-$VERSION.zip"
           ditto -c -k --keepParent build.noindex/bijou/Bijou.app "$zip"
+          unzip -tq "$zip"
+          unzip -Z -1 "$zip" > "$RUNNER_TEMP/bijou-zip-entries"
+          for entry in Contents/MacOS/Bijou Contents/Helpers/bijou Contents/Info.plist Contents/Resources/LICENSE; do
+            grep -Fx "Bijou.app/$entry" "$RUNNER_TEMP/bijou-zip-entries"
+          done
+          build.noindex/bijou/Bijou.app/Contents/Helpers/bijou status --json | grep -F '"running":false'
           sha256=$(shasum -a 256 "$zip" | cut -d ' ' -f 1)
           mkdir -p "$RUNNER_TEMP/Casks"
           SIGN_IDENTITY="$SIGN_IDENTITY" scripts/render-cask.sh "$VERSION" "$sha256" > "$RUNNER_TEMP/Casks/bijou.rb"
