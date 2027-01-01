@@ -404,6 +404,10 @@ func TestHomeCoversAlignWithFloatingControls(t *testing.T) {
 	for i := range 4 {
 		titles = append(titles, a.bili.homeList(0).items[i].Title, a.yt.home.items[i].Title)
 	}
+	captions := float32(0) // the search leaves room for the window's own buttons
+	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
+		captions = 138
+	}
 	for name, bar := range map[string]ui.TitleBar{
 		"traffic lights": {Height: 66, Left: 79, Bottom: 33},
 		"full screen":    {},
@@ -420,13 +424,14 @@ func TestHomeCoversAlignWithFloatingControls(t *testing.T) {
 			if bar.Left > 0 {
 				left = 13 // the traffic lights' glass
 			}
+			controlsRight := search.Bounds.X + search.Bounds.W + captions*zoom
 			for _, title := range titles {
 				if card, ok := tt.Access(title); ok && card.Bounds.Y == first.Bounds.Y {
 					right = max(right, card.Bounds.X+card.Bounds.W)
 				}
 			}
-			if abs32(first.Bounds.X-left) > 0.5 || abs32(right-search.Bounds.X-search.Bounds.W) > 0.5 {
-				t.Errorf("%s at %v: covers %v to %v, controls %v to %v", name, zoom, first.Bounds.X, right, left, search.Bounds.X+search.Bounds.W)
+			if abs32(first.Bounds.X-left) > 0.5 || abs32(right-controlsRight) > 0.5 {
+				t.Errorf("%s at %v: covers %v to %v, controls %v to %v", name, zoom, first.Bounds.X, right, left, controlsRight)
 			}
 			if gap := first.Bounds.Y - menu.Bounds.Y - menu.Bounds.H; abs32(gap-menu.Bounds.Y) > 0.5 {
 				t.Errorf("%s at %v: %v over the menu, %v under it", name, zoom, menu.Bounds.Y, gap)
