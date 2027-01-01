@@ -94,7 +94,7 @@ func (a *app) biliRankView(c *ui.Context, b *biliApp) {
 	l := b.rankList(b.rankRID)
 	w, _ := c.Size()
 	channelRefresh(c, "刷新", func() { a.biliLoadRank(b.rankRID) })
-	homeGrid(w).feed(c, fmt.Sprintf("bili-rank-list:%d", b.rankRID), &l.list, len(l.items), gridFeed{
+	homeGrid(c, w).feed(c, fmt.Sprintf("bili-rank-list:%d", b.rankRID), &l.list, len(l.items), gridFeed{
 		loading: l.loading, loaded: l.loaded, empty: "暂无排行榜数据", err: l.err,
 		showError: func() { a.channelError(c, "rank", l.err, func() { a.biliLoadRank(b.rankRID) }) },
 	}, func(i int) ui.Element {
@@ -158,7 +158,7 @@ func (a *app) biliSearchUsersList(c *ui.Context, b *biliApp, p *biliPage) {
 		return
 	}
 	w, _ := c.Size()
-	homeGrid(w).feed(c, "bili-user-search:"+p.query, &l.list, len(l.items), gridFeed{
+	homeGrid(c, w).feed(c, "bili-user-search:"+p.query, &l.list, len(l.items), gridFeed{
 		loading: l.loading, loaded: l.loaded, hasMore: l.hasMore, more: func() { a.biliLoadSearchUsers(p, false) },
 		err: l.err, empty: "没有找到相关 UP 主", showError: func() {
 			a.channelError(c, "search-user", l.err, func() { a.biliLoadSearchUsers(p, len(l.items) == 0) })

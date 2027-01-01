@@ -505,7 +505,7 @@ func (a *app) biliMineFilters(c *ui.Context, m *biliMineState, compact bool) {
 
 func (a *app) biliMineHistoryBody(c *ui.Context, h *biliHistoryState) {
 	w, _ := c.Size()
-	homeGrid(w).feed(c, "bili-hist-list", &h.list, len(h.items), gridFeed{
+	homeGrid(c, w).feed(c, "bili-hist-list", &h.list, len(h.items), gridFeed{
 		loading: h.loading, loaded: h.loaded, hasMore: h.hasMore, more: func() { a.biliLoadHistory(false) },
 		err: h.err, empty: "暂无观看历史",
 		showError: func() { a.channelError(c, "history", h.err, func() { a.biliLoadHistory(len(h.items) == 0) }) },

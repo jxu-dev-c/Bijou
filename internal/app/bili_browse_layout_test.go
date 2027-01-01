@@ -15,7 +15,7 @@ import (
 func TestBiliFeedWideLayoutAndDensityColumns(t *testing.T) {
 	t.Parallel()
 	for _, w := range []float32{900, 1280, 1920, 2560, 3200} {
-		if g, want := gridViewFor("").layout(w), homeGrid(w); g.cols != want.cols || g.inset != want.inset || !g.full {
+		if g, want := gridViewFor("").layout(w, 13), homeGridSize(w, 13, 212, 8); g.cols != want.cols || g.inset != want.inset || !g.full {
 			t.Fatalf("default Bilibili grid at %v: %+v, want %+v", w, g, want)
 		}
 	}
@@ -42,7 +42,7 @@ func TestBiliFeedWideLayoutAndDensityColumns(t *testing.T) {
 		{900, "large", 2},
 	}
 	for _, tc := range cases {
-		grid := gridViewFor(tc.density).layout(tc.winW)
+		grid := gridViewFor(tc.density).layout(tc.winW, 13)
 		if cols := grid.cols; cols != tc.want {
 			t.Errorf("feed grid (%v, %q) = %d, want %d", tc.winW, tc.density, cols, tc.want)
 		}
@@ -219,7 +219,7 @@ func TestBiliDynamicUpPanelAndKindTabs(t *testing.T) {
 	a.biliSelectRoot(biliRootDynamic)
 	waitUntil(t, a, tt, "videos and UPs loaded", func() bool { return tt.HasText("全站新片") && a.bili.dynamic.upsLoaded })
 	card, _ := tt.Access("全站新片")
-	if card.Bounds.X != homeInset || card.Bounds.Y != homeInset {
+	if card.Bounds.X != watchRailGap || card.Bounds.Y != 2*watchRailGap+watchRailW {
 		t.Errorf("the UP picker reserved grid space: %+v", card.Bounds)
 	}
 	tt.Move(card.Bounds.X+card.Bounds.W/2, card.Bounds.Y+card.Bounds.H/2)

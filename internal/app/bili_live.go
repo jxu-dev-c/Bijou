@@ -626,7 +626,7 @@ func (a *app) biliLiveRoomGrid(c *ui.Context, key string, l *biliLiveList, empty
 		return
 	}
 	w, _ := c.Size()
-	homeGrid(w).feed(c, "bili-live-grid:"+key, &l.list, len(l.items), gridFeed{
+	homeGrid(c, w).feed(c, "bili-live-grid:"+key, &l.list, len(l.items), gridFeed{
 		loading: l.loading, loaded: l.loaded, hasMore: l.hasMore, more: onMore,
 		err: l.err, empty: emptyText, showError: func() { a.channelError(c, key, l.err, onRetry) },
 	}, func(i int) ui.Element {

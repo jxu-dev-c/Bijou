@@ -17,7 +17,6 @@ import (
 // floating controls. Only the provider owns its navigation stack and feeds.
 
 const (
-	homeInset   float32 = 20 // from the window's edges to the covers
 	homeSearchW float32 = 380
 	homeBottom  float32 = 24 // under what floats at the bottom
 	// homeRoom is what a list leaves under its last row for the AI's gem.
@@ -172,12 +171,8 @@ func homeWindow(c *ui.Context) {
 // homeTop is what floats along the window's top edge.
 func (a *app) homeTop(c *ui.Context, tab homeTab, w float32) {
 	homeWindow(c)
-	right := watchRailGap + windowTitleBarRight(c)
+	right := homeEdge(c) + windowTitleBarRight(c)
 	left := homeLeft(c)
-	if tab == homeFeed || tab == homeSaved || tab == homeHistory {
-		// Keep the first cover's source badge clickable without traffic lights.
-		left = max(left, homeGrid(w).inset+8+badgeSM+railButtonGap)
-	}
 	// At large zoom the row would extend above the window. Fit it to the
 	// native controls, keeping both ends anchored and the focus ring visible.
 	line := homeLine(c)
@@ -272,7 +267,22 @@ func windowBarHeight(c *ui.Context, fallback float32) float32 {
 }
 
 func homeLine(c *ui.Context) float32 {
-	return windowBarHeight(c, 2*watchRailGap+watchRailW) / 2
+	return homeBarHeight(c) / 2
+}
+
+// homeBarHeight is where a list's first row starts: as far under the floating
+// controls as they are from the window's top. The rows still scroll beneath.
+func homeBarHeight(c *ui.Context) float32 {
+	return windowBarHeight(c, 2*watchRailGap+watchRailW)
+}
+
+// homeEdge is from the window's sides to the covers and to what floats at the
+// top, which all line up with the traffic lights' glass.
+func homeEdge(c *ui.Context) float32 {
+	if at := homeLights(c); at.W > 0 {
+		return at.X
+	}
+	return watchRailGap
 }
 
 // homeLeft is where the window's top edge is free, right of its buttons.
@@ -280,7 +290,7 @@ func homeLeft(c *ui.Context) float32 {
 	if at := homeLights(c); at.W > 0 {
 		return at.X + at.W + railButtonGap
 	}
-	return homeInset
+	return homeEdge(c)
 }
 
 // homeOverPlayer reports whether a tab was opened over what plays, which a
@@ -418,8 +428,8 @@ func (a *app) homeMenu(m *ui.Menu, tab homeTab) {
 }
 
 // homeGrid is the covers' columns, five in a window of the default width.
-func homeGrid(width float32) pageGrid {
-	return gridViews[0].layout(width)
+func homeGrid(c *ui.Context, width float32) pageGrid {
+	return gridViews[0].layout(width, homeEdge(c))
 }
 
 type gridView struct {
@@ -461,15 +471,15 @@ func feedGrid(c *ui.Context, width float32, density *string) pageGrid {
 			pickerRow(c, sel.Item(option.key), tl(option.label), option.key == view.key, i, nil)
 		}
 	})
-	return view.layout(width)
+	return view.layout(width, homeEdge(c))
 }
 
-func (v gridView) layout(width float32) pageGrid {
-	return homeGridSize(width, v.minCard, v.limit)
+func (v gridView) layout(width, edge float32) pageGrid {
+	return homeGridSize(width, edge, v.minCard, v.limit)
 }
 
-func homeGridSize(width, minCard float32, limit int) pageGrid {
-	inset := max(homeInset, (width-2400)/2)
+func homeGridSize(width, edge, minCard float32, limit int) pageGrid {
+	inset := max(edge, (width-2400)/2)
 	cols := int((width - 2*inset + gridGap) / (minCard + gridGap))
 	return pageGrid{cols: max(1, min(limit, cols)), inset: inset, full: true}
 }
@@ -490,7 +500,7 @@ func (a *app) homeFeedList(c *ui.Context, w float32) {
 // Keep the same rows in place while the first page is loading.
 func (g pageGrid) loading(c *ui.Context, ratio float32) {
 	_, h := c.Size()
-	top := onOff(g.head == nil, homeInset, watchRailGap)
+	top := onOff(g.head == nil, homeBarHeight(c), watchRailGap)
 	ui.Column(c.Key("home-loading")).Grow(1).MinHeight(0).Clip().Padding(top, 0, 0, 0).Role(ui.RoleStatus).Label(tl("正在载入…")).Children(func() {
 		if g.head != nil {
 			g.head()
@@ -660,7 +670,7 @@ func (a *app) homeSavedList(c *ui.Context, w float32) {
 		homeEmpty(c, iconSearch, "没有匹配的收藏", "")
 		return
 	}
-	homeGrid(w).list(c, "home-saved", &v.list, len(indices), func(i int) ui.Element {
+	homeGrid(c, w).list(c, "home-saved", &v.list, len(indices), func(i int) ui.Element {
 		it := rows[indices[i]].Item
 		a.hubEnsure(it.Source)
 		return a.homeRemovable(c.Key(it.Key()), it, hubItemSub(it), "取消收藏", "取消收藏", func(it hub.Item) { a.setFavorite(it, false) })
@@ -704,7 +714,7 @@ func (a *app) homeHistoryList(c *ui.Context, w float32) {
 		return
 	}
 	now := time.Now()
-	homeGrid(w).list(c, "home-history", &u.list, len(items), func(i int) ui.Element {
+	homeGrid(c, w).list(c, "home-history", &u.list, len(items), func(i int) ui.Element {
 		it := items[i]
 		return a.homeRemovable(c.Key(gridCardKey{i, it.Key()}), it, joinMeta(hubItemSub(it), hubWatchedDay(it.WatchedAt, now)),
 			"删除 "+hubItemTitle(it), "从观看历史删除", a.forgetHubItem)
@@ -727,7 +737,7 @@ func (a *app) homeDownloadsList(c *ui.Context, w float32) {
 		homeEmpty(c, iconDownload, "还没有下载任务", "")
 		return
 	}
-	homeGrid(w).list(c, "home-downloads", &a.home.downloads, len(jobs), func(i int) ui.Element {
+	homeGrid(c, w).list(c, "home-downloads", &a.home.downloads, len(jobs), func(i int) ui.Element {
 		return a.homeDownload(c.Key(jobs[i].Dst), jobs[i])
 	}, nil, nil)
 }

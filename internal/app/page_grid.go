@@ -100,7 +100,7 @@ func (g pageGrid) rows(c *ui.Context, key string, count int, card func(int) ui.E
 func (g pageGrid) list(c *ui.Context, key string, state *ui.ListState, count int, card func(int) ui.Element, more, footer func()) {
 	n := (count + g.cols - 1) / g.cols
 	header := 0
-	top := homeInset
+	top := homeBarHeight(c)
 	if g.head != nil {
 		header = 1
 		top = watchRailGap
