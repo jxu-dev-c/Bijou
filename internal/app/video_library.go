@@ -284,7 +284,7 @@ func (a *app) videoSearchBody(c *ui.Context, width float32) {
 			a.searchHubSource(sec.Source)
 		}
 	})
-	a.videoGridIn(c, batch, &r.videoList, homeGrid(width))
+	a.videoGridIn(c, batch, &r.videoList, homeGrid(c, width))
 }
 
 func (a *app) videoGridIn(c *ui.Context, batch videoBatch, list *ui.ListState, g pageGrid) {
@@ -369,7 +369,7 @@ type videoCreator struct {
 
 func (a *app) videoCreatorView(c *ui.Context, v videoCreator) {
 	w, _ := c.Size()
-	g := homeGrid(w)
+	g := homeGrid(c, w)
 	g.head = func() {
 		ui.Row(c.Key("video-creator")).Padding(homeRoom-20, g.inset, 24, g.inset).Gap(16).AlignItems(ui.Center).Children(func() {
 			v.avatar()

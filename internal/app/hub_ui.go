@@ -912,9 +912,9 @@ func (a *app) hubResults(c *ui.Context, panelW float32) {
 		a.videoSearchBody(c, panelW)
 		return
 	}
-	top := onOff[float32](a.homeTab() == homeResults, watchRailGap+watchRailW+10, 0)
+	top := onOff[float32](a.homeTab() == homeResults, homeBarHeight(c), 0)
 	homeList(ui.Scroll(c.Key("hub-search")).TrackScroll(&r.searchScroll), top).Children(func() {
-		inset := homeGrid(panelW).inset
+		inset := homeGrid(c, panelW).inset
 		found := false
 		for _, sec := range r.sections {
 			pending := r.pending[sec.Source]
@@ -949,10 +949,10 @@ func (a *app) hubResults(c *ui.Context, panelW float32) {
 					}
 				}
 			})
-			g := homeGrid(panelW)
+			g := homeGrid(c, panelW)
 			// Avoid leaving just one cover on the next line.
 			if n := len(sec.Items); n == g.cols+1 {
-				g = homeGridSize(panelW, 180, n)
+				g = homeGridSize(panelW, homeEdge(c), 180, n)
 			}
 			g.rows(c, "hub-hits:"+string(sec.Source), len(sec.Items), func(i int) ui.Element {
 				return a.homeCard(c.Key(gridCardKey{i, sec.Items[i].Key()}), sec.Items[i])

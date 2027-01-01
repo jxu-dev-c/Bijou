@@ -13,16 +13,16 @@ import (
 	"github.com/jxu-dev-c/Bijou/internal/yt"
 )
 
-// The covers go from edge to edge, the top one too, five to a row in the usual
-// window, and what is over them stays while they scroll.
+// The covers go from edge to edge, five to a row in the usual window, starting
+// under the floating controls, which stay over them while they scroll.
 func TestHomeFillsTheWindow(t *testing.T) {
 	a, tt := homeApp(t)
 	tt.Frame()
 	first, ok := tt.Access(a.bili.homeList(0).items[0].Title)
-	if !ok || first.Bounds.X != homeInset || first.Bounds.Y != homeInset {
+	if !ok || first.Bounds.X != 13 || first.Bounds.Y != 52 {
 		t.Fatalf("the first cover is at %+v", first.Bounds)
 	}
-	if g := homeGrid(1224); g.cols != 5 || first.Bounds.W != 224 {
+	if g := homeGridSize(1224, 13, 212, 8); g.cols != 5 || abs32(first.Bounds.W-226.8) > 0.1 {
 		t.Fatalf("%d columns, a cover %v wide", g.cols, first.Bounds.W)
 	}
 	places := func() map[string]ui.Rect {
@@ -264,7 +264,7 @@ func TestFeedGridPicker(t *testing.T) {
 	click(t, tt, "大卡视图")
 	check("大卡视图")
 	card, _ := tt.Access(a.bili.homeList(0).items[0].Title)
-	if card.Bounds.W != 456 {
+	if abs32(card.Bounds.W-460.67) > 0.1 {
 		t.Fatalf("expected three columns on Home: %+v", card.Bounds)
 	}
 	a.openChannel(modeYouTube)
@@ -276,7 +276,7 @@ func TestFeedGridPicker(t *testing.T) {
 	tt.Frame()
 	check("紧凑视图")
 	card, _ = tt.Access(a.yt.home.items[0].Title)
-	if card.Bounds.W < 267 || card.Bounds.W > 268 {
+	if abs32(card.Bounds.W-270) > 0.1 {
 		t.Fatalf("expected five columns on YouTube: %+v", card.Bounds)
 	}
 	a.openChannel(modeBili)
@@ -392,6 +392,63 @@ func TestToolbarFollowsWindowControls(t *testing.T) {
 	for _, bar := range []ui.TitleBar{{}, {Right: 138, Bottom: 56}} {
 		tt.SetTitleBar(bar)
 		check(watchRailGap+watchRailW/2, "切换模式", "搜索")
+	}
+}
+
+// The covers' sides line up with what floats at the top, and the first row is
+// as far under the source menu as the menu is from the window's top.
+func TestHomeCoversAlignWithFloatingControls(t *testing.T) {
+	a, tt := homeApp(t)
+	title := a.bili.homeList(0).items[0].Title
+	var titles []string
+	for i := range 4 {
+		titles = append(titles, a.bili.homeList(0).items[i].Title, a.yt.home.items[i].Title)
+	}
+	captions := float32(0) // the search leaves room for the window's own buttons
+	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
+		captions = 138
+	}
+	for name, bar := range map[string]ui.TitleBar{
+		"traffic lights": {Height: 66, Left: 79, Bottom: 33},
+		"full screen":    {},
+	} {
+		tt.SetTitleBar(bar)
+		for _, zoom := range []float32{1, 1.25, 0.8} {
+			a.uiScale = zoom
+			tt.Frame()
+			tt.Frame()
+			menu, _ := tt.Access("切换模式")
+			search, _ := tt.Access("搜索")
+			first, _ := tt.Access(title)
+			left, right := menu.Bounds.X, float32(0)
+			if bar.Left > 0 {
+				left = 13 // the traffic lights' glass
+			}
+			controlsRight := search.Bounds.X + search.Bounds.W + captions*zoom
+			for _, title := range titles {
+				if card, ok := tt.Access(title); ok && card.Bounds.Y == first.Bounds.Y {
+					right = max(right, card.Bounds.X+card.Bounds.W)
+				}
+			}
+			if abs32(first.Bounds.X-left) > 0.5 || abs32(right-controlsRight) > 0.5 {
+				t.Errorf("%s at %v: covers %v to %v, controls %v to %v", name, zoom, first.Bounds.X, right, left, controlsRight)
+			}
+			if gap := first.Bounds.Y - menu.Bounds.Y - menu.Bounds.H; abs32(gap-menu.Bounds.Y) > 0.5 {
+				t.Errorf("%s at %v: %v over the menu, %v under it", name, zoom, menu.Bounds.Y, gap)
+			}
+		}
+	}
+	// No bar holds the rows back: they scroll on up beneath the controls.
+	a.uiScale = 1
+	tt.Frame()
+	tt.Frame()
+	rest, _ := tt.Access(title)
+	tt.Scroll(600, 400, 0, 40)
+	tt.Frame()
+	tt.Frame()
+	menu, _ := tt.Access("切换模式")
+	if card, _ := tt.Access(title); card.Bounds.Y >= rest.Bounds.Y || card.Bounds.Y >= menu.Bounds.Y+menu.Bounds.H {
+		t.Errorf("the covers stop under the controls: %+v, menu %+v", card.Bounds, menu.Bounds)
 	}
 }
 

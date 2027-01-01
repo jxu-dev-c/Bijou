@@ -709,7 +709,7 @@ func (a *app) biliPGCGrid(c *ui.Context, b *biliApp, key string, l *biliPGCList,
 		return
 	}
 	w, _ := c.Size()
-	homeGridSize(w, 168, 7).feed(c, "bili-pgc-grid:"+key, &l.list, len(l.items), gridFeed{
+	homeGridSize(w, homeEdge(c), 168, 7).feed(c, "bili-pgc-grid:"+key, &l.list, len(l.items), gridFeed{
 		poster: true, loading: l.loading, loaded: l.loaded, hasMore: l.hasMore, more: onMore,
 		err: l.err, empty: emptyText, showError: func() { a.channelError(c, key, l.err, onRetry) },
 	}, func(i int) ui.Element {
