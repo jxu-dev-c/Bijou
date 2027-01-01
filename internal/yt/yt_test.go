@@ -318,6 +318,35 @@ func TestOAuthDeviceLoginRefreshAndTVTileParsing(t *testing.T) {
 	}
 }
 
+// The TV home names an episode after its show and puts its own title where the
+// author goes; an ordinary tile keeps what it came with.
+func TestFillOwnersCorrectsShowEpisodes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"contents":{"singleColumnWatchNextResults":{"results":{"results":{"contents":[{"itemSectionRenderer":{"contents":[{"videoMetadataRenderer":{"title":{"runs":[{"text":"Why Used Car Prices Are High"}]},"owner":{"videoOwnerRenderer":{"title":{"simpleText":"CNBC"},"thumbnail":{"thumbnails":[{"url":"https://yt3.ggpht.com/cnbc=s88","width":88}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"UCcnbc"}}}}}}]}}]}}}}}`))
+	}))
+	defer srv.Close()
+	c := New(Config{ProfileDir: t.TempDir(), HTTPClient: srv.Client(), BaseURL: srv.URL})
+	c.session = persistedSession{OAuth: &oauthToken{AccessToken: "tok", RefreshToken: "ref", ExpiresAt: time.Now().Add(time.Hour)}}
+
+	const title = "Why Used Car Prices Are High"
+	for _, tc := range []struct{ name, title, author, wantTitle, wantAuthor string }{
+		{"episode", "Shifting Gears | CNBC", title, title, "CNBC"},
+		{"ordinary", title, "CNBC", title, "CNBC"},
+		{"several authors", title, "CNBC and 2 more", title, "CNBC and 2 more"},
+		{"another title", "Used Cars, Explained", "CNBC", "Used Cars, Explained", "CNBC"},
+	} {
+		clear(c.owners)
+		items := []Video{{ID: "XEveuOEku7Y", Title: tc.title, Author: tc.author}}
+		c.FillOwners(context.Background(), items)
+		if v := items[0]; v.Title != tc.wantTitle || v.Author != tc.wantAuthor || v.ChannelID != "UCcnbc" || v.AuthorAvatar == "" {
+			t.Errorf("%s: %+v", tc.name, v)
+		}
+		if _, ok := c.owners[tc.wantAuthor]; !ok {
+			t.Errorf("%s: owner kept under %v", tc.name, c.owners)
+		}
+	}
+}
+
 func TestWatchUsesWebSignInWhenYouTubeWantsOne(t *testing.T) {
 	const signedIn = "SAPISID=abc; LOGIN_INFO=xyz"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

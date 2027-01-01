@@ -365,7 +365,8 @@ func (a *app) ytLoadFeed(l *ytVideoList, reset bool, fetchFn func(ctx context.Co
 		if err != nil {
 			return
 		}
-		// The page shows first: the avatars come after, when the feed lacks them.
+		// The page shows first: the avatars come after, when the feed lacks them,
+		// and so do the title and author of a show's episode.
 		owned := slices.Clone(page.Items)
 		svc.FillOwners(context.Background(), owned)
 		a.post(func() {
@@ -380,7 +381,11 @@ func (a *app) ytLoadFeed(l *ytVideoList, reset bool, fetchFn func(ctx context.Co
 				if v, ok := byID[l.items[i].ID]; ok && l.items[i].AuthorAvatar == "" {
 					l.items[i].AuthorAvatar = v.AuthorAvatar
 					l.items[i].ChannelID = ytFirstNonEmpty(l.items[i].ChannelID, v.ChannelID)
+					l.items[i].Title, l.items[i].Author = v.Title, v.Author
 				}
+			}
+			if l == y.home {
+				a.videos.mix.retitleYT(byID)
 			}
 		})
 	}()
