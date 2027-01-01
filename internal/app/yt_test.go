@@ -1133,6 +1133,32 @@ func TestYTHomeCardsTakeAvatarsAfterShowing(t *testing.T) {
 	}
 }
 
+// An episode of a show first comes under the show's name. The card already on
+// the combined home takes its own title and author with the avatars.
+func TestHomeCardTakesEpisodeTitleAfterShowing(t *testing.T) {
+	release := make(chan struct{})
+	svc := &stubYTService{
+		homeFn: func(context.Context, string) (yt.FeedPage, error) {
+			return yt.FeedPage{Items: []yt.Video{{ID: "XEveuOEku7Y", Title: "Shifting Gears", Author: "Why Used Car Prices Are High"}}}, nil
+		},
+		ownersFn: func(items []yt.Video) {
+			<-release
+			items[0].Title, items[0].Author = "Why Used Car Prices Are High", "CNBC"
+		},
+	}
+	a, tt := allModesApp(t)
+	a.newYTService = func(yt.Config) yt.Service { return svc }
+	a.modes.hide(modeBili, true)
+	t.Cleanup(func() { a.ytClose() })
+	a.openVideos(modeYouTube)
+	waitYTPost(t, a, tt, func() bool { return len(a.videoFeed(false).items) == 1 })
+	close(release)
+	waitYTPost(t, a, tt, func() bool { return a.yt.home.items[0].Author == "CNBC" })
+	if it := a.videoFeed(false).items[0]; it.Title != "Why Used Car Prices Are High" || it.Author != "CNBC" {
+		t.Fatalf("home card after the lookup: %+v", it)
+	}
+}
+
 // YouTube's bot check of a flagged proxy exit offers the web sign-in that
 // passes it; other refusals do not.
 func TestYTSignInRefusalOffersVerify(t *testing.T) {

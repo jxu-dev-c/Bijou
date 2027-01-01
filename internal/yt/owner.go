@@ -8,6 +8,7 @@ import (
 )
 
 type owner struct {
+	name      string
 	channelID string
 	avatar    string
 }
@@ -19,6 +20,10 @@ type owner struct {
 // 2026-11-30, which is why it runs after the page shows), and kept by name:
 // the next page, or the next video of the same channel, has it straight
 // away. A video whose owner does not come in time keeps its letter.
+//
+// An episode of a show comes under the show's name, with its own title where
+// the author goes ("Shifting Gears | CNBC" over "Why Used Car Prices Are
+// High"). Its watch-next has the two right, so those are corrected too.
 func (c *Client) FillOwners(ctx context.Context, items []Video) {
 	if !c.hasOAuth() {
 		return
@@ -48,7 +53,10 @@ func (c *Client) FillOwners(ctx context.Context, items []Video) {
 			if err != nil {
 				return
 			}
-			o := tvOwner(doc)
+			o, title := tvOwner(doc)
+			if title != "" && o.name != "" && v.Title != title && v.Author != o.name {
+				v.Title, v.Author = title, o.name
+			}
 			if o.avatar == "" {
 				return
 			}
@@ -68,20 +76,22 @@ func (v *Video) setOwner(o owner) {
 	}
 }
 
-// tvOwner reads the channel of a TV watch-next response.
-func tvOwner(doc map[string]any) owner {
+// tvOwner reads the channel and the title of the video of a TV watch-next
+// response.
+func tvOwner(doc map[string]any) (o owner, title string) {
 	for _, sec := range asSlice(getPath(doc, "contents", "singleColumnWatchNextResults", "results", "results", "contents")) {
 		for _, it := range asSlice(getPath(sec, "itemSectionRenderer", "contents")) {
-			own := asMap(getPath(it, "videoMetadataRenderer", "owner", "videoOwnerRenderer"))
+			md := asMap(getPath(it, "videoMetadataRenderer"))
+			own := asMap(getPath(md, "owner", "videoOwnerRenderer"))
 			if own == nil {
 				continue
 			}
-			o := owner{avatar: bestThumbnail(own["thumbnail"])}
+			o = owner{name: textOf(own["title"]), avatar: bestThumbnail(own["thumbnail"])}
 			if id := asString(getPath(own, "navigationEndpoint", "browseEndpoint", "browseId")); strings.HasPrefix(id, "UC") {
 				o.channelID = id
 			}
-			return o
+			return o, textOf(md["title"])
 		}
 	}
-	return owner{}
+	return owner{}, ""
 }

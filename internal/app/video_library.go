@@ -30,6 +30,16 @@ type videoMix struct {
 	items      []hub.Item
 }
 
+// retitleYT carries titles and authors corrected after the page showed over to
+// the cards already mixed, which keep their places.
+func (m *videoMix) retitleYT(byID map[string]yt.Video) {
+	for i := range m.items {
+		if v, ok := byID[m.items[i].ID]; ok && m.items[i].Source == hub.YouTube {
+			m.items[i].Title, m.items[i].Author = v.Title, v.Author
+		}
+	}
+}
+
 func longVideoMode(m appMode) bool {
 	return m == modeBili || m == modeYouTube
 }
